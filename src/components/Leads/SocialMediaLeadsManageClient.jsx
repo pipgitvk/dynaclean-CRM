@@ -414,22 +414,6 @@ export default function SocialMediaLeadsManageClient({
     (sum, a) => sum + Number(a.leadCount ?? 0),
     0,
   );
-  const activeAssignee = String(appliedFilters.assignedTo || "").trim();
-
-  const pickAssigneeChip = useCallback(
-    (username) => {
-      const nextUser = String(username || "").trim();
-      patchDraft({ assignedTo: nextUser });
-      setAppliedFilters((prev) => {
-        const next = { ...prev, assignedTo: nextUser };
-        draftFiltersRef.current = { ...draftFiltersRef.current, assignedTo: nextUser };
-        return next;
-      });
-      setPage(0);
-    },
-    [patchDraft],
-  );
-
   return (
     <div className="min-h-screen w-full max-w-none bg-gradient-to-b from-violet-50/80 via-slate-50 to-white pb-6 pt-3 sm:pt-4 -mx-2 w-[calc(100%+1rem)] sm:-mx-3 sm:w-[calc(100%+1.5rem)] md:-mx-4 md:w-[calc(100%+2rem)] px-1 sm:px-2">
       <div className="w-full space-y-5">
@@ -449,99 +433,28 @@ export default function SocialMediaLeadsManageClient({
               </p>
             </div>
           </div>
-          <div className="relative z-30 flex w-full min-w-0 shrink-0 flex-col items-stretch gap-3 sm:max-w-xl sm:items-end sm:pt-1 lg:max-w-2xl">
-            {assigneeChipRows.length > 0 ? (
-              <div className="w-full min-w-0 sm:max-w-xs">
-                <p className="mb-1.5 text-right text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
-                  Leads by assignee
-                </p>
-                <div className="overflow-hidden rounded-xl border border-violet-100/80 bg-white/95 shadow-sm">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-violet-50/95 text-[10px] font-bold uppercase tracking-wide text-violet-900/80">
-                      <tr>
-                        <th className="px-2.5 py-2">Assignee</th>
-                        <th className="w-14 px-2.5 py-2 text-right tabular-nums">Leads</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      <tr
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => pickAssigneeChip("")}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            pickAssigneeChip("");
-                          }
-                        }}
-                        className={`cursor-pointer transition ${
-                          !activeAssignee
-                            ? "bg-violet-600 font-semibold text-white"
-                            : "text-slate-800 hover:bg-violet-50/80"
-                        }`}
-                      >
-                        <td className="px-2.5 py-2">All</td>
-                        <td className="px-2.5 py-2 text-right tabular-nums font-bold">—</td>
-                      </tr>
-                      {assigneeChipRows.map((row) => {
-                        const value = String(row.assignedTo || "").trim();
-                        const label = String(row.employeeName || value).trim();
-                        const count = Number(row.leadCount ?? 0);
-                        if (!value) return null;
-                        const active = activeAssignee === value;
-                        return (
-                          <tr
-                            key={value}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => pickAssigneeChip(value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                pickAssigneeChip(value);
-                              }
-                            }}
-                            className={`cursor-pointer transition ${
-                              active
-                                ? "bg-violet-600 font-semibold text-white"
-                                : "text-slate-800 hover:bg-violet-50/80"
-                            }`}
-                          >
-                            <td className="max-w-[10rem] truncate px-2.5 py-2" title={label}>
-                              {label}
-                            </td>
-                            <td className="w-14 px-2.5 py-2 text-right tabular-nums font-bold">
-                              {count.toLocaleString("en-IN")}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="border-t border-violet-200 bg-violet-100/90 text-violet-950">
-                      <tr>
-                        <td className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-wide">
-                          Total
-                        </td>
-                        <td className="w-14 px-2.5 py-2 text-right text-sm font-bold tabular-nums">
-                          {(summary.total || assigneeChipTotal || 0).toLocaleString("en-IN")}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            ) : null}
+          <div className="relative z-30 w-full min-w-0 shrink-0 sm:w-auto sm:max-w-md sm:pt-1">
             <MetaFormDistributionPicker />
           </div>
         </header>
 
-        <SocialMediaSummaryCards
-          summary={summary}
-          prevSummary={prevSummary}
-          loading={summaryLoading}
-          activeImportStatus={appliedFilters.importStatus}
-          onSelectImportStatus={applyImportStatusFromCard}
-        />
+        <div className="flex flex-col items-stretch gap-4 lg:flex-row lg:items-start">
+          <div className="min-w-0 flex-1">
+            <SocialMediaSummaryCards
+              summary={summary}
+              prevSummary={prevSummary}
+              loading={summaryLoading}
+              activeImportStatus={appliedFilters.importStatus}
+              onSelectImportStatus={applyImportStatusFromCard}
+            />
+          </div>
+          {assigneeChipRows.length > 0 ? (
+            <SocialMediaAssigneeBreakdownTable
+              rows={assigneeChipRows}
+              total={summary.total || assigneeChipTotal}
+            />
+          ) : null}
+        </div>
 
         <div className="relative z-20 overflow-visible rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-sm sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -678,6 +591,64 @@ function LeadsManageBackLink({ hubHref }) {
       <ArrowLeft className="h-4 w-4" />
       Back to Leads Manage
     </Link>
+  );
+}
+
+function SocialMediaAssigneeBreakdownTable({ rows, total }) {
+  return (
+    <div className="w-full shrink-0 lg:w-auto lg:max-w-xs">
+      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-right sm:text-xs">
+        Leads by assignee
+      </p>
+      <div className="overflow-hidden rounded-xl border border-violet-100/80 bg-white/95 shadow-sm">
+        <div className="max-h-[min(13rem,42vh)] overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <table className="w-full table-fixed text-left text-xs">
+            <colgroup>
+              <col />
+              <col className="w-[30%]" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-violet-50/95 text-[10px] font-bold uppercase tracking-wide text-violet-900/80 shadow-[0_1px_0_0_rgba(0,0,0,0.06)]">
+              <tr>
+                <th className="px-2.5 py-2">Assignee</th>
+                <th className="px-2.5 py-2 text-right tabular-nums">Leads</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((row) => {
+                const value = String(row.assignedTo || "").trim();
+                const label = String(row.employeeName || value).trim();
+                const count = Number(row.leadCount ?? 0);
+                if (!value) return null;
+                return (
+                  <tr key={value} className="text-slate-800">
+                    <td className="truncate px-2.5 py-2" title={label}>
+                      {label}
+                    </td>
+                    <td className="px-2.5 py-2 text-right tabular-nums font-bold">
+                      {count.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <table className="w-full table-fixed border-t border-violet-200 text-left text-xs">
+          <colgroup>
+            <col />
+            <col className="w-[30%]" />
+          </colgroup>
+          <tfoot className="bg-violet-100/90 text-violet-950">
+            <tr>
+              <td className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-wide">Total</td>
+              <td className="px-2.5 py-2 text-right text-sm font-bold tabular-nums">
+                {Number(total || 0).toLocaleString("en-IN")}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
   );
 }
 

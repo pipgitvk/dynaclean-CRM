@@ -364,15 +364,8 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
             </div>
           </div>
 
-          <div className="mt-5 flex flex-col items-end gap-3">
-            <LeadsReassignAssignedToBreakdownCards
-              assignedFrom={appliedAssignedFrom}
-              rows={toRepCounts}
-              loading={toRepBreakdownLoading}
-              theme="emerald"
-              compact
-            />
-            <div className="flex flex-wrap items-stretch justify-end gap-3">
+          <div className="mt-5 flex w-full flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
+            <div className="flex flex-wrap items-stretch justify-start gap-3">
               <LeadsDetailTotalStat theme="emerald" label="Total re-assign" total={total} loading={loading} />
               <LeadsDetailTotalStat
                 theme="emeraldDark"
@@ -388,6 +381,14 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
                 href={noFollowupHref}
               />
             </div>
+            <LeadsReassignAssignedToBreakdownCards
+              assignedFrom={appliedAssignedFrom}
+              rows={toRepCounts}
+              loading={toRepBreakdownLoading}
+              theme="emerald"
+              compact
+              className="sm:ml-auto sm:shrink-0"
+            />
           </div>
 
           <LeadsFilterPanel theme="emerald">
