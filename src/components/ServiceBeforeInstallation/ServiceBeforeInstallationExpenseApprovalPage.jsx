@@ -1,6 +1,12 @@
 import { requireExpenseApprovalDashboard } from "@/lib/serviceBeforeInstallationAccess";
 import { getSessionPayload } from "@/lib/auth";
-import { fetchExpenseDashboardRows } from "@/lib/fetchExpenseDashboardRows";
+import { getDbConnection } from "@/lib/db";
+import {
+  fetchExpenseDashboardRows,
+  fetchServiceEngineerUsernames,
+  limitExpenseRowsToServiceEngineers,
+} from "@/lib/fetchExpenseDashboardRows";
+import { resolveExpenseViewerRole } from "@/lib/expenseViewerScope";
 import ServiceBeforeInstallationExpenseApprovalClient from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationExpenseApprovalClient";
 
 export const dynamic = "force-dynamic";
@@ -10,12 +16,17 @@ export default async function ServiceBeforeInstallationExpenseApprovalPage({
 }) {
   await requireExpenseApprovalDashboard(`/${dashboardBase}`);
   const payload = await getSessionPayload();
-  const role = payload?.role ?? "";
+  const role = resolveExpenseViewerRole(payload);
   const approverUsername = payload?.username ?? "";
 
   let rows = [];
+  let serviceEngineerUsernames = [];
   try {
     rows = await fetchExpenseDashboardRows({ viewerRole: role });
+    if (limitExpenseRowsToServiceEngineers(role)) {
+      const conn = await getDbConnection();
+      serviceEngineerUsernames = await fetchServiceEngineerUsernames(conn);
+    }
   } catch (err) {
     console.error("Expense approval dashboard fetch failed:", err);
     return (
@@ -31,6 +42,7 @@ export default async function ServiceBeforeInstallationExpenseApprovalPage({
       rows={rows}
       role={role}
       approverUsername={approverUsername}
+      serviceEngineerUsernames={serviceEngineerUsernames}
     />
   );
 }

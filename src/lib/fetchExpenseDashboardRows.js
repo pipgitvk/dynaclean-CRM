@@ -1,11 +1,7 @@
 import { getDbConnection } from "@/lib/db";
-import { normalizeRoleKey } from "@/lib/roleKeyUtils";
+import { limitExpenseRowsToServiceEngineers } from "@/lib/expenseViewerScope";
 
-/** SERVICE SUPPORT / SALES CUM BACKOFFICE — expense list only for service engineers */
-export function limitExpenseRowsToServiceEngineers(viewerRole) {
-  const key = normalizeRoleKey(viewerRole);
-  return key === "SERVICE SUPPORT" || key === "SALES CUM BACKOFFICE";
-}
+export { limitExpenseRowsToServiceEngineers };
 
 const EXPENSE_SERVICE_ENGINEER_ONLY_SQL = `
   AND EXISTS (
@@ -14,7 +10,8 @@ const EXPENSE_SERVICE_ENGINEER_ONLY_SQL = `
       AND UPPER(TRIM(COALESCE(r_eng.userRole, ''))) = 'SERVICE ENGINEER'
   )`;
 
-const EXPENSE_LIST_SQL = `
+const EXPENSE_LIST_SQL =
+ `
   SELECT e.ID, e.TravelDate, e.timestamp, e.attachments, e.travel_mode, e.train_class, e.ConveyanceMode,
          e.expense_status,
          e.FromLocation, e.Tolocation,
@@ -205,4 +202,18 @@ export async function fetchExpenseDashboardRows({ viewerRole } = {}) {
   }
   const [results] = await conn.execute(sql);
   return results;
+}
+
+/** Active internal service engineers (rep_list) — engineer filter dropdown. */
+export async function fetchServiceEngineerUsernames(conn) {
+  const [rows] = await conn.execute(
+    `SELECT TRIM(username) AS username
+     FROM rep_list
+     WHERE UPPER(TRIM(COALESCE(userRole, ''))) = 'SERVICE ENGINEER'
+       AND COALESCE(status, 1) = 1
+     ORDER BY username ASC`,
+  );
+  return (rows || [])
+    .map((r) => String(r.username || "").trim())
+    .filter(Boolean);
 }

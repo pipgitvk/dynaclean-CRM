@@ -39,6 +39,7 @@ import ExpenseSbiApprovalActions, {
   SBI_EXPENSE_ACTION_ROW_CLASS,
 } from "@/components/ServiceBeforeInstallation/ExpenseSbiApprovalActions";
 import { canProcessExpensePaymentRole } from "@/lib/roleKeyUtils";
+import { limitExpenseRowsToServiceEngineers } from "@/lib/expenseViewerScope";
 import {
   SBI_APPROVAL_STATUS_FILTER_OPTIONS,
   SBI_EXPENSE_MODE_OPTIONS,
@@ -282,11 +283,26 @@ export default function ExpenseTable({
   rows,
   role,
   approverUsername = "",
+  serviceEngineerUsernames = [],
   clickableSummaryCards = false,
   uiVariant = "default",
   initialSummaryBucket = "",
 }) {
   const isSbiUi = uiVariant === "sbi";
+  const restrictToServiceEngineers = limitExpenseRowsToServiceEngineers(role);
+
+  const tableRows = useMemo(() => {
+    if (!restrictToServiceEngineers) return rows;
+    if (!Array.isArray(serviceEngineerUsernames) || serviceEngineerUsernames.length === 0) {
+      return rows;
+    }
+    const allowed = new Set(
+      serviceEngineerUsernames.map((u) => String(u).trim().toLowerCase()).filter(Boolean),
+    );
+    return rows.filter((row) =>
+      allowed.has(String(row.username || "").trim().toLowerCase()),
+    );
+  }, [rows, restrictToServiceEngineers, serviceEngineerUsernames]);
   const showSbiApprovalActions =
     isSbiUi && canManageExpenseApproval(role);
   const searchParams = useSearchParams();
@@ -518,15 +534,27 @@ export default function ExpenseTable({
   };
 
   const employeePoolRows = clickableSummaryCards
-    ? rows.filter(rowMatchesSearchAndDate)
-    : rows.filter(rowMatchesTableContext);
+    ? tableRows.filter(rowMatchesSearchAndDate)
+    : tableRows.filter(rowMatchesTableContext);
 
-  const employees = Array.from(new Set(employeePoolRows.map((row) => row.username)))
-    .filter(Boolean)
-    .sort((a, b) => String(a).trim().localeCompare(String(b).trim()));
+  const employees = useMemo(() => {
+    const fromRows = Array.from(new Set(employeePoolRows.map((row) => row.username)))
+      .filter(Boolean)
+      .sort((a, b) => String(a).trim().localeCompare(String(b).trim()));
+    if (
+      restrictToServiceEngineers &&
+      Array.isArray(serviceEngineerUsernames) &&
+      serviceEngineerUsernames.length > 0
+    ) {
+      return [...serviceEngineerUsernames].sort((a, b) =>
+        String(a).trim().localeCompare(String(b).trim()),
+      );
+    }
+    return fromRows;
+  }, [employeePoolRows, restrictToServiceEngineers, serviceEngineerUsernames]);
 
   const employeeInactiveByUsername = new Map();
-  for (const row of rows) {
+  for (const row of tableRows) {
     const key = String(row.username || "").trim();
     if (!key) continue;
     if (isInactiveExpenseEmployee(row)) employeeInactiveByUsername.set(key, true);
@@ -546,7 +574,7 @@ export default function ExpenseTable({
     return true;
   };
 
-  const filteredRows = rows.filter((row) => {
+  const filteredRows = tableRows.filter((row) => {
     const matchesEmployee =
       !selectedEmployee ||
       String(row.username || "").trim() === String(selectedEmployee).trim();
@@ -626,7 +654,7 @@ export default function ExpenseTable({
   };
 
   const summaryRows = clickableSummaryCards
-    ? rows.filter((row) => {
+    ? tableRows.filter((row) => {
         const matchesEmployee =
           !selectedEmployee ||
           String(row.username || "").trim() === String(selectedEmployee).trim();
@@ -859,7 +887,12 @@ export default function ExpenseTable({
     isSbiUi ? (idx % 2 === 0 ? "bg-white" : "bg-slate-50/60") : "";
 
   const engineerColumnLabel = isSbiUi ? "Engineer Name" : "Username";
-  const allEngineersFilterLabel = isSbiUi ? "All Engineers" : "All Employees";
+  const allEngineersFilterLabel =
+    restrictToServiceEngineers && isSbiUi
+      ? "All service engineers"
+      : isSbiUi
+        ? "All Engineers"
+        : "All Employees";
   const travelFromColumnLabel = isSbiUi ? "Travel From" : "From";
   const travelToColumnLabel = isSbiUi ? "Travel To" : "To";
   const travelDateColumnLabel = isSbiUi ? "Date of Completion Task" : "Date";

@@ -10,6 +10,7 @@ export default function ServiceBeforeInstallationExpenseApprovalClient({
   rows,
   role,
   approverUsername = "",
+  serviceEngineerUsernames = [],
 }) {
   const searchParams = useSearchParams();
   const initialSummaryBucket = searchParams.get("bucket") || undefined;
@@ -49,6 +50,7 @@ export default function ServiceBeforeInstallationExpenseApprovalClient({
             rows={rows}
             role={role}
             approverUsername={approverUsername}
+            serviceEngineerUsernames={serviceEngineerUsernames}
             clickableSummaryCards
             uiVariant="sbi"
             initialSummaryBucket={initialSummaryBucket}

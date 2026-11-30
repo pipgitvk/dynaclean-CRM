@@ -5,8 +5,12 @@ import { getDbConnection } from "@/lib/db";
 import { DASHBOARD_MAP } from "@/components/Dashboards";
 import { getReportingManagerForEmployee } from "@/lib/reportingManager";
 import { countWarehouseDispatchPending } from "@/lib/warehouseDispatchPendingCount";
-import { countExpensePendingLinkedStatements } from "@/lib/fetchExpenseDashboardRows";
+import {
+  countExpensePendingLinkedStatements,
+  limitExpenseRowsToServiceEngineers,
+} from "@/lib/fetchExpenseDashboardRows";
 import { canAccessExpenseApprovalDashboard } from "@/lib/serviceBeforeInstallationAccess";
+import { resolveExpenseViewerRole } from "@/lib/expenseViewerScope";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret";
 
@@ -28,7 +32,7 @@ export default async function UserDashboardPage() {
     );
 
     const username = payload.username;
-    const role = payload.role;
+    const role = resolveExpenseViewerRole(payload);
 
     const connection = await getDbConnection();
 
@@ -100,7 +104,9 @@ export default async function UserDashboardPage() {
 
     let expensePendingLinkedStatements = 0;
     if (canAccessExpenseApprovalDashboard(role)) {
-      expensePendingLinkedStatements = await countExpensePendingLinkedStatements(connection);
+      expensePendingLinkedStatements = await countExpensePendingLinkedStatements(connection, {
+        serviceEngineersOnly: limitExpenseRowsToServiceEngineers(role),
+      });
     }
 
     return (
