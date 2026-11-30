@@ -35,15 +35,17 @@ export default function UpcomingInstallationReferenceIds({
   const quoteNumber = String(record?.quote_number || "").trim() || "—";
 
   const invoiceBody = (() => {
-    if (invoice === "—") return "—";
-    if (!clickableInvoiceOrder || !dashboardBase) return invoice;
+    if (invoice === "—") return <span className="ml-1 text-slate-500">—</span>;
+    if (!clickableInvoiceOrder || !dashboardBase) {
+      return <span className="ml-1 font-semibold text-blue-600">{invoice}</span>;
+    }
     if (invoiceFile) {
       return (
         <a
           href={`/uploads/${invoiceFile}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="ml-1 font-semibold text-violet-700 hover:underline"
+          className="ml-1 font-semibold text-blue-600 hover:underline"
         >
           {invoice}
         </a>
@@ -52,7 +54,7 @@ export default function UpcomingInstallationReferenceIds({
     return (
       <Link
         href={`/${dashboardBase}/invoices/${encodeURIComponent(invoiceNum)}`}
-        className="ml-1 font-semibold text-violet-700 hover:underline"
+        className="ml-1 font-semibold text-blue-600 hover:underline"
       >
         {invoice}
       </Link>
@@ -60,12 +62,14 @@ export default function UpcomingInstallationReferenceIds({
   })();
 
   const orderBody = (() => {
-    if (orderLabel === "—") return "—";
-    if (!clickableInvoiceOrder || !dashboardBase) return orderLabel;
+    if (orderLabel === "—") return <span className="ml-1 text-slate-500">—</span>;
+    if (!clickableInvoiceOrder || !dashboardBase) {
+      return <span className="ml-1 font-semibold text-green-600">{orderLabel}</span>;
+    }
     return (
       <Link
         href={`/${dashboardBase}/order/view/${encodeURIComponent(orderId)}`}
-        className="ml-1 font-semibold text-violet-700 hover:underline"
+        className="ml-1 font-semibold text-green-600 hover:underline"
       >
         {orderLabel}
       </Link>
@@ -79,13 +83,13 @@ export default function UpcomingInstallationReferenceIds({
       <div key={`${id}-${idx}`}>
         <Link
           href={`/${dashboardBase}/complete-service/${encodeURIComponent(id)}`}
-          className="font-semibold text-violet-700 hover:underline"
+          className="font-semibold text-orange-600 hover:underline"
         >
           {id}
         </Link>
       </div>
     ) : (
-      <div key={`${id}-${idx}`} className="font-semibold text-slate-800">
+      <div key={`${id}-${idx}`} className="font-semibold text-orange-600">
         {id}
       </div>
     );
@@ -95,13 +99,13 @@ export default function UpcomingInstallationReferenceIds({
       <div key={`${sn}-${idx}`}>
         <Link
           href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(sn)}`}
-          className="font-semibold text-violet-700 hover:underline"
+          className="font-mono font-semibold text-red-600 hover:underline"
         >
           {sn}
         </Link>
       </div>
     ) : (
-      <div key={`${sn}-${idx}`} className="font-mono text-slate-800">
+      <div key={`${sn}-${idx}`} className="font-mono font-semibold text-red-600">
         {sn}
       </div>
     );
@@ -140,7 +144,7 @@ export default function UpcomingInstallationReferenceIds({
               <span className="shrink-0">{serviceIdActions}</span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <span className="text-purple-600 font-bold">service_id:</span>
+              <span className="text-orange-600 font-bold">service_id:</span>
               {serviceIds.length === 0 ? (
                 <span className="ml-1">—</span>
               ) : (
@@ -163,11 +167,11 @@ export default function UpcomingInstallationReferenceIds({
           </div>
 
           <div>
-            <span className="text-amber-700 font-bold">S/N:</span>
+            <span className="text-red-600 font-bold">S/N:</span>
             {serials.length === 0 ? (
               <span className="ml-1">—</span>
             ) : (
-              <div className="mt-0.5 space-y-0.5 font-mono text-slate-800">
+              <div className="mt-0.5 space-y-0.5">
                 {visibleSerials.map((sn, idx) => renderSerialRow(sn, idx))}
                 {serialHidden > 0 ? (
                   <button
