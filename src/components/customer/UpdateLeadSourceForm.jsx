@@ -65,31 +65,41 @@ export default function UpdateLeadSourceForm({
     setStatusMessage("");
 
     try {
-      const requestBody = { service_lead_source: selectedServiceLeadSource };
+      const requestBody = {};
       const salesReassignAllowed =
         canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD");
       const nextLead = trimLeadSource(selectedLeadSource);
+      const salesChanged =
+        salesReassignAllowed && salesLeadSourcesDiffer(nextLead, currentLeadSource);
+      const nextService = trimLeadSource(selectedServiceLeadSource);
+      const prevService = trimLeadSource(initialData.service_lead_source);
+      const serviceChanged = nextService !== prevService;
+      const nextGem = trimLeadSource(selectedGemEmployee);
+      const prevGem = trimLeadSource(initialData.gem_lead_source);
+      const gemChanged =
+        canManageGemAssignment && nextGem !== prevGem;
 
-      if (salesReassignAllowed) {
+      if (salesChanged) {
         if (!nextLead) {
           setStatusMessage("❌ Please select a salesperson to assign.");
-          setIsUpdating(false);
-          return;
-        }
-        if (!salesLeadSourcesDiffer(nextLead, currentLeadSource)) {
-          setStatusMessage(
-            "❌ Choose a different salesperson — current lead source is already " +
-              (currentLeadSource || "—") +
-              ".",
-          );
           setIsUpdating(false);
           return;
         }
         requestBody.lead_source = nextLead;
       }
 
-      if (canManageGemAssignment) {
-        requestBody.gem_lead_source = selectedGemEmployee;
+      if (serviceChanged) {
+        requestBody.service_lead_source = nextService;
+      }
+
+      if (gemChanged) {
+        requestBody.gem_lead_source = nextGem;
+      }
+
+      if (!salesChanged && !serviceChanged && !gemChanged) {
+        setStatusMessage("❌ No change — pick a different sales, service, or GEM assignee.");
+        setIsUpdating(false);
+        return;
       }
 
       const response = await fetch(
@@ -143,9 +153,15 @@ export default function UpdateLeadSourceForm({
   return (
     <div className="space-y-6">
       <div className="bg-gray-50 p-4 rounded-md">
-        <p className="font-semibold text-lg mb-2">
+        <p className="font-semibold text-lg mb-1">
           Current Lead Source:{" "}
           <span className="font-normal">{currentLeadSource || "—"}</span>
+        </p>
+        <p className="text-sm text-gray-600">
+          Current Service Lead Source:{" "}
+          <span className="font-medium text-gray-800">
+            {trimLeadSource(selectedServiceLeadSource) || "—"}
+          </span>
         </p>
       </div>
 

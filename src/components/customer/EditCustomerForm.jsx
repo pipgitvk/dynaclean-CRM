@@ -97,9 +97,28 @@ export default function EditCustomerForm({ initialData, userRole, dashboardBase 
     if (!leadSelect && !serviceSelect && !gemSelect) return true;
 
     const requestBody = {};
-    if (leadSelect) requestBody.lead_source = String(leadSelect.value || "").trim();
-    if (serviceSelect) requestBody.service_lead_source = serviceSelect.value;
-    if (gemSelect) requestBody.gem_lead_source = gemSelect.value;
+    const currentSales = String(initialData?.lead_source || "").replace(/\s+/g, " ").trim();
+    const nextSales = leadSelect
+      ? String(leadSelect.value || "").replace(/\s+/g, " ").trim()
+      : "";
+    if (leadSelect && nextSales && nextSales.toLowerCase() !== currentSales.toLowerCase()) {
+      requestBody.lead_source = nextSales;
+    }
+    const currentService = String(initialData?.service_lead_source || "").replace(/\s+/g, " ").trim();
+    const nextService = serviceSelect
+      ? String(serviceSelect.value || "").replace(/\s+/g, " ").trim()
+      : "";
+    if (serviceSelect && nextService !== currentService) {
+      requestBody.service_lead_source = nextService;
+    }
+    const currentGem = String(initialData?.gem_lead_source || "").replace(/\s+/g, " ").trim();
+    const nextGem = gemSelect
+      ? String(gemSelect.value || "").replace(/\s+/g, " ").trim()
+      : "";
+    if (gemSelect && nextGem !== currentGem) {
+      requestBody.gem_lead_source = nextGem;
+    }
+    if (Object.keys(requestBody).length === 0) return true;
 
     const patchRes = await fetch(`/api/customers/${data.customer_id}`, {
       method: "PATCH",

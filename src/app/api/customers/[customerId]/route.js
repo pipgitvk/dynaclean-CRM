@@ -131,7 +131,7 @@ export async function PATCH(request, { params }) {
     if (serviceLeadSourceColumn && service_lead_source !== undefined && canUpdateAllLeadFields) {
       const nextService =
         service_lead_source === "" ? null : String(service_lead_source || "").trim() || null;
-      const prevService = prev.service_lead_source ? String(prev.service_lead_source).trim() : null;
+      const prevService = String(prev.service_lead_source || "").trim() || null;
       if (nextService !== prevService) {
         await conn.execute(
           `UPDATE customers SET service_lead_source = ? WHERE customer_id = ?`,
@@ -167,7 +167,7 @@ export async function PATCH(request, { params }) {
 
     if (gemLeadSourceColumn && gem_lead_source !== undefined && canUpdateAllLeadFields) {
       const nextGem = gem_lead_source === "" ? null : String(gem_lead_source || "").trim() || null;
-      const prevGem = prev.gem_lead_source ? String(prev.gem_lead_source).trim() : null;
+      const prevGem = String(prev.gem_lead_source || "").trim() || null;
       if (nextGem !== prevGem) {
         await conn.execute(`UPDATE customers SET gem_lead_source = ? WHERE customer_id = ?`, [
           nextGem,
@@ -202,7 +202,7 @@ export async function PATCH(request, { params }) {
     } else if (isServiceUser && serviceLeadSourceColumn && service_lead_source !== undefined) {
       const nextService =
         service_lead_source === "" ? null : String(service_lead_source || "").trim() || null;
-      const prevService = prev.service_lead_source ? String(prev.service_lead_source).trim() : null;
+      const prevService = String(prev.service_lead_source || "").trim() || null;
       if (nextService !== prevService) {
         await conn.execute(
           `UPDATE customers SET service_lead_source = ? WHERE customer_id = ?`,

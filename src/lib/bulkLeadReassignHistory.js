@@ -34,6 +34,10 @@ function normalizeRepName(value) {
   return t;
 }
 
+function assignedToForHistory(value) {
+  return normalizeRepName(value) || "Unassigned";
+}
+
 export function parseReassignNote(notes) {
   const s = String(notes || "").replace(/\s+/g, " ").trim();
   if (!s) return null;
@@ -223,6 +227,8 @@ async function insertStintRow(
   },
 ) {
   const assignedByValue = assignedBy || "admin";
+  const assignedToValue = assignedToForHistory(assignedTo);
+  const assignedFromValue = normalizeRepName(assignedFrom);
   const safeValidFrom = coalesceValidFrom(validFrom, followupTimeStamp) || validFrom;
   const safeValidTo =
     validTo == null || validTo === ""
@@ -242,9 +248,9 @@ async function insertStintRow(
       snapshot.company_name,
       snapshot.address,
       snapshot.phone,
-      assignedTo,
-      assignedTo,
-      assignedFrom,
+      assignedToValue,
+      assignedToValue,
+      assignedFromValue,
       assignedByValue,
       leadType,
       safeValidFrom,
