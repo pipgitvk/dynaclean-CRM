@@ -142,6 +142,16 @@ function persistOpenInstallationBucket(bucket) {
   return v;
 }
 
+/** Hide quote; invoice + order links in reference column. */
+const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set(["completed", "delivery_pending"]);
+
+function openInstallationUsesCompactRefs(segment, bucket) {
+  return (
+    segment === "open-installation" &&
+    OPEN_INSTALLATION_COMPACT_REF_BUCKETS.has(String(bucket || "").trim())
+  );
+}
+
 function stickyOpenInstallationBucket(preferred) {
   return (
     normalizeOpenInstallationBucket(preferred) ||
@@ -2067,7 +2077,9 @@ function OpenInstallationRows({
   onOpenInstallationRowPatch,
   ProductFollowupIcons,
   segment = "",
+  openInstallationBucket = "",
 }) {
+  const compactRefs = openInstallationUsesCompactRefs(segment, openInstallationBucket);
   return rows.map((row, idx) => {
     const productCount = parseOpenInstallationDispatchItems(row.model, row.name).length;
     const useCompactViewMore =
@@ -2090,6 +2102,8 @@ function OpenInstallationRows({
             record={row}
             dashboardBase={dashboardBase}
             hideServiceAndSerialLists={useCompactViewMore}
+            hideQuote={compactRefs}
+            clickableInvoiceOrder={compactRefs}
           />
         </td>
         <td className="px-4 py-3.5 align-top">
@@ -2191,7 +2205,11 @@ function ServiceRecordTableHead({ dateLabel }) {
   );
 }
 
-function TableHead({ segment, openCompletionsBucket = "" }) {
+function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket = "" }) {
+  const openInstallationRefsCompact = openInstallationUsesCompactRefs(
+    segment,
+    openInstallationBucket,
+  );
   const showOpenCompletionsGoogleFeedback =
     segment === "open-completions" &&
     openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket);
@@ -2202,7 +2220,9 @@ function TableHead({ segment, openCompletionsBucket = "" }) {
       <tr>
         <th className={th}>#</th>
         <th className={th}>Dispatch Date</th>
-        <th className={th}>Inv | Ord | Quote | Ser | S/N</th>
+        <th className={th}>
+          {openInstallationRefsCompact ? "Inv | Ord | Ser | S/N" : "Inv | Ord | Quote | Ser | S/N"}
+        </th>
         <th className={th}>Company / State · Delivery</th>
         <th className={th}>Contact Person · Contact No</th>
         <th className={th}>Sales Person</th>
@@ -2305,6 +2325,7 @@ function TableBody({
   onServiceHistory,
   ProductFollowupIcons,
   openCompletionsBucket = "",
+  openInstallationBucket = "",
 }) {
   const showOpenCompletionsGoogleFeedback =
     segment === "open-completions" &&
@@ -2320,6 +2341,7 @@ function TableBody({
         onOpenInstallationRowPatch={onOpenInstallationRowPatch}
         ProductFollowupIcons={ProductFollowupIcons}
         segment={segment}
+        openInstallationBucket={openInstallationBucket}
       />
     );
   }
@@ -3823,6 +3845,7 @@ export default function ServiceBeforeInstallationDetailClient({
     : Math.max(1, Math.ceil((pagination.total || 0) / pageSize));
   const pageWindow = useMemo(() => buildPageWindow(page, totalPages), [page, totalPages]);
   const openCompletionsBucket = appliedFilters.openCompletionsBucket || "";
+  const openInstallationBucket = String(appliedFilters.openInstallationBucket || "").trim();
   const colSpan = colSpanForSegment(segment, openCompletionsBucket);
 
   const handleOpenInstallationRowPatch = useCallback((patchedRow) => {
@@ -4311,6 +4334,7 @@ export default function ServiceBeforeInstallationDetailClient({
                 <TableHead
                   segment={segment}
                   openCompletionsBucket={openCompletionsBucket}
+                  openInstallationBucket={openInstallationBucket}
                 />
               </thead>
               <tbody className="divide-y divide-slate-100/90">
@@ -4339,6 +4363,7 @@ export default function ServiceBeforeInstallationDetailClient({
                     pageSize={pageSize}
                     userRole={userRole}
                     openCompletionsBucket={openCompletionsBucket}
+                    openInstallationBucket={openInstallationBucket}
                     onOpenInstallationRowPatch={handleOpenInstallationRowPatch}
                     onOpenCompletionsRowPatch={handleOpenCompletionsRowPatch}
                     onMachineFollowUp={openMachineFollowUp}

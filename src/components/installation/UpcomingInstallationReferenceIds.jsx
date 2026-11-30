@@ -18,13 +18,59 @@ export default function UpcomingInstallationReferenceIds({
   dashboardBase = "",
   /** When true, only invoice + order — no service ID / serial lists in the table. */
   hideServiceAndSerialLists = false,
+  hideQuote = false,
+  /** Completed installation table — invoice # / order id open order & invoice views. */
+  clickableInvoiceOrder = false,
 }) {
   const [servicesModalOpen, setServicesModalOpen] = useState(false);
   const [serialModalOpen, setSerialModalOpen] = useState(false);
 
-  const invoice = record?.invoice_number?.trim() || "—";
-  const orderId = record?.order_id ?? "—";
+  const invoiceNum = String(record?.invoice_number || "").trim();
+  const invoiceFile = String(record?.invoice_file || "").trim();
+  const invoice = invoiceNum || "—";
+  const orderIdRaw = record?.order_id;
+  const orderId =
+    orderIdRaw != null && String(orderIdRaw).trim() !== "" ? String(orderIdRaw).trim() : "";
+  const orderLabel = orderId || "—";
   const quoteNumber = String(record?.quote_number || "").trim() || "—";
+
+  const invoiceBody = (() => {
+    if (invoice === "—") return "—";
+    if (!clickableInvoiceOrder || !dashboardBase) return invoice;
+    if (invoiceFile) {
+      return (
+        <a
+          href={`/uploads/${invoiceFile}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ml-1 font-semibold text-violet-700 hover:underline"
+        >
+          {invoice}
+        </a>
+      );
+    }
+    return (
+      <Link
+        href={`/${dashboardBase}/invoices/${encodeURIComponent(invoiceNum)}`}
+        className="ml-1 font-semibold text-violet-700 hover:underline"
+      >
+        {invoice}
+      </Link>
+    );
+  })();
+
+  const orderBody = (() => {
+    if (orderLabel === "—") return "—";
+    if (!clickableInvoiceOrder || !dashboardBase) return orderLabel;
+    return (
+      <Link
+        href={`/${dashboardBase}/order/view/${encodeURIComponent(orderId)}`}
+        className="ml-1 font-semibold text-violet-700 hover:underline"
+      >
+        {orderLabel}
+      </Link>
+    );
+  })();
   const serviceIds = listUpcomingInstallationServiceIds(record);
   const serials = listOpenInstallationSerialNumbers(record);
 
@@ -61,14 +107,16 @@ export default function UpcomingInstallationReferenceIds({
   return (
     <div className={`space-y-1 text-xs ${className}`}>
       <div>
-        <span className="text-blue-600 font-bold">Inv:</span> {invoice}
+        <span className="text-blue-600 font-bold">Inv:</span> {invoiceBody}
       </div>
       <div>
-        <span className="text-green-600 font-bold">Ord:</span> {orderId}
+        <span className="text-green-600 font-bold">Ord:</span> {orderBody}
       </div>
-      <div>
-        <span className="text-cyan-700 font-bold">Quote:</span> {quoteNumber}
-      </div>
+      {hideQuote ? null : (
+        <div>
+          <span className="text-cyan-700 font-bold">Quote:</span> {quoteNumber}
+        </div>
+      )}
       {hideServiceAndSerialLists ? null : (
         <>
           <div className="flex flex-wrap items-start gap-1.5">
