@@ -90,6 +90,22 @@ export default function UpcomingInstallationReferenceIds({
       </div>
     );
 
+  const renderSerialRow = (sn, idx) =>
+    dashboardBase ? (
+      <div key={`${sn}-${idx}`}>
+        <Link
+          href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(sn)}`}
+          className="font-semibold text-violet-700 hover:underline"
+        >
+          {sn}
+        </Link>
+      </div>
+    ) : (
+      <div key={`${sn}-${idx}`} className="font-mono text-slate-800">
+        {sn}
+      </div>
+    );
+
   const visibleServiceIds =
     serviceIds.length > LIST_PREVIEW_COUNT
       ? serviceIds.slice(0, LIST_PREVIEW_COUNT)
@@ -124,7 +140,7 @@ export default function UpcomingInstallationReferenceIds({
               <span className="shrink-0">{serviceIdActions}</span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <span className="text-purple-600 font-bold">Ser:</span>
+              <span className="text-purple-600 font-bold">service_id:</span>
               {serviceIds.length === 0 ? (
                 <span className="ml-1">—</span>
               ) : (
@@ -152,9 +168,7 @@ export default function UpcomingInstallationReferenceIds({
               <span className="ml-1">—</span>
             ) : (
               <div className="mt-0.5 space-y-0.5 font-mono text-slate-800">
-                {visibleSerials.map((sn, idx) => (
-                  <div key={`${sn}-${idx}`}>{sn}</div>
-                ))}
+                {visibleSerials.map((sn, idx) => renderSerialRow(sn, idx))}
                 {serialHidden > 0 ? (
                   <button
                     type="button"

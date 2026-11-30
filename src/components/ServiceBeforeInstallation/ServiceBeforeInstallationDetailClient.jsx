@@ -143,7 +143,11 @@ function persistOpenInstallationBucket(bucket) {
 }
 
 /** Hide quote; invoice + order links in reference column. */
-const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set(["completed", "delivery_pending"]);
+const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set([
+  "completed",
+  "delivered_pending",
+  "delivery_pending",
+]);
 
 function openInstallationUsesCompactRefs(segment, bucket) {
   return (
@@ -941,7 +945,7 @@ function exportRowsCsv(rows, segment) {
     ],
     "open-installation": [
       "Dispatch Date",
-      "Inv | Ord | Quote | Ser | S/N",
+      "Inv | Ord | Quote | service_id | S/N",
       "Company / State · Delivery",
       "Contact Person · Contact No",
       "Sales Person",
@@ -954,7 +958,7 @@ function exportRowsCsv(rows, segment) {
     ],
     "overdue-delayed-installation": [
       "Dispatch Date",
-      "Inv | Ord | Quote | Ser | S/N",
+      "Inv | Ord | Quote | service_id | S/N",
       "Company / State · Delivery",
       "Contact Person · Contact No",
       "Sales Person",
@@ -2221,7 +2225,9 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
         <th className={th}>#</th>
         <th className={th}>Dispatch Date</th>
         <th className={th}>
-          {openInstallationRefsCompact ? "Inv | Ord | Ser | S/N" : "Inv | Ord | Quote | Ser | S/N"}
+          {openInstallationRefsCompact
+            ? "Inv | Ord | service_id | S/N"
+            : "Inv | Ord | Quote | service_id | S/N"}
         </th>
         <th className={th}>Company / State · Delivery</th>
         <th className={th}>Contact Person · Contact No</th>

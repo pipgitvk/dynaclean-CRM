@@ -431,7 +431,7 @@ export default function UpcomingInstallationsClient({
           <table className="w-full text-sm table-auto border-collapse">
             <thead className="bg-gray-800 text-white">
               <tr>
-                <th className="p-3">Inv | Ord | Ser | S/N</th>
+                <th className="p-3">Inv | Ord | service_id | S/N</th>
                 <th className="p-3">Products</th>
                 <th className="p-3">Delivery Address</th>
                 <th className="p-3">Company</th>
