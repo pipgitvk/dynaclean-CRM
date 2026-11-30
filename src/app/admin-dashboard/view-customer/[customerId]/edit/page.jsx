@@ -7,6 +7,7 @@ import { ensureCustomerNotesLanguageColumn } from "@/lib/ensureCustomerNotesLang
 import { headers } from "next/headers";
 import { isDashboardEmbedPage } from "@/lib/dashboardEmbed";
 import ViewCustomerSubpageBack from "@/components/Customers/ViewCustomerSubpageBack";
+import { fetchSalesLeadSourceOptions } from "@/lib/salesLeadSourceOptions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +29,9 @@ export default async function EditCustomerPage({ params, searchParams }) {
       c.tags,
       c.status,
       c.phone,
-      c.lead_source,
-      c.service_lead_source,
-      c.gem_lead_source,
+      TRIM(c.lead_source) AS lead_source,
+      TRIM(c.service_lead_source) AS service_lead_source,
+      TRIM(c.gem_lead_source) AS gem_lead_source,
       c.stage,
       c.company,
       c.address,
@@ -43,22 +44,14 @@ export default async function EditCustomerPage({ params, searchParams }) {
   const customerData = rows[0] || {};
   console.log("Edit customer page - initial data:", customerData);
 
-  const [leadSourceRows] = await conn.execute(
-    `SELECT DISTINCT c.lead_source FROM customers c 
-     LEFT JOIN rep_list r ON c.lead_source = r.username 
-     WHERE c.lead_source IS NOT NULL 
-     AND r.status = 1
-     UNION
-     SELECT username as lead_source FROM rep_list WHERE userRole = 'SALES CUM BACKOFFICE' AND status = 1
-     ORDER BY lead_source ASC`
-  );
+  const leadSources = await fetchSalesLeadSourceOptions(conn, [customerData.lead_source]);
   // Fetch employees with SERVICE HEAD or SERVICE SUPPORT roles
   let serviceEmployees = [];
   try {
     const [employeeRows] = await conn.execute(
       `SELECT username FROM rep_list WHERE userRole IN ('SERVICE HEAD', 'SERVICE SUPPORT') AND status = 1 ORDER BY username ASC`
     );
-    serviceEmployees = employeeRows.map(row => row.username);
+    serviceEmployees = employeeRows.map((row) => String(row.username || "").replace(/\s+/g, " ").trim()).filter(Boolean);
   } catch (error) {
     console.error('Error fetching service employees:', error);
   }
@@ -69,7 +62,7 @@ export default async function EditCustomerPage({ params, searchParams }) {
     const [gemEmployeeRows] = await conn.execute(
       `SELECT username FROM rep_list WHERE userRole = 'GEM' AND status = 1 ORDER BY username ASC`
     );
-    gemEmployees = gemEmployeeRows.map(row => row.username);
+    gemEmployees = gemEmployeeRows.map((row) => String(row.username || "").replace(/\s+/g, " ").trim()).filter(Boolean);
   } catch (error) {
     console.error('Error fetching GEM employees:', error);
   }
@@ -82,8 +75,6 @@ export default async function EditCustomerPage({ params, searchParams }) {
       </div>
     );
   }
-
-  const leadSources = leadSourceRows.map((row) => row.lead_source);
 
   return (
     <div
@@ -102,7 +93,7 @@ export default async function EditCustomerPage({ params, searchParams }) {
           Edit Customere #{customerId}
         </h1>
       ) : null}
-      <UpdateLeadSourceForm initialData={customerData} leadSources={leadSources} serviceEmployees={serviceEmployees} gemEmployees={gemEmployees} userRole={userRole} />
+      <UpdateLeadSourceForm initialData={customerData} leadSources={leadSources} serviceEmployees={serviceEmployees} gemEmployees={gemEmployees} userRole={userRole} dashboardBase="admin-dashboard" />
       <EditCustomerForm initialData={customerData} userRole={userRole} dashboardBase="admin-dashboard" />
     </div>
   );

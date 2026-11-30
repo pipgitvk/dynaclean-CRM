@@ -1,6 +1,7 @@
 import { getDbConnection } from "@/lib/db";
 import EditCustomerForm from "@/components/customer/EditCustomerForm";
 import ViewCustomerSubpageBack from "@/components/Customers/ViewCustomerSubpageBack";
+import { fetchSalesLeadSourceOptions } from "@/lib/salesLeadSourceOptions";
 import UpdateLeadSourceForm from "@/components/customer/UpdateLeadSourceForm";
 import { getSessionPayload } from "@/lib/auth";
 import { latestFollowupNotesLanguageSelectSql } from "@/lib/customerFollowupNotesLanguage";
@@ -29,9 +30,9 @@ export default async function EditCustomerPage({ params }) {
       c.stage,
       c.company,
       c.address,
-      c.lead_source,
-      c.service_lead_source,
-      c.gem_lead_source,
+      TRIM(c.lead_source) AS lead_source,
+      TRIM(c.service_lead_source) AS service_lead_source,
+      TRIM(c.gem_lead_source) AS gem_lead_source,
       ${latestFollowupNotesLanguageSelectSql}
     FROM customers c
     WHERE c.customer_id = ?`,
@@ -40,22 +41,14 @@ export default async function EditCustomerPage({ params }) {
   const customerData = rows[0] || {};
   console.log("Edit customer page - initial data:", customerData);
 
-  const [leadSourceRows] = await conn.execute(
-    `SELECT DISTINCT c.lead_source FROM customers c 
-     LEFT JOIN rep_list r ON c.lead_source = r.username 
-     WHERE c.lead_source IS NOT NULL 
-     AND r.status = 1
-     UNION
-     SELECT username as lead_source FROM rep_list WHERE userRole = 'SALES CUM BACKOFFICE' AND status = 1
-     ORDER BY lead_source ASC`
-  );
+  const leadSources = await fetchSalesLeadSourceOptions(conn, [customerData.lead_source]);
   // Fetch employees with SERVICE HEAD or SERVICE SUPPORT roles
   let serviceEmployees = [];
   try {
     const [employeeRows] = await conn.execute(
       `SELECT username FROM rep_list WHERE userRole IN ('SERVICE HEAD', 'SERVICE SUPPORT') AND status = 1 ORDER BY username ASC`
     );
-    serviceEmployees = employeeRows.map(row => row.username);
+    serviceEmployees = employeeRows.map((row) => String(row.username || "").replace(/\s+/g, " ").trim()).filter(Boolean);
   } catch (error) {
     console.error('Error fetching service employees:', error);
   }
@@ -65,7 +58,7 @@ export default async function EditCustomerPage({ params }) {
     const [gemEmployeeRows] = await conn.execute(
       `SELECT username FROM rep_list WHERE userRole = 'GEM' AND status = 1 ORDER BY username ASC`
     );
-    gemEmployees = gemEmployeeRows.map((row) => row.username);
+    gemEmployees = gemEmployeeRows.map((row) => String(row.username || "").replace(/\s+/g, " ").trim()).filter(Boolean);
   } catch (error) {
     console.error("Error fetching GEM employees:", error);
   }
@@ -79,8 +72,6 @@ export default async function EditCustomerPage({ params }) {
     );
   }
 
-  const leadSources = leadSourceRows.map((row) => row.lead_source);
-
   return (
     <div className="max-w-xl mx-auto mt-10 p-6 bg-white shadow-lg rounded-lg text-gray-700">
       <ViewCustomerSubpageBack
@@ -90,7 +81,7 @@ export default async function EditCustomerPage({ params }) {
       <h1 className="text-2xl font-bold mb-6 text-center text-blue-700">
         Edit Customer #{customerId}
       </h1>
-      <UpdateLeadSourceForm initialData={customerData} leadSources={leadSources} serviceEmployees={serviceEmployees} gemEmployees={gemEmployees} userRole={userRole} />
+      <UpdateLeadSourceForm initialData={customerData} leadSources={leadSources} serviceEmployees={serviceEmployees} gemEmployees={gemEmployees} userRole={userRole} dashboardBase="user-dashboard" />
       <EditCustomerForm initialData={customerData} userRole={userRole} />
     </div>
   );

@@ -1,12 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { canManageCustomerLeadReassignRole, normalizeRoleKey } from "@/lib/roleKeyUtils";
+import { salesLeadSourcesDiffer, trimSalesUsername } from "@/lib/salesLeadSourceOptions";
+import { withEmbedQuery } from "@/lib/dashboardEmbed";
 
-export default function UpdateLeadSourceForm({ initialData, leadSources, serviceEmployees = [], gemEmployees = [], userRole }) {
+function trimLeadSource(value) {
+  return trimSalesUsername(value);
+}
+
+export default function UpdateLeadSourceForm({
+  initialData,
+  leadSources,
+  serviceEmployees = [],
+  gemEmployees = [],
+  userRole,
+  dashboardBase = "admin-dashboard",
+}) {
   const router = useRouter();
+  const [currentLeadSource, setCurrentLeadSource] = useState(
+    trimLeadSource(initialData.lead_source),
+  );
   const [selectedLeadSource, setSelectedLeadSource] = useState(
-    initialData.lead_source || ""
+    trimLeadSource(initialData.lead_source),
   );
   const [selectedServiceLeadSource, setSelectedServiceLeadSource] = useState(
     initialData.service_lead_source || ""
@@ -17,15 +34,30 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
   const [isUpdating, setIsUpdating] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
-  const isSalesCumBackoffice = userRole === "SALES CUM BACKOFFICE";
+  useEffect(() => {
+    const next = trimLeadSource(initialData.lead_source);
+    setCurrentLeadSource(next);
+    setSelectedLeadSource(next);
+  }, [initialData.customer_id, initialData.lead_source]);
+
+  useEffect(() => {
+    setSelectedServiceLeadSource(initialData.service_lead_source || "");
+  }, [initialData.service_lead_source]);
+
+  useEffect(() => {
+    setSelectedGemEmployee(initialData.gem_lead_source || "");
+  }, [initialData.gem_lead_source]);
+
+  const roleKey = normalizeRoleKey(userRole);
+  const canReassignLeads = canManageCustomerLeadReassignRole(userRole);
+  const isSalesCumBackoffice = roleKey === "SALES CUM BACKOFFICE";
   const canManageGemAssignment =
-    userRole === "SUPERADMIN" || userRole === "EA" || isSalesCumBackoffice;
+    canReassignLeads || roleKey === "EA";
   const canManageServiceLeadSource =
-    userRole === "SUPERADMIN" ||
-    userRole === "SERVICE SUPPORT" ||
-    userRole === "SERVICE HEAD" ||
-    userRole === "EA" ||
-    isSalesCumBackoffice;
+    canReassignLeads ||
+    roleKey === "SERVICE SUPPORT" ||
+    roleKey === "SERVICE HEAD" ||
+    roleKey === "EA";
 
   const handleUpdate = async (e) => {
     e.preventDefault();
@@ -34,8 +66,26 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
 
     try {
       const requestBody = { service_lead_source: selectedServiceLeadSource };
-      if (!(userRole === "SERVICE SUPPORT" || userRole === "SERVICE HEAD")) {
-        requestBody.lead_source = selectedLeadSource;
+      const salesReassignAllowed =
+        canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD");
+      const nextLead = trimLeadSource(selectedLeadSource);
+
+      if (salesReassignAllowed) {
+        if (!nextLead) {
+          setStatusMessage("❌ Please select a salesperson to assign.");
+          setIsUpdating(false);
+          return;
+        }
+        if (!salesLeadSourcesDiffer(nextLead, currentLeadSource)) {
+          setStatusMessage(
+            "❌ Choose a different salesperson — current lead source is already " +
+              (currentLeadSource || "—") +
+              ".",
+          );
+          setIsUpdating(false);
+          return;
+        }
+        requestBody.lead_source = nextLead;
       }
 
       if (canManageGemAssignment) {
@@ -56,7 +106,25 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
       const result = await response.json();
 
       if (response.ok) {
+        const savedLead =
+          result.customer?.lead_source ??
+          (requestBody.lead_source !== undefined ? requestBody.lead_source : currentLeadSource);
+        if (savedLead !== undefined) {
+          const trimmed = trimLeadSource(savedLead);
+          setCurrentLeadSource(trimmed);
+          setSelectedLeadSource(trimmed);
+        }
+        if (result.customer?.service_lead_source !== undefined) {
+          setSelectedServiceLeadSource(result.customer.service_lead_source || "");
+        }
+        if (result.customer?.gem_lead_source !== undefined) {
+          setSelectedGemEmployee(result.customer.gem_lead_source || "");
+        }
         setStatusMessage("✅ Lead source updated successfully!");
+        const viewPath = `/${dashboardBase}/view-customer/${initialData.customer_id}`;
+        const inEmbed =
+          typeof window !== "undefined" && window.self !== window.top;
+        router.push(inEmbed ? withEmbedQuery(viewPath) : viewPath);
         router.refresh();
       } else {
         setStatusMessage(
@@ -77,13 +145,13 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
       <div className="bg-gray-50 p-4 rounded-md">
         <p className="font-semibold text-lg mb-2">
           Current Lead Source:{" "}
-          <span className="font-normal">{initialData.lead_source}</span>
+          <span className="font-normal">{currentLeadSource || "—"}</span>
         </p>
       </div>
 
       <form onSubmit={handleUpdate} className="space-y-4">
         <>
-          {!(userRole === "SERVICE SUPPORT" || userRole === "SERVICE HEAD") && (
+          {canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD") && (
             <div>
               <label
                 htmlFor="lead_source_select"
@@ -95,11 +163,18 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
                 id="lead_source_select"
                 name="lead_source"
                 value={selectedLeadSource}
-                onChange={(e) => setSelectedLeadSource(e.target.value)}
-                className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md"
+                onChange={(e) => setSelectedLeadSource(trimLeadSource(e.target.value))}
+                className="mt-1 block w-full rounded-md border border-gray-300 py-2 pl-3 pr-10 text-base focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
               >
-                {leadSources.map((source, index) => (
-                  <option key={index} value={source}>
+                <option value="">Select salesperson</option>
+                {Array.from(
+                  new Set(
+                    [...(leadSources || []), currentLeadSource, selectedLeadSource]
+                      .map(trimLeadSource)
+                      .filter(Boolean),
+                  ),
+                ).map((source) => (
+                  <option key={source} value={source}>
                     {source}
                   </option>
                 ))}
@@ -167,7 +242,7 @@ export default function UpdateLeadSourceForm({ initialData, leadSources, service
                 : "bg-blue-600 hover:bg-blue-700"
             }`}
           >
-            {isUpdating ? "Saving..." : "Save New Lead Source"}
+            {isUpdating ? "Saving..." : "Save lead source"}
           </button>
         </div>
       </form>

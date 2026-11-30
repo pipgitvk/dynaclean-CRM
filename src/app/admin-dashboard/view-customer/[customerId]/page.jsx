@@ -282,7 +282,7 @@ export default async function CustomerPage({ params, searchParams }) {
       <div>
         <dt className="text-sm font-medium text-gray-500">Lead Source</dt>
         <dd className="mt-1 text-gray-800">
-          {customer.lead_source || "-"}
+          {String(customer.lead_source || "").trim() || "-"}
         </dd>
       </div>
 

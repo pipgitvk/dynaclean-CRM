@@ -90,24 +90,57 @@ export default function EditCustomerForm({ initialData, userRole, dashboardBase 
     setTagsFilter("");
   };
 
+  const persistLeadSourceFromSelects = async () => {
+    const leadSelect = document.getElementById("lead_source_select");
+    const serviceSelect = document.getElementById("service_lead_source_select");
+    const gemSelect = document.getElementById("gem_employee_select");
+    if (!leadSelect && !serviceSelect && !gemSelect) return true;
+
+    const requestBody = {};
+    if (leadSelect) requestBody.lead_source = String(leadSelect.value || "").trim();
+    if (serviceSelect) requestBody.service_lead_source = serviceSelect.value;
+    if (gemSelect) requestBody.gem_lead_source = gemSelect.value;
+
+    const patchRes = await fetch(`/api/customers/${data.customer_id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(requestBody),
+    });
+    const patchJson = await patchRes.json().catch(() => ({}));
+    if (patchRes.ok) return true;
+    const msg = String(patchJson.error || "");
+    if (/no change/i.test(msg)) return true;
+    toast.error(msg || "Failed to update lead source.");
+    return false;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    const res = await fetch("/api/customer/update", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    setSaving(false);
-    if (res.ok) {
-      toast.success("Customer updated successfully!");
-      const viewPath = `/${dashboardBase}/view-customer/${data.customer_id}`;
-      const inEmbed =
-        searchParams.get("embed") === "1" ||
-        (typeof window !== "undefined" && window.self !== window.top);
-      router.push(inEmbed ? withEmbedQuery(viewPath) : viewPath);
-    } else {
+    try {
+      const leadOk = await persistLeadSourceFromSelects();
+      if (!leadOk) return;
+
+      const res = await fetch("/api/customer/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (res.ok) {
+        toast.success("Customer updated successfully!");
+        const viewPath = `/${dashboardBase}/view-customer/${data.customer_id}`;
+        const inEmbed =
+          searchParams.get("embed") === "1" ||
+          (typeof window !== "undefined" && window.self !== window.top);
+        router.push(inEmbed ? withEmbedQuery(viewPath) : viewPath);
+      } else {
+        toast.error("Failed to update customer.");
+      }
+    } catch (err) {
+      console.error("Failed to update customer:", err);
       toast.error("Failed to update customer.");
+    } finally {
+      setSaving(false);
     }
   };
 

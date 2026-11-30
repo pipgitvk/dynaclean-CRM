@@ -91,3 +91,16 @@ export function canListAllCreditNotesRole(role) {
   if (isSuperAdminRoleKey(k)) return true;
   return /\bACCOUNTANT\b/.test(k) || k === "ACCOUNTANT";
 }
+
+/** Edit customer → reassign sales / service / GEM lead source (customer PATCH). */
+export function canManageCustomerLeadReassignRole(role) {
+  const k = normalizeRoleKey(role);
+  if (isSuperAdminRoleKey(k)) return true;
+  return (
+    k === "ADMIN" ||
+    k === "DIRECTOR" ||
+    k === "EA" ||
+    k === "SALES CUM BACKOFFICE" ||
+    k === "SALES"
+  );
+}
