@@ -1,0 +1,223 @@
+import { NextResponse } from "next/server";
+import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import {
+  ensureGemPaymentFollowupsTables,
+  formatProductModelsDisplay,
+} from "@/lib/gemPaymentFollowups";
+import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
+import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
+
+function gemOrderIdFromL1(row, meta) {
+  const fromL1 = String(row?.gem_order_id || "").trim();
+  if (fromL1) return fromL1;
+  return String(meta?.gem_order_id || "").trim() || null;
+}
+
+function mapSalesRow(row, meta) {
+  const company = row.company_name?.trim() || row.customer_company?.trim() || null;
+  const client =
+    row.customer_contact_name?.trim() ||
+    `${row.first_name || ""} ${row.last_name || ""}`.trim() ||
+    null;
+  return {
+    source_type: "sales",
+    l1_row_id: row.id,
+    link_code: row.l1_link_id,
+    gem_order_id: gemOrderIdFromL1(row, meta),
+    po_number: meta?.po_number || null,
+    payment_status: meta?.payment_status || "pending",
+    dispatch_status: meta?.dispatch_status || "pending",
+    call_status: meta?.call_status || row.call_status || null,
+    meta_id: meta?.id || null,
+    customer_id: row.customer_id,
+    department: {
+      company,
+      client_name: client || null,
+      contact: row.customer_phone?.trim() || null,
+      email: row.customer_email?.trim() || null,
+    },
+    product_display: formatProductModelsDisplay(row.product_model),
+    product_model: row.product_model,
+    order_date: row.created_date,
+    order_value: parseFloat(row.l1_order_value) || 0,
+    source_label: "L1 (Sales)",
+  };
+}
+
+function mapDirectRow(row, meta) {
+  return {
+    source_type: "direct",
+    l1_row_id: row.id,
+    link_code: row.direct_l1_id,
+    gem_order_id: gemOrderIdFromL1(row, meta),
+    po_number: meta?.po_number || null,
+    payment_status: meta?.payment_status || "pending",
+    dispatch_status: meta?.dispatch_status || "pending",
+    call_status: meta?.call_status || row.call_status || null,
+    meta_id: meta?.id || null,
+    customer_id: row.customer_id,
+    department: {
+      company: row.dept_company?.trim() || null,
+      client_name: row.dept_client_name?.trim() || null,
+      contact: row.dept_contact?.trim() || null,
+      email: row.dept_email?.trim() || null,
+    },
+    product_display: formatProductModelsDisplay(row.product_model),
+    product_model: row.product_model,
+    order_date: row.l1_creation_date,
+    order_value: parseFloat(row.order_value) || 0,
+    source_label: "Direct (own)",
+  };
+}
+
+function rowMatchesSearch(mapped, search) {
+  const hay = [
+    mapped.link_code,
+    mapped.gem_order_id,
+    mapped.po_number,
+    mapped.department?.company,
+    mapped.department?.client_name,
+    mapped.department?.contact,
+    mapped.department?.email,
+    mapped.product_display,
+    mapped.source_label,
+    String(mapped.customer_id || ""),
+  ]
+    .filter(Boolean)
+  .join(" ")
+    .toLowerCase();
+  return hay.includes(search.toLowerCase());
+}
+
+/** Won L1 orders (sales + direct) with payment follow-up fields. */
+export async function GET(req) {
+  try {
+    const payload = await getSessionPayload();
+    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isSuperAdminRole(payload.role)) {
+      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const page = Math.max(1, parseInt(searchParams.get("page"), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit"), 10) || 25));
+    const search = (searchParams.get("search") || "").trim();
+    const paymentStatus = (searchParams.get("payment_status") || "").trim().toLowerCase();
+    const dispatchStatus = (searchParams.get("dispatch_status") || "").trim().toLowerCase();
+    const sourceFilter = (searchParams.get("source") || "").trim().toLowerCase();
+
+    const conn = await getDbConnection();
+    await ensureGemPaymentFollowupsTables(conn);
+    await ensureGemSalesL1LinksTables(conn);
+    await ensureGemDirectL1LinksTables(conn);
+
+    const [salesRows] = await conn.execute(`
+      SELECT l.*,
+        c.company AS customer_company,
+        c.first_name,
+        c.last_name,
+        c.phone AS customer_phone,
+        c.email AS customer_email,
+        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+      FROM gem_sales_l1_links l
+      LEFT JOIN customers c ON c.customer_id = l.customer_id
+      WHERE LOWER(TRIM(l.status)) IN ('won', 'converted')
+    `);
+
+    const [directRows] = await conn.execute(`
+      SELECT l.* FROM gem_direct_l1_links l
+      WHERE LOWER(TRIM(l.status)) = 'won'
+    `);
+
+    const [metaRows] = await conn.execute(`SELECT * FROM gem_payment_followup_meta`);
+    const metaByKey = new Map(
+      metaRows.map((m) => [`${m.source_type}:${m.l1_row_id}`, m]),
+    );
+
+    const [followupRows] = await conn.execute(`
+      SELECT f.*, m.source_type, m.l1_row_id
+      FROM gem_payment_followup_followups f
+      INNER JOIN gem_payment_followup_meta m ON m.id = f.meta_id
+      ORDER BY f.created_at DESC
+    `);
+    const followupsByKey = new Map();
+    for (const f of followupRows) {
+      const key = `${f.source_type}:${f.l1_row_id}`;
+      if (!followupsByKey.has(key)) followupsByKey.set(key, []);
+      followupsByKey.get(key).push(f);
+    }
+
+    function attachFollowupSummary(mapped) {
+      const key = `${mapped.source_type}:${mapped.l1_row_id}`;
+      const list = followupsByKey.get(key) || [];
+      const latest = list[0] || null;
+      return {
+        ...mapped,
+        followup_count: list.length,
+        last_followup: latest,
+        followups: list,
+      };
+    }
+
+    let merged = [];
+    for (const row of salesRows) {
+      const meta = metaByKey.get(`sales:${row.id}`) || null;
+      merged.push(attachFollowupSummary(mapSalesRow(row, meta)));
+    }
+    for (const row of directRows) {
+      const meta = metaByKey.get(`direct:${row.id}`) || null;
+      merged.push(attachFollowupSummary(mapDirectRow(row, meta)));
+    }
+
+    if (sourceFilter === "sales" || sourceFilter === "direct") {
+      merged = merged.filter((r) => r.source_type === sourceFilter);
+    }
+    if (paymentStatus) {
+      merged = merged.filter((r) => String(r.payment_status).toLowerCase() === paymentStatus);
+    }
+    if (dispatchStatus) {
+      merged = merged.filter((r) => String(r.dispatch_status).toLowerCase() === dispatchStatus);
+    }
+    if (search) {
+      merged = merged.filter((r) => rowMatchesSearch(r, search));
+    }
+
+    merged.sort((a, b) => {
+      const da = a.order_date ? new Date(a.order_date).getTime() : 0;
+      const db = b.order_date ? new Date(b.order_date).getTime() : 0;
+      return db - da;
+    });
+
+    const total = merged.length;
+    const offset = (page - 1) * limit;
+    const data = merged.slice(offset, offset + limit);
+
+    const summary = {
+      count: merged.length,
+      totalValue: merged.reduce((s, r) => s + (r.order_value || 0), 0),
+    };
+
+    return NextResponse.json({
+      success: true,
+      data: data.map((r) => ({
+        ...r,
+        product_lines: parseProductLines(r.product_model),
+      })),
+      summary,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 0,
+      },
+    });
+  } catch (error) {
+    console.error("[gem-crm/support/payment-followups GET]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to load payment follow-ups", success: false },
+      { status: 500 },
+    );
+  }
+}

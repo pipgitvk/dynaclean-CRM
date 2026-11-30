@@ -306,7 +306,6 @@ export async function POST(req) {
     const {
       bidding_platform,
       bid_number,
-      gem_bid_no,
       bid_title,
       bid_link,
       item_category,
@@ -329,9 +328,6 @@ export async function POST(req) {
       reverse_auction,
       turnover_required,
       oem_turnover_required,
-      experience_required_years,
-      delivery_days,
-      inspection_required,
       assigned_employee_id,
       dd_id,
       remarks,
@@ -353,7 +349,23 @@ export async function POST(req) {
       l2_price,
       l3_level,
       l3_price,
+      dept_company,
+      dept_client_name,
+      dept_contact,
+      dept_email,
+      call_status,
+      bid_status: bid_status_input,
     } = fields;
+
+    const callStatusValues = ["call", "message", "mail", "google_meet"];
+    let normalizedCallStatus = call_status ? String(call_status).toLowerCase() : null;
+    if (normalizedCallStatus && !callStatusValues.includes(normalizedCallStatus)) {
+      normalizedCallStatus = null;
+    }
+
+    const bidStatusKey = String(bid_status_input || "pending").toLowerCase();
+    const initialBidStatus =
+      bidStatusKey === "won" ? "won" : bidStatusKey === "lost" ? "lost" : "opened";
 
     console.log("DEBUG: Received fields:", {
       ra_participated,
@@ -399,7 +411,6 @@ export async function POST(req) {
       const columnsToCheck = [
         { name: 'bidding_platform', type: 'VARCHAR(255) NULL' },
         { name: 'bid_number', type: 'VARCHAR(255) NULL' },
-        { name: 'gem_bid_no', type: 'VARCHAR(255) NULL' },
         { name: 'bid_title', type: 'VARCHAR(500) NULL' },
         { name: 'bid_link', type: 'TEXT NULL' },
         { name: 'bid_document', type: 'TEXT NULL' },
@@ -423,9 +434,6 @@ export async function POST(req) {
         { name: 'reverse_auction', type: 'ENUM("yes", "no") DEFAULT "no"' },
         { name: 'turnover_required', type: 'DECIMAL(10,2) NULL' },
         { name: 'oem_turnover_required', type: 'DECIMAL(10,2) NULL' },
-        { name: 'experience_required_years', type: 'INT NULL' },
-        { name: 'delivery_days', type: 'INT NULL' },
-        { name: 'inspection_required', type: 'ENUM("yes", "no") DEFAULT "no"' },
         { name: 'technical_status', type: 'VARCHAR(50) NULL' },
         { name: 'financial_status', type: 'VARCHAR(50) NULL' },
         { name: 'bid_status', type: 'VARCHAR(50) NULL' },
@@ -451,7 +459,12 @@ export async function POST(req) {
         { name: 'l2_level', type: 'VARCHAR(50) NULL' },
         { name: 'l2_price', type: 'DECIMAL(10,2) NULL' },
         { name: 'l3_level', type: 'VARCHAR(50) NULL' },
-        { name: 'l3_price', type: 'DECIMAL(10,2) NULL' }
+        { name: 'l3_price', type: 'DECIMAL(10,2) NULL' },
+        { name: 'dept_company', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_client_name', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
+        { name: 'dept_email', type: 'VARCHAR(255) NULL' },
+        { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
       ];
 
       for (const { name, type } of columnsToCheck) {
@@ -470,8 +483,7 @@ export async function POST(req) {
       const placeholders = columnsToCheck.map(() => '?').join(', ');
       const values = [
         bidding_platform || null,
-        bid_number || null,
-        gem_bid_no || null,
+        (bid_number && String(bid_number).trim()) || null,
         bid_title || null,
         bid_link || null,
         bid_document,
@@ -495,12 +507,9 @@ export async function POST(req) {
         reverse_auction || 'no',
         turnover_required || null,
         oem_turnover_required || null,
-        experience_required_years || null,
-        delivery_days || null,
-        inspection_required || 'no',
         'pending',
         'pending',
-        'new',
+        initialBidStatus,
         payload.role === "GEM" ? currentEmpId : assigned_employee_id || null,
         dd_id || null,
         remarks || null,
@@ -524,6 +533,11 @@ export async function POST(req) {
         l2_price || null,
         l3_level || null,
         l3_price || null,
+        dept_company || null,
+        dept_client_name || null,
+        dept_contact || null,
+        dept_email || null,
+        normalizedCallStatus,
       ];
 
       console.log("INSERT columns:", insertColumns);
@@ -539,8 +553,8 @@ export async function POST(req) {
       // Log initial status
       await conn.execute(
         `INSERT INTO bid_logs (bid_id, old_status, new_status, remarks, updated_by)
-         VALUES (?, NULL, 'new', 'Bid created', ?)`,
-        [result.insertId, payload.empId || payload.id || null]
+         VALUES (?, NULL, ?, 'Bid created', ?)`,
+        [result.insertId, initialBidStatus, payload.empId || payload.id || null]
       );
 
       // Create/update customer in customers table if customer_id is provided

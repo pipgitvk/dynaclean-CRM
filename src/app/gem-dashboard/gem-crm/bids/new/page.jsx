@@ -31,7 +31,6 @@ export default function NewBidPage() {
   const [formData, setFormData] = useState({
     bidding_platform: "",
     bid_number: "",
-    gem_bid_no: "",
     bid_title: "",
     bid_link: "",
     item_category: "",
@@ -51,7 +50,6 @@ export default function NewBidPage() {
     emd_amount: "",
     epbg_percentage: "",
     epbg_duration_months: "",
-    reverse_auction: "no",
     turnover_required: "",
     oem_turnover_required: "",
     experience_required_years: "",
@@ -61,9 +59,6 @@ export default function NewBidPage() {
     dd_id: "",
     remarks: "",
     bid_document: [],
-    ra_participated: "no",
-    ra_start_date: "",
-    ra_end_date: "",
     customer_id: "",
     sd_deduction: "",
     ld_deduction: "",
@@ -270,19 +265,6 @@ export default function NewBidPage() {
                 {bidNumberStatus === "available" && (
                   <p className="text-sm text-green-600 mt-1">✓ Bid number is available</p>
                 )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  GEM Bid No
-                </label>
-                <input
-                  type="text"
-                  name="gem_bid_no"
-                  value={formData.gem_bid_no}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
               </div>
 
               <div>
@@ -713,56 +695,6 @@ export default function NewBidPage() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Reverse Auction
-                </label>
-                <select
-                  name="reverse_auction"
-                  value={formData.reverse_auction}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="no">No</option>
-                  <option value="yes">Yes</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  RA Participated
-                </label>
-                <select
-                  name="ra_participated"
-                  value={formData.ra_participated}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="no">No</option>
-                  <option value="yes">Yes</option>
-                </select>
-              </div>
-
-              {formData.ra_participated === "yes" && (
-                <div className="md:col-span-2 border-t border-gray-200 pt-4 mt-4">
-                  <p className="text-sm font-medium text-gray-700 mb-3">RA Participation Details</p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        RA Start Date *
-                      </label>
-                      <TypeableDateFilterInput value={formData.ra_start_date} onChange={(v) => handleChange({ target: { name: "ra_start_date", value: v } })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"/>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        RA End Date *
-                      </label>
-                      <TypeableDateFilterInput value={formData.ra_end_date} onChange={(v) => handleChange({ target: { name: "ra_end_date", value: v } })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"/>
-                    </div>
-                  </div>
-                </div>
-              )}
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">

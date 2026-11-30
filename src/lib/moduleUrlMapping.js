@@ -139,6 +139,7 @@ export const MODULE_KEY_TO_URL = {
   "import-award-followups": "/admin-dashboard/import-crm/award-followups",
 
   // GEM CRM
+  "gem-crm-support": "/admin-dashboard/gem-crm/support",
   "gem-crm-dashboard": "/admin-dashboard/gem-crm/dashboard",
   "gem-crm-bids": "/admin-dashboard/gem-crm/bids",
   "gem-crm-reports": "/admin-dashboard/gem-crm/reports",

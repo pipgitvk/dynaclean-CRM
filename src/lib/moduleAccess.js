@@ -215,6 +215,11 @@ export const MODULE_TREE = [
     ],
   },
   {
+    key: "gem-crm-support",
+    label: "GEM Support",
+    children: [{ key: "gem-crm-support", label: "GEM Support" }],
+  },
+  {
     key: "gem-crm",
     label: "GEM CRM",
     children: [
@@ -517,6 +522,12 @@ export const SUPERADMIN_MODULE_UI_NODES = [
     ],
   },
   {
+    kind: "single",
+    id: "gem-crm-support",
+    key: "gem-crm-support",
+    label: "GEM Support",
+  },
+  {
     kind: "group",
     id: "gem-crm",
     label: "GEM CRM",
@@ -694,7 +705,7 @@ export function getModuleTreeForEmployeeBulkUi(roleKey) {
 /** Flat list of ALL keys (parent + children) */
 export const ALL_MODULE_KEYS = MODULE_TREE.flatMap((parent) => [
   parent.key,
-  ...parent.children.map((c) => c.key),
+  ...(parent.children || []).map((c) => c.key),
 ]);
 
 /** Just the top-level (section) keys */

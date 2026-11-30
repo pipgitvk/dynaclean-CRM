@@ -42,7 +42,7 @@ export async function POST(req) {
     const privilegedRoles = new Set(["SUPERADMIN", "ADMIN", "DIRECTOR", "SERVICE HEAD", "SERVICE SUPPORT", "SALES CUM BACKOFFICE", "SALES", "SALES HEAD", "TEAM LEADER"]);
     if (privilegedRoles.has(role)) {
       query = `
-        SELECT customer_id, company, first_name, last_name, address, gstin, state, lead_source
+        SELECT customer_id, company, first_name, last_name, phone, address, gstin, state, lead_source
         FROM customers
         WHERE customer_id = ?
         LIMIT 1
@@ -51,7 +51,7 @@ export async function POST(req) {
     } else {
       // Regular users can access customers where they are the lead_source OR assigned_to
       query = `
-        SELECT customer_id, company, first_name, last_name, address, gstin, state, lead_source
+        SELECT customer_id, company, first_name, last_name, phone, address, gstin, state, lead_source
         FROM customers
         WHERE customer_id = ? AND (lead_source = ? OR assigned_to = ?)
         LIMIT 1
@@ -77,6 +77,7 @@ export async function POST(req) {
         company: customer.company || "",
         first_name: customer.first_name || "",
         last_name: customer.last_name || "",
+        phone: customer.phone || "",
         location: customer.address || "",
         gstin: customer.gstin || "",
         state: customer.state || "",

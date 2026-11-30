@@ -993,6 +993,13 @@ const allMenuItems = [
     ],
   },
   {
+    path: "/admin-dashboard/gem-crm/support",
+    name: "GEM Support",
+    moduleKey: "gem-crm-support",
+    roles: ["SUPERADMIN"],
+    icon: "Headset",
+  },
+  {
     name: "GEM CRM",
     moduleKey: "gem-crm",
     roles: ["SUPERADMIN"],

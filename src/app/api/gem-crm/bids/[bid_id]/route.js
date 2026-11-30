@@ -156,7 +156,12 @@ export async function GET(req, { params }) {
         { name: 'l2_price', type: 'DECIMAL(10,2) NULL' },
         { name: 'l3_level', type: 'VARCHAR(50) NULL' },
         { name: 'l3_price', type: 'DECIMAL(10,2) NULL' },
-        { name: 'selected_level', type: 'VARCHAR(10) NULL' }
+        { name: 'selected_level', type: 'VARCHAR(10) NULL' },
+        { name: 'dept_company', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_client_name', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
+        { name: 'dept_email', type: 'VARCHAR(255) NULL' },
+        { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
       ];
 
       const [tableInfo] = await conn.execute("DESCRIBE bids");
@@ -373,7 +378,12 @@ export async function PUT(req, { params }) {
         { name: 'l2_price', type: 'DECIMAL(10,2) NULL' },
         { name: 'l3_level', type: 'VARCHAR(50) NULL' },
         { name: 'l3_price', type: 'DECIMAL(10,2) NULL' },
-        { name: 'selected_level', type: 'VARCHAR(10) NULL' }
+        { name: 'selected_level', type: 'VARCHAR(10) NULL' },
+        { name: 'dept_company', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_client_name', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
+        { name: 'dept_email', type: 'VARCHAR(255) NULL' },
+        { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
       ];
 
       const [tableInfo] = await conn.execute("DESCRIBE bids");
@@ -441,7 +451,8 @@ export async function PUT(req, { params }) {
         'ra_start_date', 'ra_end_date', 'ra_last_price', 'order_id', 'customer_id',
         'sd_deduction', 'ld_deduction', 'epbg_deduction', 'tds_under_ita',
         'tds_under_gst', 'other_deduction', 'l1_level', 'l1_price', 'l2_level',
-        'l2_price', 'l3_level', 'l3_price', 'selected_level'
+        'l2_price', 'l3_level', 'l3_price', 'selected_level',
+        'dept_company', 'dept_client_name', 'dept_contact', 'dept_email', 'call_status',
       ];
 
       for (const field of allowedFields) {

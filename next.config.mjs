@@ -20,6 +20,14 @@ const nextConfig = {
     return {
       afterFiles: [
         {
+          source: "/admin-dashboard/gem-crm/support/l1-links/:path*",
+          destination: "/admin-dashboard/gem-crm/l1-links-sales/:path*",
+        },
+        {
+          source: "/admin-dashboard/gem-crm/support/direct-l1-links/:path*",
+          destination: "/admin-dashboard/gem-crm/l1-links-direct/:path*",
+        },
+        {
           source: "/director-dashboard/:path+",
           destination: "/user-dashboard/:path+",
         },

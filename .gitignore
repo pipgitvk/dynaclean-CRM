@@ -12,6 +12,9 @@ public/*
 public/images/*
 !public/images/service-before-installation-technician.png
 !public/images/service-before-installation-technician1.jpeg
+!public/support background/
+public/support background/*
+!public/support background/GEM1.png
 .env
 
 uploads/

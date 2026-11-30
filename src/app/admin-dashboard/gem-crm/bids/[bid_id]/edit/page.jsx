@@ -17,6 +17,13 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { parseBidDocuments, BID_DOCUMENT_MAX_FILE_SIZE_MB } from "@/lib/bidDocuments";
+import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+
+function clientNameFromCustomer(customer) {
+  const built = String(customer?.customer_name || "").trim();
+  if (built) return built;
+  return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
+}
 
 export default function EditBidPage({ params }) {
   const router = useRouter();
@@ -69,6 +76,11 @@ export default function EditBidPage({ params }) {
     ra_last_price: "",
     order_id: "",
     customer_id: "",
+    dept_company: "",
+    dept_client_name: "",
+    dept_contact: "",
+    dept_email: "",
+    call_status: "",
     selected_level: "",
     l1_level: "",
     l1_price: "",
@@ -211,6 +223,11 @@ export default function EditBidPage({ params }) {
         ra_end_date: formatDateForInput(bid.ra_end_date) || "",
         ra_last_price: bid.ra_last_price || "",
         customer_id: bid.customer_id || "",
+        dept_company: bid.dept_company || "",
+        dept_client_name: bid.dept_client_name || "",
+        dept_contact: bid.dept_contact || "",
+        dept_email: bid.dept_email || "",
+        call_status: bid.call_status || "",
         order_id: bid.order_id || "",
         selected_level: bid.selected_level || "",
         l1_level: bid.l1_level || "",
@@ -241,6 +258,18 @@ export default function EditBidPage({ params }) {
     } catch (error) {
       console.error("Error fetching employees:", error);
     }
+  };
+
+  const applyDepartmentFromCustomer = (customer) => {
+    if (!customer) return;
+    setFormData((prev) => ({
+      ...prev,
+      customer_id: String(customer.customer_id ?? "").trim(),
+      dept_company: String(customer.company || "").trim(),
+      dept_client_name: clientNameFromCustomer(customer),
+      dept_contact: String(customer.phone || "").trim(),
+      dept_email: String(customer.email || "").trim(),
+    }));
   };
 
   const handleChange = (e) => {
@@ -540,20 +569,6 @@ export default function EditBidPage({ params }) {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Customer ID (GEM ID)
-                </label>
-                <input
-                  type="text"
-                  name="customer_id"
-                  value={formData.customer_id}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter customer GEM ID"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Bid Title *
                 </label>
                 <input
@@ -681,6 +696,66 @@ export default function EditBidPage({ params }) {
                     ))}
                   </ul>
                 )}
+              </div>
+
+              <div className="md:col-span-2 rounded-lg border border-slate-100 bg-slate-50/80 p-4">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Department (Company name)
+                </p>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <CustomerIdSearchField
+                      label="Customer ID (GEM ID)"
+                      customerId={formData.customer_id}
+                      placeholder="Search by ID, name, company, phone… or type ID manually"
+                      onCustomerIdChange={(id) =>
+                        setFormData((prev) => ({ ...prev, customer_id: id }))
+                      }
+                      onCustomerSelect={applyDepartmentFromCustomer}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Company name</label>
+                    <input
+                      type="text"
+                      name="dept_company"
+                      value={formData.dept_company}
+                      onChange={handleChange}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Client name</label>
+                    <input
+                      type="text"
+                      name="dept_client_name"
+                      value={formData.dept_client_name}
+                      onChange={handleChange}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Contact</label>
+                    <input
+                      type="text"
+                      name="dept_contact"
+                      value={formData.dept_contact}
+                      onChange={handleChange}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                      placeholder="Phone or other contact"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Mail ID</label>
+                    <input
+                      type="email"
+                      name="dept_email"
+                      value={formData.dept_email}
+                      onChange={handleChange}
+                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1179,7 +1254,24 @@ export default function EditBidPage({ params }) {
           </div>
 
         {/* Remarks */}
-        <div className="bg-gray-50 rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="bg-gray-50 rounded-lg shadow-sm border border-gray-200 p-6 space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Call status
+              </label>
+              <select
+                name="call_status"
+                value={formData.call_status ?? ""}
+                onChange={handleChange}
+                className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Not set</option>
+                <option value="call">Call</option>
+                <option value="message">Message</option>
+                <option value="mail">Mail</option>
+                <option value="google_meet">Google Meet</option>
+              </select>
+            </div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Remarks
             </label>

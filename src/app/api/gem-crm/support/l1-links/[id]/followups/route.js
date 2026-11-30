@@ -1,0 +1,63 @@
+import { NextResponse } from "next/server";
+import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { ensureGemSalesL1LinksTables, L1_CALL_STATUSES } from "@/lib/gemSalesL1Links";
+
+export async function POST(req, { params }) {
+  try {
+    const payload = await getSessionPayload();
+    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isSuperAdminRole(payload.role)) {
+      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    }
+
+    const resolved = await params;
+    const id = parseInt(resolved.id, 10);
+    if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+
+    const body = await req.json();
+    const note = String(body.note || "").trim();
+    if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
+
+    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
+    if (call_status && !L1_CALL_STATUSES.includes(call_status)) call_status = null;
+
+    const conn = await getDbConnection();
+    await ensureGemSalesL1LinksTables(conn);
+
+    const [exists] = await conn.execute(`SELECT id FROM gem_sales_l1_links WHERE id = ?`, [id]);
+    if (!exists.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    await conn.execute(
+      `INSERT INTO gem_sales_l1_link_followups (l1_link_row_id, note, call_status, created_by)
+       VALUES (?, ?, ?, ?)`,
+      [id, note, call_status, payload.username || null],
+    );
+
+    const updates = ["last_followup_note = ?"];
+    const updateParams = [note];
+    if (call_status) {
+      updates.push("call_status = ?");
+      updateParams.push(call_status);
+    }
+    updateParams.push(id);
+    await conn.execute(
+      `UPDATE gem_sales_l1_links SET ${updates.join(", ")} WHERE id = ?`,
+      updateParams,
+    );
+
+    const [followups] = await conn.execute(
+      `SELECT * FROM gem_sales_l1_link_followups WHERE l1_link_row_id = ? ORDER BY created_at DESC`,
+      [id],
+    );
+
+    return NextResponse.json({ success: true, data: followups });
+  } catch (error) {
+    console.error("[gem-crm/support/l1-links followups POST]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to add follow-up", success: false },
+      { status: 500 },
+    );
+  }
+}

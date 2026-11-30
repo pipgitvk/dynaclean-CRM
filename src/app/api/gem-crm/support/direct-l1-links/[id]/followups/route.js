@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { DIRECT_L1_CALL_STATUSES, ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
+
+export async function POST(req, { params }) {
+  try {
+    const payload = await getSessionPayload();
+    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isSuperAdminRole(payload.role)) {
+      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    }
+
+    const resolved = await params;
+    const id = parseInt(resolved.id, 10);
+    if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+
+    const body = await req.json();
+    const note = String(body.note || "").trim();
+    if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
+
+    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
+    if (call_status && !DIRECT_L1_CALL_STATUSES.includes(call_status)) call_status = null;
+
+    const conn = await getDbConnection();
+    await ensureGemDirectL1LinksTables(conn);
+
+    const [exists] = await conn.execute(
+      `SELECT id, status FROM gem_direct_l1_links WHERE id = ?`,
+      [id],
+    );
+    if (!exists.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (String(exists[0].status || "").toLowerCase() !== "won") {
+      return NextResponse.json(
+        { error: "Follow-up is only allowed when L1 Link Status is Won", success: false },
+        { status: 400 },
+      );
+    }
+
+    await conn.execute(
+      `INSERT INTO gem_direct_l1_followups (direct_l1_row_id, note, call_status, created_by)
+       VALUES (?, ?, ?, ?)`,
+      [id, note, call_status, payload.username || null],
+    );
+
+    const updates = ["last_followup_note = ?"];
+    const updateParams = [note];
+    if (call_status) {
+      updates.push("call_status = ?");
+      updateParams.push(call_status);
+    }
+    updateParams.push(id);
+    await conn.execute(`UPDATE gem_direct_l1_links SET ${updates.join(", ")} WHERE id = ?`, updateParams);
+
+    const [followups] = await conn.execute(
+      `SELECT * FROM gem_direct_l1_followups WHERE direct_l1_row_id = ? ORDER BY created_at DESC`,
+      [id],
+    );
+
+    return NextResponse.json({ success: true, data: followups });
+  } catch (error) {
+    console.error("[gem-crm/support/direct-l1-links followups POST]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to add follow-up", success: false },
+      { status: 500 },
+    );
+  }
+}
