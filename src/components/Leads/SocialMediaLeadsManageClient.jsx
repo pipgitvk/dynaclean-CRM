@@ -381,8 +381,14 @@ export default function SocialMediaLeadsManageClient({
     fetchData();
   }, [fetchData]);
 
+  const assigneesWithLeads = useMemo(
+    () =>
+      (filterOptions.assignees || []).filter((a) => Number(a.leadCount ?? 0) > 0),
+    [filterOptions.assignees],
+  );
+
   const assigneeSelectOptions = useMemo(() => {
-    const items = (filterOptions.assignees || []).map((a) => {
+    const items = assigneesWithLeads.map((a) => {
       const user = String(a.assignedTo || "").trim();
       const name = String(a.employeeName || "").trim();
       const display = name || user || "—";
@@ -391,7 +397,7 @@ export default function SocialMediaLeadsManageClient({
       return { value: user, label };
     });
     return [{ value: "", label: "All users" }, ...items];
-  }, [filterOptions.assignees]);
+  }, [assigneesWithLeads]);
 
   const campaignSelectOptions = useMemo(
     () => [
@@ -403,7 +409,7 @@ export default function SocialMediaLeadsManageClient({
 
   const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / PAGE_SIZE));
 
-  const assigneeChipRows = filterOptions.assignees || [];
+  const assigneeChipRows = assigneesWithLeads;
   const assigneeChipTotal = assigneeChipRows.reduce(
     (sum, a) => sum + Number(a.leadCount ?? 0),
     0,
