@@ -8,6 +8,7 @@ import {
   fetchReassignHistoryRepOptions,
   fetchReassignHistoryAssignedByOptions,
   fetchReassignFromCountsForAssignedTo,
+  fetchReassignToCounts,
   fetchReassignToCountsForAssignedFrom,
 } from "@/lib/bulkLeadReassignHistoryList";
 
@@ -40,6 +41,7 @@ export async function GET(request) {
     const assignedByReps = searchParams.get("assigned_by_reps") === "1";
     const fromCounts = searchParams.get("from_counts") === "1";
     const toCounts = searchParams.get("to_counts") === "1";
+    const toBreakdown = searchParams.get("to_breakdown") === "1";
     const summary = searchParams.get("summary") === "1";
     const eventsOnly = searchParams.get("events") === "1" || summary;
 
@@ -65,6 +67,18 @@ export async function GET(request) {
         assignedBy: assignedBy || undefined,
       });
       return NextResponse.json({ success: true, fromCounts: fromCountsRows });
+    }
+
+    if (toBreakdown) {
+      const toCountsRows = await fetchReassignToCounts(conn, {
+        from: from || undefined,
+        to: to || undefined,
+        search: search || undefined,
+        assignedFrom: assignedFrom || undefined,
+        assignedTo: assignedTo || undefined,
+        assignedBy: assignedBy || undefined,
+      });
+      return NextResponse.json({ success: true, toCounts: toCountsRows });
     }
 
     if (toCounts) {

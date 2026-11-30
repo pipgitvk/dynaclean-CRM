@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   ArrowLeft,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Layers,
@@ -17,6 +18,8 @@ import {
   User,
 } from "lucide-react";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
+import { readLeadsManagePeriodFromUrl } from "@/lib/leadsManagePeriodLink";
 import { CUSTOMER_STAGE_FILTER_OPTIONS } from "@/constants/customerStageOptions";
 import {
   LeadsFilterActions,
@@ -27,6 +30,8 @@ import {
   LeadsFilterSelectShell,
   LeadsDetailTotalStat,
   LeadsLastFollowupWithRemark,
+  dateInputClass,
+  dateInputWrapperClass,
 } from "@/components/Leads/LeadsManageDetailFilters";
 
 const PAGE_SIZES = [50, 100, 150];
@@ -102,11 +107,16 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
   const quickBulkHref = `/${dashboardBase}/leads-manage/quick-bulk-reassign`;
   const hubHref = `/${dashboardBase}/leads-manage`;
 
+  const [urlFiltersReady, setUrlFiltersReady] = useState(false);
+  const [fromDateDraft, setFromDateDraft] = useState("");
+  const [toDateDraft, setToDateDraft] = useState("");
   const [searchDraft, setSearchDraft] = useState("");
   const [repDraft, setRepDraft] = useState("");
   const [stageDraft, setStageDraft] = useState("");
   const [statusDraft, setStatusDraft] = useState("");
   const [campaignDraft, setCampaignDraft] = useState("");
+  const [appliedFromDate, setAppliedFromDate] = useState("");
+  const [appliedToDate, setAppliedToDate] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [appliedRep, setAppliedRep] = useState("");
   const [appliedStage, setAppliedStage] = useState("");
@@ -119,6 +129,17 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const { from, to } = readLeadsManagePeriodFromUrl();
+    if (from || to) {
+      setFromDateDraft(from);
+      setToDateDraft(to);
+      setAppliedFromDate(from);
+      setAppliedToDate(to);
+    }
+    setUrlFiltersReady(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,6 +171,8 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
       if (appliedStage) params.set("stage", appliedStage);
       if (appliedStatus) params.set("status", appliedStatus);
       if (appliedCampaign) params.set("lead_campaign", appliedCampaign);
+      if (appliedFromDate) params.set("from", appliedFromDate);
+      if (appliedToDate) params.set("to", appliedToDate);
       const res = await fetch(`/api/pending-lead-reassign?${params.toString()}`);
       const data = await res.json();
       if (data.success) {
@@ -166,13 +189,26 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
     } finally {
       setLoading(false);
     }
-  }, [appliedSearch, appliedRep, appliedStage, appliedStatus, appliedCampaign, page, pageSize]);
+  }, [
+    appliedSearch,
+    appliedRep,
+    appliedStage,
+    appliedStatus,
+    appliedCampaign,
+    appliedFromDate,
+    appliedToDate,
+    page,
+    pageSize,
+  ]);
 
   useEffect(() => {
+    if (!urlFiltersReady) return;
     fetchRows();
-  }, [fetchRows]);
+  }, [fetchRows, urlFiltersReady]);
 
   const applyFilters = () => {
+    setAppliedFromDate(fromDateDraft);
+    setAppliedToDate(toDateDraft);
     setAppliedSearch(searchDraft);
     setAppliedRep(repDraft);
     setAppliedStage(stageDraft);
@@ -182,11 +218,15 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
   };
 
   const clearFilters = () => {
+    setFromDateDraft("");
+    setToDateDraft("");
     setSearchDraft("");
     setRepDraft("");
     setStageDraft("");
     setStatusDraft("");
     setCampaignDraft("");
+    setAppliedFromDate("");
+    setAppliedToDate("");
     setAppliedSearch("");
     setAppliedRep("");
     setAppliedStage("");
@@ -239,6 +279,22 @@ export default function LeadsPendingReassignClient({ dashboardBase = "admin-dash
               placeholder="Customer ID, name, company, phone, lead source…"
             />
             <LeadsFilterFieldsGrid columns={5}>
+              <LeadsFilterField label="From date" icon={CalendarDays}>
+                <TypeableDateFilterInput
+                  value={fromDateDraft}
+                  onChange={setFromDateDraft}
+                  wrapperClassName={dateInputWrapperClass}
+                  className={dateInputClass}
+                />
+              </LeadsFilterField>
+              <LeadsFilterField label="To date" icon={CalendarDays}>
+                <TypeableDateFilterInput
+                  value={toDateDraft}
+                  onChange={setToDateDraft}
+                  wrapperClassName={dateInputWrapperClass}
+                  className={dateInputClass}
+                />
+              </LeadsFilterField>
               <LeadsFilterField label="Inactive lead source">
                 <LeadsFilterSelectShell theme="amber" icon={User}>
                   <SearchableSelect

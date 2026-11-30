@@ -129,6 +129,30 @@ export async function fetchReassignFromCountsForAssignedTo(conn, assignedTo, fil
     .filter((r) => r.rep && r.count > 0);
 }
 
+/** Per assigned_to counts for current filters (optional assigned_from / assigned_to). */
+export async function fetchReassignToCounts(conn, filters = {}) {
+  await ensureBulkLeadReassignHistoryTable(conn);
+  const params = [];
+  const where = buildWhere(filters, params);
+
+  const [rows] = await conn.execute(
+    `SELECT TRIM(h.assigned_to) AS rep, COUNT(*) AS cnt
+     FROM ${BULK_LEAD_REASSIGN_HISTORY_TABLE} h
+     ${where}
+       AND h.assigned_to IS NOT NULL AND TRIM(h.assigned_to) <> ''
+     GROUP BY TRIM(h.assigned_to)
+     ORDER BY cnt DESC, rep ASC`,
+    params,
+  );
+
+  return rows
+    .map((r) => ({
+      rep: String(r.rep || "").trim(),
+      count: Number(r.cnt || 0),
+    }))
+    .filter((r) => r.rep && r.count > 0);
+}
+
 /** Per assigned_to lead counts for a fixed assigned_from (same filters except assigned_to). */
 export async function fetchReassignToCountsForAssignedFrom(conn, assignedFrom, filters = {}) {
   await ensureBulkLeadReassignHistoryTable(conn);

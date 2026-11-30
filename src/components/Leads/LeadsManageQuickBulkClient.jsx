@@ -35,6 +35,7 @@ import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { REASSIGN_NO_FOLLOWUP_DAYS } from "@/lib/reassignNoFollowupConstants";
 import { resolveLeadsHubRange } from "@/lib/leadsManageHubRange";
 import { getCurrentMonthThroughTodayIso } from "@/lib/crmDateFormat";
+import { withLeadsManagePeriodHref } from "@/lib/leadsManagePeriodLink";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All Status" },
@@ -277,9 +278,33 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
   const [noFollowupTotal, setNoFollowupTotal] = useState(null);
   const [noFollowupTotalLoading, setNoFollowupTotalLoading] = useState(true);
 
-  const historyHref = `/${dashboardBase}/leads-manage/reassign-history`;
-  const pendingHref = `/${dashboardBase}/leads-manage/pending-reassign`;
-  const noFollowupHref = `/${dashboardBase}/leads-manage/reassign-no-followup`;
+  const historyHref = useMemo(
+    () =>
+      withLeadsManagePeriodHref(
+        `/${dashboardBase}/leads-manage/reassign-history`,
+        periodBounds.from,
+        periodBounds.to,
+      ),
+    [dashboardBase, periodBounds.from, periodBounds.to],
+  );
+  const pendingHref = useMemo(
+    () =>
+      withLeadsManagePeriodHref(
+        `/${dashboardBase}/leads-manage/pending-reassign`,
+        periodBounds.from,
+        periodBounds.to,
+      ),
+    [dashboardBase, periodBounds.from, periodBounds.to],
+  );
+  const noFollowupHref = useMemo(
+    () =>
+      withLeadsManagePeriodHref(
+        `/${dashboardBase}/leads-manage/reassign-no-followup`,
+        periodBounds.from,
+        periodBounds.to,
+      ),
+    [dashboardBase, periodBounds.from, periodBounds.to],
+  );
 
   const refreshSummaryTotals = useCallback(async () => {
     const qs = summaryQueryString(periodBounds.from, periodBounds.to);

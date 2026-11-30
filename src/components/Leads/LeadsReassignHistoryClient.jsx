@@ -33,6 +33,7 @@ import {
   repOptions,
   repOptionsWithCountsMerged,
 } from "@/components/Leads/leadsRepFilterOptions";
+import { readLeadsManagePeriodFromUrl } from "@/lib/leadsManagePeriodLink";
 
 function formatTs(value) {
   if (!value) return "—";
@@ -51,6 +52,7 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   const quickBulkHref = `/${dashboardBase}/leads-manage/quick-bulk-reassign`;
   const hubHref = `/${dashboardBase}/leads-manage`;
 
+  const [urlFiltersReady, setUrlFiltersReady] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [searchDraft, setSearchDraft] = useState("");
@@ -69,7 +71,7 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   const [assignedByRepList, setAssignedByRepList] = useState([]);
   const [fromRepCounts, setFromRepCounts] = useState([]);
   const [toRepCounts, setToRepCounts] = useState([]);
-  const [toRepCountsLoading, setToRepCountsLoading] = useState(false);
+  const [toRepBreakdownLoading, setToRepBreakdownLoading] = useState(true);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -78,6 +80,17 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   const [followedTotal, setFollowedTotal] = useState(0);
   const [notFollowedTotal, setNotFollowedTotal] = useState(0);
   const [followupStatsLoading, setFollowupStatsLoading] = useState(true);
+
+  useEffect(() => {
+    const { from, to } = readLeadsManagePeriodFromUrl();
+    if (from || to) {
+      setFromDate(from);
+      setToDate(to);
+      setAppliedFrom(from);
+      setAppliedTo(to);
+    }
+    setUrlFiltersReady(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,21 +144,18 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   }, [appliedAssignedTo, appliedFrom, appliedTo, appliedSearch, appliedAssignedBy]);
 
   useEffect(() => {
+    if (!urlFiltersReady) return;
     let cancelled = false;
     (async () => {
-      if (!appliedAssignedFrom) {
-        setToRepCounts([]);
-        setToRepCountsLoading(false);
-        return;
-      }
-      setToRepCountsLoading(true);
+      setToRepBreakdownLoading(true);
       try {
         const params = new URLSearchParams();
-        params.set("to_counts", "1");
-        params.set("assigned_from", appliedAssignedFrom);
+        params.set("to_breakdown", "1");
         if (appliedFrom) params.set("from", appliedFrom);
         if (appliedTo) params.set("to", appliedTo);
         if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
+        if (appliedAssignedFrom) params.set("assigned_from", appliedAssignedFrom);
+        if (appliedAssignedTo) params.set("assigned_to", appliedAssignedTo);
         if (appliedAssignedBy) params.set("assigned_by", appliedAssignedBy);
         const res = await fetch(`/api/bulk-lead-reassign-history?${params.toString()}`);
         const data = await res.json();
@@ -154,13 +164,21 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
         console.error(e);
         if (!cancelled) setToRepCounts([]);
       } finally {
-        if (!cancelled) setToRepCountsLoading(false);
+        if (!cancelled) setToRepBreakdownLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [appliedAssignedFrom, appliedFrom, appliedTo, appliedSearch, appliedAssignedBy]);
+  }, [
+    urlFiltersReady,
+    appliedFrom,
+    appliedTo,
+    appliedSearch,
+    appliedAssignedFrom,
+    appliedAssignedTo,
+    appliedAssignedBy,
+  ]);
 
   const assignedByOptions = useMemo(
     () => repOptions(assignedByRepList, "All assigned by"),
@@ -175,11 +193,11 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   }, [appliedAssignedTo, fromRepCounts, repList]);
 
   const toRepOptions = useMemo(() => {
-    if (appliedAssignedFrom) {
+    if (toRepCounts.length > 0) {
       return repOptionsWithCountsMerged(repList, toRepCounts, "All assigned to");
     }
     return repOptions(repList, "All assigned to");
-  }, [appliedAssignedFrom, toRepCounts, repList]);
+  }, [toRepCounts, repList]);
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
@@ -258,12 +276,14 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
   ]);
 
   useEffect(() => {
+    if (!urlFiltersReady) return;
     fetchRows();
-  }, [fetchRows]);
+  }, [fetchRows, urlFiltersReady]);
 
   useEffect(() => {
+    if (!urlFiltersReady) return;
     fetchFollowupStats();
-  }, [fetchFollowupStats]);
+  }, [fetchFollowupStats, urlFiltersReady]);
 
   const applyFilters = () => {
     setAppliedFrom(fromDate);
@@ -344,32 +364,30 @@ export default function LeadsReassignHistoryClient({ dashboardBase = "admin-dash
             </div>
           </div>
 
-          {appliedAssignedFrom ? (
-            <div className="mt-5">
-              <LeadsReassignAssignedToBreakdownCards
-                assignedFrom={appliedAssignedFrom}
-                rows={toRepCounts}
-                loading={toRepCountsLoading}
-                theme="emerald"
+          <div className="mt-5 flex flex-col items-end gap-3">
+            <LeadsReassignAssignedToBreakdownCards
+              assignedFrom={appliedAssignedFrom}
+              rows={toRepCounts}
+              loading={toRepBreakdownLoading}
+              theme="emerald"
+              compact
+            />
+            <div className="flex flex-wrap items-stretch justify-end gap-3">
+              <LeadsDetailTotalStat theme="emerald" label="Total re-assign" total={total} loading={loading} />
+              <LeadsDetailTotalStat
+                theme="emeraldDark"
+                label="Followed"
+                total={followedTotal}
+                loading={followupStatsLoading}
+              />
+              <LeadsDetailTotalStat
+                theme="roseDark"
+                label="Not followed"
+                total={notFollowedTotal}
+                loading={followupStatsLoading}
+                href={noFollowupHref}
               />
             </div>
-          ) : null}
-
-          <div className="mt-5 flex flex-wrap items-stretch justify-end gap-3">
-            <LeadsDetailTotalStat theme="emerald" label="Total re-assign" total={total} loading={loading} />
-            <LeadsDetailTotalStat
-              theme="emeraldDark"
-              label="Followed"
-              total={followedTotal}
-              loading={followupStatsLoading}
-            />
-            <LeadsDetailTotalStat
-              theme="roseDark"
-              label="Not followed"
-              total={notFollowedTotal}
-              loading={followupStatsLoading}
-              href={noFollowupHref}
-            />
           </div>
 
           <LeadsFilterPanel theme="emerald">
