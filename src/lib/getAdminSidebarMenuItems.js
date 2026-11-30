@@ -477,7 +477,7 @@ const allMenuItems = [
     path: "/admin-dashboard/service-before-installation",
     name: "All Service After Sales",
     moduleKey: "service-before-installation",
-    roles: ["SUPERADMIN", "SALES CUM BACKOFFICE", "SERVICE SUPPORT"],
+    roles: ["SUPERADMIN"],
     icon: "Wrench",
   },
   {

@@ -62,7 +62,9 @@ function transformMenuItemPaths(item, roleKey) {
     const sbiPath =
       dashboardPrefix === "/sales-dashboard" || roleUpper === "SALES CUM BACKOFFICE"
         ? "/sales-dashboard/service-before-installation"
-        : "/user-dashboard/service-before-installation";
+        : roleUpper === "SUPERADMIN" || roleUpper === "DIRECTOR"
+          ? "/admin-dashboard/service-before-installation"
+          : "/user-dashboard/service-before-installation";
     const next = { ...item, path: sbiPath };
     if (item.children?.length) {
       return {

@@ -89,6 +89,7 @@ export const ROLE_DEFAULT_MODULE_KEYS = {
     "attendance-log",
     "third-party-engineers",
     "upcoming-installations",
+    "service-before-installation",
   ],
   "BACK OFFICE": [
     "dashboard-home",
