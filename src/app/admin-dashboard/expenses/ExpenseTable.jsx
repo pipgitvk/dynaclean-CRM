@@ -15,6 +15,7 @@ import {
   ChevronDown,
   RotateCcw,
   ReceiptIndianRupee,
+  Filter,
 } from "lucide-react";
 import Modal from "./Model";
 import {
@@ -26,6 +27,9 @@ import {
   ExpenseServiceTypeAndModeCell,
   expenseSbiFilterInputClass,
   expenseSbiSelectClass,
+  expenseSbiSelectCompactClass,
+  expenseSbiSelectContainedClass,
+  expenseSbiSelectChevronClass,
   formatExpenseStatusLabel,
 } from "@/components/ServiceBeforeInstallation/ExpenseApprovalSbiUi";
 import StatementLinkModal from "./StatementLinkModal";
@@ -34,7 +38,7 @@ import ExpenseSbiApprovalActions, {
   canManageExpenseApproval,
   SBI_EXPENSE_ACTION_ROW_CLASS,
 } from "@/components/ServiceBeforeInstallation/ExpenseSbiApprovalActions";
-import { canProcessExpensePaymentRole, isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { canProcessExpensePaymentRole } from "@/lib/roleKeyUtils";
 import {
   SBI_APPROVAL_STATUS_FILTER_OPTIONS,
   SBI_EXPENSE_MODE_OPTIONS,
@@ -261,6 +265,19 @@ function ExpenseSummaryCard({
   return <div className={shell}>{inner}</div>;
 }
 
+function createDefaultExpenseFilters() {
+  return {
+    searchQuery: "",
+    fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
+    toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
+    selectedEmployee: "",
+    selectedStatus: "",
+    selectedServiceType: "",
+    selectedExpenseMode: "",
+    selectedTravelMode: "",
+  };
+}
+
 export default function ExpenseTable({
   rows,
   role,
@@ -281,12 +298,41 @@ export default function ExpenseTable({
     return match ? match[0] : "/admin-dashboard";
   })();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [fromDate, setFromDate] = useState(dayjs().startOf("month").format("YYYY-MM-DD"));
-  const [toDate, setToDate] = useState(dayjs().endOf("month").format("YYYY-MM-DD"));
+  const filtersRequireApply = isSbiUi && clickableSummaryCards;
+  const [filterDraft, setFilterDraft] = useState(createDefaultExpenseFilters);
+  const [filterApplied, setFilterApplied] = useState(createDefaultExpenseFilters);
+  const activeFilters = filtersRequireApply ? filterApplied : filterDraft;
+  const {
+    searchQuery,
+    fromDate,
+    toDate,
+    selectedEmployee,
+    selectedStatus,
+    selectedServiceType,
+    selectedExpenseMode,
+    selectedTravelMode,
+  } = activeFilters;
+  const draftFilters = filterDraft;
+
+  const patchFilter = useCallback(
+    (patch, { applyNow = false } = {}) => {
+      const shouldApply = applyNow || !filtersRequireApply;
+      setFilterDraft((prev) => {
+        const next = { ...prev, ...patch };
+        if (shouldApply) setFilterApplied(next);
+        return next;
+      });
+    },
+    [filtersRequireApply],
+  );
+
+  const filtersDirty = useMemo(() => {
+    if (!filtersRequireApply) return false;
+    return JSON.stringify(filterDraft) !== JSON.stringify(filterApplied);
+  }, [filterDraft, filterApplied, filtersRequireApply]);
+
   /** SBI header period: today | month | custom */
   const [datePeriodMode, setDatePeriodMode] = useState("month");
-  const [selectedEmployee, setSelectedEmployee] = useState("");
   const [selectedExpenseIds, setSelectedExpenseIds] = useState(new Set());
 
   // Function to update URL search params
@@ -300,18 +346,27 @@ export default function ExpenseTable({
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }, [searchParams, pathname, router]);
 
+  const applyDraftFilters = useCallback(() => {
+    setFilterApplied(filterDraft);
+    updateQueryParam("username", filterDraft.selectedEmployee);
+  }, [filterDraft, updateQueryParam]);
+
   // Sync with URL search params
   useEffect(() => {
-    const userParam = searchParams.get("username");
+    const userParam = searchParams.get("username") || "";
     if (userParam) {
-      setSelectedEmployee(userParam);
-      // Inactive / ex-staff: show full expense history, not only the current month.
-      setFromDate("");
-      setToDate("");
+      patchFilter(
+        {
+          selectedEmployee: userParam,
+          fromDate: "",
+          toDate: "",
+        },
+        { applyNow: true },
+      );
     } else {
-      setSelectedEmployee("");
+      patchFilter({ selectedEmployee: "" }, { applyNow: true });
     }
-  }, [searchParams]);
+  }, [searchParams, patchFilter]);
 
   useEffect(() => {
     const bucket = String(initialSummaryBucket || "").trim();
@@ -319,15 +374,16 @@ export default function ExpenseTable({
     setSummaryBucket(bucket);
     if (bucket === "pending_linked_statements" && isSbiUi) {
       setDatePeriodMode("custom");
-      setFromDate(SBI_PENDING_LINK_STATEMENTS_FROM_DATE);
-      setToDate("");
+      patchFilter(
+        {
+          fromDate: SBI_PENDING_LINK_STATEMENTS_FROM_DATE,
+          toDate: "",
+        },
+        { applyNow: true },
+      );
     }
-  }, [initialSummaryBucket, clickableSummaryCards, isSbiUi]);
+  }, [initialSummaryBucket, clickableSummaryCards, isSbiUi, patchFilter]);
 
-  const [selectedStatus, setSelectedStatus] = useState("");
-  const [selectedServiceType, setSelectedServiceType] = useState("");
-  const [selectedExpenseMode, setSelectedExpenseMode] = useState("");
-  const [selectedTravelMode, setSelectedTravelMode] = useState("");
   const [summaryBucket, setSummaryBucket] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
@@ -447,11 +503,18 @@ export default function ExpenseTable({
     const activating = summaryBucket !== bucketId;
     if (activating && bucketId === "pending_linked_statements" && isSbiUi) {
       setDatePeriodMode("custom");
-      setFromDate(SBI_PENDING_LINK_STATEMENTS_FROM_DATE);
-      setToDate(dayjs().format("YYYY-MM-DD"));
+      patchFilter(
+        {
+          fromDate: SBI_PENDING_LINK_STATEMENTS_FROM_DATE,
+          toDate: dayjs().format("YYYY-MM-DD"),
+          selectedStatus: "",
+        },
+        { applyNow: true },
+      );
+    } else {
+      patchFilter({ selectedStatus: "" }, { applyNow: true });
     }
     setSummaryBucket(activating ? bucketId : null);
-    setSelectedStatus("");
   };
 
   const employeePoolRows = clickableSummaryCards
@@ -469,10 +532,10 @@ export default function ExpenseTable({
     if (isInactiveExpenseEmployee(row)) employeeInactiveByUsername.set(key, true);
   }
 
-  const showSuperAdminExpenseFilters = isSbiUi && isSuperAdminRole(role);
+  const showSbiDetailFilters = isSbiUi && clickableSummaryCards;
 
-  const rowMatchesSuperAdminFieldFilters = (row) => {
-    if (!showSuperAdminExpenseFilters) return true;
+  const rowMatchesSbiDetailFieldFilters = (row) => {
+    if (!showSbiDetailFilters) return true;
     if (selectedServiceType) {
       if (normalizeServiceTypeKey(row) !== selectedServiceType.toLowerCase()) return false;
     }
@@ -490,7 +553,7 @@ export default function ExpenseTable({
     return (
       rowMatchesTableContext(row) &&
       matchesEmployee &&
-      rowMatchesSuperAdminFieldFilters(row)
+      rowMatchesSbiDetailFieldFilters(row)
     );
   });
 
@@ -719,17 +782,12 @@ export default function ExpenseTable({
 
   // Reset all filters
   const handleReset = () => {
-    setSearchQuery("");
-    setSelectedEmployee("");
+    const defaults = createDefaultExpenseFilters();
+    setFilterDraft(defaults);
+    setFilterApplied(defaults);
     updateQueryParam("username", "");
-    setSelectedStatus("");
-    setSelectedServiceType("");
-    setSelectedExpenseMode("");
-    setSelectedTravelMode("");
     if (clickableSummaryCards) setSummaryBucket(null);
     setDatePeriodMode("month");
-    setFromDate(dayjs().startOf("month").format("YYYY-MM-DD"));
-    setToDate(dayjs().endOf("month").format("YYYY-MM-DD"));
   };
 
   const currentMonthLabel = useMemo(() => dayjs().format("MMM YYYY"), []);
@@ -740,26 +798,27 @@ export default function ExpenseTable({
 
     const today = dayjs().format("YYYY-MM-DD");
     if (mode === "today") {
-      setFromDate(today);
-      setToDate(today);
+      patchFilter({ fromDate: today, toDate: today });
       return;
     }
     if (mode === "month") {
-      setFromDate(dayjs().startOf("month").format("YYYY-MM-DD"));
-      setToDate(dayjs().endOf("month").format("YYYY-MM-DD"));
+      patchFilter({
+        fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
+        toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
+      });
       return;
     }
     // custom — keep existing from/to; user sets them in the filter bar
   };
 
   const handleCustomFromDate = (value) => {
-    setFromDate(value);
+    patchFilter({ fromDate: value });
     setDatePeriodMode("custom");
     if (clickableSummaryCards) setSummaryBucket(null);
   };
 
   const handleCustomToDate = (value) => {
-    setToDate(value);
+    patchFilter({ toDate: value });
     setDatePeriodMode("custom");
     if (clickableSummaryCards) setSummaryBucket(null);
   };
@@ -824,25 +883,24 @@ export default function ExpenseTable({
               </p>
             </div>
           </div>
-          <div className="relative inline-flex w-full max-w-[14rem] items-center sm:w-auto">
+          <div className="relative w-full max-w-[14rem] sm:w-auto">
             <CalendarDays
-              className="pointer-events-none absolute left-3 z-10 h-4 w-4 text-violet-600"
+              className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-violet-600"
               aria-hidden
             />
             <select
               value={datePeriodMode}
               onChange={(e) => handleDatePeriodModeChange(e.target.value)}
-              className={`${expenseSbiSelectClass} w-full pl-10 font-semibold`}
+              className={`${expenseSbiSelectClass} ${expenseSbiSelectContainedClass} w-full pl-10 font-semibold`}
               aria-label="Date period"
             >
               <option value="today">Today</option>
               <option value="month">This month ({currentMonthLabel})</option>
               <option value="custom">Custom date</option>
             </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400"
-              aria-hidden
-            />
+            <span className={expenseSbiSelectChevronClass} aria-hidden>
+              <ChevronDown className="h-4 w-4" />
+            </span>
           </div>
         </div>
       ) : null}
@@ -895,7 +953,7 @@ export default function ExpenseTable({
             />
             <ExpenseSbiSummaryCard
               bucketId="pending_payment"
-              label="Pending to payment"
+              label="Pending for payment"
               amount={pendingPaymentAmount}
               caption={`${pendingPaymentCount} approved, not paid`}
               clickable={clickableSummaryCards}
@@ -904,7 +962,7 @@ export default function ExpenseTable({
             />
             <ExpenseSbiSummaryCard
               bucketId="pending_linked_statements"
-              label="Pending to linked statements"
+              label="Paid but not linked"
               amount={pendingLinkedStatementsAmount}
               caption={`${pendingLinkedStatementsCount} approved · no statement link · submit ≥ 10-05-2026`}
               clickable={clickableSummaryCards}
@@ -962,7 +1020,7 @@ export default function ExpenseTable({
               onClick={() => toggleSummaryCard("pending_approval")}
             />
             <ExpenseSummaryCard
-              label="Pending to payment"
+              label="Pending for payment"
               amount={pendingPaymentAmount}
               caption={`${pendingPaymentCount} approved, not paid`}
               borderClass="border-orange-600"
@@ -1017,209 +1075,277 @@ export default function ExpenseTable({
       <div
         className={
           isSbiUi
-            ? "flex flex-wrap items-center gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 sm:gap-3"
-            : "flex flex-wrap items-center gap-2 sm:gap-4 mb-4"
+            ? `mb-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 ${
+                showSbiDetailFilters
+                  ? "flex flex-col gap-2.5"
+                  : "flex flex-wrap items-center gap-2 sm:gap-3"
+              }`
+            : "mb-4 flex flex-wrap items-center gap-2 sm:gap-4"
         }
       >
-        <div className="relative w-full min-w-[12rem] flex-1 sm:max-w-md">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden
-          />
-          <input
-            type="text"
-            placeholder={
-              isSbiUi
-                ? "Search amount, ID, engineer, service, location…"
-                : "Search amount, ID, name, location…"
-            }
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className={
-              isSbiUi ? expenseSbiFilterInputClass : "px-4 py-2 border rounded-lg w-full sm:w-auto"
-            }
-          />
-        </div>
-        <div className={isSbiUi ? "relative" : ""}>
-          <select
-            value={selectedEmployee}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSelectedEmployee(val);
-              updateQueryParam("username", val);
-            }}
-            className={isSbiUi ? expenseSbiSelectClass : "px-4 py-2 border rounded-lg w-full sm:w-auto"}
+        <div
+          className={
+            showSbiDetailFilters
+              ? "flex flex-wrap items-center gap-2 sm:gap-2.5"
+              : "contents"
+          }
+        >
+          <div
+            className={`relative min-w-[12rem] ${
+              showSbiDetailFilters
+                ? "w-full min-w-0 flex-1 basis-full sm:max-w-xs md:max-w-sm"
+                : "w-full min-w-[12rem] flex-1 sm:max-w-md"
+            }`}
           >
-            <option value="">{allEngineersFilterLabel}</option>
-            {employees.map((emp) => (
-              <option key={emp} value={emp}>
-                {emp}
-                {employeeInactiveByUsername.has(String(emp).trim()) ? " (Inactive)" : ""}
-              </option>
-            ))}
-          </select>
-          {isSbiUi ? (
-            <ChevronDown
-              className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden
             />
-          ) : null}
-        </div>
-        {!showSuperAdminExpenseFilters ? (
-          <div className={isSbiUi ? "relative" : ""}>
-            <select
-              value={selectedStatus}
-              onChange={(e) => {
-                setSelectedStatus(e.target.value);
-                if (clickableSummaryCards) setSummaryBucket(null);
+            <input
+              type="text"
+              placeholder={
+                isSbiUi
+                  ? showSbiDetailFilters
+                    ? "Search amount, ID, engineer…"
+                    : "Search amount, ID, engineer, service, location…"
+                  : "Search amount, ID, name, location…"
+              }
+              value={draftFilters.searchQuery}
+              onChange={(e) => patchFilter({ searchQuery: e.target.value })}
+              onKeyDown={(e) => {
+                if (filtersRequireApply && e.key === "Enter") {
+                  e.preventDefault();
+                  applyDraftFilters();
+                }
               }}
               className={
-                isSbiUi ? expenseSbiSelectClass : "px-4 py-2 border rounded-lg w-full sm:w-auto"
+                isSbiUi ? expenseSbiFilterInputClass : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+              }
+            />
+          </div>
+          <div
+            className={
+              isSbiUi
+                ? `relative min-w-0 shrink-0 ${
+                    showSbiDetailFilters ? "w-full sm:w-[10.75rem]" : "w-full sm:w-auto sm:min-w-[9.5rem]"
+                  }`
+                : ""
+            }
+          >
+            <select
+              value={draftFilters.selectedEmployee}
+              onChange={(e) => patchFilter({ selectedEmployee: e.target.value })}
+              className={
+                isSbiUi
+                  ? `${expenseSbiSelectClass} ${expenseSbiSelectContainedClass} w-full`
+                  : "w-full rounded-lg border px-4 py-2 sm:w-auto"
               }
             >
-              <option value="">All Status</option>
-              {SBI_APPROVAL_STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              <option value="">{allEngineersFilterLabel}</option>
+              {employees.map((emp) => (
+                <option key={emp} value={emp}>
+                  {emp}
+                  {employeeInactiveByUsername.has(String(emp).trim()) ? " (Inactive)" : ""}
                 </option>
               ))}
             </select>
             {isSbiUi ? (
-              <ChevronDown
-                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden
-              />
+              <span className={expenseSbiSelectChevronClass} aria-hidden>
+                <ChevronDown className="h-4 w-4" />
+              </span>
             ) : null}
           </div>
-        ) : null}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span
-            className={
-              isSbiUi
-                ? "text-xs font-semibold text-slate-500"
-                : "text-sm text-gray-500 hidden sm:inline"
-            }
+          {!showSbiDetailFilters ? (
+            <div className={isSbiUi ? "relative min-w-0 w-full sm:w-auto sm:min-w-[9.5rem]" : ""}>
+              <select
+                value={draftFilters.selectedStatus}
+                onChange={(e) => {
+                  patchFilter({ selectedStatus: e.target.value });
+                  if (clickableSummaryCards) setSummaryBucket(null);
+                }}
+                className={
+                  isSbiUi
+                    ? `${expenseSbiSelectClass} ${expenseSbiSelectContainedClass} w-full`
+                    : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+                }
+              >
+                <option value="">All Status</option>
+                {SBI_APPROVAL_STATUS_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {isSbiUi ? (
+                <span className={expenseSbiSelectChevronClass} aria-hidden>
+                  <ChevronDown className="h-4 w-4" />
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            className={`flex items-center gap-2 ${
+              showSbiDetailFilters ? "shrink-0" : "w-full sm:w-auto"
+            }`}
           >
-            From:
-          </span>
-          <TypeableDateFilterInput
-            value={fromDate}
-            onChange={isSbiUi ? handleCustomFromDate : setFromDate}
-            className={
-              isSbiUi
-                ? "rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm w-full sm:w-auto"
-                : "px-4 py-2 border rounded-lg w-full sm:w-auto"
-            }
-          />
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <span
-            className={
-              isSbiUi
-                ? "text-xs font-semibold text-slate-500"
-                : "text-sm text-gray-500 hidden sm:inline"
-            }
+            <span
+              className={
+                isSbiUi
+                  ? "shrink-0 text-xs font-semibold text-slate-500"
+                  : "hidden text-sm text-gray-500 sm:inline"
+              }
+            >
+              From:
+            </span>
+            <TypeableDateFilterInput
+              value={draftFilters.fromDate}
+              onChange={
+                isSbiUi ? handleCustomFromDate : (value) => patchFilter({ fromDate: value })
+              }
+              className={
+                isSbiUi
+                  ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                      showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                    }`
+                  : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+              }
+            />
+            <span
+              className={
+                isSbiUi
+                  ? "shrink-0 text-xs font-semibold text-slate-500"
+                  : "hidden text-sm text-gray-500 sm:inline"
+              }
+            >
+              To:
+            </span>
+            <TypeableDateFilterInput
+              value={draftFilters.toDate}
+              onChange={isSbiUi ? handleCustomToDate : (value) => patchFilter({ toDate: value })}
+              className={
+                isSbiUi
+                  ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                      showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                    }`
+                  : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+              }
+            />
+          </div>
+          <div
+            className={`flex flex-wrap items-center gap-2 ${
+              showSbiDetailFilters ? "w-full sm:ml-auto sm:w-auto" : ""
+            }`}
           >
-            To:
-          </span>
-          <TypeableDateFilterInput
-            value={toDate}
-            onChange={isSbiUi ? handleCustomToDate : setToDate}
-            className={
-              isSbiUi
-                ? "rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm w-full sm:w-auto"
-                : "px-4 py-2 border rounded-lg w-full sm:w-auto"
-            }
-          />
+            {showSbiDetailFilters ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-3 py-2 text-sm font-bold text-violet-900 shadow-sm"
+                title="Rows shown in the table with current filters"
+              >
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-violet-600">
+                  Total
+                </span>
+                <span className="tabular-nums">{sortedRows.length}</span>
+              </span>
+            ) : null}
+            {filtersRequireApply ? (
+              <button
+                type="button"
+                onClick={applyDraftFilters}
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition sm:w-auto ${
+                  filtersDirty
+                    ? "bg-violet-600 ring-2 ring-violet-300/60 hover:bg-violet-700"
+                    : "bg-violet-500 hover:bg-violet-600"
+                }`}
+              >
+                <Filter className="h-4 w-4" aria-hidden />
+                Apply
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleReset}
+              className={
+                isSbiUi
+                  ? filtersRequireApply
+                    ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-400 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-500 sm:w-auto"
+                    : "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 sm:w-auto"
+                  : "w-full cursor-pointer rounded-lg bg-gray-300 px-4 py-2 text-sm transition-colors hover:bg-gray-400 sm:w-auto"
+              }
+            >
+              {isSbiUi ? <RotateCcw className="h-4 w-4" aria-hidden /> : null}
+              Reset
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          className={
-            isSbiUi
-              ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 sm:w-auto"
-              : "px-4 py-2 bg-gray-300 rounded-lg text-sm cursor-pointer w-full sm:w-auto hover:bg-gray-400 transition-colors"
-          }
-        >
-          {isSbiUi ? <RotateCcw className="h-4 w-4" aria-hidden /> : null}
-          Reset
-        </button>
-      </div>
-      {showSuperAdminExpenseFilters ? (
-        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-2xl border border-violet-100 bg-violet-50/50 p-3 sm:gap-3">
-          <span className="w-full shrink-0 text-xs font-semibold uppercase tracking-wide text-violet-800 sm:w-auto sm:pb-1">
-            Superadmin filters
-          </span>
-          {[
+        {showSbiDetailFilters ? (
+          <div className="grid grid-cols-2 gap-2 border-t border-slate-100/90 pt-2.5 md:grid-cols-4">
+            {[
               {
                 id: "serviceType",
                 label: "Service type",
-                value: selectedServiceType,
-                onChange: setSelectedServiceType,
+                value: draftFilters.selectedServiceType,
+                onChange: (val) => patchFilter({ selectedServiceType: val }),
                 options: SBI_SERVICE_TYPE_OPTIONS,
-                allLabel: "All service types",
+                allLabel: "All types",
               },
               {
                 id: "expenseMode",
                 label: "Expense mode",
-                value: selectedExpenseMode,
-                onChange: setSelectedExpenseMode,
+                value: draftFilters.selectedExpenseMode,
+                onChange: (val) => patchFilter({ selectedExpenseMode: val }),
                 options: SBI_EXPENSE_MODE_OPTIONS,
-                allLabel: "All expense modes",
+                allLabel: "All modes",
               },
               {
                 id: "travelMode",
                 label: "Travel mode",
-                value: selectedTravelMode,
-                onChange: setSelectedTravelMode,
+                value: draftFilters.selectedTravelMode,
+                onChange: (val) => patchFilter({ selectedTravelMode: val }),
                 options: SBI_TRAVEL_MODE_OPTIONS,
-                allLabel: "All travel modes",
+                allLabel: "All travel",
               },
               {
                 id: "approvalStatus",
                 label: "Status",
-                value: selectedStatus,
+                value: draftFilters.selectedStatus,
                 onChange: (val) => {
-                  setSelectedStatus(val);
+                  patchFilter({ selectedStatus: val });
                   if (clickableSummaryCards) setSummaryBucket(null);
                 },
                 options: SBI_APPROVAL_STATUS_FILTER_OPTIONS,
-                allLabel: "All approval status",
+                allLabel: "All status",
               },
             ].map(({ id, label, value, onChange, options, allLabel }) => (
-              <div key={id} className="relative min-w-[10.5rem] flex-1 sm:max-w-[13rem]">
-                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div key={id} className="min-w-0">
+                <label
+                  htmlFor={`sbi-filter-${id}`}
+                  className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-slate-500"
+                >
                   {label}
                 </label>
-                <select
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  className={expenseSbiSelectClass}
-                >
-                  <option value="">{allLabel}</option>
-                  {options.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-[calc(50%+0.5rem)] h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden
-                />
+                <div className="relative min-w-0">
+                  <select
+                    id={`sbi-filter-${id}`}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    className={expenseSbiSelectCompactClass}
+                  >
+                    <option value="">{allLabel}</option>
+                    {options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className={`${expenseSbiSelectChevronClass} w-8`} aria-hidden>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </span>
+                </div>
               </div>
             ))}
-          <span
-            className="inline-flex min-h-[2.75rem] shrink-0 items-center gap-1.5 self-end rounded-xl border border-violet-200 bg-white px-3 py-1.5 text-sm font-bold text-violet-900 shadow-sm"
-            title="Rows shown in the table with current filters"
-          >
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-violet-600">
-              Total
-            </span>
-            <span className="tabular-nums">{sortedRows.length}</span>
-          </span>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </div>
       <div className={sbiTableBleedClass}>
       {/* Desktop Table View */}
       <div className={tableWrapperClass}>

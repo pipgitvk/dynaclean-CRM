@@ -530,3 +530,12 @@ export const expenseSbiFilterInputClass =
 
 export const expenseSbiSelectClass =
   "w-full min-w-[9.5rem] cursor-pointer appearance-none rounded-xl border border-slate-200/90 bg-white py-2.5 pl-3 pr-9 text-sm font-medium text-slate-800 shadow-sm focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/15 sm:w-auto";
+
+/** Use on selects inside a `relative` wrapper so width matches the box and the chevron stays inside. */
+export const expenseSbiSelectContainedClass = "!min-w-0 max-w-full sm:!w-full";
+
+export const expenseSbiSelectCompactClass =
+  "w-full min-w-0 cursor-pointer appearance-none rounded-lg border border-slate-200/90 bg-white py-2 pl-2.5 pr-8 text-xs font-medium text-slate-800 shadow-sm focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/15";
+
+export const expenseSbiSelectChevronClass =
+  "pointer-events-none absolute inset-y-0 right-0 z-[1] flex w-9 items-center justify-center text-slate-400";
