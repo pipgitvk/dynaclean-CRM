@@ -445,51 +445,91 @@ export default function SocialMediaLeadsManageClient({
           </div>
           <div className="relative z-30 flex w-full min-w-0 shrink-0 flex-col items-stretch gap-3 sm:max-w-xl sm:items-end sm:pt-1 lg:max-w-2xl">
             {assigneeChipRows.length > 0 ? (
-              <div className="w-full min-w-0">
+              <div className="w-full min-w-0 sm:max-w-xs">
                 <p className="mb-1.5 text-right text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
                   Leads by assignee
                 </p>
-                <div className="flex max-h-28 flex-wrap justify-end gap-1.5 overflow-y-auto rounded-xl border border-violet-100/80 bg-white/90 p-2 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => pickAssigneeChip("")}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                      !activeAssignee
-                        ? "border-violet-400 bg-violet-600 text-white"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                    }`}
-                  >
-                    <span>
-                      All{" "}
-                      <span className="tabular-nums">
-                        ({(summary.total || assigneeChipTotal || 0).toLocaleString("en-IN")})
-                      </span>
-                    </span>
-                  </button>
-                  {assigneeChipRows.map((row) => {
-                    const value = String(row.assignedTo || "").trim();
-                    const label = String(row.employeeName || value).trim();
-                    const count = Number(row.leadCount ?? 0);
-                    if (!value) return null;
-                    const active = activeAssignee === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => pickAssigneeChip(value)}
-                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                          active
-                            ? "border-violet-400 bg-violet-600 text-white"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                <div className="overflow-hidden rounded-xl border border-violet-100/80 bg-white/95 shadow-sm">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-violet-50/95 text-[10px] font-bold uppercase tracking-wide text-violet-900/80">
+                      <tr>
+                        <th className="px-2.5 py-2">Assignee</th>
+                        <th className="w-14 px-2.5 py-2 text-right tabular-nums">Leads</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => pickAssigneeChip("")}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            pickAssigneeChip("");
+                          }
+                        }}
+                        className={`cursor-pointer border-b border-slate-100 transition ${
+                          !activeAssignee
+                            ? "bg-violet-600 font-semibold text-white"
+                            : "text-slate-800 hover:bg-violet-50/80"
                         }`}
                       >
-                        <span>
-                          {label}{" "}
-                          <span className="tabular-nums">({count.toLocaleString("en-IN")})</span>
-                        </span>
-                      </button>
-                    );
-                  })}
+                        <td className="px-2.5 py-2">All</td>
+                        <td className="px-2.5 py-2 text-right tabular-nums font-bold">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="max-h-44 overflow-y-auto overflow-x-hidden border-b border-slate-100">
+                    <table className="w-full text-left text-xs">
+                      <tbody className="divide-y divide-slate-100">
+                        {assigneeChipRows.map((row) => {
+                          const value = String(row.assignedTo || "").trim();
+                          const label = String(row.employeeName || value).trim();
+                          const count = Number(row.leadCount ?? 0);
+                          if (!value) return null;
+                          const active = activeAssignee === value;
+                          return (
+                            <tr
+                              key={value}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => pickAssigneeChip(value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  pickAssigneeChip(value);
+                                }
+                              }}
+                              className={`cursor-pointer transition ${
+                                active
+                                  ? "bg-violet-600 font-semibold text-white"
+                                  : "text-slate-800 hover:bg-violet-50/80"
+                              }`}
+                            >
+                              <td className="max-w-[10rem] truncate px-2.5 py-2" title={label}>
+                                {label}
+                              </td>
+                              <td className="w-14 px-2.5 py-2 text-right tabular-nums font-bold">
+                                {count.toLocaleString("en-IN")}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <table className="w-full text-left text-xs">
+                    <tfoot className="bg-violet-100/90 text-violet-950">
+                      <tr>
+                        <td className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-wide">
+                          Total
+                        </td>
+                        <td className="w-14 px-2.5 py-2 text-right text-sm font-bold tabular-nums">
+                          {(summary.total || assigneeChipTotal || 0).toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
                 </div>
               </div>
             ) : null}
