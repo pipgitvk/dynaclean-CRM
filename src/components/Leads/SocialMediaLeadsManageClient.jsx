@@ -403,6 +403,27 @@ export default function SocialMediaLeadsManageClient({
 
   const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / PAGE_SIZE));
 
+  const assigneeChipRows = filterOptions.assignees || [];
+  const assigneeChipTotal = assigneeChipRows.reduce(
+    (sum, a) => sum + Number(a.leadCount ?? 0),
+    0,
+  );
+  const activeAssignee = String(appliedFilters.assignedTo || "").trim();
+
+  const pickAssigneeChip = useCallback(
+    (username) => {
+      const nextUser = String(username || "").trim();
+      patchDraft({ assignedTo: nextUser });
+      setAppliedFilters((prev) => {
+        const next = { ...prev, assignedTo: nextUser };
+        draftFiltersRef.current = { ...draftFiltersRef.current, assignedTo: nextUser };
+        return next;
+      });
+      setPage(0);
+    },
+    [patchDraft],
+  );
+
   return (
     <div className="min-h-screen w-full max-w-none bg-gradient-to-b from-violet-50/80 via-slate-50 to-white pb-6 pt-3 sm:pt-4 -mx-2 w-[calc(100%+1rem)] sm:-mx-3 sm:w-[calc(100%+1.5rem)] md:-mx-4 md:w-[calc(100%+2rem)] px-1 sm:px-2">
       <div className="w-full space-y-5">
@@ -422,7 +443,56 @@ export default function SocialMediaLeadsManageClient({
               </p>
             </div>
           </div>
-          <div className="relative z-30 flex shrink-0 flex-col items-stretch sm:items-end sm:pt-1">
+          <div className="relative z-30 flex w-full min-w-0 shrink-0 flex-col items-stretch gap-3 sm:max-w-xl sm:items-end sm:pt-1 lg:max-w-2xl">
+            {assigneeChipRows.length > 0 ? (
+              <div className="w-full min-w-0">
+                <p className="mb-1.5 text-right text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
+                  Leads by assignee
+                </p>
+                <div className="flex max-h-28 flex-wrap justify-end gap-1.5 overflow-y-auto rounded-xl border border-violet-100/80 bg-white/90 p-2 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => pickAssigneeChip("")}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                      !activeAssignee
+                        ? "border-violet-400 bg-violet-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                    }`}
+                  >
+                    <span>
+                      All{" "}
+                      <span className="tabular-nums">
+                        ({(summary.total || assigneeChipTotal || 0).toLocaleString("en-IN")})
+                      </span>
+                    </span>
+                  </button>
+                  {assigneeChipRows.map((row) => {
+                    const value = String(row.assignedTo || "").trim();
+                    const label = String(row.employeeName || value).trim();
+                    const count = Number(row.leadCount ?? 0);
+                    if (!value) return null;
+                    const active = activeAssignee === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => pickAssigneeChip(value)}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                          active
+                            ? "border-violet-400 bg-violet-600 text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                        }`}
+                      >
+                        <span>
+                          {label}{" "}
+                          <span className="tabular-nums">({count.toLocaleString("en-IN")})</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
             <MetaFormDistributionPicker />
           </div>
         </header>
@@ -675,10 +745,10 @@ function SocialMediaSummaryCards({
                 <SummarySparkline color={c.spark} value={c.value} seed={c.seed} />
               )}
             </div>
-            <div className="mt-3 text-base font-medium text-slate-500">{c.label}</div>
-            <div className={`mt-1 text-4xl font-bold tabular-nums ${c.valueClass}`}>
+            <div className={`text-4xl font-bold tabular-nums ${c.valueClass}`}>
               {loading ? "…" : Number(c.value || 0).toLocaleString("en-IN")}
             </div>
+            <div className="mt-1 text-base font-medium text-slate-500">{c.label}</div>
             <p
               className={`mt-2 inline-flex items-center gap-1 text-sm font-semibold ${
                 up ? "text-emerald-600" : "text-rose-600"
