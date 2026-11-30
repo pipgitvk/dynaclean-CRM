@@ -16,6 +16,7 @@ import {
   Layers,
   ListChecks,
   ListTodo,
+  CalendarDays,
   Clock,
   Loader2,
   Mail,
@@ -30,7 +31,10 @@ import {
   Users,
 } from "lucide-react";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { REASSIGN_NO_FOLLOWUP_DAYS } from "@/lib/reassignNoFollowupConstants";
+import { resolveLeadsHubRange } from "@/lib/leadsManageHubRange";
+import { getCurrentMonthThroughTodayIso } from "@/lib/crmDateFormat";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All Status" },
@@ -100,6 +104,20 @@ const PROFILE_OPTIONS = [
 ];
 
 const PAGE_SIZE_OPTIONS = [50, 100, 150];
+
+const QUICK_BULK_PERIOD_PRESETS = [
+  { id: "today", label: "Today" },
+  { id: "7d", label: "Weekly" },
+  { id: "month", label: "Month" },
+  { id: "custom", label: "Custom period" },
+];
+
+function summaryQueryString(from, to) {
+  const q = new URLSearchParams({ summary: "1" });
+  if (from) q.set("from", from);
+  if (to) q.set("to", to);
+  return q.toString();
+}
 
 function customerName(row) {
   const name = [row.first_name, row.last_name].filter(Boolean).join(" ").trim();
@@ -217,6 +235,19 @@ function employeeToOptions(employees, profile, emptyLabel = "Select employee") {
 
 export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dashboard" }) {
   const hubHref = `/${dashboardBase}/leads-manage`;
+  const monthDefault = useMemo(() => getCurrentMonthThroughTodayIso(), []);
+
+  const [periodPreset, setPeriodPreset] = useState("month");
+  const [customFrom, setCustomFrom] = useState(monthDefault.from);
+  const [customTo, setCustomTo] = useState(monthDefault.to);
+  const [appliedCustom, setAppliedCustom] = useState({ from: monthDefault.from, to: monthDefault.to });
+
+  const periodBounds = useMemo(() => {
+    if (periodPreset === "custom") {
+      return resolveLeadsHubRange("custom", appliedCustom);
+    }
+    return resolveLeadsHubRange(periodPreset);
+  }, [periodPreset, appliedCustom]);
 
   const [fromSalesperson, setFromSalesperson] = useState("");
   const [toSalesperson, setToSalesperson] = useState("");
@@ -250,61 +281,33 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
   const pendingHref = `/${dashboardBase}/leads-manage/pending-reassign`;
   const noFollowupHref = `/${dashboardBase}/leads-manage/reassign-no-followup`;
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/bulk-lead-reassign-history?summary=1");
-        const data = await res.json();
-        if (!cancelled && data.success) setReassignTotal(Number(data.total || 0));
-      } catch (e) {
-        console.error(e);
-      } finally {
-        if (!cancelled) setReassignTotalLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const refreshSummaryTotals = useCallback(async () => {
+    const qs = summaryQueryString(periodBounds.from, periodBounds.to);
+    setReassignTotalLoading(true);
+    setPendingTotalLoading(true);
+    setNoFollowupTotalLoading(true);
+    try {
+      const [c, p, n] = await Promise.all([
+        fetch(`/api/bulk-lead-reassign-history?${qs}`),
+        fetch(`/api/pending-lead-reassign?${qs}`),
+        fetch(`/api/reassign-no-followup?${qs}`),
+      ]);
+      const [j, pj, nj] = await Promise.all([c.json(), p.json(), n.json()]);
+      if (j.success) setReassignTotal(Number(j.total || 0));
+      if (pj.success) setPendingTotal(Number(pj.total || 0));
+      if (nj.success) setNoFollowupTotal(Number(nj.not_followed ?? nj.total ?? 0));
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setReassignTotalLoading(false);
+      setPendingTotalLoading(false);
+      setNoFollowupTotalLoading(false);
+    }
+  }, [periodBounds.from, periodBounds.to]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/pending-lead-reassign?summary=1");
-        const data = await res.json();
-        if (!cancelled && data.success) setPendingTotal(Number(data.total || 0));
-      } catch (e) {
-        console.error(e);
-      } finally {
-        if (!cancelled) setPendingTotalLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/reassign-no-followup?summary=1");
-        const data = await res.json();
-        if (!cancelled && data.success) {
-          setNoFollowupTotal(Number(data.not_followed ?? data.total ?? 0));
-        }
-      } catch (e) {
-        console.error(e);
-      } finally {
-        if (!cancelled) setNoFollowupTotalLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    refreshSummaryTotals();
+  }, [refreshSummaryTotals]);
 
   useEffect(() => {
     let cancelled = false;
@@ -541,19 +544,7 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
         setToSalesperson("");
         fetchLeads();
         try {
-          const [c, p, n] = await Promise.all([
-            fetch("/api/bulk-lead-reassign-history?summary=1"),
-            fetch("/api/pending-lead-reassign?summary=1"),
-            fetch("/api/reassign-no-followup?summary=1"),
-          ]);
-          const j = await c.json();
-          const pj = await p.json();
-          const nj = await n.json();
-          if (j.success) setReassignTotal(Number(j.total || 0));
-          if (pj.success) setPendingTotal(Number(pj.total || 0));
-          if (nj.success) {
-            setNoFollowupTotal(Number(nj.not_followed ?? nj.total ?? 0));
-          }
+          await refreshSummaryTotals();
         } catch {
           /* ignore count refresh */
         }
@@ -582,6 +573,18 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
           <ArrowLeft className="h-4 w-4" aria-hidden />
           Back to Leads Hub
         </Link>
+
+        <QuickBulkPeriodFilter
+          preset={periodPreset}
+          onPresetChange={setPeriodPreset}
+          rangeLabel={periodBounds.rangeLabel}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomFromChange={setCustomFrom}
+          onCustomToChange={setCustomTo}
+          onApplyCustom={() => setAppliedCustom({ from: customFrom, to: customTo })}
+          loading={reassignTotalLoading || pendingTotalLoading || noFollowupTotalLoading}
+        />
 
         <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Link
@@ -1061,6 +1064,74 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function QuickBulkPeriodFilter({
+  preset,
+  onPresetChange,
+  rangeLabel,
+  customFrom,
+  customTo,
+  onCustomFromChange,
+  onCustomToChange,
+  onApplyCustom,
+  loading,
+}) {
+  return (
+    <div className="mb-5 rounded-2xl border border-emerald-100/90 bg-white/95 p-4 shadow-sm sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+          <CalendarDays className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+          <span className="font-semibold text-slate-900">{rangeLabel}</span>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden /> : null}
+        </div>
+        <div className="relative inline-flex w-full min-w-0 items-center sm:w-auto sm:min-w-[13rem]">
+          <CalendarDays className="pointer-events-none absolute left-3.5 z-10 h-4 w-4 text-emerald-500" aria-hidden />
+          <select
+            value={preset}
+            onChange={(e) => onPresetChange(e.target.value)}
+            aria-label="Period"
+            className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-10 text-sm font-semibold text-slate-800 shadow-sm hover:border-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
+          >
+            {QUICK_BULK_PERIOD_PRESETS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+        </div>
+      </div>
+      {preset === "custom" ? (
+        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+          <div className="min-w-[9.5rem]">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">From</label>
+            <TypeableDateFilterInput
+              value={customFrom}
+              onChange={onCustomFromChange}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="min-w-[9.5rem]">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">To</label>
+            <TypeableDateFilterInput
+              value={customTo}
+              onChange={onCustomToChange}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onApplyCustom}
+            disabled={loading}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            Apply
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

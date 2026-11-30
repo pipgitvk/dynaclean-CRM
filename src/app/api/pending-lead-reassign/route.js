@@ -43,6 +43,8 @@ export async function GET(request) {
     const status = String(searchParams.get("status") || "").trim();
     const leadCampaign = String(searchParams.get("lead_campaign") || "").trim();
     const repsOnly = searchParams.get("reps") === "1";
+    const from = String(searchParams.get("from") || "").trim();
+    const to = String(searchParams.get("to") || "").trim();
 
     const connection = await getDbConnection();
 
@@ -92,6 +94,15 @@ export async function GET(request) {
     const { clause: searchClause, params: searchParams_ } = pendingReassignSearchSql(search);
     extraWhere += searchClause;
     extraParams.push(...searchParams_);
+
+    if (from) {
+      extraWhere += ` AND DATE(c.date_created) >= ?`;
+      extraParams.push(from);
+    }
+    if (to) {
+      extraWhere += ` AND DATE(c.date_created) <= ?`;
+      extraParams.push(to);
+    }
 
     const fromClause = `FROM customers c ${PENDING_REASSIGN_REP_JOIN}`;
     const whereClause = `WHERE ${PENDING_REASSIGN_WHERE_CORE}${extraWhere}`;
