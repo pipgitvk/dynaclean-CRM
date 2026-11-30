@@ -323,8 +323,8 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
   }, []);
 
   const fromOptions = useMemo(
-    () => employeeToOptions(employees, profileFilter, "From salesperson"),
-    [employees, profileFilter],
+    () => employeeToOptions(employees, "all", "From salesperson"),
+    [employees],
   );
 
   const toOptions = useMemo(
@@ -333,10 +333,11 @@ export default function LeadsManageQuickBulkClient({ dashboardBase = "admin-dash
   );
 
   useEffect(() => {
-    const allowed = new Set(filterEmployeesByProfile(employees, profileFilter).map((e) => e.username));
-    if (fromSalesperson && !allowed.has(fromSalesperson)) setFromSalesperson("");
-    if (toSalesperson && !allowed.has(toSalesperson)) setToSalesperson("");
-  }, [profileFilter, employees, fromSalesperson, toSalesperson]);
+    const allowedTo = new Set(
+      filterEmployeesByProfile(employees, profileFilter).map((e) => e.username),
+    );
+    if (toSalesperson && !allowedTo.has(toSalesperson)) setToSalesperson("");
+  }, [profileFilter, employees, toSalesperson]);
 
   const fetchLeads = useCallback(async () => {
     if (!fromSalesperson) {
