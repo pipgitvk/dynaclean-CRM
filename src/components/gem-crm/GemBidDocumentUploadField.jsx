@@ -18,6 +18,7 @@ export default function GemBidDocumentUploadField({
   onRemoveExisting,
   className = "",
   prominent = false,
+  bare = false,
 }) {
   const inputRef = useRef(null);
 
@@ -39,22 +40,24 @@ export default function GemBidDocumentUploadField({
 
   return (
     <div className={`${shell} ${className}`.trim()}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold text-gray-900">Bid documents</p>
-          <p className="text-xs text-gray-600">
-            PDF, DOC, DOCX, JPG, PNG · max {BID_DOCUMENT_MAX_FILE_SIZE_MB}MB each · multiple files allowed
-          </p>
+      {!bare && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-gray-900">Bid documents</p>
+            <p className="text-xs text-gray-600">
+              PDF, DOC, DOCX, JPG, PNG · max {BID_DOCUMENT_MAX_FILE_SIZE_MB}MB each · multiple files allowed
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-violet-700"
+          >
+            <Upload className="h-4 w-4" />
+            Upload documents
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-violet-700"
-        >
-          <Upload className="h-4 w-4" />
-          Upload documents
-        </button>
-      </div>
+      )}
 
       <input
         ref={inputRef}
@@ -129,8 +132,32 @@ export default function GemBidDocumentUploadField({
             </li>
           ))}
         </ul>
+      ) : bare ? (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="flex w-full items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-sm text-slate-500 transition hover:border-amber-300 hover:bg-amber-50/50 hover:text-amber-600"
+        >
+          <Upload className="h-5 w-5" />
+          <span>
+            Drag & drop files here or <span className="font-semibold underline">Click to upload</span>
+          </span>
+        </button>
       ) : (
         <p className="text-sm text-gray-500">No files selected yet — click Upload documents.</p>
+      )}
+
+      {bare && (
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-gradient-to-r from-amber-400 to-amber-500 px-5 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-500 hover:to-amber-600"
+          >
+            <Upload className="h-4 w-4" />
+            Upload Documents
+          </button>
+        </div>
       )}
     </div>
   );

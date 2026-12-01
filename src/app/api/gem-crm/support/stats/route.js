@@ -35,51 +35,15 @@ export async function GET() {
     `);
 
     const [wonRows] = await conn.execute(`
-      SELECT COUNT(*) AS won_count
+      SELECT
+        COUNT(*) AS won_count,
+        COALESCE(SUM(${amountExpr}), 0) AS won_amount
       FROM bids
       WHERE LOWER(TRIM(bid_status)) = 'won'
     `);
 
-    let orderWonCount = 0;
-    let orderWonAmount = 0;
-  try {
-      const [wonBidsOrders] = await conn.execute(`
-        SELECT order_id
-        FROM bids
-        WHERE LOWER(TRIM(bid_status)) = 'won'
-          AND order_id IS NOT NULL
-          AND TRIM(order_id) != ''
-      `);
-
-      if (wonBidsOrders.length > 0) {
-        const orderIds = wonBidsOrders.map((b) => b.order_id);
-        const placeholders = orderIds.map(() => "?").join(",");
-        const [orderResult] = await conn.execute(
-          `SELECT COUNT(*) AS order_count, COALESCE(SUM(totalamt), 0) AS order_amount
-           FROM neworder
-           WHERE order_id IN (${placeholders})`,
-          orderIds,
-        );
-        orderWonCount = Number(orderResult[0]?.order_count) || 0;
-        orderWonAmount = parseFloat(orderResult[0]?.order_amount) || 0;
-      }
-
-      if (orderWonAmount === 0) {
-        const [wonValue] = await conn.execute(`
-          SELECT COALESCE(SUM(estimated_bid_value), 0) AS total
-          FROM bids
-          WHERE LOWER(TRIM(bid_status)) = 'won'
-        `);
-        orderWonAmount = parseFloat(wonValue[0]?.total) || 0;
-      }
-    } catch (e) {
-      console.warn("[gem-crm/support/stats] order won:", e?.message);
-    }
-
-    const wonCount = Number(wonRows[0]?.won_count) || 0;
-    if (orderWonCount === 0 && wonCount > 0) {
-      orderWonCount = wonCount;
-    }
+    const orderWonCount = Number(wonRows[0]?.won_count) || 0;
+    const orderWonAmount = parseFloat(wonRows[0]?.won_amount) || 0;
 
     const [lostRows] = await conn.execute(`
       SELECT

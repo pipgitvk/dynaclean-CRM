@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 
 function displayName(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -21,6 +22,8 @@ export default function CustomerIdSearchField({
   /** When "select", customer ID updates only after picking a row (manual dept fields stay independent while typing). */
   commitCustomerIdOn = "always",
   helperText,
+  inputClassName,
+  iconClassName = "text-slate-400",
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -91,23 +94,40 @@ export default function CustomerIdSearchField({
 
   return (
     <div ref={wrapRef} className="relative">
-      <label className="block text-sm font-medium text-gray-700 mb-1">
+      <label
+        className={
+          inputClassName
+            ? "mb-1 block text-xs font-semibold text-slate-600"
+            : "block text-sm font-medium text-gray-700 mb-1"
+        }
+      >
         {label}
         {required ? " *" : ""}
       </label>
-      <input
-        type="text"
-        value={query}
-        required={required}
-        autoComplete="off"
-        placeholder={placeholder}
-        onChange={handleInput}
-        onFocus={() => {
-          setOpen(true);
-          fetchSuggestions(query);
-        }}
-        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-      />
+      <div className="relative">
+        {inputClassName && (
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
+            <Search className={`h-4 w-4 ${iconClassName}`} />
+          </span>
+        )}
+        <input
+          type="text"
+          value={query}
+          required={required}
+          autoComplete="off"
+          placeholder={placeholder}
+          onChange={handleInput}
+          onFocus={() => {
+            setOpen(true);
+            fetchSuggestions(query);
+          }}
+          className={
+            inputClassName
+              ? `${inputClassName} pl-9`
+              : "w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          }
+        />
+      </div>
       {helperText !== undefined ? (
         helperText ? <p className="mt-1 text-xs text-gray-500">{helperText}</p> : null
       ) : (

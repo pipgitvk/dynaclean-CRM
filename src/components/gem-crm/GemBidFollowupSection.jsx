@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useState,
+} from "react";
+import { Loader2, CalendarDays, MessageSquare, Phone, User } from "lucide-react";
 import toast from "react-hot-toast";
 import {
   BID_FOLLOWUP_CALL_STATUSES,
@@ -12,12 +18,33 @@ import {
   nowDatetimeLocal,
 } from "@/lib/gemBidFollowups";
 
-export default function GemBidFollowupSection({
-  bidId,
-  scheduledNextFollowup,
-  onCallStatusSaved,
-  onNextFollowupSaved,
-}) {
+const MAX_NOTE = 500;
+
+const inputCls =
+  "w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm bg-white";
+
+const labelCls = "block text-sm font-medium text-gray-700 mb-1";
+
+function FieldIcon({ icon: Icon }) {
+  return (
+    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-amber-500">
+      <Icon className="w-4 h-4" />
+    </span>
+  );
+}
+
+function GemBidFollowupSection(
+  {
+    bidId,
+    scheduledNextFollowup,
+    onCallStatusSaved,
+    onNextFollowupSaved,
+    onSaved,
+    embedded = false,
+    hideActionButtons = false,
+  },
+  ref,
+) {
   const [followups, setFollowups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -27,7 +54,7 @@ export default function GemBidFollowupSection({
   const [followedDate, setFollowedDate] = useState(() => nowDatetimeLocal());
 
   const load = useCallback(async () => {
-    if (!bidId) return;
+    if (!bidId || embedded) return;
     try {
       setLoading(true);
       const res = await fetch(`/api/gem-crm/support/bids/${bidId}/followups`, {
@@ -42,11 +69,15 @@ export default function GemBidFollowupSection({
     } finally {
       setLoading(false);
     }
-  }, [bidId]);
+  }, [bidId, embedded]);
 
   useEffect(() => {
+    if (embedded) {
+      setLoading(false);
+      return;
+    }
     load();
-  }, [load]);
+  }, [load, embedded]);
 
   useEffect(() => {
     const tick = () => setFollowedDate(nowDatetimeLocal());
@@ -63,7 +94,7 @@ export default function GemBidFollowupSection({
     setNextFollowupDate(value);
   };
 
-  const saveFollowup = async () => {
+  const saveFollowup = useCallback(async () => {
     const trimmed = note.trim();
     if (!trimmed) {
       toast.error("Follow-up note is required");
@@ -103,116 +134,208 @@ export default function GemBidFollowupSection({
         onNextFollowupSaved?.(json.next_followup_date);
       }
       toast.success("Follow-up saved");
+      onSaved?.();
     } catch (e) {
       toast.error(e.message || "Failed to save follow-up");
     } finally {
       setSaving(false);
     }
-  };
+  }, [note, callStatus, nextFollowupDate, bidId, onCallStatusSaved, onNextFollowupSaved, onSaved]);
+
+  useImperativeHandle(ref, () => ({ save: saveFollowup, saving }), [saveFollowup, saving]);
 
   if (!bidId) return null;
 
   return (
     <section
       id="bid-followups"
-      className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+      className={
+        embedded
+          ? "rounded-xl border border-amber-100 bg-white shadow-sm overflow-hidden"
+          : "rounded-xl border border-amber-100 bg-white shadow-sm overflow-hidden"
+      }
     >
-      <h2 className="text-lg font-semibold text-gray-900">Follow-up</h2>
-      <p className="mt-1 text-sm text-slate-500">Saved to bid follow-up history.</p>
-      {scheduledNextFollowup ? (
-        <p className="mt-2 text-sm text-slate-700">
-          <span className="font-medium text-slate-500">Scheduled next follow-up: </span>
-          {formatBidNextFollowupDisplay(scheduledNextFollowup)}
-        </p>
-      ) : null}
-
-      <div className="mt-4 space-y-3 rounded-lg border border-slate-100 bg-slate-50/80 p-4">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700">Note</label>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            placeholder="Follow-up details…"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[11rem] flex-1 sm:max-w-[14rem]">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Followed date</label>
-            <input
-              type="datetime-local"
-              value={followedDate}
-              readOnly
-              className="w-full cursor-default rounded-lg border border-gray-200 bg-slate-100 px-3 py-2 text-sm text-slate-700"
-              title="Auto-set to current date & time when you save"
-            />
-          </div>
-          <div className="min-w-[11rem] flex-1 sm:max-w-[14rem]">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Next follow-up</label>
-            <input
-              type="datetime-local"
-              value={nextFollowupDate}
-              min={followedDate || undefined}
-              onChange={(e) => handleNextFollowupChange(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="min-w-[10rem]">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Call type (optional)</label>
-            <select
-              value={callStatus}
-              onChange={(e) => setCallStatus(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            >
-              <option value="">—</option>
-              {BID_FOLLOWUP_CALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {labelBidFollowupCallStatus(s)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            onClick={saveFollowup}
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Save follow-up
-          </button>
-        </div>
+      {/* Header */}
+      <div className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-amber-50 to-orange-50 border-b border-amber-100">
+        <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700">
+          <CalendarDays className="w-4 h-4" />
+        </span>
+        <h2 className="text-sm font-bold text-gray-800">Follow-up</h2>
       </div>
 
-      <h3 className="mb-3 mt-6 text-base font-semibold text-gray-900">Follow-up history</h3>
-      {loading ? (
-        <div className="flex justify-center py-6">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      <div className="p-4 space-y-4">
+        {!embedded ? (
+          <p className="text-sm text-slate-500">Saved to bid follow-up history.</p>
+        ) : null}
+        {scheduledNextFollowup ? (
+          <p className="text-sm text-slate-700">
+            <span className="font-medium text-slate-500">Scheduled next follow-up: </span>
+            {formatBidNextFollowupDisplay(scheduledNextFollowup)}
+          </p>
+        ) : null}
+
+        {/* Fields row */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className={labelCls}>Followed date <span className="text-red-500">*</span></label>
+            <div className="relative">
+              <FieldIcon icon={CalendarDays} />
+              <input
+                type="datetime-local"
+                value={followedDate}
+                readOnly
+                className={`${inputCls} cursor-default pl-9 bg-gray-50`}
+                title="Auto-set to current date & time when you save"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelCls}>Next follow-up <span className="text-red-500">*</span></label>
+            <div className="relative">
+              <FieldIcon icon={CalendarDays} />
+              <input
+                type="datetime-local"
+                value={nextFollowupDate}
+                min={followedDate || undefined}
+                onChange={(e) => handleNextFollowupChange(e.target.value)}
+                className={`${inputCls} pl-9`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className={labelCls}>Communication mode</label>
+            <div className="relative">
+              <FieldIcon icon={MessageSquare} />
+              <select
+                value={callStatus}
+                onChange={(e) => setCallStatus(e.target.value)}
+                className={`${inputCls} pl-9`}
+              >
+                <option value="">—</option>
+                {BID_FOLLOWUP_CALL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {labelBidFollowupCallStatus(s)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
-      ) : followups.length === 0 ? (
-        <p className="text-sm text-slate-500">No history yet.</p>
-      ) : (
-        <ul className="space-y-3">
-          {followups.map((f) => (
-            <li
-              key={f.followup_id}
-              className="rounded-lg border border-slate-100 bg-white p-3 text-sm shadow-sm"
+
+        {/* Note */}
+        <div>
+          <label className={labelCls}>Note</label>
+          <div className="relative">
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE))}
+              rows={4}
+              placeholder="Enter follow-up details..."
+              className={`${inputCls} resize-none pr-14`}
+            />
+            <span className="absolute bottom-2 right-3 text-xs text-gray-400">
+              {note.length}/{MAX_NOTE}
+            </span>
+          </div>
+        </div>
+
+        {/* Inline save button (only when not hidden) */}
+        {!hideActionButtons ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={saveFollowup}
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-amber-600 hover:to-orange-600 transition-colors disabled:opacity-50"
             >
-              <p className="whitespace-pre-wrap text-slate-800">{f.note}</p>
-              <p className="mt-2 text-xs text-slate-500">
-                Followed:{" "}
-                {formatBidFollowedDisplay(f.followed_date || f.created_at)} ·{" "}
-                {labelBidFollowupCallStatus(f.call_status)}
-                {f.next_followup_date
-                  ? ` · Next: ${formatBidNextFollowupDisplay(f.next_followup_date)}`
-                  : ""}{" "}
-                · {f.created_by || "—"}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Save follow-up
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {/* History (standalone only) */}
+      {!embedded ? (
+        <div className="px-4 pb-4">
+          <h3 className="mb-4 mt-2 text-base font-semibold text-gray-900">Follow-up history</h3>
+          {loading ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
+            </div>
+          ) : followups.length === 0 ? (
+            <p className="text-sm text-slate-500">No history yet.</p>
+          ) : (
+            <div className="relative">
+              <div className="absolute left-[22px] top-3 bottom-3 w-0.5 bg-amber-200/60" />
+              <ul className="space-y-5">
+                {followups.map((f) => {
+                  const followed = formatBidFollowedDisplay(f.followed_date || f.created_at);
+                  const next = f.next_followup_date
+                    ? formatBidNextFollowupDisplay(f.next_followup_date)
+                    : null;
+                  const callLabel = labelBidFollowupCallStatus(f.call_status);
+                  const by = f.created_by || "—";
+                  return (
+                    <li key={f.followup_id} className="relative flex gap-4">
+                      <span className="relative z-10 flex items-center justify-center w-11 h-11 rounded-full bg-amber-400 text-white shadow-md border-4 border-white shrink-0">
+                        <Phone className="w-5 h-5" />
+                      </span>
+                      <div className="flex-1 rounded-xl border border-amber-100 bg-amber-50/30 shadow-sm overflow-hidden">
+                        <div className="px-4 py-3 border-b border-amber-100">
+                          <p className="whitespace-pre-wrap text-base font-bold text-gray-900">
+                            {f.note || "—"}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 py-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <CalendarDays className="w-4 h-4 text-amber-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs text-gray-500 leading-tight">Followed:</p>
+                              <p className="text-sm font-semibold text-gray-800 truncate">{followed}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs text-gray-500 leading-tight">Call Type:</p>
+                              <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold capitalize">
+                                {callLabel || "—"}
+                              </span>
+                            </div>
+                          </div>
+                          {next ? (
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CalendarDays className="w-4 h-4 text-amber-500 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs text-gray-500 leading-tight">Next Follow-up:</p>
+                                <p className="text-sm font-semibold text-gray-800 truncate">{next}</p>
+                              </div>
+                            </div>
+                          ) : <div />}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <User className="w-4 h-4 text-amber-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs text-gray-500 leading-tight">By:</p>
+                              <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700 text-xs font-semibold">
+                                {by}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }
+
+export default forwardRef(GemBidFollowupSection);

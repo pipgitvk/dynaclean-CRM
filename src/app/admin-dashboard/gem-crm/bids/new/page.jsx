@@ -7,11 +7,29 @@ import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   Save,
   X,
+  ArrowLeft,
+  Clipboard,
   FileText,
-  DollarSign,
-  Calendar,
-  User,
   Building2,
+  Calendar,
+  IndianRupee,
+  Users,
+  Layers,
+  Paperclip,
+  Hash,
+  Type,
+  Link,
+  LayoutGrid,
+  Boxes,
+  IdCard,
+  User,
+  Phone,
+  Mail,
+  Search,
+  Shield,
+  Percent,
+  Target,
+  Upload,
   AlertCircle,
   CheckCircle,
 } from "lucide-react";
@@ -32,6 +50,37 @@ function clientNameFromCustomer(customer) {
   if (built) return built;
   return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
 }
+
+function SectionHeader({ icon: Icon, title }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-100/80 via-amber-50 to-amber-100/50 px-4 py-3">
+      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-sm shadow-amber-200">
+        <Icon className="h-4 w-4" />
+      </div>
+      <h3 className="text-sm font-bold text-slate-800">{title}</h3>
+    </div>
+  );
+}
+
+function FieldIcon({ icon: Icon }) {
+  return (
+    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-amber-500">
+      <Icon className="h-4 w-4" />
+    </span>
+  );
+}
+
+function FieldLabel({ children, required }) {
+  return (
+    <label className="mb-1 block text-xs font-semibold text-slate-600">
+      {children}
+      {required && <span className="ml-0.5 text-amber-600">*</span>}
+    </label>
+  );
+}
+
+const inputBase =
+  "h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100 outline-none";
 
 export default function NewBidPage() {
   const router = useRouter();
@@ -211,444 +260,518 @@ export default function NewBidPage() {
     }
   };
 
+  const bidNumberBorder =
+    bidNumberStatus === "exists"
+      ? "border-red-400 focus:border-red-400 focus:ring-red-100"
+      : bidNumberStatus === "available"
+        ? "border-green-400 focus:border-green-400 focus:ring-green-100"
+        : "";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Create New Bid</h1>
-          <p className="text-gray-600 mt-1">Add a new government tender/bid</p>
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(`${gemCrmBase}/bids`)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm border border-slate-200 transition hover:text-amber-600 hover:border-amber-200"
+            title="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-md shadow-amber-200">
+              <Clipboard className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Create New Bid</h1>
+              <p className="text-sm text-slate-500">Add a new government tender/bid</p>
+            </div>
+          </div>
         </div>
         <button
+          type="button"
           onClick={() => router.push(`${gemCrmBase}/bids`)}
-          className="flex items-center gap-2 text-gray-600 hover:text-gray-900"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
         >
-          <X className="w-4 h-4" />
+          <X className="h-4 w-4" />
           Cancel
         </button>
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-md p-6 border border-gray-100">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Basic Information */}
-          <div className="lg:col-span-2">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-              <FileText className="w-5 h-5" />
-              Basic Information
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={FileText} title="Basic Information" />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bidding Platform *
-                </label>
-                <select
-                  name="bidding_platform"
-                  value={formData.bidding_platform}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">Select Platform</option>
-                  <option value="GEM">GEM</option>
-                  <option value="E Procurement">E Procurement</option>
-                  <option value="Other">Other</option>
-                </select>
+                <FieldLabel required>Bidding Platform</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Boxes} />
+                  <select
+                    name="bidding_platform"
+                    value={formData.bidding_platform}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none pr-9`}
+                    required
+                  >
+                    <option value="">Select Platform</option>
+                    <option value="GEM">GEM</option>
+                    <option value="E Procurement">E Procurement</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Number *
-                </label>
+                <FieldLabel required>Bid Number</FieldLabel>
                 <div className="relative">
+                  <FieldIcon icon={Hash} />
                   <input
                     type="text"
                     name="bid_number"
                     value={formData.bid_number}
                     onChange={handleChange}
-                    className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
-                      bidNumberStatus === "exists"
-                        ? "border-red-500 focus:ring-red-500"
-                        : bidNumberStatus === "available"
-                          ? "border-green-500 focus:ring-green-500"
-                          : "border-gray-300"
-                    }`}
+                    className={`${inputBase} ${bidNumberBorder}`}
+                    placeholder="Enter bid number"
                     required
                   />
-                  {checkingBidNumber && (
-                    <div className="absolute right-3 top-2.5">
-                      <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-                    </div>
-                  )}
-                  {bidNumberStatus === "exists" && !checkingBidNumber && (
-                    <AlertCircle className="absolute right-3 top-2.5 h-5 w-5 text-red-500" />
-                  )}
-                  {bidNumberStatus === "available" && !checkingBidNumber && (
-                    <CheckCircle className="absolute right-3 top-2.5 h-5 w-5 text-green-500" />
-                  )}
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                    {checkingBidNumber && (
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                    )}
+                    {!checkingBidNumber && bidNumberStatus === "exists" && (
+                      <AlertCircle className="h-4 w-4 text-red-500" />
+                    )}
+                    {!checkingBidNumber && bidNumberStatus === "available" && (
+                      <CheckCircle className="h-4 w-4 text-green-500" />
+                    )}
+                  </span>
                 </div>
                 {bidNumberStatus === "exists" && (
-                  <p className="mt-1 text-sm text-red-600">⚠️ {bidNumberMessage}</p>
+                  <p className="mt-1 text-xs text-red-600">⚠️ {bidNumberMessage}</p>
                 )}
                 {bidNumberStatus === "available" && (
-                  <p className="mt-1 text-sm text-green-600">✓ Bid number is available</p>
+                  <p className="mt-1 text-xs text-green-600">✓ Bid number is available</p>
                 )}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Title *
-                </label>
-                <input
-                  type="text"
-                  name="bid_title"
-                  value={formData.bid_title}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  required
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Link
-                </label>
-                <input
-                  type="url"
-                  name="bid_link"
-                  value={formData.bid_link}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="https://"
-                />
+                <FieldLabel required>Bid Title</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Type} />
+                  <input
+                    type="text"
+                    name="bid_title"
+                    value={formData.bid_title}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter bid title"
+                    required
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Item Category
-                </label>
-                <input
-                  type="text"
-                  name="item_category"
-                  value={formData.item_category}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>Bid Link</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Link} />
+                  <input
+                    type="url"
+                    name="bid_link"
+                    value={formData.bid_link}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="https://"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Total Quantity
-                </label>
-                <input
-                  type="number"
-                  name="total_quantity"
-                  value={formData.total_quantity}
-                  onChange={handleChange}
-                  min="0"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>Item Category</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={LayoutGrid} />
+                  <input
+                    type="text"
+                    name="item_category"
+                    value={formData.item_category}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter item category"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Organisation ID
-                </label>
-                <input
-                  type="number"
-                  name="organisation_id"
-                  value={formData.organisation_id}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>Total Quantity</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Boxes} />
+                  <input
+                    type="number"
+                    name="total_quantity"
+                    value={formData.total_quantity}
+                    onChange={handleChange}
+                    min="0"
+                    className={inputBase}
+                    placeholder="Enter total quantity"
+                  />
+                </div>
               </div>
 
-              <GemBidDepartmentSection
-                customerId={formData.customer_id}
-                deptCompany={formData.dept_company}
-                deptClientName={formData.dept_client_name}
-                deptContact={formData.dept_contact}
-                deptEmail={formData.dept_email}
-                onCustomerIdChange={(id) =>
-                  setFormData((prev) => ({ ...prev, customer_id: id }))
-                }
-                onCustomerSelect={applyDepartmentFromCustomer}
-                onFieldChange={handleChange}
-              />
-            </div>
-          </div>
-
-          {/* Dates */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-              <Calendar className="w-5 h-5" />
-              Important Dates
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Start Date
-                </label>
-                <TypeableDateFilterInput value={formData.bid_start_date} onChange={(v) => handleChange({ target: { name: "bid_start_date", value: v } })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"/>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid End Date
-                </label>
-                <TypeableDateFilterInput value={formData.bid_end_date} onChange={(v) => handleChange({ target: { name: "bid_end_date", value: v } })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"/>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Open Date
-                </label>
-                <TypeableDateFilterInput value={formData.bid_open_date} onChange={(v) => handleChange({ target: { name: "bid_open_date", value: v } })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"/>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Validity Days
-                </label>
-                <input
-                  type="number"
-                  name="bid_validity_days"
-                  value={formData.bid_validity_days}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+              <div className="sm:col-span-2">
+                <FieldLabel>Organisation ID</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Building2} />
+                  <input
+                    type="text"
+                    name="organisation_id"
+                    value={formData.organisation_id}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter organisation ID"
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          </section>
+
+          {/* Department (Company) Details */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={Building2} title="Department (Company) Details" />
+            <p className="mt-3 text-xs text-slate-500">
+              Search customer to auto-fill, or enter details manually
+            </p>
+            <GemBidDepartmentSection
+              customerId={formData.customer_id}
+              deptCompany={formData.dept_company}
+              deptClientName={formData.dept_client_name}
+              deptContact={formData.dept_contact}
+              deptEmail={formData.dept_email}
+              onCustomerIdChange={(id) =>
+                setFormData((prev) => ({ ...prev, customer_id: id }))
+              }
+              onCustomerSelect={applyDepartmentFromCustomer}
+              onFieldChange={handleChange}
+              inputClassName={inputBase}
+              iconClassName="text-amber-500"
+            />
+          </section>
+
+          {/* Important Dates */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={Calendar} title="Important Dates" />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <FieldLabel>Bid Start Date</FieldLabel>
+                <TypeableDateFilterInput
+                  value={formData.bid_start_date}
+                  onChange={(v) => handleChange({ target: { name: "bid_start_date", value: v } })}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Bid End Date</FieldLabel>
+                <TypeableDateFilterInput
+                  value={formData.bid_end_date}
+                  onChange={(v) => handleChange({ target: { name: "bid_end_date", value: v } })}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Bid Open Date</FieldLabel>
+                <TypeableDateFilterInput
+                  value={formData.bid_open_date}
+                  onChange={(v) => handleChange({ target: { name: "bid_open_date", value: v } })}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Bid Validity Days</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Calendar} />
+                  <input
+                    type="number"
+                    name="bid_validity_days"
+                    value={formData.bid_validity_days}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter validity days"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
 
           {/* Financial Details */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-              <DollarSign className="w-5 h-5" />
-              Financial Details
-            </h3>
-            <div className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={IndianRupee} title="Financial Details" />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Estimated Bid Value (₹)
-                </label>
-                <input
-                  type="number"
-                  name="estimated_bid_value"
-                  value={formData.estimated_bid_value}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>Estimated Bid Value (₹)</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={IndianRupee} />
+                  <input
+                    type="number"
+                    name="estimated_bid_value"
+                    value={formData.estimated_bid_value}
+                    onChange={handleChange}
+                    step="0.01"
+                    className={inputBase}
+                    placeholder="Enter estimated value"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Value (₹)
-                </label>
-                <input
-                  type="number"
-                  name="bid_value"
-                  value={formData.bid_value}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>Bid Value (₹)</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={IndianRupee} />
+                  <input
+                    type="number"
+                    name="bid_value"
+                    value={formData.bid_value}
+                    onChange={handleChange}
+                    step="0.01"
+                    className={inputBase}
+                    placeholder="Enter bid value"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  EMD Required
-                </label>
-                <select
-                  name="emd_required"
-                  value={formData.emd_required}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="no">No</option>
-                  <option value="yes">Yes</option>
-                </select>
+                <FieldLabel>EMD Required</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Shield} />
+                  <select
+                    name="emd_required"
+                    value={formData.emd_required}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none pr-9`}
+                  >
+                    <option value="no">No</option>
+                    <option value="yes">Yes</option>
+                  </select>
+                </div>
               </div>
 
               {formData.emd_required === "yes" && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    EMD Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    name="emd_amount"
-                    value={formData.emd_amount}
-                    onChange={handleChange}
-                    step="0.01"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
+                  <FieldLabel>EMD Amount (₹)</FieldLabel>
+                  <div className="relative">
+                    <FieldIcon icon={IndianRupee} />
+                    <input
+                      type="number"
+                      name="emd_amount"
+                      value={formData.emd_amount}
+                      onChange={handleChange}
+                      step="0.01"
+                      className={inputBase}
+                      placeholder="Enter EMD amount"
+                    />
+                  </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  EPBG Percentage
-                </label>
-                <input
-                  type="number"
-                  name="epbg_percentage"
-                  value={formData.epbg_percentage}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>EPBG Percentage</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Percent} />
+                  <input
+                    type="number"
+                    name="epbg_percentage"
+                    value={formData.epbg_percentage}
+                    onChange={handleChange}
+                    step="0.01"
+                    className={inputBase}
+                    placeholder="Enter EPBG percentage"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  EPBG Duration (Months)
-                </label>
-                <input
-                  type="number"
-                  name="epbg_duration_months"
-                  value={formData.epbg_duration_months}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <FieldLabel>EPBG Duration (Months)</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Calendar} />
+                  <input
+                    type="number"
+                    name="epbg_duration_months"
+                    value={formData.epbg_duration_months}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter duration in months"
+                  />
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Assignment & Requirements */}
-          <div className="lg:col-span-2">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-              <User className="w-5 h-5" />
-              Assignment & Requirements
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={Users} title="Assignment & Requirements" />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Assigned Employee
-                </label>
-                <select
-                  name="assigned_employee_id"
-                  value={formData.assigned_employee_id}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Select Employee</option>
-                  {employees.map((emp) => (
-                    <option key={emp.empId} value={emp.empId}>
-                      {emp.username}
-                    </option>
-                  ))}
-                </select>
+                <FieldLabel>Assigned Employee</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={User} />
+                  <select
+                    name="assigned_employee_id"
+                    value={formData.assigned_employee_id}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none pr-9`}
+                  >
+                    <option value="">Select Employee</option>
+                    {employees.map((emp) => (
+                      <option key={emp.empId} value={emp.empId}>
+                        {emp.username}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Link DD/BG
-                </label>
-                <input
-                  type="number"
-                  name="dd_id"
-                  value={formData.dd_id}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter DD/BG ID"
-                />
+                <FieldLabel>Link DD/BG</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Link} />
+                  <input
+                    type="text"
+                    name="dd_id"
+                    value={formData.dd_id}
+                    onChange={handleChange}
+                    className={inputBase}
+                    placeholder="Enter DD/BG ID"
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Outcome status
-                </label>
-                <select
-                  name="bid_status"
-                  value={formData.bid_status}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  {SUPPORT_BID_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {SUPPORT_BID_STATUS_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
+                <FieldLabel>Outcome Status</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Target} />
+                  <select
+                    name="bid_status"
+                    value={formData.bid_status}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none pr-9`}
+                  >
+                    {SUPPORT_BID_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {SUPPORT_BID_STATUS_LABELS[s]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
+              <div>
+                <FieldLabel>Call Status</FieldLabel>
+                <div className="relative">
+                  <FieldIcon icon={Phone} />
+                  <select
+                    name="call_status"
+                    value={formData.call_status}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none pr-9`}
+                  >
+                    <option value="call">Call</option>
+                    <option value="message">Message</option>
+                    <option value="mail">Mail</option>
+                    <option value="google_meet">Google Meet</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Pipeline Status (Tags) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={Layers} title="Pipeline Status (Tags)" />
+            <div className="mt-4">
               <BidWorkflowStatusTags
                 value={formData.workflow_status}
                 disabled={formData.bid_status === "won" || formData.bid_status === "lost"}
-                onChange={(tag) => setFormData((prev) => ({ ...prev, workflow_status: tag }))}
+                onChange={(tag) =>
+                  setFormData((prev) => ({ ...prev, workflow_status: tag }))
+                }
               />
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Call status
-                </label>
-                <select
-                  name="call_status"
-                  value={formData.call_status}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="call">Call</option>
-                  <option value="message">Message</option>
-                  <option value="mail">Mail</option>
-                  <option value="google_meet">Google Meet</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  {isLostBidOutcome(formData.bid_status) ? "Remark *" : "Remarks"}
-                </label>
-                {isLostBidOutcome(formData.bid_status) ? (
-                  <p className="mb-2 text-xs text-red-700">Required when outcome is Lost.</p>
-                ) : null}
-                <textarea
-                  name="remarks"
-                  value={formData.remarks}
-                  onChange={handleChange}
-                  rows={3}
-                  required={isLostBidOutcome(formData.bid_status)}
-                  className={`w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-blue-500 ${
-                    isLostBidOutcome(formData.bid_status)
-                      ? "border-red-300 bg-red-50/40"
-                      : "border-gray-300"
-                  }`}
-                  placeholder={
-                    isLostBidOutcome(formData.bid_status) ? "Reason for lost (required)…" : ""
-                  }
-                />
-              </div>
             </div>
-          </div>
+          </section>
+
+          {/* Remarks */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={FileText} title="Remarks" />
+            <div className="mt-4">
+              <FieldLabel>
+                {isLostBidOutcome(formData.bid_status) ? "Remarks" : "Remarks"}
+              </FieldLabel>
+              {isLostBidOutcome(formData.bid_status) && (
+                <p className="mb-2 text-xs text-red-700">
+                  Required when outcome is Lost.
+                </p>
+              )}
+              <textarea
+                name="remarks"
+                value={formData.remarks}
+                onChange={handleChange}
+                rows={4}
+                required={isLostBidOutcome(formData.bid_status)}
+                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 transition focus:ring-2 outline-none ${
+                  isLostBidOutcome(formData.bid_status)
+                    ? "border-red-300 bg-red-50/40 focus:border-red-400 focus:ring-red-100"
+                    : "border-slate-200 focus:border-amber-400 focus:ring-amber-100"
+                }`}
+                placeholder={
+                  isLostBidOutcome(formData.bid_status)
+                    ? "Reason for lost (required)…"
+                    : "Enter remarks, notes or additional information..."
+                }
+              />
+            </div>
+          </section>
+
+          {/* Bid Documents */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionHeader icon={Paperclip} title="Bid Documents" />
+            <p className="mt-3 text-xs text-slate-500">
+              PDF, DOC, DOCX, JPG, PNG • Max 20MB each • Multiple files allowed
+            </p>
+            <div className="mt-3">
+              <GemBidDocumentUploadField
+                pendingFiles={formData.bid_document}
+                onPendingFilesChange={(files) =>
+                  setFormData((prev) => ({ ...prev, bid_document: files }))
+                }
+              />
+            </div>
+          </section>
         </div>
 
-        <GemBidDocumentUploadField
-          prominent
-          className="mt-6"
-          pendingFiles={formData.bid_document}
-          onPendingFilesChange={(files) =>
-            setFormData((prev) => ({ ...prev, bid_document: files }))
-          }
-        />
-
         {/* Submit Button */}
-        <div className="flex justify-end gap-3 mt-6 pt-6 border-t border-gray-200">
+        <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
             onClick={() => router.push(`${gemCrmBase}/bids`)}
-            className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isLoading || bidNumberStatus === "exists"}
-            title={bidNumberStatus === "exists" ? "Cannot submit — bid number already exists" : ""}
-            className="flex items-center gap-2 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title={
+              bidNumberStatus === "exists"
+                ? "Cannot submit — bid number already exists"
+                : ""
+            }
+            className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Save className="w-4 h-4" />
+            <Save className="h-4 w-4" />
             {isLoading ? "Creating..." : "Create Bid"}
           </button>
         </div>
