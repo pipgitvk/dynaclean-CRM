@@ -1,1 +1,1 @@
-export { default } from "../../../admin-dashboard/gem-crm/bids-classic/[bid_id]/followup/page";
+export { default } from "../../../../../admin-dashboard/gem-crm/bids-classic/[bid_id]/followup/page";
