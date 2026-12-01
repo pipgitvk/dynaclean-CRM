@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, Plus } from "lucide-react";
 import ExpenseTable from "@/app/admin-dashboard/expenses/ExpenseTable";
+import { sbiExpenseApprovalExpensesBase } from "@/lib/sbiExpenseApprovalPaths";
 
 export default function ServiceBeforeInstallationExpenseApprovalClient({
   dashboardBase,
@@ -54,6 +55,7 @@ export default function ServiceBeforeInstallationExpenseApprovalClient({
             clickableSummaryCards
             uiVariant="sbi"
             initialSummaryBucket={initialSummaryBucket}
+            expensePageBase={sbiExpenseApprovalExpensesBase(dashboardBase)}
           />
         </div>
       </div>

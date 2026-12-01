@@ -11,6 +11,7 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
   const [selectedIds, setSelectedIds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [showOnlySelected, setShowOnlySelected] = useState(true);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
 
@@ -29,6 +30,8 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
 
   useEffect(() => {
     if (isOpen) {
+      setShowOnlySelected(true);
+      setSearchQuery("");
       fetchStatements();
       if (row?.linked_statement_ids) {
         try {
@@ -118,7 +121,7 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
 
       if (response.ok) {
         toast.success("Statements linked successfully!");
-        if (onLinkSuccess) onLinkSuccess();
+        if (onLinkSuccess) onLinkSuccess(selectedIds);
         router.refresh();
         closeModal();
       } else {
@@ -133,10 +136,16 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
 
   if (!isOpen || !mounted || !row) return null;
 
-  const filteredStatements = statements.filter((s) =>
-    (s.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (s.trans_id || "").toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredStatements = statements.filter((s) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (s.description || "").toLowerCase().includes(q) ||
+      (s.trans_id || "").toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (showOnlySelected) return selectedIds.includes(s.id);
+    return true;
+  });
 
   const expenseTotal =
     Number(row.TicketCost || 0) +
@@ -171,14 +180,23 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
           </button>
         </div>
         
-        <div className="mb-4">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <input
             type="text"
             placeholder="Search by description or trans ID..."
-            className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full p-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-1"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              checked={showOnlySelected}
+              onChange={(e) => setShowOnlySelected(e.target.checked)}
+            />
+            Show selected only
+          </label>
         </div>
 
         <div className="flex-1 overflow-auto border border-gray-200 rounded-md mb-4">
@@ -188,7 +206,11 @@ const StatementLinkModal = ({ isOpen, closeModal, row, onLinkSuccess }) => {
               Loading statements...
             </div>
           ) : filteredStatements.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">No unsettled statements found.</div>
+            <div className="p-8 text-center text-gray-500">
+              {showOnlySelected
+                ? "No selected statements. Uncheck “Show selected only” to pick from the full list."
+                : "No unsettled statements found."}
+            </div>
           ) : (
             <table className="min-w-full text-sm divide-y divide-gray-200">
               <thead className="bg-gray-50 sticky top-0">

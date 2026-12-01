@@ -15,8 +15,8 @@ const APPROVER_ROLES = new Set([
 
 const PENDING_APPROVAL_LABEL = "Pending approval";
 
-/** Matches three action icons below (view / link / pay) in the expense table */
-export const SBI_EXPENSE_ACTION_ROW_CLASS = "w-[6.75rem]";
+/** Matches action icons (view + pay/link) in the expense table */
+export const SBI_EXPENSE_ACTION_ROW_CLASS = "w-[4.5rem]";
 
 function normalizeApprovalStatus(raw) {
   const v = String(raw || "").trim().toLowerCase();

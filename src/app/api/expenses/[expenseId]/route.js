@@ -1,9 +1,15 @@
 import { getDbConnection } from "@/lib/db";
 import {
+  ensureExpenseAddressColumn,
   ensureExpenseDesignationColumn,
+  ensureExpenseServiceTypeColumn,
+  ensureExpenseStateColumn,
   ensureExpenseStatusColumn,
+  ensureExpenseTrainClassColumn,
   ensureExpenseTravelModeColumn,
 } from "@/lib/fetchExpenseDashboardRows";
+import { isSbiTrainTravelMode } from "@/lib/sbiTravelOptions";
+import { INDIAN_STATES } from "@/lib/indianStates";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 
@@ -24,6 +30,10 @@ export async function PUT(req, { params }) {
     const ConveyanceMode = formData.get("ConveyanceMode");
     const travelModeRaw = formData.get("travel_mode");
     const expenseStatusRaw = formData.get("expense_status");
+    const trainClassRaw = formData.get("train_class");
+    const serviceTypeRaw = formData.get("service_type");
+    const stateRaw = formData.get("state");
+    const addressRaw = formData.get("address");
     const TicketCost = formData.get("TicketCost");
     const HotelCost = formData.get("HotelCost");
     const MealsCost = formData.get("MealsCost");
@@ -63,12 +73,52 @@ export async function PUT(req, { params }) {
 
     const conn = await getDbConnection();
     await ensureExpenseTravelModeColumn(conn);
+    await ensureExpenseTrainClassColumn(conn);
     await ensureExpenseStatusColumn(conn);
     await ensureExpenseDesignationColumn(conn);
-    const travelMode =
+    await ensureExpenseServiceTypeColumn(conn);
+    await ensureExpenseStateColumn(conn);
+    await ensureExpenseAddressColumn(conn);
+
+    const expenseStatus = String(expenseStatusRaw || "").trim().toLowerCase() || null;
+    let travelMode =
       String(travelModeRaw || ConveyanceMode || "")
         .trim() || null;
-    const expenseStatus = String(expenseStatusRaw || "").trim().toLowerCase() || null;
+    const trainClass = String(trainClassRaw || "").trim() || null;
+    const serviceType = String(serviceTypeRaw || "").trim() || null;
+    const expenseState = String(stateRaw || "").trim() || null;
+    const expenseAddress = String(addressRaw || "").trim() || null;
+
+    if (expenseStatus === "travel" && isSbiTrainTravelMode(travelMode) && !trainClass) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "Please select train class (Sleeper / AC)." }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (expenseStatus === "food" || expenseStatus === "hotel") {
+      if (!expenseState) {
+        return new Response(JSON.stringify({ ok: false, error: "Please select state." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (!expenseAddress) {
+        return new Response(JSON.stringify({ ok: false, error: "Please enter address." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+    if (expenseState && !INDIAN_STATES.includes(expenseState)) {
+      return new Response(JSON.stringify({ ok: false, error: "Invalid state selected." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (expenseStatus && expenseStatus !== "travel") {
+      travelMode = null;
+    }
 
     const [expenseRows] = await conn.execute(
       "SELECT approval_status FROM expenses WHERE ID = ?",
@@ -89,6 +139,17 @@ export async function PUT(req, { params }) {
       });
     }
 
+    const conveyanceStored =
+      expenseStatus === "travel"
+        ? travelMode
+        : expenseStatus
+          ? "-"
+          : ConveyanceMode || null;
+    const travelModeStored =
+      expenseStatus === "travel" ? travelMode : expenseStatus ? null : travelMode;
+    const trainClassStored =
+      expenseStatus === "travel" && isSbiTrainTravelMode(travelMode) ? trainClass : null;
+
     const sql = `UPDATE expenses SET
       TravelDate = ?,
       FromLocation = ?,
@@ -97,9 +158,13 @@ export async function PUT(req, { params }) {
       person_name = ?,
       person_contact = ?,
       designation = ?,
+      state = ?,
+      address = ?,
       ConveyanceMode = ?,
       travel_mode = ?,
+      train_class = ?,
       expense_status = ?,
+      service_type = ?,
       TicketCost = ?,
       HotelCost = ?,
       MealsCost = ?,
@@ -116,9 +181,13 @@ export async function PUT(req, { params }) {
       person_name || null,
       person_contact || null,
       designation || null,
-      travelMode,
-      travelMode,
+      expenseState,
+      expenseAddress,
+      conveyanceStored,
+      travelModeStored,
+      trainClassStored,
       expenseStatus,
+      serviceType,
       Number(TicketCost || 0),
       Number(HotelCost || 0),
       Number(MealsCost || 0),

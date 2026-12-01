@@ -39,6 +39,7 @@ import ExpenseSbiApprovalActions, {
   SBI_EXPENSE_ACTION_ROW_CLASS,
 } from "@/components/ServiceBeforeInstallation/ExpenseSbiApprovalActions";
 import { canProcessExpensePaymentRole } from "@/lib/roleKeyUtils";
+import { expenseHasLinkedStatements } from "@/lib/expenseLinkedStatements";
 import { limitExpenseRowsToServiceEngineers } from "@/lib/expenseViewerScope";
 import {
   SBI_APPROVAL_STATUS_FILTER_OPTIONS,
@@ -160,20 +161,6 @@ function buildExpenseRowSearchText(row) {
 /** SBI — submit on/after this date (inclusive), approved, statement not linked */
 const SBI_PENDING_LINK_STATEMENTS_FROM_DATE = "2026-05-10";
 
-function expenseHasLinkedStatements(row) {
-  const raw = row?.linked_statement_ids;
-  if (raw == null || raw === "") return false;
-  const s = String(raw).trim();
-  if (!s || s === "[]" || s === "null") return false;
-  try {
-    const linked = JSON.parse(s);
-    if (Array.isArray(linked)) return linked.length > 0;
-  } catch {
-  return false;
-  }
-  return false;
-}
-
 function expenseSubmitOnOrAfterSbiLinkCutoff(row) {
   const ts = row?.timestamp;
   if (!ts || ts === "0000-00-00 00:00:00" || ts === "0000-00-00") return false;
@@ -287,6 +274,7 @@ export default function ExpenseTable({
   clickableSummaryCards = false,
   uiVariant = "default",
   initialSummaryBucket = "",
+  expensePageBase = "",
 }) {
   const isSbiUi = uiVariant === "sbi";
   const restrictToServiceEngineers = limitExpenseRowsToServiceEngineers(role);
@@ -313,6 +301,8 @@ export default function ExpenseTable({
     const match = pathname?.match(/^\/[\w-]+-dashboard/);
     return match ? match[0] : "/admin-dashboard";
   })();
+
+  const expensesRoot = expensePageBase || `${dashboardBase}/expenses`;
 
   const filtersRequireApply = isSbiUi && clickableSummaryCards;
   const [filterDraft, setFilterDraft] = useState(createDefaultExpenseFilters);
@@ -424,7 +414,7 @@ export default function ExpenseTable({
     (row) => (
       <>
         <Link
-          href={`${dashboardBase}/expenses/${row.ID}`}
+          href={`${expensesRoot}/${row.ID}`}
           className="inline-flex h-8 w-8 items-center justify-center text-blue-600 hover:text-blue-800"
           title="View expense"
         >
@@ -432,13 +422,13 @@ export default function ExpenseTable({
         </Link>
         {row.approval_status !== "Approved" && row.approval_status !== "Rejected" ? (
           <Link
-            href={`${dashboardBase}/expenses/edit/${row.ID}`}
+            href={`${expensesRoot}/${row.ID}/edit`}
             className="inline-flex h-8 w-8 items-center justify-center text-yellow-600 hover:text-yellow-800"
             title="Edit expense"
           >
             <Pencil size={16} />
           </Link>
-        ) : row.approval_status === "Approved" ? (
+        ) : row.approval_status === "Approved" && !isSbiUi ? (
           <button
             type="button"
             onClick={() => {
@@ -450,9 +440,11 @@ export default function ExpenseTable({
           >
             <LinkIcon size={18} strokeWidth={2.35} aria-hidden />
           </button>
-        ) : (
+        ) : !isSbiUi ? (
           <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
-        )}
+        ) : row.approval_status !== "Approved" ? (
+          <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
+        ) : null}
         {canProcessExpensePaymentRole(role) ? (
           <button
             type="button"
@@ -465,16 +457,32 @@ export default function ExpenseTable({
               setIsModalOpen(true);
             }}
             className="inline-flex h-8 w-8 items-center justify-center text-green-600 hover:text-green-800"
-            title="Process payment"
+            title={
+              isSbiUi && row.approval_status === "Approved"
+                ? "Process payment / link statement"
+                : "Process payment"
+            }
           >
-            <CreditCard size={16} />
+            {isSbiUi && row.approval_status === "Approved" ? (
+              <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                <CreditCard size={16} className="text-green-600" aria-hidden />
+                <LinkIcon
+                  size={11}
+                  strokeWidth={2.5}
+                  className="absolute -bottom-0.5 -right-1 text-indigo-700"
+                  aria-hidden
+                />
+              </span>
+            ) : (
+              <CreditCard size={16} />
+            )}
           </button>
         ) : (
           <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
         )}
       </>
     ),
-    [dashboardBase, role],
+    [expensesRoot, role, isSbiUi, isExpenseSettled],
   );
 
   const isBlankAmount = (value) =>
@@ -870,8 +878,19 @@ export default function ExpenseTable({
     closeModal(); // Close the modal
   };
 
-  const handleLinkSuccess = () => {
-    // Optionally refresh data if needed, but router.refresh() inside modal might handle it
+  const handleLinkSuccess = (linkedIds) => {
+    const linkedJson = JSON.stringify(linkedIds || []);
+    const expenseId = selectedRowForLink?.ID;
+    if (expenseId != null) {
+      setSelectedRow((prev) =>
+        prev && String(prev.ID) === String(expenseId)
+          ? { ...prev, linked_statement_ids: linkedJson }
+          : prev,
+      );
+      setSelectedRowForLink((prev) =>
+        prev ? { ...prev, linked_statement_ids: linkedJson } : prev,
+      );
+    }
   };
 
   const tableWrapperClass = isSbiUi
@@ -1891,6 +1910,18 @@ export default function ExpenseTable({
         row={selectedRow}
         role={role}
         onPaymentSuccess={handlePaymentSuccess}
+        uiVariant={isSbiUi ? "sbi" : "default"}
+        onOpenLinkPayment={
+          isSbiUi
+            ? () => {
+                setSelectedRowForLink(selectedRow);
+                setIsLinkModalOpen(true);
+              }
+            : undefined
+        }
+        expenseSettled={
+          selectedRow ? expenseHasLinkedStatements(selectedRow) : false
+        }
       />
 
       <StatementLinkModal

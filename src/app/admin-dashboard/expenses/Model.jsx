@@ -3,13 +3,24 @@ import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast"; // Import toast
 import dayjs from "dayjs";
 import { useRouter } from "next/navigation";
+import { Link as LinkIcon } from "lucide-react";
 import FallbackLink from "@/components/attachments/FallbackLink";
 import {
   normalizeAttachmentPathParam,
   splitAttachmentList,
 } from "@/lib/attachmentPathUtils";
 
-const Modal = ({ isOpen, closeModal, row, role, onPaymentSuccess }) => {
+const Modal = ({
+  isOpen,
+  closeModal,
+  row,
+  role,
+  onPaymentSuccess,
+  uiVariant = "default",
+  onOpenLinkPayment,
+  expenseSettled = false,
+}) => {
+  const isSbiUi = uiVariant === "sbi";
   const [notes, setNotes] = useState("");
   const [expenseDetails, setExpenseDetails] = useState(null);
   const [mounted, setMounted] = useState(false);
@@ -94,8 +105,6 @@ const Modal = ({ isOpen, closeModal, row, role, onPaymentSuccess }) => {
     !invalidValues.includes(paymentDateStr) &&
     dayjs(paymentDateStr).isValid();
 
-  // console.log("Final isPaymentDone:", isPaymentDone);
-
   if (!isOpen || !expenseDetails || !mounted) return null;
 
   const attachmentPaths = splitAttachmentList(expenseDetails.attachments);
@@ -156,23 +165,35 @@ const Modal = ({ isOpen, closeModal, row, role, onPaymentSuccess }) => {
               rows="3"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              disabled={isPaymentDone} // Disable the textarea if payment is done
+              disabled={isPaymentDone}
             />
           </div>
 
-          <div className="flex gap-4 pt-4">
+          <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
             <button
+              type="button"
               className="px-4 py-2 bg-gray-300 rounded-lg"
               onClick={closeModal}
             >
               Cancel
             </button>
+            {isSbiUi && onOpenLinkPayment ? (
+              <button
+                type="button"
+                onClick={onOpenLinkPayment}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-800 transition hover:bg-indigo-100"
+              >
+                <LinkIcon size={16} strokeWidth={2.35} aria-hidden />
+                {expenseSettled ? "Edit payment link" : "Payment link"}
+              </button>
+            ) : null}
             <button
+              type="button"
               className={`px-4 py-2 ${
                 isPaymentDone ? "bg-gray-400" : "bg-green-600"
               } text-white rounded-lg`}
-              onClick={isPaymentDone ? null : handleSubmit} // Disable click if payment is done
-              disabled={isPaymentDone} // Disable button if payment is done
+              onClick={isPaymentDone ? undefined : handleSubmit}
+              disabled={isPaymentDone}
             >
               {isPaymentDone ? "Payment Already Done" : "Pay Now"}
             </button>
