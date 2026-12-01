@@ -129,6 +129,38 @@ export function ExpenseServiceTypeAndModeCell({
   );
 }
 
+export function ExpenseStateAreaCell({ state, address }) {
+  const st = String(state || "").trim();
+  const ar = String(address || "").trim();
+  if (!st && !ar) {
+    return <span className="text-slate-400">—</span>;
+  }
+
+  return (
+    <div className="flex min-w-[7.5rem] max-w-[12rem] flex-col gap-1 text-xs sm:text-sm">
+      <div className="min-w-0 leading-snug">
+        <span className="font-semibold text-violet-700">State:</span>{" "}
+        <span className="break-words font-medium text-slate-900">
+          {st || "—"}
+        </span>
+      </div>
+      {ar ? (
+        <div className="min-w-0 leading-snug">
+          <span className="font-semibold text-slate-600">Area:</span>{" "}
+          <span className="line-clamp-2 break-words text-slate-700" title={ar}>
+            {ar}
+          </span>
+        </div>
+      ) : (
+        <div className="leading-snug">
+          <span className="font-semibold text-slate-600">Area:</span>{" "}
+          <span className="text-slate-400">—</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ExpenseStatusBadge({ status }) {
   const label = formatExpenseStatusLabel(status);
   if (label === "-") return <span className="text-slate-400">-</span>;

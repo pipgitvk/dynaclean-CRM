@@ -138,7 +138,7 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
       return;
     }
     if (needsStateAndAddress && !String(data.address || "").trim()) {
-      toast.error("Please enter address");
+      toast.error("Please enter area");
       return;
     }
 
@@ -263,7 +263,7 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
             </select>
           </div>
 
-        <div className="sm:col-span-2">
+        <div>
             <label className="block text-sm font-medium mb-1">Expense Mode *</label>
             <select
               {...register("expense_status", { required: true })}
@@ -307,23 +307,32 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
           </>
         ) : null}
 
-        <div>
-          <label className="block text-sm font-medium mb-1">Meeting Person Name *</label>
-          <input
-            {...register("person_name", { required: true })}
-            className={fieldClass}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">Person Contact *</label>
-          <input
-            {...register("person_contact", { required: true })}
-            className={fieldClass}
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">Designation</label>
-          <input {...register("designation")} className={fieldClass} />
+        <div className="lg:col-span-3 space-y-3">
+          <h3 className="text-sm font-semibold text-slate-800">
+            Meeting Person Details
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                Meeting Person Name *
+              </label>
+              <input
+                {...register("person_name", { required: true })}
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Person Contact *</label>
+              <input
+                {...register("person_contact", { required: true })}
+                className={fieldClass}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Designation</label>
+              <input {...register("designation")} className={fieldClass} />
+            </div>
+          </div>
         </div>
 
         {expenseStatus === "travel" ? (
@@ -376,7 +385,7 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
         ) : null}
 
         {isFoodOrHotelExpense ? (
-          <>
+          <div className="flex flex-col gap-4">
             <div>
               <label className="block text-sm font-medium mb-1">State *</label>
               <Controller
@@ -395,15 +404,15 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
                 )}
               />
             </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <label className="block text-sm font-medium mb-1">Address *</label>
+            <div>
+              <label className="block text-sm font-medium mb-1">Area *</label>
               <textarea
                 {...register("address", { required: true })}
                 rows={2}
                 className={fieldClass}
               />
             </div>
-          </>
+          </div>
         ) : null}
 
         {expenseStatus === "food" ? (

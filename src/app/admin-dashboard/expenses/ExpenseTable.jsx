@@ -25,6 +25,7 @@ import {
   ExpenseAmountApprovalCell,
   ExpenseLinkedStatementsCell,
   ExpenseServiceTypeAndModeCell,
+  ExpenseStateAreaCell,
   expenseSbiFilterInputClass,
   expenseSbiSelectClass,
   expenseSbiSelectCompactClass,
@@ -40,6 +41,11 @@ import ExpenseSbiApprovalActions, {
 } from "@/components/ServiceBeforeInstallation/ExpenseSbiApprovalActions";
 import { canProcessExpensePaymentRole } from "@/lib/roleKeyUtils";
 import { expenseHasLinkedStatements } from "@/lib/expenseLinkedStatements";
+import {
+  clearSbiExpenseApprovalFilters,
+  readSbiExpenseApprovalFilters,
+  writeSbiExpenseApprovalFilters,
+} from "@/lib/sbiExpenseApprovalFilterStorage";
 import { limitExpenseRowsToServiceEngineers } from "@/lib/expenseViewerScope";
 import {
   SBI_APPROVAL_STATUS_FILTER_OPTIONS,
@@ -136,6 +142,7 @@ function buildExpenseRowSearchText(row) {
     String(row.approval_status || ""),
     String(row.service_type || ""),
     String(row.state || ""),
+    String(row.address || ""),
     row.service_id ? `#${row.service_id}` : "",
     String(row.service_id || ""),
     String(row.rejection_remark || ""),
@@ -253,11 +260,25 @@ function ExpenseSummaryCard({
   return <div className={shell}>{inner}</div>;
 }
 
-function createDefaultExpenseFilters() {
+function getLastMonthDateRange() {
+  const ref = dayjs().subtract(1, "month");
+  return {
+    fromDate: ref.startOf("month").format("YYYY-MM-DD"),
+    toDate: ref.endOf("month").format("YYYY-MM-DD"),
+  };
+}
+
+function createDefaultExpenseFilters({ sbi = false } = {}) {
+  const { fromDate, toDate } = sbi
+    ? getLastMonthDateRange()
+    : {
+        fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
+        toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
+      };
   return {
     searchQuery: "",
-    fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
-    toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
+    fromDate,
+    toDate,
     selectedEmployee: "",
     selectedStatus: "",
     selectedServiceType: "",
@@ -305,8 +326,13 @@ export default function ExpenseTable({
   const expensesRoot = expensePageBase || `${dashboardBase}/expenses`;
 
   const filtersRequireApply = isSbiUi && clickableSummaryCards;
-  const [filterDraft, setFilterDraft] = useState(createDefaultExpenseFilters);
-  const [filterApplied, setFilterApplied] = useState(createDefaultExpenseFilters);
+  const [sbiFiltersHydrated, setSbiFiltersHydrated] = useState(!filtersRequireApply);
+  const [filterDraft, setFilterDraft] = useState(() =>
+    createDefaultExpenseFilters({ sbi: isSbiUi }),
+  );
+  const [filterApplied, setFilterApplied] = useState(() =>
+    createDefaultExpenseFilters({ sbi: isSbiUi }),
+  );
   const activeFilters = filtersRequireApply ? filterApplied : filterDraft;
   const {
     searchQuery,
@@ -337,8 +363,11 @@ export default function ExpenseTable({
     return JSON.stringify(filterDraft) !== JSON.stringify(filterApplied);
   }, [filterDraft, filterApplied, filtersRequireApply]);
 
-  /** SBI header period: today | month | custom */
-  const [datePeriodMode, setDatePeriodMode] = useState("month");
+  /** SBI header period: today | lastMonth | custom */
+  const [datePeriodMode, setDatePeriodMode] = useState(() =>
+    isSbiUi ? "lastMonth" : "month",
+  );
+  const [summaryBucket, setSummaryBucket] = useState(null);
   const [selectedExpenseIds, setSelectedExpenseIds] = useState(new Set());
 
   // Function to update URL search params
@@ -357,8 +386,46 @@ export default function ExpenseTable({
     updateQueryParam("username", filterDraft.selectedEmployee);
   }, [filterDraft, updateQueryParam]);
 
-  // Sync with URL search params
   useEffect(() => {
+    if (!filtersRequireApply) return;
+    const stored = readSbiExpenseApprovalFilters();
+    if (stored?.filters) {
+      const filters =
+        stored.datePeriodMode === "month"
+          ? { ...stored.filters, ...getLastMonthDateRange() }
+          : stored.filters;
+      setFilterDraft(filters);
+      setFilterApplied(filters);
+    }
+    if (stored && "summaryBucket" in stored) {
+      setSummaryBucket(stored.summaryBucket ?? null);
+    }
+    if (stored?.datePeriodMode) {
+      const mode =
+        stored.datePeriodMode === "month" ? "lastMonth" : stored.datePeriodMode;
+      setDatePeriodMode(mode);
+    }
+    setSbiFiltersHydrated(true);
+  }, [filtersRequireApply]);
+
+  useEffect(() => {
+    if (!filtersRequireApply || !sbiFiltersHydrated) return;
+    writeSbiExpenseApprovalFilters({
+      filters: filterApplied,
+      summaryBucket,
+      datePeriodMode,
+    });
+  }, [
+    filterApplied,
+    summaryBucket,
+    datePeriodMode,
+    filtersRequireApply,
+    sbiFiltersHydrated,
+  ]);
+
+  // Sync with URL search params (deep-link username only; SBI keeps stored filters otherwise)
+  useEffect(() => {
+    if (filtersRequireApply && !sbiFiltersHydrated) return;
     const userParam = searchParams.get("username") || "";
     if (userParam) {
       patchFilter(
@@ -369,12 +436,13 @@ export default function ExpenseTable({
         },
         { applyNow: true },
       );
-    } else {
+    } else if (!filtersRequireApply) {
       patchFilter({ selectedEmployee: "" }, { applyNow: true });
     }
-  }, [searchParams, patchFilter]);
+  }, [searchParams, patchFilter, filtersRequireApply, sbiFiltersHydrated]);
 
   useEffect(() => {
+    if (filtersRequireApply && !sbiFiltersHydrated) return;
     const bucket = String(initialSummaryBucket || "").trim();
     if (!clickableSummaryCards || !bucket) return;
     setSummaryBucket(bucket);
@@ -388,9 +456,15 @@ export default function ExpenseTable({
         { applyNow: true },
       );
     }
-  }, [initialSummaryBucket, clickableSummaryCards, isSbiUi, patchFilter]);
+  }, [
+    initialSummaryBucket,
+    clickableSummaryCards,
+    isSbiUi,
+    patchFilter,
+    filtersRequireApply,
+    sbiFiltersHydrated,
+  ]);
 
-  const [summaryBucket, setSummaryBucket] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isMultiLinkModalOpen, setIsMultiLinkModalOpen] = useState(false);
@@ -410,78 +484,103 @@ export default function ExpenseTable({
 
   const isExpenseSettled = (row) => expenseHasLinkedStatements(row);
 
-  const renderExpenseSecondaryActions = useCallback(
-    (row) => (
-      <>
-        <Link
-          href={`${expensesRoot}/${row.ID}`}
-          className="inline-flex h-8 w-8 items-center justify-center text-blue-600 hover:text-blue-800"
-          title="View expense"
-        >
-          <Eye size={16} />
-        </Link>
-        {row.approval_status !== "Approved" && row.approval_status !== "Rejected" ? (
-          <Link
-            href={`${expensesRoot}/${row.ID}/edit`}
-            className="inline-flex h-8 w-8 items-center justify-center text-yellow-600 hover:text-yellow-800"
-            title="Edit expense"
-          >
-            <Pencil size={16} />
-          </Link>
-        ) : row.approval_status === "Approved" && !isSbiUi ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRowForLink(row);
-              setIsLinkModalOpen(true);
-            }}
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-indigo-700 transition hover:bg-indigo-50 hover:text-indigo-900"
-            title={isExpenseSettled(row) ? "Edit payment link" : "Link payment"}
-          >
-            <LinkIcon size={18} strokeWidth={2.35} aria-hidden />
-          </button>
-        ) : !isSbiUi ? (
-          <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
-        ) : row.approval_status !== "Approved" ? (
-          <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
-        ) : null}
-        {canProcessExpensePaymentRole(role) ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (row.approval_status !== "Approved") {
-                alert("Please Approve the expense first");
-                return;
-              }
-              setSelectedRow(row);
-              setIsModalOpen(true);
-            }}
-            className="inline-flex h-8 w-8 items-center justify-center text-green-600 hover:text-green-800"
-            title={
-              isSbiUi && row.approval_status === "Approved"
-                ? "Process payment / link statement"
-                : "Process payment"
-            }
-          >
-            {isSbiUi && row.approval_status === "Approved" ? (
-              <span className="relative inline-flex h-5 w-5 items-center justify-center">
-                <CreditCard size={16} className="text-green-600" aria-hidden />
-                <LinkIcon
-                  size={11}
-                  strokeWidth={2.5}
-                  className="absolute -bottom-0.5 -right-1 text-indigo-700"
-                  aria-hidden
-                />
-              </span>
-            ) : (
-              <CreditCard size={16} />
-            )}
-          </button>
+  const editExpenseAction = (row) => (
+    <Link
+      href={`${expensesRoot}/${row.ID}/edit`}
+      className="inline-flex h-8 w-8 items-center justify-center text-yellow-600 hover:text-yellow-800"
+      title="Edit expense"
+    >
+      <Pencil size={16} />
+    </Link>
+  );
+
+  const payExpenseAction = (row) =>
+    canProcessExpensePaymentRole(role) ? (
+      <button
+        type="button"
+        onClick={() => {
+          if (row.approval_status !== "Approved") {
+            alert("Please Approve the expense first");
+            return;
+          }
+          setSelectedRow(row);
+          setIsModalOpen(true);
+        }}
+        className="inline-flex h-8 w-8 items-center justify-center text-green-600 hover:text-green-800"
+        title={
+          isSbiUi && row.approval_status === "Approved"
+            ? "Process payment / link statement"
+            : "Process payment"
+        }
+      >
+        {isSbiUi && row.approval_status === "Approved" ? (
+          <span className="relative inline-flex h-5 w-5 items-center justify-center">
+            <CreditCard size={16} className="text-green-600" aria-hidden />
+            <LinkIcon
+              size={11}
+              strokeWidth={2.5}
+              className="absolute -bottom-0.5 -right-1 text-indigo-700"
+              aria-hidden
+            />
+          </span>
         ) : (
-          <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
+          <CreditCard size={16} />
         )}
-      </>
-    ),
+      </button>
+    ) : (
+      <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
+    );
+
+  const renderExpenseSecondaryActions = useCallback(
+    (row) => {
+      const isPending =
+        row.approval_status !== "Approved" && row.approval_status !== "Rejected";
+
+      if (isSbiUi) {
+        return (
+          <>
+            <Link
+              href={`${expensesRoot}/${row.ID}`}
+              className="inline-flex h-8 w-8 items-center justify-center text-blue-600 hover:text-blue-800"
+              title="View expense"
+            >
+              <Eye size={16} />
+            </Link>
+            {payExpenseAction(row)}
+            {isPending ? editExpenseAction(row) : null}
+          </>
+        );
+      }
+
+      return (
+        <>
+          <Link
+            href={`${expensesRoot}/${row.ID}`}
+            className="inline-flex h-8 w-8 items-center justify-center text-blue-600 hover:text-blue-800"
+            title="View expense"
+          >
+            <Eye size={16} />
+          </Link>
+          {isPending ? editExpenseAction(row) : null}
+          {row.approval_status === "Approved" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRowForLink(row);
+                setIsLinkModalOpen(true);
+              }}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-indigo-700 transition hover:bg-indigo-50 hover:text-indigo-900"
+              title={isExpenseSettled(row) ? "Edit payment link" : "Link payment"}
+            >
+              <LinkIcon size={18} strokeWidth={2.35} aria-hidden />
+            </button>
+          ) : (
+            <span className="inline-block h-8 w-8 shrink-0" aria-hidden />
+          )}
+          {payExpenseAction(row)}
+        </>
+      );
+    },
     [expensesRoot, role, isSbiUi, isExpenseSettled],
   );
 
@@ -826,15 +925,19 @@ export default function ExpenseTable({
 
   // Reset all filters
   const handleReset = () => {
-    const defaults = createDefaultExpenseFilters();
+    const defaults = createDefaultExpenseFilters({ sbi: isSbiUi });
     setFilterDraft(defaults);
     setFilterApplied(defaults);
     updateQueryParam("username", "");
     if (clickableSummaryCards) setSummaryBucket(null);
-    setDatePeriodMode("month");
+    setDatePeriodMode(isSbiUi ? "lastMonth" : "month");
+    if (filtersRequireApply) clearSbiExpenseApprovalFilters();
   };
 
-  const currentMonthLabel = useMemo(() => dayjs().format("MMM YYYY"), []);
+  const lastMonthLabel = useMemo(
+    () => dayjs().subtract(1, "month").format("MMM YYYY"),
+    [],
+  );
 
   const handleDatePeriodModeChange = (mode) => {
     setDatePeriodMode(mode);
@@ -842,14 +945,11 @@ export default function ExpenseTable({
 
     const today = dayjs().format("YYYY-MM-DD");
     if (mode === "today") {
-      patchFilter({ fromDate: today, toDate: today });
+      patchFilter({ fromDate: today, toDate: today }, { applyNow: true });
       return;
     }
-    if (mode === "month") {
-      patchFilter({
-        fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
-        toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
-      });
+    if (mode === "lastMonth") {
+      patchFilter(getLastMonthDateRange(), { applyNow: true });
       return;
     }
     // custom — keep existing from/to; user sets them in the filter bar
@@ -955,7 +1055,7 @@ export default function ExpenseTable({
               aria-label="Date period"
             >
               <option value="today">Today</option>
-              <option value="month">This month ({currentMonthLabel})</option>
+              <option value="lastMonth">Last month ({lastMonthLabel})</option>
               <option value="custom">Custom date</option>
             </select>
             <span className={expenseSbiSelectChevronClass} aria-hidden>
@@ -1470,9 +1570,14 @@ export default function ExpenseTable({
                   </th>
                   <th
                     onClick={() => handleSort("state")}
-                    className="min-w-[6.5rem] whitespace-nowrap p-3 cursor-pointer select-none"
+                    className="min-w-[8.5rem] max-w-[12rem] p-3 cursor-pointer select-none"
                   >
-                    State
+                    <span className="inline-flex flex-col gap-0.5 leading-tight">
+                      <span>State</span>
+                      <span className="text-[10px] font-semibold normal-case text-violet-700/80">
+                        &amp; Area
+                      </span>
+                    </span>
                     <SortIcon column="state" />
                   </th>
                   <th
@@ -1599,8 +1704,11 @@ export default function ExpenseTable({
                             expenseStatus={row.expense_status}
                           />
                         </td>
-                        <td className="whitespace-nowrap p-3 text-sm text-slate-800">
-                          {row.state?.trim() || "—"}
+                        <td className="p-3 align-top">
+                          <ExpenseStateAreaCell
+                            state={row.state}
+                            address={row.address}
+                          />
                         </td>
                         <td className="p-3 align-top">
                           <ExpenseAmountApprovalCell
@@ -1683,9 +1791,9 @@ export default function ExpenseTable({
                     <td className="min-w-[10.5rem] p-3 align-top">
                       {showSbiApprovalActions ? (
                         <div
-                          className={`inline-flex w-full items-center justify-between gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
+                          className={`inline-flex items-center gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
                         >
-                          <div className="flex min-w-0 flex-1 items-center justify-between">
+                          <div className="flex items-center gap-1">
                             {renderExpenseSecondaryActions(row)}
                           </div>
                           <ExpenseSbiApprovalActions
@@ -1777,7 +1885,11 @@ export default function ExpenseTable({
               ) : null}
               {isSbiUi ? (
                 <div>
-                  <strong>State:</strong> {row.state?.trim() || "—"}
+                  <strong className="block pb-1">State &amp; Area</strong>
+                  <ExpenseStateAreaCell
+                    state={row.state}
+                    address={row.address}
+                  />
                 </div>
               ) : null}
               {isSbiUi ? (
@@ -1871,9 +1983,9 @@ export default function ExpenseTable({
               <div className="pt-2">
                 {showSbiApprovalActions ? (
                   <div
-                    className={`inline-flex w-full items-center justify-between gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
+                    className={`inline-flex items-center gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
                   >
-                    <div className="flex min-w-0 flex-1 items-center justify-between">
+                    <div className="flex items-center gap-1">
                       {renderExpenseSecondaryActions(row)}
                     </div>
                     <ExpenseSbiApprovalActions

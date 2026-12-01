@@ -111,7 +111,7 @@ export default function SbiExpenseDetailsView({ expense }) {
         {isFood || isHotel ? (
           <>
             <DetailRow label="State">{displayOrDash(expense.state)}</DetailRow>
-            <DetailRow label="Address">{displayOrDash(expense.address)}</DetailRow>
+            <DetailRow label="Area">{displayOrDash(expense.address)}</DetailRow>
           </>
         ) : null}
 
