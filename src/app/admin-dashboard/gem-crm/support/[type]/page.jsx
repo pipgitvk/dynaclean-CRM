@@ -14,6 +14,7 @@ import {
   Loader2,
   History,
   FileText,
+  Upload,
   Plus,
   Search,
   XCircle,
@@ -410,9 +411,9 @@ function SupportBidActions({
           type="button"
           onClick={() => onDocuments(row)}
           className={`relative ${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
-          title={docCount > 0 ? `Documents (${docCount})` : "Documents"}
+          title={docCount > 0 ? `Documents & upload (${docCount})` : "Documents & upload"}
         >
-          <FileText className="h-4 w-4" />
+          <Upload className="h-4 w-4" />
           {docCount > 0 ? (
             <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
               {docCount}
@@ -1091,7 +1092,16 @@ export default function GemSupportDetailPage() {
         <BidFollowupHistoryModal row={historyRow} onClose={() => setHistoryRow(null)} />
       ) : null}
       {documentsRow ? (
-        <GemBidDocumentsModal bid={documentsRow} onClose={() => setDocumentsRow(null)} />
+        <GemBidDocumentsModal
+          bid={documentsRow}
+          onClose={() => setDocumentsRow(null)}
+          onBidUpdated={(updated) => {
+            setDocumentsRow(updated);
+            setRows((prev) =>
+              prev.map((r) => (r.bid_id === updated.bid_id ? { ...r, ...updated } : r)),
+            );
+          }}
+        />
       ) : null}
       {followupBidId ? (
         <GemBidFollowupModal

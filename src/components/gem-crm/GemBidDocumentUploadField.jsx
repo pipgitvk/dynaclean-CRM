@@ -6,6 +6,7 @@ import {
   BID_DOCUMENT_ACCEPT,
   BID_DOCUMENT_MAX_FILE_SIZE_MB,
   openBidDocumentUrl,
+  openPendingBidFile,
 } from "@/lib/bidDocuments";
 
 /**
@@ -19,6 +20,7 @@ export default function GemBidDocumentUploadField({
   className = "",
   prominent = false,
   bare = false,
+  compact = false,
 }) {
   const inputRef = useRef(null);
 
@@ -111,43 +113,80 @@ export default function GemBidDocumentUploadField({
       ) : null}
 
       {pendingFiles.length > 0 ? (
-        <ul className="space-y-1">
-          {pendingFiles.map((file, index) => (
-            <li
-              key={`${file.name}-${file.size}-${index}`}
-              className="flex items-center justify-between rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm"
-            >
-              <span className="truncate">
-                {onRemoveExisting ? "New: " : ""}
-                {file.name}
-              </span>
-              <button
-                type="button"
-                onClick={() => removePending(index)}
-                className="rounded p-1 text-red-600 hover:bg-red-50"
-                title="Remove"
+        <div className="space-y-1.5">
+          <ul className="space-y-1">
+            {pendingFiles.map((file, index) => (
+              <li
+                key={`${file.name}-${file.size}-${index}`}
+                className={`flex items-center justify-between rounded-lg border border-violet-200 bg-white text-slate-800 ${
+                  compact ? "px-2 py-1.5 text-xs" : "px-3 py-2 text-sm"
+                }`}
               >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
+                <span className="min-w-0 flex-1 truncate">
+                  {onRemoveExisting ? "New: " : ""}
+                  {file.name}
+                </span>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => openPendingBidFile(file)}
+                    className="rounded p-1 text-violet-600 hover:bg-violet-50"
+                    title="View"
+                  >
+                    <Eye className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removePending(index)}
+                    className="rounded p-1 text-red-600 hover:bg-red-50"
+                    title="Remove"
+                  >
+                    <Trash2 className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {bare ? (
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className={`inline-flex items-center gap-1.5 font-semibold text-amber-700 hover:text-amber-800 ${
+                compact ? "text-xs" : "text-sm"
+              }`}
+            >
+              <Upload className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+              Add more files
+            </button>
+          ) : null}
+        </div>
       ) : bare ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex w-full items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/50 px-4 py-6 text-sm text-slate-500 transition hover:border-amber-300 hover:bg-amber-50/50 hover:text-amber-600"
+          className={`flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/80 text-slate-500 transition hover:border-amber-300 hover:bg-amber-50/50 hover:text-amber-700 ${
+            compact ? "px-3 py-2.5 text-xs" : "rounded-xl border-2 px-4 py-6 text-sm"
+          }`}
         >
-          <Upload className="h-5 w-5" />
+          <Upload className={compact ? "h-3.5 w-3.5" : "h-5 w-5"} />
           <span>
-            Drag & drop files here or <span className="font-semibold underline">Click to upload</span>
+            {compact ? (
+              <>
+                <span className="font-semibold">Choose files</span>
+                <span className="text-slate-400"> · multiple · PDF, DOC, JPG</span>
+              </>
+            ) : (
+              <>
+                Drag & drop files here or <span className="font-semibold underline">Click to upload</span>
+              </>
+            )}
           </span>
         </button>
       ) : (
         <p className="text-sm text-gray-500">No files selected yet — click Upload documents.</p>
       )}
 
-      {bare && (
+      {bare && !compact && (
         <div className="mt-3 flex justify-end">
           <button
             type="button"

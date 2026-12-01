@@ -1,7 +1,7 @@
 "use client";
 
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -9,7 +9,6 @@ import {
   X,
   ArrowLeft,
   Clipboard,
-  FileText,
   Calendar,
   IndianRupee,
   Paperclip,
@@ -25,6 +24,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Building2,
+  Upload,
 } from "lucide-react";
 import GemBidDocumentUploadField from "@/components/gem-crm/GemBidDocumentUploadField";
 import GemBidDepartmentSection from "@/components/gem-crm/GemBidDepartmentSection";
@@ -36,6 +36,64 @@ import {
 import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
 import { resolveBidStatusForSave } from "@/lib/gemSupportBidStatus";
 import ProductModelSearchSelect from "@/components/gem-crm/ProductModelSearchSelect";
+
+const SUPPORT_BID_STEPS = [
+  { n: 1, label: "Documents" },
+  { n: 2, label: "Bid Information" },
+  { n: 3, label: "Department" },
+];
+
+/** 1 ──── 2 ──── 3 — green up to current step */
+function SupportBidStepProgress({ step }) {
+  return (
+    <nav
+      aria-label="Form progress"
+      className="rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-8"
+    >
+      <div className="mx-auto flex w-full max-w-2xl items-center justify-center">
+        {SUPPORT_BID_STEPS.map((item, index) => {
+          const done = step > item.n;
+          const active = step === item.n;
+          const reached = step >= item.n;
+          return (
+            <Fragment key={item.n}>
+              <div className="flex shrink-0 flex-col items-center gap-1">
+                <span
+                  className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-base font-bold tabular-nums transition-colors ${
+                    reached
+                      ? "border-emerald-500 bg-emerald-500 text-white shadow-sm shadow-emerald-200"
+                      : "border-slate-300 bg-white text-slate-400"
+                  } ${active ? "ring-4 ring-emerald-100" : ""}`}
+                >
+                  {done ? <CheckCircle className="h-6 w-6" strokeWidth={2.5} /> : item.n}
+                </span>
+                <span
+                  className={`max-w-[5.5rem] text-center text-[11px] font-semibold leading-tight sm:text-xs ${
+                    reached ? "text-emerald-700" : "text-slate-400"
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </div>
+              {index < SUPPORT_BID_STEPS.length - 1 ? (
+                <div
+                  className="mx-2 flex min-w-[2.5rem] flex-1 items-center sm:mx-4 sm:min-w-[4rem]"
+                  aria-hidden
+                >
+                  <div
+                    className={`h-1 w-full rounded-full ${
+                      step > item.n ? "bg-emerald-500" : "bg-slate-200"
+                    }`}
+                  />
+                </div>
+              ) : null}
+            </Fragment>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
 
 function SectionHeader({ icon: Icon, title }) {
   return (
@@ -338,7 +396,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               <p className="text-sm text-slate-500">
                 Step {step} of 3 —{" "}
                 {step === 1
-                  ? "Readiness"
+                  ? "Documents"
                   : step === 2
                     ? "Bid Information"
                     : "Department Information"}
@@ -356,10 +414,12 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
         </button>
       </div>
 
+      <SupportBidStepProgress step={step} />
+
       <form onSubmit={handleSubmit} className="space-y-5">
         {step === 1 ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <SectionHeader icon={FileText} title="Readiness Details" />
+            <SectionHeader icon={Upload} title="Documents" />
             <div className="mt-4 grid max-w-2xl grid-cols-1 gap-5">
               <YesNoField
                 label="Product Upload Status"
@@ -372,6 +432,8 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 <div>
                   <FieldLabel required>Product Upload</FieldLabel>
                   <GemBidDocumentUploadField
+                    bare
+                    compact
                     pendingFiles={productUploadFiles}
                     onPendingFilesChange={setProductUploadFiles}
                   />
@@ -389,6 +451,8 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 <div>
                   <FieldLabel required>Prepared Document Upload</FieldLabel>
                   <GemBidDocumentUploadField
+                    bare
+                    compact
                     pendingFiles={documentPreparedFiles}
                     onPendingFilesChange={setDocumentPreparedFiles}
                   />

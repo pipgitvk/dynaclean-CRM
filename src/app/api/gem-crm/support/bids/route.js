@@ -163,6 +163,8 @@ export async function GET(req) {
         b.order_id,
         b.remarks,
         b.bid_document,
+        b.product_upload_document,
+        b.document_prepared_document,
         ${callStatusSelect},
         ${nextFollowupSelect},
         b.created_at,

@@ -80,7 +80,11 @@ export const BID_DOCUMENT_ACCEPT = BID_DOCUMENT_PARSE_OPTIONS.allowedExt.join(",
 
 export function bidDocumentCount(bid) {
   if (!bid) return 0;
-  return parseBidDocuments(bid.bid_documents || bid.bid_document).length;
+  return (
+    parseBidDocuments(bid.bid_documents || bid.bid_document).length +
+    parseBidDocuments(bid.product_upload_document).length +
+    parseBidDocuments(bid.document_prepared_document).length
+  );
 }
 
 export function openBidDocumentUrl(filePath) {
@@ -91,4 +95,28 @@ export function openBidDocumentUrl(filePath) {
   } else {
     window.open(filePath, "_blank", "noopener,noreferrer");
   }
+}
+
+/** Preview a local File before upload (new bid / pending list). */
+export function openPendingBidFile(file) {
+  if (!file || typeof File === "undefined" || !(file instanceof File)) return;
+  const url = URL.createObjectURL(file);
+  const name = String(file.name || "").toLowerCase();
+  const isPdf = file.type === "application/pdf" || name.endsWith(".pdf");
+  const isImage = file.type.startsWith("image/") || /\.(jpe?g|png|gif|webp)$/i.test(name);
+
+  if (isPdf || isImage) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    return;
+  }
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name || "document";
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
