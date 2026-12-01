@@ -24,6 +24,8 @@ const MultiInvoiceLinkModal = ({
   const [initialLinkedTotal, setInitialLinkedTotal] = useState(0);
   const [saving, setSaving] = useState(false);
   const [showOnlyLinked, setShowOnlyLinked] = useState(true);
+  const [invoiceApplyById, setInvoiceApplyById] = useState({});
+  const [applySplitTouched, setApplySplitTouched] = useState(false);
   
   const getLinkedKeys = (stmt) => {
     const raw = stmt?.linked_purchase_ids;
@@ -81,11 +83,39 @@ const MultiInvoiceLinkModal = ({
     return Array.from(byId.values()).sort((a, b) => a.id - b.id);
   }, [selectedInvoicesProp, invoices, selectedInvoiceIds]);
 
+  const totalBalanceDue = useMemo(() => {
+    return selectedInvoicesList.reduce((sum, inv) => {
+      const balance = Number(inv.balance_amount);
+      if (Number.isFinite(balance)) return sum + Math.max(0, balance);
+      const gt = Number(inv.grand_total || 0);
+      const paid = Number(inv.amount_paid || 0);
+      return sum + Math.max(0, gt - paid);
+    }, 0);
+  }, [selectedInvoicesList]);
+
+  const buildAutoApplySplit = (paymentTotal) => {
+    let remaining = Math.max(0, Number(paymentTotal) || 0);
+    const sorted = [...selectedInvoicesList].sort((a, b) => a.id - b.id);
+    const next = {};
+    for (const inv of sorted) {
+      const balance = Number(inv.balance_amount);
+      const balanceDue = Number.isFinite(balance)
+        ? Math.max(0, balance)
+        : Math.max(0, Number(inv.grand_total || 0) - Number(inv.amount_paid || 0));
+      const apply = Math.min(balanceDue, remaining);
+      next[inv.id] = apply;
+      remaining -= apply;
+    }
+    return next;
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setStatements([]);
     setSearch("");
     setShowOnlyLinked(true);
+    setInvoiceApplyById({});
+    setApplySplitTouched(false);
     // Initialize selected statements with those already linked to our selected invoices
     const initialSelected = new Set();
     const initialLinked = new Set();
@@ -265,6 +295,57 @@ const MultiInvoiceLinkModal = ({
     };
   }, [statements, selectedStatementIds, selectedGrandTotal, initialLinkedTotal, initialLinkedStatementIds]);
 
+  const showManualPaymentSplit =
+    selectedInvoicesList.length > 1 && totalNewSelectedAmount > 0;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (selectedInvoicesList.length <= 1 || totalNewSelectedAmount <= 0) {
+      setInvoiceApplyById({});
+      return;
+    }
+    if (!applySplitTouched) {
+      setInvoiceApplyById(buildAutoApplySplit(totalNewSelectedAmount));
+      return;
+    }
+    setInvoiceApplyById((prev) => {
+      const assigned = selectedInvoicesList.reduce(
+        (s, inv) => s + Number(prev[inv.id] || 0),
+        0,
+      );
+      if (assigned <= totalNewSelectedAmount + 0.02) return prev;
+      return buildAutoApplySplit(totalNewSelectedAmount);
+    });
+  }, [
+    isOpen,
+    applySplitTouched,
+    totalNewSelectedAmount,
+    selectedInvoicesList,
+  ]);
+
+  const manualSplitAssignedTotal = useMemo(
+    () =>
+      selectedInvoicesList.reduce(
+        (sum, inv) => sum + Number(invoiceApplyById[inv.id] || 0),
+        0,
+      ),
+    [selectedInvoicesList, invoiceApplyById],
+  );
+
+  const handleApplyAmountChange = (invoiceId, rawValue) => {
+    setApplySplitTouched(true);
+    const parsed = rawValue === "" ? "" : Math.max(0, Number(rawValue) || 0);
+    setInvoiceApplyById((prev) => ({
+      ...prev,
+      [invoiceId]: parsed,
+    }));
+  };
+
+  const handleResetAutoSplit = () => {
+    setApplySplitTouched(false);
+    setInvoiceApplyById(buildAutoApplySplit(totalNewSelectedAmount));
+  };
+
   const handleSelectStatement = (id) => {
     const statement = statements.find((s) => s.id === id);
     if (!statement) return;
@@ -286,13 +367,16 @@ const MultiInvoiceLinkModal = ({
         });
         
         const statementAmount = Number(statement.amount || 0);
-        const maxAllowedToSelect = Math.max(0, selectedGrandTotal - initialLinkedTotal);
+        const maxAllowedToSelect = Math.max(
+          0,
+          (totalBalanceDue > 0 ? totalBalanceDue : selectedGrandTotal) - initialLinkedTotal,
+        );
 
         // If it's not initially linked, check if adding it would exceed max allowed
         if (!isInitiallyLinked) {
           const newTotal = currentNewTotal + statementAmount;
-          if (newTotal > maxAllowedToSelect) {
-            toast.error(`Cannot select this statement! Adding this would exceed remaining amount of ₹${maxAllowedToSelect.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
+          if (newTotal > maxAllowedToSelect + 0.01) {
+            toast.error(`Cannot select this statement! Adding this would exceed remaining balance of ₹${maxAllowedToSelect.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
             return prev;
           }
         }
@@ -304,16 +388,56 @@ const MultiInvoiceLinkModal = ({
   };
 
   const handleSave = async () => {
+    if (showManualPaymentSplit) {
+      const splitPayload = {};
+      for (const inv of selectedInvoicesList) {
+        splitPayload[inv.id] = Number(invoiceApplyById[inv.id] || 0);
+      }
+      if (manualSplitAssignedTotal > totalNewSelectedAmount + 0.02) {
+        toast.error(
+          `Total applied (₹${manualSplitAssignedTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}) cannot exceed selected payment (₹${totalNewSelectedAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}).`,
+        );
+        return;
+      }
+      if (manualSplitAssignedTotal <= 0 && totalNewSelectedAmount > 0) {
+        toast.error("Enter an apply amount on at least one invoice.");
+        return;
+      }
+      for (const inv of selectedInvoicesList) {
+        const apply = Number(invoiceApplyById[inv.id] || 0);
+        const balanceDue = (() => {
+          const balance = Number(inv.balance_amount);
+          if (Number.isFinite(balance)) return Math.max(0, balance);
+          return Math.max(0, Number(inv.grand_total || 0) - Number(inv.amount_paid || 0));
+        })();
+        if (apply > balanceDue + 0.02) {
+          toast.error(
+            `Invoice #${inv.id}: apply amount cannot exceed balance (₹${balanceDue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}).`,
+          );
+          return;
+        }
+      }
+    }
+
     try {
       setSaving(true);
+      const payload = {
+        invoice_ids: Array.from(selectedInvoiceIds),
+        statement_ids: Array.from(selectedStatementIds),
+        initial_linked_statement_ids: Array.from(initialLinkedStatementIds),
+      };
+      if (showManualPaymentSplit) {
+        payload.invoice_payment_increment_split = Object.fromEntries(
+          selectedInvoicesList.map((inv) => [
+            inv.id,
+            Number(invoiceApplyById[inv.id] || 0),
+          ]),
+        );
+      }
       const response = await fetch(`/api/statements/invoices-bulk-link`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          invoice_ids: Array.from(selectedInvoiceIds),
-          statement_ids: Array.from(selectedStatementIds),
-          initial_linked_statement_ids: Array.from(initialLinkedStatementIds)
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (response.ok) {
@@ -341,7 +465,7 @@ const MultiInvoiceLinkModal = ({
           <div>
             <h3 className="text-lg font-semibold">Link Payment to Selected Invoices</h3>
             <div className="text-xs text-gray-500 mt-1">
-              Select multiple statements (total amount must be ≤ selected balance amount)
+              Multiple invoices: per-invoice apply cannot exceed payment; partial apply is allowed.
             </div>
             {/* Invoice Summary - Prominent Display */}
             <div className="mt-3 p-3 bg-gradient-to-r from-blue-50 to-green-50 rounded-md border-2 border-blue-300">
@@ -370,15 +494,106 @@ const MultiInvoiceLinkModal = ({
             </div>
             {/* Selected Invoices Details */}
             <div className="mt-3 p-3 bg-blue-50 rounded-md border border-blue-200">
-              <h4 className="text-sm font-semibold text-gray-700 mb-2">Selected Invoices ({selectedInvoiceIds.size})</h4>
-              <div className="max-h-48 overflow-y-auto">
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {selectedInvoicesList.map((p) => (
-                    <div key={p.id} className="text-gray-700 font-medium">
-                      Invoice #{p.id} • ₹{Number(p.grand_total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </div>
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h4 className="text-sm font-semibold text-gray-700">
+                  Selected Invoices ({selectedInvoiceIds.size})
+                </h4>
+                {showManualPaymentSplit && (
+                  <button
+                    type="button"
+                    onClick={handleResetAutoSplit}
+                    className="text-xs px-2 py-1 rounded border border-blue-300 bg-white text-blue-700 hover:bg-blue-100"
+                  >
+                    Auto split payment
+                  </button>
+                )}
+              </div>
+              {totalBalanceDue > 0 && totalBalanceDue + 0.02 < selectedGrandTotal && (
+                <p className="text-xs text-amber-800 mb-2">
+                  Total balance due ₹{totalBalanceDue.toLocaleString("en-IN", { minimumFractionDigits: 2 })} —
+                  If payment is less than total balance, set how much to apply on each invoice.
+                </p>
+              )}
+              <div className="overflow-x-auto max-h-56 overflow-y-auto">
+                <table className="min-w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-gray-600 border-b border-blue-200">
+                      <th className="pb-1 pr-3 font-semibold">Invoice</th>
+                      <th className="pb-1 pr-3 font-semibold text-right">Grand total</th>
+                      <th className="pb-1 pr-3 font-semibold text-right">Balance</th>
+                      {showManualPaymentSplit && (
+                        <th className="pb-1 pr-3 font-semibold text-right">Apply from payment (₹)</th>
+                      )}
+                      <th className="pb-1 font-semibold text-right">Balance after</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedInvoicesList.map((p) => {
+                      const balanceDue = (() => {
+                        const balance = Number(p.balance_amount);
+                        if (Number.isFinite(balance)) return Math.max(0, balance);
+                        return Math.max(0, Number(p.grand_total || 0) - Number(p.amount_paid || 0));
+                      })();
+                      const apply = Number(invoiceApplyById[p.id] || 0);
+                      const afterBalance = showManualPaymentSplit
+                        ? Math.max(0, balanceDue - apply)
+                        : balanceDue;
+                      return (
+                        <tr key={p.id} className="border-b border-blue-100/80">
+                          <td className="py-1.5 pr-3 font-medium text-gray-800">#{p.id}</td>
+                          <td className="py-1.5 pr-3 text-right text-gray-700">
+                            ₹{Number(p.grand_total || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-1.5 pr-3 text-right font-medium text-red-700">
+                            ₹{balanceDue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          </td>
+                          {showManualPaymentSplit && (
+                            <td className="py-1.5 pr-3 text-right">
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                max={balanceDue}
+                                value={invoiceApplyById[p.id] ?? ""}
+                                onChange={(e) => handleApplyAmountChange(p.id, e.target.value)}
+                                className="w-28 border border-blue-300 rounded px-2 py-1 text-right text-gray-800"
+                              />
+                            </td>
+                          )}
+                          <td className="py-1.5 text-right font-semibold text-green-800">
+                            ₹{afterBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  {showManualPaymentSplit && (
+                    <tfoot>
+                      <tr className="border-t border-blue-300">
+                        <td colSpan={3} className="pt-1.5 text-right pr-3 font-semibold text-gray-700">
+                          Applied total (≤ payment)
+                        </td>
+                        <td
+                          className={`pt-1.5 pr-3 text-right font-bold ${
+                            manualSplitAssignedTotal > totalNewSelectedAmount + 0.02
+                              ? "text-red-700"
+                              : "text-indigo-800"
+                          }`}
+                        >
+                          ₹{manualSplitAssignedTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="pt-1.5 text-right text-gray-600">
+                          / ₹{totalNewSelectedAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })} selected
+                          {manualSplitAssignedTotal + 0.02 < totalNewSelectedAmount && (
+                            <span className="block text-amber-700 text-[10px]">
+                              Partial apply — remaining payment stays unallocated on invoices
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
               </div>
             </div>
             {/* Currently Linked Statements */}

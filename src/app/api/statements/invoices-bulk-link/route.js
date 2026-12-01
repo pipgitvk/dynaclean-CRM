@@ -6,7 +6,12 @@ export async function PATCH(req) {
   const conn = await pool.getConnection();
 
   try {
-    const { invoice_ids, statement_ids, initial_linked_statement_ids = [] } = await req.json();
+    const {
+      invoice_ids,
+      statement_ids,
+      initial_linked_statement_ids = [],
+      invoice_payment_increment_split = null,
+    } = await req.json();
 
     console.log(`[invoices-bulk-link] PATCH Request: invoice_ids=${JSON.stringify(invoice_ids)}, statement_ids=${JSON.stringify(statement_ids)}, initial_linked=${JSON.stringify(initial_linked_statement_ids)}`);
 
@@ -292,35 +297,67 @@ export async function PATCH(req) {
       const newStatementsOnly = statementsToDistribute.filter(stmt => !initialLinkedStatementIdsSet.has(stmt.id));
       console.log(`[invoices-bulk-link] New statements to add: ${newStatementsOnly.map(s => s.id)}`);
 
-      // Distribute NEW statements across invoices
-      for (const stmt of newStatementsOnly) {
-        let remainingToAllocate = Number(stmt.amount || 0);
-        
-        let targetInvoices = sortedInvoices;
-        
-        console.log(`[invoices-bulk-link] Statement ${stmt.id} (new=true): amount=₹${remainingToAllocate}, targetInvoices=${targetInvoices.map(i => i.id)}`);
-        
-        for (const invoice of targetInvoices) {
-          if (remainingToAllocate <= 0) break;
-          const invoiceGrandTotal = Number(invoice.grand_total || 0);
-          const alreadyPaid = invoicePaidMap[invoice.id];
-          const remainingOnInvoice = Math.max(0, invoiceGrandTotal - alreadyPaid);
-          const toAllocate = Math.min(remainingOnInvoice, remainingToAllocate);
-          
-          if (toAllocate > 0) {
-            invoicePaidMap[invoice.id] += toAllocate;
-            remainingToAllocate -= toAllocate;
+      const useManualIncrementSplit =
+        invoice_payment_increment_split &&
+        typeof invoice_payment_increment_split === "object" &&
+        Object.keys(invoice_payment_increment_split).length > 0 &&
+        invoice_ids.length > 1;
+
+      if (useManualIncrementSplit) {
+        console.log(
+          `[invoices-bulk-link] Manual payment increment split:`,
+          JSON.stringify(invoice_payment_increment_split),
+        );
+        for (const invoice of sortedInvoices) {
+          const inc = Number(
+            invoice_payment_increment_split[invoice.id] ??
+              invoice_payment_increment_split[String(invoice.id)] ??
+              0,
+          );
+          if (inc > 0) {
+            invoicePaidMap[invoice.id] = Number(invoicePaidMap[invoice.id] || 0) + inc;
           }
         }
+        for (const stmt of newStatementsOnly) {
+          const transId = stmt.trans_id;
+          if (transId) {
+            invoice_ids.forEach((invId) => {
+              if (invoiceTransIdsMap[invId]) {
+                invoiceTransIdsMap[invId].add(transId);
+              }
+            });
+          }
+        }
+      } else {
+        // Distribute NEW statements across invoices (waterfall)
+        for (const stmt of newStatementsOnly) {
+          let remainingToAllocate = Number(stmt.amount || 0);
 
-        // Add trans_id to all target invoices' linked_trans_ids
-        const transId = stmt.trans_id;
-        if (transId) {
-          invoice_ids.forEach(invId => {
-            if (invoiceTransIdsMap[invId]) {
-              invoiceTransIdsMap[invId].add(transId);
+          const targetInvoices = sortedInvoices;
+
+          console.log(`[invoices-bulk-link] Statement ${stmt.id} (new=true): amount=₹${remainingToAllocate}, targetInvoices=${targetInvoices.map(i => i.id)}`);
+
+          for (const invoice of targetInvoices) {
+            if (remainingToAllocate <= 0) break;
+            const invoiceGrandTotal = Number(invoice.grand_total || 0);
+            const alreadyPaid = invoicePaidMap[invoice.id];
+            const remainingOnInvoice = Math.max(0, invoiceGrandTotal - alreadyPaid);
+            const toAllocate = Math.min(remainingOnInvoice, remainingToAllocate);
+
+            if (toAllocate > 0) {
+              invoicePaidMap[invoice.id] += toAllocate;
+              remainingToAllocate -= toAllocate;
             }
-          });
+          }
+
+          const transId = stmt.trans_id;
+          if (transId) {
+            invoice_ids.forEach((invId) => {
+              if (invoiceTransIdsMap[invId]) {
+                invoiceTransIdsMap[invId].add(transId);
+              }
+            });
+          }
         }
       }
 
@@ -367,27 +404,28 @@ export async function PATCH(req) {
         }
       }
 
-      // Now, recalculate amount_paid properly for each invoice!
-      sortedInvoices.forEach(inv => {
-        const invGrandTotal = Number(inv.grand_total || 0);
-        let totalPaid = 0;
-        
-        // Sort statements to process in consistent order!
-        const stmtList = invoiceToStatementsMap[inv.id] || [];
-        stmtList.sort((a, b) => a.id - b.id);
-        
-        for (const stmt of stmtList) {
-          if (totalPaid >= invGrandTotal) break;
-          
-          const stmtAmount = Math.abs(Number(stmt.amount || 0));
-          const remaining = Math.max(0, invGrandTotal - totalPaid);
-          const toAdd = Math.min(remaining, stmtAmount);
-          
-          totalPaid += toAdd;
-        }
-        
-        invoicePaidMap[inv.id] = totalPaid;
-      });
+      if (!useManualIncrementSplit) {
+        // Recalculate amount_paid properly for each invoice from linked statements
+        sortedInvoices.forEach(inv => {
+          const invGrandTotal = Number(inv.grand_total || 0);
+          let totalPaid = 0;
+
+          const stmtList = invoiceToStatementsMap[inv.id] || [];
+          stmtList.sort((a, b) => a.id - b.id);
+
+          for (const stmt of stmtList) {
+            if (totalPaid >= invGrandTotal) break;
+
+            const stmtAmount = Math.abs(Number(stmt.amount || 0));
+            const remaining = Math.max(0, invGrandTotal - totalPaid);
+            const toAdd = Math.min(remaining, stmtAmount);
+
+            totalPaid += toAdd;
+          }
+
+          invoicePaidMap[inv.id] = totalPaid;
+        });
+      }
 
       for (const invoice of sortedInvoices) {
         const newAmountPaid = invoicePaidMap[invoice.id];
