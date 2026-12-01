@@ -142,7 +142,7 @@ export default function ViewAllInvoicesModal({ open, onClose }) {
           <div>
             <input
               type="text"
-              placeholder="Search by Invoice #, GSTIN, Employee, HSN, Item Code..."
+              placeholder="Search invoice, buyer… (multiple: 208,229)"
               value={invoiceSearch}
               onChange={(e) => setInvoiceSearch(e.target.value)}
               onKeyDown={(e) => {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
+import { appendInvoiceListSearchWhere } from "@/lib/invoiceTableSearch";
 
 export const dynamic = "force-dynamic";
 
@@ -32,19 +33,7 @@ export async function GET(req) {
     const values = [];
 
     if (search) {
-      whereClause += `
-        AND (
-          i.invoice_number LIKE ? OR
-          i.customer_name LIKE ? OR
-          i.gst_number LIKE ? OR
-          i.employee_name LIKE ? OR
-          ii.item_code LIKE ? OR
-          ii.item_name LIKE ? OR
-          ii.hsn_code LIKE ?
-        )
-      `;
-      const searchPattern = `%${search}%`;
-      values.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
+      whereClause = appendInvoiceListSearchWhere(search, whereClause, values);
     }
 
     if (fromDate) {
