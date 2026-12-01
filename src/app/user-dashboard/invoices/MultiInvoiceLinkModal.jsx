@@ -7,7 +7,15 @@ import React, { useEffect, useState, useMemo } from "react";
 import { Search } from "lucide-react";
 import { toast } from "react-hot-toast";
 
-const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selectedGrandTotal, invoices, onLinkSuccess }) => {
+const MultiInvoiceLinkModal = ({
+  isOpen,
+  closeModal,
+  selectedInvoiceIds,
+  selectedInvoices: selectedInvoicesProp = [],
+  selectedGrandTotal,
+  invoices,
+  onLinkSuccess,
+}) => {
   const [statements, setStatements] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -56,6 +64,23 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
   const [stmtStartDate, setStmtStartDate] = useState(getOneYearAgo());
   const [stmtEndDate, setStmtEndDate] = useState(getCurrentMonthEnd());
 
+  const selectedInvoicesList = useMemo(() => {
+    const byId = new Map();
+    (selectedInvoicesProp || []).forEach((p) => {
+      if (selectedInvoiceIds.has(Number(p.id))) {
+        byId.set(Number(p.id), p);
+      }
+    });
+    for (const id of selectedInvoiceIds) {
+      const numId = Number(id);
+      if (!byId.has(numId)) {
+        const inv = invoices.find((p) => Number(p.id) === numId);
+        if (inv) byId.set(numId, inv);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+  }, [selectedInvoicesProp, invoices, selectedInvoiceIds]);
+
   useEffect(() => {
     if (!isOpen) return;
     setStatements([]);
@@ -75,8 +100,6 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
         const rows = Array.isArray(data?.statements) ? data.statements : [];
         setStatements(rows);
         
-        // Get selected invoice IDs and their invoice numbers
-        const selectedInvoicesList = invoices.filter(p => selectedInvoiceIds.has(Number(p.id)));
         const selectedInvoiceKeys = new Set(selectedInvoicesList.map(p => `IP${p.id}`));
         const selectedInvoiceNumbers = new Set(selectedInvoicesList.map(p => p.invoice_number));
         
@@ -106,7 +129,7 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
     return () => {
       cancelled = true;
     };
-  }, [isOpen, selectedInvoiceIds]);
+  }, [isOpen, selectedInvoiceIds, selectedInvoicesList]);
 
   const eligibleStatements = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -115,8 +138,6 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
       (!s.invoice_status && !s.client_expense_id);
     const isCredit = (s) => String(s.type || "").trim() === "Credit";
 
-    // Get selected invoice keys and numbers
-    const selectedInvoicesList = invoices.filter(p => selectedInvoiceIds.has(Number(p.id)));
     const selectedInvoiceKeys = new Set(selectedInvoicesList.map(p => `IP${p.id}`));
     const selectedInvoiceNumbers = new Set(selectedInvoicesList.map(p => p.invoice_number));
 
@@ -190,7 +211,7 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
     }
 
     return rows;
-  }, [statements, search, stmtStartDate, stmtEndDate, selectedStatementIds, selectedInvoiceIds, invoices, showOnlyLinked]);
+  }, [statements, search, stmtStartDate, stmtEndDate, selectedStatementIds, selectedInvoicesList, showOnlyLinked]);
 
   const { totalSelectedAmount, statementDistribution, selectedGroups, remainingAmount, totalNewSelectedAmount } = useMemo(() => {
     const selectedStatementsList = statements.filter(s => selectedStatementIds.has(s.id)).sort((a, b) => a.id - b.id);
@@ -352,7 +373,7 @@ const MultiInvoiceLinkModal = ({ isOpen, closeModal, selectedInvoiceIds, selecte
               <h4 className="text-sm font-semibold text-gray-700 mb-2">Selected Invoices ({selectedInvoiceIds.size})</h4>
               <div className="max-h-48 overflow-y-auto">
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  {invoices.filter(p => selectedInvoiceIds.has(Number(p.id))).sort((a, b) => a.id - b.id).map((p) => (
+                  {selectedInvoicesList.map((p) => (
                     <div key={p.id} className="text-gray-700 font-medium">
                       Invoice #{p.id} • ₹{Number(p.grand_total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </div>

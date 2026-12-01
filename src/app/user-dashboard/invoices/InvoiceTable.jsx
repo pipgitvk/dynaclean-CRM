@@ -308,6 +308,20 @@ export default function InvoiceTable({ onSummaryUpdate }) {
     }
   };
 
+  const mergeSelectedInvoiceRows = (prevRows, idSet, visibleRows) => {
+    const byId = new Map(prevRows.map((inv) => [inv.id, inv]));
+    for (const id of byId.keys()) {
+      if (!idSet.has(id)) byId.delete(id);
+    }
+    for (const id of idSet) {
+      if (!byId.has(id)) {
+        const inv = visibleRows.find((i) => i.id === id);
+        if (inv) byId.set(id, inv);
+      }
+    }
+    return Array.from(byId.values());
+  };
+
   const handleSelectInvoice = (invoiceId) => {
     const newSelected = new Set(selectedInvoiceIds);
     const clickedInvoice = invoices.find(inv => inv.id === invoiceId);
@@ -356,10 +370,7 @@ export default function InvoiceTable({ onSummaryUpdate }) {
     }
     
     setSelectedInvoiceIds(newSelected);
-    
-    // Update selected invoices data
-    const selected = invoices.filter(inv => newSelected.has(inv.id));
-    setSelectedInvoices(selected);
+    setSelectedInvoices((prev) => mergeSelectedInvoiceRows(prev, newSelected, invoices));
   };
 
   const handleLinkPaymentClick = () => {
@@ -555,7 +566,7 @@ export default function InvoiceTable({ onSummaryUpdate }) {
         <div className="flex flex-col sm:flex-row gap-2 items-center">
           <input
             type="text"
-            placeholder="Search by invoice or buyer..."
+            placeholder="Search invoice, buyer… (multiple: 208,229)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="border px-3 py-1 rounded w-full md:w-64"
@@ -601,7 +612,9 @@ export default function InvoiceTable({ onSummaryUpdate }) {
                     if (e.target.checked) {
                       const newSet = new Set(invoices.map(inv => inv.id));
                       setSelectedInvoiceIds(newSet);
-                      setSelectedInvoices(invoices);
+                      setSelectedInvoices((prev) =>
+                        mergeSelectedInvoiceRows(prev, newSet, invoices),
+                      );
                     } else {
                       setSelectedInvoiceIds(new Set());
                       setSelectedInvoices([]);
@@ -791,7 +804,9 @@ export default function InvoiceTable({ onSummaryUpdate }) {
                               // First time - select this invoice and find related ones
                               const newSelected = new Set([i.id]);
                               setSelectedInvoiceIds(newSelected);
-                              setSelectedInvoices([i]);
+                              setSelectedInvoices((prev) =>
+                                mergeSelectedInvoiceRows(prev, newSelected, invoices),
+                              );
                               setShowLinkModal(true);
                             }
                           }}
@@ -927,6 +942,7 @@ export default function InvoiceTable({ onSummaryUpdate }) {
             setSelectedInvoices([]);
           }}
           selectedInvoiceIds={selectedInvoiceIds}
+          selectedInvoices={selectedInvoices}
           selectedGrandTotal={selectedInvoices.reduce((sum, inv) => sum + Number(inv.grand_total || 0), 0)}
           invoices={invoices}
           onLinkSuccess={() => {

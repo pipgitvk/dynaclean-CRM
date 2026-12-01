@@ -18,6 +18,37 @@ import {
 } from "@/lib/ensureQuotationHideGstColumn";
 import { letterheadPayloadForRole } from "@/lib/documentFromCompany";
 
+/** Comma/semicolon-separated search terms → SQL AND (term1 OR term2 OR …) on invoice/buyer/company */
+function appendInvoiceTableSearchWhere(search, where, values) {
+  const tokens = String(search)
+    .split(/[,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return where;
+
+  const clauseForToken = `(
+    invoice_number LIKE ?
+    OR customer_name LIKE ?
+    OR EXISTS (
+      SELECT 1 FROM customers c
+      WHERE c.customer_id = invoices.customer_id
+        AND c.company LIKE ?
+    )
+  )`;
+
+  for (const token of tokens) {
+    const term = `%${token}%`;
+    values.push(term, term, term);
+  }
+
+  if (tokens.length === 1) {
+    return `${where} AND ${clauseForToken}`;
+  }
+
+  const parts = tokens.map(() => clauseForToken);
+  return `${where} AND (${parts.join(" OR ")})`;
+}
+
 /** Parse linked_trans_ids JSON or plain string → array of strings */
 function parseTransIds(raw) {
   if (!raw) return [];
@@ -788,17 +819,7 @@ export async function GET(req) {
     }
 
     if (search) {
-      const term = `%${search}%`;
-      where += ` AND (
-        invoice_number LIKE ?
-        OR customer_name LIKE ?
-        OR EXISTS (
-          SELECT 1 FROM customers c
-          WHERE c.customer_id = invoices.customer_id
-            AND c.company LIKE ?
-        )
-      )`;
-      values.push(term, term, term);
+      where = appendInvoiceTableSearchWhere(search, where, values);
     }
 
     if (fromDate) {
