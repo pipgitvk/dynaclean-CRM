@@ -4,6 +4,7 @@ import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
 import {
   ensureBidNextFollowupDateColumn,
+  ensureBidSubmitStatusColumns,
   ensureGemBidFollowupsTables,
 } from "@/lib/gemBidFollowups";
 
@@ -105,6 +106,7 @@ export async function GET(req) {
     const conn = await getDbConnection();
     await ensureDeptManualColumns(conn);
     await ensureGemBidFollowupsTables(conn);
+    await ensureBidSubmitStatusColumns(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
     const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const callStatusSelect = hasCallStatus ? "b.call_status" : "NULL AS call_status";
@@ -145,6 +147,7 @@ export async function GET(req) {
         b.gem_bid_no,
         b.bid_title,
         b.bid_status,
+        b.bid_submit_status,
         b.estimated_bid_value,
         b.bid_value,
         b.item_category,

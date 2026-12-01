@@ -133,9 +133,6 @@ export async function POST(req) {
 
     const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.JWT_SECRET));
     const username = payload.username;
-    const submitterRole = resolveExpenseViewerRole(payload);
-    const restrictHotelEmployeeToServiceEngineers =
-      limitExpenseRowsToServiceEngineers(submitterRole);
     console.log(`[expense-api] user=${username}`);
 
     const data = await req.formData();
@@ -250,6 +247,9 @@ export async function POST(req) {
           { status: 400 },
         );
       }
+      const [empRows] = await conn.execute(
+        `SELECT 1 FROM rep_list
+         WHERE TRIM(username) = ?
       const empSql = restrictHotelEmployeeToServiceEngineers
         ? `SELECT 1 FROM rep_list
            WHERE TRIM(username) = ?
@@ -268,9 +268,6 @@ export async function POST(req) {
               ? "Selected employee must be an active service engineer."
               : "Selected employee is not active.",
           },
-          { status: 400 },
-        );
-      }
 
       const travelDate = fields.TravelDate;
       const [hotelRows] = await conn.execute(

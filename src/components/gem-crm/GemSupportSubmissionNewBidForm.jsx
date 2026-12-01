@@ -1,0 +1,775 @@
+"use client";
+
+import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import {
+  Save,
+  X,
+  ArrowLeft,
+  Clipboard,
+  FileText,
+  Calendar,
+  IndianRupee,
+  Paperclip,
+  Hash,
+  Link,
+  LayoutGrid,
+  Boxes,
+  Type,
+  Shield,
+  Percent,
+  AlertCircle,
+  CheckCircle,
+  ChevronRight,
+  ChevronLeft,
+  Building2,
+} from "lucide-react";
+import GemBidDocumentUploadField from "@/components/gem-crm/GemBidDocumentUploadField";
+import GemBidDepartmentSection from "@/components/gem-crm/GemBidDepartmentSection";
+import {
+  GEM_SUPPORT_GEM_CATEGORIES,
+  GEM_SUPPORT_PLATFORM_OPTIONS,
+  GEM_SUPPORT_YES_NO,
+} from "@/lib/gemSupportSubmissionBidOptions";
+import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
+import { resolveBidStatusForSave } from "@/lib/gemSupportBidStatus";
+import ProductModelSearchSelect from "@/components/gem-crm/ProductModelSearchSelect";
+
+function SectionHeader({ icon: Icon, title }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-100/80 via-amber-50 to-amber-100/50 px-4 py-3">
+      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-sm shadow-amber-200">
+        <Icon className="h-4 w-4" />
+      </div>
+      <h3 className="text-sm font-bold text-slate-800">{title}</h3>
+    </div>
+  );
+}
+
+function FieldLabel({ children, required }) {
+  return (
+    <label className="mb-1 block text-xs font-semibold text-slate-600">
+      {children}
+      {required && <span className="ml-0.5 text-amber-600">*</span>}
+    </label>
+  );
+}
+
+const inputBase =
+  "h-10 w-full rounded-lg border border-slate-200 bg-white pl-3 pr-3 text-sm text-slate-800 placeholder:text-slate-400 transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100 outline-none";
+
+function clientNameFromCustomer(customer) {
+  const built = String(customer?.customer_name || "").trim();
+  if (built) return built;
+  return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
+}
+
+function YesNoField({ label, name, value, onChange, required }) {
+  return (
+    <div>
+      <FieldLabel required={required}>{label}</FieldLabel>
+      <select
+        name={name}
+        value={value}
+        onChange={onChange}
+        className={`${inputBase} appearance-none`}
+        required={required}
+      >
+        <option value="">Select</option>
+        {GEM_SUPPORT_YES_NO.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const initialForm = {
+  product_upload_status: "",
+  document_prepared_status: "",
+  ra_availability: "",
+  bidding_platform: "",
+  bid_number: "",
+  bid_link: "",
+  item_category: "",
+  bid_title: "",
+  model_id: "",
+  product_model_no: "",
+  total_quantity: "",
+  estimated_bid_value: "",
+  bid_value: "",
+  ra_last_price: "",
+  ra_quantity: "",
+  bid_start_date: "",
+  bid_end_date: "",
+  emd_required: "no",
+  emd_amount: "",
+  epbg_required: "no",
+  epbg_percentage: "",
+  epbg_amount: "",
+  epbg_duration_months: "",
+  customer_id: "",
+  dept_company: "",
+  dept_client_name: "",
+  dept_designation: "",
+  dept_contact: "",
+  dept_email: "",
+};
+
+export default function GemSupportSubmissionNewBidForm({ backHref }) {
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState(initialForm);
+  const [productUploadFiles, setProductUploadFiles] = useState([]);
+  const [documentPreparedFiles, setDocumentPreparedFiles] = useState([]);
+  const [bidNumberStatus, setBidNumberStatus] = useState(null);
+  const [checkingBidNumber, setCheckingBidNumber] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === "bid_number") {
+      checkBidNumberAvailability(value);
+    }
+  };
+
+  const checkBidNumberAvailability = async (bidNumber) => {
+    if (!bidNumber?.trim()) {
+      setBidNumberStatus(null);
+      return;
+    }
+    setCheckingBidNumber(true);
+    try {
+      const res = await fetch(
+        `/api/gem-crm/bids/check-duplicate?bid_number=${encodeURIComponent(bidNumber)}`,
+      );
+      const data = await res.json();
+      setBidNumberStatus(data.exists ? "exists" : "available");
+    } catch {
+      setBidNumberStatus(null);
+    } finally {
+      setCheckingBidNumber(false);
+    }
+  };
+
+  const validateStep1 = () => {
+    if (!formData.product_upload_status) {
+      toast.error("Select product upload status");
+      return false;
+    }
+    if (formData.product_upload_status === "yes" && productUploadFiles.length === 0) {
+      toast.error("Upload product file when status is Yes");
+      return false;
+    }
+    if (!formData.document_prepared_status) {
+      toast.error("Select document prepared status");
+      return false;
+    }
+    if (
+      formData.document_prepared_status === "yes" &&
+      documentPreparedFiles.length === 0
+    ) {
+      toast.error("Upload prepared document when status is Yes");
+      return false;
+    }
+    if (!formData.ra_availability) {
+      toast.error("Select RA availability");
+      return false;
+    }
+    return true;
+  };
+
+  const goStep2 = () => {
+    if (!validateStep1()) return;
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const validateStep2 = () => {
+    if (!formData.bidding_platform || !formData.bid_number?.trim()) {
+      toast.error("Bidding platform and bid number are required");
+      return false;
+    }
+    if (!String(formData.bid_title || "").trim() || !String(formData.model_id || "").trim()) {
+      toast.error("Select a product from the products list");
+      return false;
+    }
+    if (formData.emd_required === "yes" && !String(formData.emd_amount || "").trim()) {
+      toast.error("Enter EMD amount");
+      return false;
+    }
+    if (formData.epbg_required === "yes") {
+      if (
+        !formData.epbg_percentage?.trim() &&
+        !formData.epbg_amount?.trim() &&
+        !formData.epbg_duration_months?.trim()
+      ) {
+        toast.error("Fill bank guarantee percentage, amount, or hold duration");
+        return false;
+      }
+    }
+    if (formData.ra_availability === "yes") {
+      if (
+        !String(formData.ra_last_price || "").trim() ||
+        !String(formData.ra_quantity || "").trim()
+      ) {
+        toast.error("Enter RA value and RA quantity");
+        return false;
+      }
+    }
+    if (bidNumberStatus === "exists") {
+      toast.error("This bid number already exists.");
+      return false;
+    }
+    return true;
+  };
+
+  const goStep3 = () => {
+    if (!validateStep2()) return;
+    setStep(3);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const applyDepartmentFromCustomer = (customer) => {
+    if (!customer) {
+      setFormData((prev) => ({ ...prev, customer_id: "" }));
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      customer_id: String(customer.customer_id ?? "").trim(),
+      dept_company: String(customer.company || "").trim(),
+      dept_client_name: clientNameFromCustomer(customer),
+      dept_contact: String(customer.phone || "").trim(),
+      dept_email: String(customer.email || "").trim(),
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (step !== 3) return;
+
+    if (!String(formData.dept_company || "").trim()) {
+      toast.error("Enter company name");
+      return;
+    }
+    if (!String(formData.dept_client_name || "").trim()) {
+      toast.error("Enter person name");
+      return;
+    }
+    if (!String(formData.dept_contact || "").trim()) {
+      toast.error("Enter contact");
+      return;
+    }
+    if (!String(formData.dept_email || "").trim()) {
+      toast.error("Enter email");
+      return;
+    }
+
+    if (bidNumberStatus === "exists") {
+      toast.error("This bid number already exists.");
+      return;
+    }
+    if (!validateStep2()) return;
+
+    setIsLoading(true);
+    try {
+      const fd = new FormData();
+      fd.append("support_submission_flow", "1");
+      Object.entries(formData).forEach(([key, val]) => {
+        if (key === "product_model_no") return;
+        if (val !== "" && val != null) fd.append(key, val);
+      });
+      if (formData.product_model_no) {
+        fd.append("specification", `Product model no: ${formData.product_model_no}`);
+      }
+      fd.append("ra_participated", formData.ra_availability === "yes" ? "yes" : "no");
+      fd.append("bid_status", resolveBidStatusForSave("pending", "new"));
+      fd.append("bid_submit_status", DEFAULT_BID_SUBMIT_STATUS);
+
+      productUploadFiles.forEach((file) => fd.append("product_upload_document", file));
+      documentPreparedFiles.forEach((file) => fd.append("document_prepared_document", file));
+
+      const res = await fetch("/api/gem-crm/bids", { method: "POST", body: fd });
+      const result = await res.json();
+      if (result.success) {
+        toast.success("Bid created successfully");
+        router.push(backHref);
+      } else {
+        toast.error(result.error || "Failed to create bid");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error creating bid");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const bidNumberBorder =
+    bidNumberStatus === "exists"
+      ? "border-red-400 focus:border-red-400 focus:ring-red-100"
+      : bidNumberStatus === "available"
+        ? "border-green-400"
+        : "";
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(backHref)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-amber-200 hover:text-amber-600"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-md shadow-amber-200">
+              <Clipboard className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">New GEM Support Bid</h1>
+              <p className="text-sm text-slate-500">
+                Step {step} of 3 —{" "}
+                {step === 1
+                  ? "Readiness"
+                  : step === 2
+                    ? "Bid Information"
+                    : "Department Information"}
+              </p>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => router.push(backHref)}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+        >
+          <X className="h-4 w-4" />
+          Cancel
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {step === 1 ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <SectionHeader icon={FileText} title="Readiness Details" />
+            <div className="mt-4 grid max-w-2xl grid-cols-1 gap-5">
+              <YesNoField
+                label="Product Upload Status"
+                name="product_upload_status"
+                value={formData.product_upload_status}
+                onChange={handleChange}
+                required
+              />
+              {formData.product_upload_status === "yes" ? (
+                <div>
+                  <FieldLabel required>Product Upload</FieldLabel>
+                  <GemBidDocumentUploadField
+                    pendingFiles={productUploadFiles}
+                    onPendingFilesChange={setProductUploadFiles}
+                  />
+                </div>
+              ) : null}
+
+              <YesNoField
+                label="Document Prepared Status"
+                name="document_prepared_status"
+                value={formData.document_prepared_status}
+                onChange={handleChange}
+                required
+              />
+              {formData.document_prepared_status === "yes" ? (
+                <div>
+                  <FieldLabel required>Prepared Document Upload</FieldLabel>
+                  <GemBidDocumentUploadField
+                    pendingFiles={documentPreparedFiles}
+                    onPendingFilesChange={setDocumentPreparedFiles}
+                  />
+                </div>
+              ) : null}
+
+              <YesNoField
+                label="RA Availability"
+                name="ra_availability"
+                value={formData.ra_availability}
+                onChange={handleChange}
+                required
+              />
+            </div>
+
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={goStep2}
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-amber-600 hover:to-amber-700"
+              >
+                Continue to Bid Information
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </section>
+        ) : step === 2 ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <SectionHeader icon={Boxes} title="Bid Information" />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <FieldLabel required>Bidding Platform</FieldLabel>
+                <select
+                  name="bidding_platform"
+                  value={formData.bidding_platform}
+                  onChange={handleChange}
+                  className={`${inputBase} appearance-none`}
+                  required
+                >
+                  <option value="">Select platform</option>
+                  {GEM_SUPPORT_PLATFORM_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <FieldLabel required>Bid Number</FieldLabel>
+                <div className="relative">
+                  <input
+                    type="text"
+                    name="bid_number"
+                    value={formData.bid_number}
+                    onChange={handleChange}
+                    className={`${inputBase} ${bidNumberBorder}`}
+                    required
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2">
+                    {checkingBidNumber && (
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                    )}
+                    {bidNumberStatus === "exists" && (
+                      <AlertCircle className="h-4 w-4 text-red-500" />
+                    )}
+                    {bidNumberStatus === "available" && (
+                      <CheckCircle className="h-4 w-4 text-green-500" />
+                    )}
+                  </span>
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-1">
+                <FieldLabel>Bid Link</FieldLabel>
+                <input
+                  type="url"
+                  name="bid_link"
+                  value={formData.bid_link}
+                  onChange={handleChange}
+                  className={inputBase}
+                  placeholder="https://"
+                />
+              </div>
+
+              <div>
+                <FieldLabel required>GEM Category</FieldLabel>
+                <select
+                  name="item_category"
+                  value={formData.item_category}
+                  onChange={handleChange}
+                  className={`${inputBase} appearance-none`}
+                  required
+                >
+                  <option value="">Select category</option>
+                  {GEM_SUPPORT_GEM_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <ProductModelSearchSelect
+                  label="Product"
+                  required
+                  value={formData.model_id}
+                  onChange={(itemCode) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      model_id: itemCode,
+                    }))
+                  }
+                  onProductPick={(product) => {
+                    const name = String(product?.item_name || "").trim();
+                    const code = String(product?.item_code || "").trim();
+                    const modelNo = String(product?.product_number || code).trim();
+                    setFormData((prev) => ({
+                      ...prev,
+                      bid_title: name,
+                      model_id: code,
+                      product_model_no: modelNo,
+                    }));
+                  }}
+                  labelClassName="mb-1 block text-xs font-semibold text-slate-600"
+                  inputClassName={inputBase}
+                  hint="Search products_list by code or name (min 2 characters)."
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Product Model No</FieldLabel>
+                <input
+                  type="text"
+                  name="product_model_no"
+                  value={formData.product_model_no || ""}
+                  readOnly
+                  className={`${inputBase} bg-slate-50 text-slate-700`}
+                  placeholder="Auto-filled from product"
+                />
+              </div>
+
+              <div>
+                <FieldLabel required>Qty</FieldLabel>
+                <input
+                  type="number"
+                  name="total_quantity"
+                  value={formData.total_quantity}
+                  onChange={handleChange}
+                  min="0"
+                  step="any"
+                  className={inputBase}
+                  required
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Bid Order Value by Buyer (₹)</FieldLabel>
+                <input
+                  type="number"
+                  name="estimated_bid_value"
+                  value={formData.estimated_bid_value}
+                  onChange={handleChange}
+                  step="0.01"
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel>Actual Order Value of Our Product (₹)</FieldLabel>
+                <input
+                  type="number"
+                  name="bid_value"
+                  value={formData.bid_value}
+                  onChange={handleChange}
+                  step="0.01"
+                  className={inputBase}
+                />
+              </div>
+
+              {formData.ra_availability === "yes" ? (
+                <>
+                  <div>
+                    <FieldLabel required>RA Value (₹)</FieldLabel>
+                    <input
+                      type="number"
+                      name="ra_last_price"
+                      value={formData.ra_last_price}
+                      onChange={handleChange}
+                      step="0.01"
+                      className={inputBase}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel required>RA Qty</FieldLabel>
+                    <input
+                      type="number"
+                      name="ra_quantity"
+                      value={formData.ra_quantity}
+                      onChange={handleChange}
+                      min="0"
+                      step="any"
+                      className={inputBase}
+                      required
+                    />
+                  </div>
+                </>
+              ) : null}
+
+              <div>
+                <FieldLabel>Bid Publish Date</FieldLabel>
+                <TypeableDateFilterInput
+                  value={formData.bid_start_date}
+                  onChange={(v) =>
+                    setFormData((prev) => ({ ...prev, bid_start_date: v }))
+                  }
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel required>Bid End Date</FieldLabel>
+                <TypeableDateFilterInput
+                  value={formData.bid_end_date}
+                  onChange={(v) =>
+                    setFormData((prev) => ({ ...prev, bid_end_date: v }))
+                  }
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <FieldLabel>EMD</FieldLabel>
+                <select
+                  name="emd_required"
+                  value={formData.emd_required}
+                  onChange={handleChange}
+                  className={`${inputBase} appearance-none`}
+                >
+                  {GEM_SUPPORT_YES_NO.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {formData.emd_required === "yes" ? (
+                <div>
+                  <FieldLabel required>EMD Amount (₹)</FieldLabel>
+                  <input
+                    type="number"
+                    name="emd_amount"
+                    value={formData.emd_amount}
+                    onChange={handleChange}
+                    step="0.01"
+                    className={inputBase}
+                    required
+                  />
+                </div>
+              ) : null}
+
+              <div>
+                <FieldLabel>Bank Guarantee</FieldLabel>
+                <select
+                  name="epbg_required"
+                  value={formData.epbg_required}
+                  onChange={handleChange}
+                  className={`${inputBase} appearance-none`}
+                >
+                  {GEM_SUPPORT_YES_NO.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {formData.epbg_required === "yes" ? (
+                <>
+                  <div>
+                    <FieldLabel>Percentage (%)</FieldLabel>
+                    <input
+                      type="number"
+                      name="epbg_percentage"
+                      value={formData.epbg_percentage}
+                      onChange={handleChange}
+                      step="0.01"
+                      className={inputBase}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Amount (₹)</FieldLabel>
+                    <input
+                      type="number"
+                      name="epbg_amount"
+                      value={formData.epbg_amount}
+                      onChange={handleChange}
+                      step="0.01"
+                      className={inputBase}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Hold Duration (months)</FieldLabel>
+                    <input
+                      type="number"
+                      name="epbg_duration_months"
+                      value={formData.epbg_duration_months}
+                      onChange={handleChange}
+                      min="0"
+                      className={inputBase}
+                    />
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={goStep3}
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-amber-600 hover:to-amber-700"
+              >
+                Continue to Department Information
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <SectionHeader icon={Building2} title="Department Information" />
+            <p className="mt-3 text-xs text-slate-500">
+              Search customer to auto-fill, or enter department details manually.
+            </p>
+            <GemBidDepartmentSection
+              customerId={formData.customer_id}
+              deptCompany={formData.dept_company}
+              deptClientName={formData.dept_client_name}
+              deptContact={formData.dept_contact}
+              deptEmail={formData.dept_email}
+              deptDesignation={formData.dept_designation}
+              clientNameLabel="Person Name"
+              onCustomerIdChange={(id) =>
+                setFormData((prev) => ({ ...prev, customer_id: id }))
+              }
+              onCustomerSelect={applyDepartmentFromCustomer}
+              onFieldChange={handleChange}
+              inputClassName={`${inputBase} pl-9`}
+              iconClassName="text-amber-500"
+            />
+            <div className="mt-6 flex flex-wrap justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Back
+              </button>
+              <button
+                type="submit"
+                disabled={isLoading || bidNumberStatus === "exists"}
+                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-amber-600 hover:to-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {isLoading ? "Submitting…" : "Submit"}
+              </button>
+            </div>
+          </section>
+        )}
+      </form>
+    </div>
+  );
+}

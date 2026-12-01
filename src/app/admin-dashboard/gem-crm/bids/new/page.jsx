@@ -45,6 +45,8 @@ import {
   validateLostRemarkRequired,
 } from "@/lib/gemSupportBidStatus";
 import BidWorkflowStatusTags from "@/components/gem-crm/BidWorkflowStatusTags";
+import GemSupportSubmissionNewBidForm from "@/components/gem-crm/GemSupportSubmissionNewBidForm";
+import { isSupportSubmissionsNewBid } from "@/lib/gemSupportSubmissionBidOptions";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -89,6 +91,7 @@ export default function NewBidPage() {
   const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
   const backHref = gemBidBackHref({ searchParams, defaultHref: `${gemCrmBase}/bids` });
+  const supportSubmissionsForm = isSupportSubmissionsNewBid(searchParams);
   const [isLoading, setIsLoading] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [bidNumberStatus, setBidNumberStatus] = useState(null);
@@ -269,6 +272,10 @@ export default function NewBidPage() {
       : bidNumberStatus === "available"
         ? "border-green-400 focus:border-green-400 focus:ring-green-100"
         : "";
+
+  if (supportSubmissionsForm) {
+    return <GemSupportSubmissionNewBidForm backHref={backHref} />;
+  }
 
   return (
     <div className="space-y-5">

@@ -7,6 +7,7 @@ import {
   bidStatusToSupportForm,
   workflowStatusFromDb,
 } from "@/lib/gemSupportBidStatus";
+import { BID_SUBMIT_STATUS_TAG_STYLE, labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 
 const OUTCOME_TAG_STYLES = {
   pending: "border-amber-200 bg-amber-50 text-amber-900",
@@ -28,7 +29,18 @@ export function BidOutcomeStatusCell({ bidStatus }) {
   );
 }
 
-export function BidPipelineTagCell({ bidStatus }) {
+export function BidPipelineTagCell({ bidStatus, bidSubmitStatus }) {
+  const submitLabel = labelBidSubmitStatus(bidSubmitStatus);
+  if (submitLabel) {
+    return (
+      <span
+        className={`inline-flex w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${BID_SUBMIT_STATUS_TAG_STYLE}`}
+      >
+        {submitLabel}
+      </span>
+    );
+  }
+
   const pipeline = workflowStatusFromDb(bidStatus);
   if (!pipeline) {
     return <span className="text-slate-400">—</span>;

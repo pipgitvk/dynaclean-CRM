@@ -60,7 +60,7 @@ export function resolveBidStatusForSave(outcomeStatus, workflowTag) {
   if (outcome === "won" || outcome === "lost") return outcome;
   const tag = String(workflowTag || "").toLowerCase();
   if (tag && WORKFLOW_BID_STATUSES.includes(tag)) return tag;
-  return "opened";
+  return "new";
 }
 
 export function isLostBidOutcome(outcomeStatus) {
@@ -78,5 +78,5 @@ export function validateLostRemarkRequired(outcomeStatus, remarks) {
 
 /** @deprecated use resolveBidStatusForSave */
 export function supportFormToBidStatus(formStatus) {
-  return resolveBidStatusForSave(formStatus, "opened");
+  return resolveBidStatusForSave(formStatus, "new");
 }

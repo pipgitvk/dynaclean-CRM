@@ -62,7 +62,6 @@ export default function AddExpenseForm({
       .then((json) => {
         if (!cancelled && json.success) {
           setRepEmployees(json.data || []);
-          setRepEmployeesServiceOnly(Boolean(json.serviceEngineersOnly));
         }
       })
       .catch(() => {

@@ -10,14 +10,26 @@ function formatProductLabel(product) {
   return name ? `${code} — ${name}` : code;
 }
 
+/** Left icon needs pl-9; custom inputClassName often overrides default padding. */
+function withSearchInputPadding(className) {
+  const base = String(className || "").trim();
+  if (/\bpl-(9|10|11|12)\b/.test(base)) return base;
+  if (/\bpl-\S+/.test(base)) return base.replace(/\bpl-\S+\b/, "pl-9");
+  return `${base} pl-9`.trim();
+}
+
 /**
  * Search products_list by item code / name (min 2 chars) and set model to item_code.
  */
 export default function ProductModelSearchSelect({
   value,
   onChange,
+  onProductPick,
   label = "Product model",
   required = false,
+  hint,
+  inputClassName = "w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500",
+  labelClassName = "mb-1 block text-sm font-medium text-slate-700",
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -86,6 +98,7 @@ export default function ProductModelSearchSelect({
     const display = formatProductLabel(product);
     setQuery(display);
     onChange?.(code);
+    onProductPick?.(product);
     setOpen(false);
     setSuggestions([]);
   };
@@ -109,7 +122,7 @@ export default function ProductModelSearchSelect({
 
   return (
     <div ref={wrapRef} className="relative">
-      <label className="mb-1 block text-sm font-medium text-slate-700">
+      <label className={labelClassName}>
         {label}
         {required ? " *" : ""}
       </label>
@@ -129,12 +142,20 @@ export default function ProductModelSearchSelect({
             setOpen(true);
             if (query.trim().length >= 2) fetchSuggestions(query);
           }}
-          className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+          className={withSearchInputPadding(inputClassName)}
         />
       </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Type at least 2 characters — saves product <strong>item code</strong> as model.
-      </p>
+      {hint !== null ? (
+        <p className="mt-1 text-xs text-slate-500">
+          {hint !== undefined ? (
+            hint
+          ) : (
+            <>
+              Type at least 2 characters — saves product <strong>item code</strong> as model.
+            </>
+          )}
+        </p>
+      ) : null}
 
       {showPanel ? (
         <ul

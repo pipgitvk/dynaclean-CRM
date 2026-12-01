@@ -8,6 +8,10 @@ import {
   ensureGemBidFollowupsTables,
   isNextFollowupBeforeFollowed,
 } from "@/lib/gemBidFollowups";
+import {
+  closesBidSubmitPipeline,
+  normalizeBidSubmitStatus,
+} from "@/lib/gemBidSubmitStatus";
 
 async function bidExists(conn, bidId) {
   const [rows] = await conn.execute(`SELECT bid_id FROM bids WHERE bid_id = ? LIMIT 1`, [bidId]);
@@ -68,9 +72,21 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
     }
 
-    const hasNextFollowupKey = Object.hasOwn(body, "next_followup_date");
+    const hasBidSubmitStatusKey = Object.hasOwn(body, "bid_submit_status");
+    let bid_submit_status = null;
+    if (hasBidSubmitStatusKey && body.bid_submit_status != null && String(body.bid_submit_status).trim() !== "") {
+      bid_submit_status = normalizeBidSubmitStatus(body.bid_submit_status);
+      if (!bid_submit_status) {
+        return NextResponse.json({ error: "Invalid bid submit status" }, { status: 400 });
+      }
+    }
+
+    let hasNextFollowupKey = Object.hasOwn(body, "next_followup_date");
     let next_followup_date = null;
-    if (hasNextFollowupKey) {
+    if (bid_submit_status && closesBidSubmitPipeline(bid_submit_status)) {
+      hasNextFollowupKey = true;
+      next_followup_date = null;
+    } else if (hasNextFollowupKey) {
       const raw = body.next_followup_date;
       if (raw != null && String(raw).trim() !== "") {
         next_followup_date = datetimeLocalToMysql(raw);
@@ -100,8 +116,16 @@ export async function POST(req, { params }) {
     }
 
     await conn.execute(
-      `INSERT INTO gem_bid_followups (bid_id, note, call_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
-      [bidId, note, call_status, next_followup_date, followed_date, payload.username || null],
+      `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        bidId,
+        note,
+        call_status,
+        bid_submit_status,
+        next_followup_date,
+        followed_date,
+        payload.username || null,
+      ],
     );
 
     const bidUpdates = [];
@@ -116,6 +140,14 @@ export async function POST(req, { params }) {
         bidParams.push(next_followup_date);
       } else {
         bidUpdates.push("next_followup_date = NULL");
+      }
+    }
+    if (hasBidSubmitStatusKey) {
+      if (bid_submit_status) {
+        bidUpdates.push("bid_submit_status = ?");
+        bidParams.push(bid_submit_status);
+      } else {
+        bidUpdates.push("bid_submit_status = NULL");
       }
     }
     if (bidUpdates.length) {

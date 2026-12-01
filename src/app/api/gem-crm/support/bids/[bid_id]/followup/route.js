@@ -27,6 +27,7 @@ export async function GET(_req, { params }) {
         b.gem_bid_no,
         b.bid_title,
         b.bid_status,
+        b.bid_submit_status,
         b.call_status,
         b.next_followup_date,
         b.bid_value,

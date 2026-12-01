@@ -22,6 +22,8 @@ export default function GemBidDepartmentSection({
   deptClientName = "",
   deptContact = "",
   deptEmail = "",
+  deptDesignation = "",
+  clientNameLabel = "Client Name",
   onCustomerIdChange,
   onCustomerSelect,
   onFieldChange,
@@ -107,7 +109,7 @@ export default function GemBidDepartmentSection({
           </div>
         </div>
         <div>
-          <label className={labelCls}>Client Name</label>
+          <label className={labelCls}>{clientNameLabel}</label>
           <div className="relative">
             <IconWrap icon={User} />
             <input
@@ -116,6 +118,20 @@ export default function GemBidDepartmentSection({
               value={deptClientName}
               onChange={onFieldChange}
               placeholder={themed ? "Enter client name" : "Manual or from customer search"}
+              className={inputCls(themed ? "pl-9" : "")}
+            />
+          </div>
+        </div>
+        <div>
+          <label className={labelCls}>Designation</label>
+          <div className="relative">
+            <IconWrap icon={User} />
+            <input
+              type="text"
+              name="dept_designation"
+              value={deptDesignation}
+              onChange={onFieldChange}
+              placeholder={themed ? "Enter designation" : "e.g. Manager"}
               className={inputCls(themed ? "pl-9" : "")}
             />
           </div>

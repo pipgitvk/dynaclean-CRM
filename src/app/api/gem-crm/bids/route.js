@@ -8,6 +8,8 @@ import {
   normalizeFormidableFiles,
   stringifyBidDocuments,
 } from "@/lib/bidDocuments";
+import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
+import { WORKFLOW_BID_STATUSES } from "@/lib/gemSupportBidStatus";
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs/promises";
 import path from "path";
@@ -28,6 +30,19 @@ function isImageFile(file) {
   const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.bmp'];
   const extension = fileName.toLowerCase().split('.').pop();
   return mimeType.startsWith('image/') || imageExtensions.includes(`.${extension}`);
+}
+
+async function saveBidDocumentList(fileField) {
+  const uploadedFiles = normalizeFormidableFiles(fileField);
+  const savedDocs = [];
+  for (let i = 0; i < uploadedFiles.length; i++) {
+    const url = await saveBidDocument(uploadedFiles[i], i);
+    savedDocs.push({
+      url,
+      name: uploadedFiles[i].originalFilename || `document-${i + 1}`,
+    });
+  }
+  return stringifyBidDocuments(savedDocs);
 }
 
 // Helper function to save bid document (images to Cloudinary, PDFs locally)
@@ -353,9 +368,19 @@ export async function POST(req) {
       dept_client_name,
       dept_contact,
       dept_email,
+      dept_designation,
       call_status,
       bid_status: bid_status_input,
+      support_submission_flow,
+      product_upload_status,
+      document_prepared_status,
+      ra_availability,
+      ra_quantity,
+      epbg_required,
+      epbg_amount,
     } = fields;
+
+    const supportSubmissionFlow = String(support_submission_flow || "") === "1";
 
     const callStatusValues = ["call", "message", "mail", "google_meet"];
     let normalizedCallStatus = call_status ? String(call_status).toLowerCase() : null;
@@ -365,7 +390,11 @@ export async function POST(req) {
 
     const bidStatusKey = String(bid_status_input || "pending").toLowerCase();
     const initialBidStatus =
-      bidStatusKey === "won" ? "won" : bidStatusKey === "lost" ? "lost" : "opened";
+      bidStatusKey === "won" || bidStatusKey === "lost"
+        ? bidStatusKey
+        : WORKFLOW_BID_STATUSES.includes(bidStatusKey)
+          ? bidStatusKey
+          : "new";
 
     if (initialBidStatus === "lost" && !String(remarks || "").trim()) {
       return NextResponse.json(
@@ -381,17 +410,51 @@ export async function POST(req) {
       reverse_auction
     });
 
-    // Handle bid document upload (multiple files)
-    const uploadedFiles = normalizeFormidableFiles(files.bid_document);
-    const savedDocs = [];
-    for (let i = 0; i < uploadedFiles.length; i++) {
-      const url = await saveBidDocument(uploadedFiles[i], i);
-      savedDocs.push({
-        url,
-        name: uploadedFiles[i].originalFilename || `document-${i + 1}`,
-      });
+  let product_upload_document = null;
+  let document_prepared_document = null;
+
+    if (supportSubmissionFlow) {
+      const puStatus = String(product_upload_status || "").toLowerCase();
+      const docStatus = String(document_prepared_status || "").toLowerCase();
+      if (!puStatus || !docStatus || !String(ra_availability || "").toLowerCase()) {
+        return NextResponse.json(
+          {
+            error:
+              "Product upload status, document prepared status, and RA availability are required.",
+            success: false,
+          },
+          { status: 400 },
+        );
+      }
+      if (puStatus === "yes") {
+        product_upload_document = await saveBidDocumentList(files.product_upload_document);
+        if (!product_upload_document || product_upload_document === "[]") {
+          return NextResponse.json(
+            { error: "Product upload file is required when status is Yes.", success: false },
+            { status: 400 },
+          );
+        }
+      }
+      if (docStatus === "yes") {
+        document_prepared_document = await saveBidDocumentList(
+          files.document_prepared_document,
+        );
+        if (!document_prepared_document || document_prepared_document === "[]") {
+          return NextResponse.json(
+            {
+              error: "Prepared document upload is required when status is Yes.",
+              success: false,
+            },
+            { status: 400 },
+          );
+        }
+      }
     }
-    const bid_document = stringifyBidDocuments(savedDocs);
+
+    // Handle bid document upload (multiple files)
+    const bid_document = supportSubmissionFlow
+      ? "[]"
+      : await saveBidDocumentList(files.bid_document);
 
     const currentEmpId = await resolveGemCrmEmployeeId(payload);
     if (payload.role === "GEM" && !currentEmpId) {
@@ -471,7 +534,17 @@ export async function POST(req) {
         { name: 'dept_client_name', type: 'VARCHAR(255) NULL' },
         { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
         { name: 'dept_email', type: 'VARCHAR(255) NULL' },
+        { name: 'dept_designation', type: 'VARCHAR(128) NULL' },
         { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
+        { name: 'product_upload_status', type: 'ENUM("yes", "no") NULL' },
+        { name: 'product_upload_document', type: 'TEXT NULL' },
+        { name: 'document_prepared_status', type: 'ENUM("yes", "no") NULL' },
+        { name: 'document_prepared_document', type: 'TEXT NULL' },
+        { name: 'ra_availability', type: 'ENUM("yes", "no") NULL' },
+        { name: 'ra_quantity', type: 'DECIMAL(10,2) NULL' },
+        { name: 'epbg_required', type: 'ENUM("yes", "no") DEFAULT "no"' },
+        { name: 'epbg_amount', type: 'DECIMAL(10,2) NULL' },
+        { name: 'bid_submit_status', type: 'VARCHAR(64) NULL' },
       ];
 
       for (const { name, type } of columnsToCheck) {
@@ -544,7 +617,19 @@ export async function POST(req) {
         dept_client_name || null,
         dept_contact || null,
         dept_email || null,
+        dept_designation || null,
         normalizedCallStatus,
+        supportSubmissionFlow ? product_upload_status || null : null,
+        supportSubmissionFlow ? product_upload_document : null,
+        supportSubmissionFlow ? document_prepared_status || null : null,
+        supportSubmissionFlow ? document_prepared_document : null,
+        supportSubmissionFlow
+          ? String(ra_availability || ra_participated || "").toLowerCase() || null
+          : null,
+        supportSubmissionFlow ? ra_quantity || null : null,
+        epbg_required || "no",
+        epbg_amount || null,
+        supportSubmissionFlow ? DEFAULT_BID_SUBMIT_STATUS : null,
       ];
 
       console.log("INSERT columns:", insertColumns);

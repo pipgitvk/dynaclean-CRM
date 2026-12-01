@@ -1,11 +1,12 @@
 "use client";
 
-import { X, CalendarDays, Phone, User, Clock } from "lucide-react";
+import { X, CalendarDays, Phone, User, Clock, ListChecks } from "lucide-react";
 import {
   formatBidFollowedDisplay,
   formatBidNextFollowupDisplay,
   labelBidFollowupCallStatus,
 } from "@/lib/gemBidFollowups";
+import { labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 
 function GoldenWave() {
   return (
@@ -116,6 +117,7 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
                     ? formatBidNextFollowupDisplay(f.next_followup_date)
                     : null;
                   const callLabel = labelBidFollowupCallStatus(f.call_status);
+                  const submitLabel = labelBidSubmitStatus(f.bid_submit_status);
                   const by = f.created_by || "—";
                   return (
                     <li key={f.followup_id} className="relative flex gap-4">
@@ -141,6 +143,14 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
                             value={callLabel || "—"}
                             badge
                           />
+                          {submitLabel ? (
+                            <MetaItem
+                              icon={ListChecks}
+                              label="Bid Submit Status:"
+                              value={submitLabel}
+                              badge
+                            />
+                          ) : null}
                           {next ? (
                             <MetaItem icon={CalendarDays} label="Next Follow-up:" value={next} />
                           ) : (

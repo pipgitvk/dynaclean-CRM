@@ -5,9 +5,10 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useState,
 } from "react";
-import { Loader2, CalendarDays, MessageSquare, Phone, User } from "lucide-react";
+import { Loader2, CalendarDays, MessageSquare, Phone, User, ListChecks } from "lucide-react";
 import toast from "react-hot-toast";
 import {
   BID_FOLLOWUP_CALL_STATUSES,
@@ -17,6 +18,13 @@ import {
   labelBidFollowupCallStatus,
   nowDatetimeLocal,
 } from "@/lib/gemBidFollowups";
+import {
+  bidSubmitStatusOptionsForForm,
+  closesBidSubmitPipeline,
+  isBidSubmitPipelineClosed,
+  labelBidSubmitStatus,
+  normalizeBidSubmitStatus,
+} from "@/lib/gemBidSubmitStatus";
 
 const MAX_NOTE = 500;
 
@@ -39,6 +47,8 @@ function GemBidFollowupSection(
     scheduledNextFollowup,
     onCallStatusSaved,
     onNextFollowupSaved,
+    onBidSubmitStatusSaved,
+    initialBidSubmitStatus = "",
     onSaved,
     embedded = false,
     hideActionButtons = false,
@@ -50,6 +60,9 @@ function GemBidFollowupSection(
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState("");
   const [callStatus, setCallStatus] = useState("");
+  const [bidSubmitStatus, setBidSubmitStatus] = useState(
+    () => normalizeBidSubmitStatus(initialBidSubmitStatus) || "",
+  );
   const [nextFollowupDate, setNextFollowupDate] = useState("");
   const [followedDate, setFollowedDate] = useState(() => nowDatetimeLocal());
 
@@ -86,7 +99,41 @@ function GemBidFollowupSection(
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    setBidSubmitStatus(normalizeBidSubmitStatus(initialBidSubmitStatus) || "");
+  }, [initialBidSubmitStatus, bidId]);
+
+  const bidSubmitStatusOptions = useMemo(
+    () => bidSubmitStatusOptionsForForm(initialBidSubmitStatus, bidSubmitStatus),
+    [initialBidSubmitStatus, bidSubmitStatus],
+  );
+
+  const pipelineClosed = isBidSubmitPipelineClosed(
+    initialBidSubmitStatus,
+    bidSubmitStatus,
+  );
+
+  useEffect(() => {
+    if (!pipelineClosed) return;
+    setNextFollowupDate("");
+  }, [pipelineClosed]);
+
+  useEffect(() => {
+    const allowed = new Set(bidSubmitStatusOptions.map((o) => o.value));
+    if (bidSubmitStatus && !allowed.has(bidSubmitStatus)) {
+      setBidSubmitStatus(normalizeBidSubmitStatus(initialBidSubmitStatus) || "");
+    }
+  }, [bidSubmitStatusOptions, bidSubmitStatus, initialBidSubmitStatus]);
+
+  const handleBidSubmitStatusChange = (value) => {
+    setBidSubmitStatus(value);
+    if (closesBidSubmitPipeline(value)) {
+      setNextFollowupDate("");
+    }
+  };
+
   const handleNextFollowupChange = (value) => {
+    if (pipelineClosed) return;
     if (value && followedDate && isNextFollowupBeforeFollowed(value, followedDate)) {
       toast.error("Next follow-up cannot be earlier than followed date");
       return;
@@ -102,7 +149,9 @@ function GemBidFollowupSection(
     }
     const followedAtSave = nowDatetimeLocal();
     setFollowedDate(followedAtSave);
+    const closed = isBidSubmitPipelineClosed(initialBidSubmitStatus, bidSubmitStatus);
     if (
+      !closed &&
       nextFollowupDate &&
       isNextFollowupBeforeFollowed(nextFollowupDate, followedAtSave)
     ) {
@@ -118,8 +167,13 @@ function GemBidFollowupSection(
         body: JSON.stringify({
           note: trimmed,
           call_status: callStatus || null,
+          bid_submit_status: bidSubmitStatus || null,
           followed_date: followedAtSave,
-          ...(nextFollowupDate ? { next_followup_date: nextFollowupDate } : {}),
+          ...(closed
+            ? { next_followup_date: null }
+            : nextFollowupDate
+              ? { next_followup_date: nextFollowupDate }
+              : {}),
         }),
       });
       const json = await res.json();
@@ -130,6 +184,7 @@ function GemBidFollowupSection(
       setNextFollowupDate("");
       setFollowedDate(nowDatetimeLocal());
       if (callStatus) onCallStatusSaved?.(callStatus);
+      onBidSubmitStatusSaved?.(bidSubmitStatus || null);
       if (json.next_followup_date !== undefined) {
         onNextFollowupSaved?.(json.next_followup_date);
       }
@@ -140,7 +195,18 @@ function GemBidFollowupSection(
     } finally {
       setSaving(false);
     }
-  }, [note, callStatus, nextFollowupDate, bidId, onCallStatusSaved, onNextFollowupSaved, onSaved]);
+  }, [
+    note,
+    callStatus,
+    bidSubmitStatus,
+    nextFollowupDate,
+    bidId,
+    onCallStatusSaved,
+    onBidSubmitStatusSaved,
+    onNextFollowupSaved,
+    onSaved,
+    initialBidSubmitStatus,
+  ]);
 
   useImperativeHandle(ref, () => ({ save: saveFollowup, saving }), [saveFollowup, saving]);
 
@@ -167,7 +233,7 @@ function GemBidFollowupSection(
         {!embedded ? (
           <p className="text-sm text-slate-500">Saved to bid follow-up history.</p>
         ) : null}
-        {scheduledNextFollowup ? (
+        {scheduledNextFollowup && !pipelineClosed ? (
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-500">Scheduled next follow-up: </span>
             {formatBidNextFollowupDisplay(scheduledNextFollowup)}
@@ -175,7 +241,9 @@ function GemBidFollowupSection(
         ) : null}
 
         {/* Fields row */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div
+          className={`grid grid-cols-1 gap-4 ${pipelineClosed ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
+        >
           <div>
             <label className={labelCls}>Followed date <span className="text-red-500">*</span></label>
             <div className="relative">
@@ -190,19 +258,23 @@ function GemBidFollowupSection(
             </div>
           </div>
 
-          <div>
-            <label className={labelCls}>Next follow-up <span className="text-red-500">*</span></label>
-            <div className="relative">
-              <FieldIcon icon={CalendarDays} />
-              <input
-                type="datetime-local"
-                value={nextFollowupDate}
-                min={followedDate || undefined}
-                onChange={(e) => handleNextFollowupChange(e.target.value)}
-                className={`${inputCls} pl-9`}
-              />
+          {!pipelineClosed ? (
+            <div>
+              <label className={labelCls}>
+                Next follow-up <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <FieldIcon icon={CalendarDays} />
+                <input
+                  type="datetime-local"
+                  value={nextFollowupDate}
+                  min={followedDate || undefined}
+                  onChange={(e) => handleNextFollowupChange(e.target.value)}
+                  className={`${inputCls} pl-9`}
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
 
           <div>
             <label className={labelCls}>Communication mode</label>
@@ -222,6 +294,31 @@ function GemBidFollowupSection(
               </select>
             </div>
           </div>
+        </div>
+
+        <div>
+          <label className={labelCls}>Bid Submit Status</label>
+          <div className="relative">
+            <FieldIcon icon={ListChecks} />
+            <select
+              value={bidSubmitStatus}
+              onChange={(e) => handleBidSubmitStatusChange(e.target.value)}
+              className={`${inputCls} pl-9`}
+            >
+              <option value="">— Select —</option>
+              {bidSubmitStatusOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {pipelineClosed ? (
+            <p className="text-xs text-slate-500">
+              This bid is closed for follow-up scheduling. Only statuses up to the current
+              outcome are available.
+            </p>
+          ) : null}
         </div>
 
         {/* Note */}
@@ -277,6 +374,7 @@ function GemBidFollowupSection(
                     ? formatBidNextFollowupDisplay(f.next_followup_date)
                     : null;
                   const callLabel = labelBidFollowupCallStatus(f.call_status);
+                  const submitLabel = labelBidSubmitStatus(f.bid_submit_status);
                   const by = f.created_by || "—";
                   return (
                     <li key={f.followup_id} className="relative flex gap-4">
@@ -306,6 +404,17 @@ function GemBidFollowupSection(
                               </span>
                             </div>
                           </div>
+                          {submitLabel ? (
+                            <div className="flex items-center gap-2 min-w-0 md:col-span-2">
+                              <ListChecks className="w-4 h-4 text-indigo-500 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs text-gray-500 leading-tight">Bid Submit Status:</p>
+                                <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-xs font-semibold">
+                                  {submitLabel}
+                                </span>
+                              </div>
+                            </div>
+                          ) : null}
                           {next ? (
                             <div className="flex items-center gap-2 min-w-0">
                               <CalendarDays className="w-4 h-4 text-amber-500 shrink-0" />

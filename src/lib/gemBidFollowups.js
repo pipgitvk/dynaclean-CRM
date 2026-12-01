@@ -98,4 +98,28 @@ export async function ensureGemBidFollowupsTables(conn) {
   }
 
   await ensureBidNextFollowupDateColumn(conn);
+  await ensureBidSubmitStatusColumns(conn);
+}
+
+/** Current bid submit status on bid row; history on each follow-up row. */
+export async function ensureBidSubmitStatusColumns(conn) {
+  try {
+    const [bidInfo] = await conn.execute("DESCRIBE bids");
+    const bidCols = new Set(bidInfo.map((row) => row.Field));
+    if (!bidCols.has("bid_submit_status")) {
+      await conn.execute(`ALTER TABLE bids ADD COLUMN bid_submit_status VARCHAR(64) NULL`);
+    }
+  } catch (e) {
+    console.warn("[gemBidFollowups] bids.bid_submit_status:", e.message);
+  }
+
+  try {
+    const [fuInfo] = await conn.execute("DESCRIBE gem_bid_followups");
+    const fuCols = new Set(fuInfo.map((row) => row.Field));
+    if (!fuCols.has("bid_submit_status")) {
+      await conn.execute(`ALTER TABLE gem_bid_followups ADD COLUMN bid_submit_status VARCHAR(64) NULL`);
+    }
+  } catch (e) {
+    console.warn("[gemBidFollowups] gem_bid_followups.bid_submit_status:", e.message);
+  }
 }

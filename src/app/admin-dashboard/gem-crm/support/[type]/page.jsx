@@ -10,10 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Eye,
   FileInput,
   Loader2,
-  Pencil,
   History,
   FileText,
   Plus,
@@ -25,20 +23,16 @@ import {
   LayoutGrid,
   Download,
   RefreshCw,
-  Phone,
   ClipboardList,
   MessageSquare,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { labelCallStatus } from "@/lib/gemSalesL1Links";
-import {
-  BidOutcomeStatusCell,
-  BidPipelineTagCell,
-} from "@/components/gem-crm/BidStatusTableCell";
+import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
 import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModal";
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 import { bidDocumentCount } from "@/lib/bidDocuments";
+import { labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { supportBidQueryString } from "@/lib/gemSupportBidNav";
 
 const TYPE_META = {
@@ -287,30 +281,8 @@ function CopyButton({ value }) {
   );
 }
 
-/* ---------------- Call status cell with green Call button ---------------- */
-function CallStatusCell({ row }) {
-  const status = row.call_status;
-  if (!status) return <span className="text-slate-400">—</span>;
-  const label = labelCallStatus(status);
-  if (String(status).toLowerCase() === "call") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-        <Phone className="h-3.5 w-3.5" />
-        {label}
-      </span>
-    );
-  }
-  return <span className="text-sm text-slate-700">{label}</span>;
-}
-
-function BidStatusPipelineCell({ bidStatus }) {
-  if (!bidStatus) return <span className="text-slate-400">—</span>;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <BidOutcomeStatusCell bidStatus={bidStatus} />
-      <BidPipelineTagCell bidStatus={bidStatus} />
-    </div>
-  );
+function BidTagsCell({ bidStatus, bidSubmitStatus }) {
+  return <BidPipelineTagCell bidStatus={bidStatus} bidSubmitStatus={bidSubmitStatus} />;
 }
 
 /* ---------------- Pagination numbers ---------------- */
@@ -424,7 +396,6 @@ const actionIconBtn =
 
 function SupportBidActions({
   row,
-  supportReturnQs,
   docCount,
   onFollowup,
   onDocuments,
@@ -435,20 +406,6 @@ function SupportBidActions({
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center justify-end gap-1">
-        <Link
-          href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
-          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
-          title="View"
-        >
-          <Eye className="h-4 w-4" />
-        </Link>
-        <Link
-          href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/edit${supportReturnQs}`}
-          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
-          title="Edit"
-        >
-          <Pencil className="h-4 w-4" />
-        </Link>
         <button
           type="button"
           onClick={() => onDocuments(row)}
@@ -509,12 +466,11 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
             <CopyButton value={bidNumber} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <BidStatusPipelineCell bidStatus={row.bid_status} />
+            <BidTagsCell bidStatus={row.bid_status} bidSubmitStatus={row.bid_submit_status} />
           </div>
         </div>
         <SupportBidActions
           row={row}
-          supportReturnQs={supportReturnQs}
           docCount={docCount}
           onFollowup={onFollowup}
           onDocuments={onDocuments}
@@ -533,7 +489,7 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
         <ModelStateCell row={row} />
       </div>
 
-      {/* meta row: dates + call status */}
+      {/* meta row: dates */}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <div>
           <p className="text-slate-400">Created</p>
@@ -547,12 +503,6 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
           <p className="font-medium text-slate-700">
             {formatDate(row.submission_date || row.bid_open_date)}
           </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Call Status</p>
-          <div className="mt-0.5">
-            <CallStatusCell row={row} />
-          </div>
         </div>
       </div>
 
@@ -722,8 +672,7 @@ export default function GemSupportDetailPage() {
       "Product Model",
       "State",
       "Bid Value",
-      "Call Status",
-      "Status / Tags",
+      "Followup Status",
       "Remark",
     ];
 
@@ -736,16 +685,9 @@ export default function GemSupportDetailPage() {
       return str;
     };
 
-    const statusLabel = (status) => {
-      const map = {
-        pending: "Pending",
-        won: "Won",
-        lost: "Lost",
-      };
-      return map[String(status || "").toLowerCase()] || status || "—";
-    };
-
-    const pipelineLabel = (status) => {
+    const pipelineLabel = (row) => {
+      const submit = labelBidSubmitStatus(row.bid_submit_status);
+      if (submit) return submit;
       const map = {
         new: "New",
         under_review: "Under Review",
@@ -756,7 +698,7 @@ export default function GemSupportDetailPage() {
         ra_participated: "RA Participated",
         cancelled: "Cancelled",
       };
-      const s = String(status || "").toLowerCase();
+      const s = String(row.bid_status || "").toLowerCase();
       if (s === "won" || s === "lost") return "—";
       return map[s] || "—";
     };
@@ -789,10 +731,7 @@ export default function GemSupportDetailPage() {
         model,
         state,
         totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "",
-        row.call_status ? labelCallStatus(row.call_status) : "",
-        [statusLabel(row.bid_status), pipelineLabel(row.bid_status)]
-          .filter((p) => p && p !== "—")
-          .join(" · ") || "—",
+        pipelineLabel(row) || "—",
         row.remarks?.trim() || "",
       ].map(escapeCsv);
     });
@@ -1039,10 +978,7 @@ export default function GemSupportDetailPage() {
                     Bid Value
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Call Status
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Status / Tags
+                    Followup Status
                   </th>
                   <th className="min-w-[8rem] max-w-xs px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Remark
@@ -1094,10 +1030,7 @@ export default function GemSupportDetailPage() {
                         {totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <CallStatusCell row={row} />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <BidStatusPipelineCell bidStatus={row.bid_status} />
+                        <BidTagsCell bidStatus={row.bid_status} bidSubmitStatus={row.bid_submit_status} />
                       </td>
                       <td className="max-w-xs px-4 py-3 text-slate-700">
                         {row.remarks?.trim() ? (
@@ -1114,7 +1047,6 @@ export default function GemSupportDetailPage() {
                       <td className="px-4 py-3">
                         <SupportBidActions
                           row={row}
-                          supportReturnQs={supportReturnQs}
                           docCount={docCount}
                           onFollowup={setFollowupBidId}
                           onDocuments={setDocumentsRow}
