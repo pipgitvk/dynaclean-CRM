@@ -2,8 +2,9 @@
 
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
+import { gemBidBackHref, withSupportReturnContext } from "@/lib/gemSupportBidNav";
 import {
   Save,
   X,
@@ -101,11 +102,16 @@ const labelCls = "block text-sm font-medium text-gray-700 mb-1";
 export default function EditBidPage({ params }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [bidId, setBidId] = useState(null);
+  const defaultBackHref = bidId
+    ? withSupportReturnContext(`${gemCrmBase}/bids/${bidId}`, searchParams)
+    : `${gemCrmBase}/bids`;
+  const backHref = gemBidBackHref({ searchParams, defaultHref: defaultBackHref });
   const [bid, setBid] = useState(null);
   const [existingDocuments, setExistingDocuments] = useState([]);
   const [formData, setFormData] = useState({
@@ -367,7 +373,7 @@ export default function EditBidPage({ params }) {
       const result = await res.json();
       if (result.success) {
         toast.success("Bid updated successfully");
-        router.push(`${gemCrmBase}/bids/${bidId}`);
+        router.push(backHref);
       } else {
         toast.error(result.error || "Failed to update bid");
       }
@@ -403,7 +409,7 @@ export default function EditBidPage({ params }) {
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => router.push(`${gemCrmBase}/bids/${bidId}`)}
+              onClick={() => router.push(backHref)}
               className="p-2 hover:bg-amber-50 rounded-lg transition-colors text-gray-600"
               aria-label="Back"
             >
@@ -425,7 +431,7 @@ export default function EditBidPage({ params }) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => router.push(`${gemCrmBase}/bids/${bidId}`)}
+              onClick={() => router.push(backHref)}
               className="flex items-center gap-2 bg-white text-gray-700 border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium"
             >
               <X className="w-4 h-4" />
@@ -1094,7 +1100,7 @@ export default function EditBidPage({ params }) {
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={() => router.push(`${gemCrmBase}/bids/${bidId}`)}
+            onClick={() => router.push(backHref)}
             className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium"
           >
             Cancel

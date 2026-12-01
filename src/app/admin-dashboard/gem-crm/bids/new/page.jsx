@@ -2,8 +2,9 @@
 
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
+import { gemBidBackHref } from "@/lib/gemSupportBidNav";
 import {
   Save,
   X,
@@ -85,7 +86,9 @@ const inputBase =
 export default function NewBidPage() {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
+  const backHref = gemBidBackHref({ searchParams, defaultHref: `${gemCrmBase}/bids` });
   const [isLoading, setIsLoading] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [bidNumberStatus, setBidNumberStatus] = useState(null);
@@ -248,7 +251,7 @@ export default function NewBidPage() {
       const result = await res.json();
       if (result.success) {
         toast.success("Bid created successfully");
-        router.push(`${gemCrmBase}/bids`);
+        router.push(backHref);
       } else {
         toast.error(result.error || "Failed to create bid");
       }
@@ -274,7 +277,7 @@ export default function NewBidPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => router.push(`${gemCrmBase}/bids`)}
+            onClick={() => router.push(backHref)}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm border border-slate-200 transition hover:text-amber-600 hover:border-amber-200"
             title="Back"
           >
@@ -292,7 +295,7 @@ export default function NewBidPage() {
         </div>
         <button
           type="button"
-          onClick={() => router.push(`${gemCrmBase}/bids`)}
+          onClick={() => router.push(backHref)}
           className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
         >
           <X className="h-4 w-4" />
@@ -756,7 +759,7 @@ export default function NewBidPage() {
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
-            onClick={() => router.push(`${gemCrmBase}/bids`)}
+            onClick={() => router.push(backHref)}
             className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
             Cancel

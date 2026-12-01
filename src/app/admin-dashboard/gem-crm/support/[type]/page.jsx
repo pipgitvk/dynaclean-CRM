@@ -39,6 +39,7 @@ import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModa
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 import { bidDocumentCount } from "@/lib/bidDocuments";
+import { supportBidQueryString } from "@/lib/gemSupportBidNav";
 
 const TYPE_META = {
   submissions: {
@@ -302,10 +303,14 @@ function CallStatusCell({ row }) {
   return <span className="text-sm text-slate-700">{label}</span>;
 }
 
-/* ---------------- Status dot cell ---------------- */
-function StatusDotCell({ bidStatus }) {
-  // Reuse outcome label but show as a dot pill
-  return <BidOutcomeStatusCell bidStatus={bidStatus} />;
+function BidStatusPipelineCell({ bidStatus }) {
+  if (!bidStatus) return <span className="text-slate-400">—</span>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <BidOutcomeStatusCell bidStatus={bidStatus} />
+      <BidPipelineTagCell bidStatus={bidStatus} />
+    </div>
+  );
 }
 
 /* ---------------- Pagination numbers ---------------- */
@@ -414,8 +419,74 @@ function Pagination({ pagination, onPageChange, onLimitChange, loading }) {
   );
 }
 
+const actionIconBtn =
+  "inline-flex h-8 w-8 items-center justify-center rounded-md transition";
+
+function SupportBidActions({
+  row,
+  supportReturnQs,
+  docCount,
+  onFollowup,
+  onDocuments,
+  onHistory,
+  tone = "slate",
+}) {
+  const idle = tone === "card" ? "text-slate-400" : "text-slate-500";
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center justify-end gap-1">
+        <Link
+          href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
+          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
+          title="View"
+        >
+          <Eye className="h-4 w-4" />
+        </Link>
+        <Link
+          href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/edit${supportReturnQs}`}
+          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
+          title="Edit"
+        >
+          <Pencil className="h-4 w-4" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => onDocuments(row)}
+          className={`relative ${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
+          title={docCount > 0 ? `Documents (${docCount})` : "Documents"}
+        >
+          <FileText className="h-4 w-4" />
+          {docCount > 0 ? (
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
+              {docCount}
+            </span>
+          ) : null}
+        </button>
+      </div>
+      <div className="flex items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => onFollowup(row.bid_id)}
+          className={`${actionIconBtn} ${idle} hover:bg-emerald-50 hover:text-emerald-700`}
+          title="Follow-up"
+        >
+          <MessageSquare className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onHistory(row)}
+          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
+          title="History"
+        >
+          <History className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- Bid card (grid view) ---------------- */
-function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup }) {
+function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, supportReturnQs }) {
   const totalAmt =
     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
   const docCount = bidDocumentCount(row);
@@ -438,55 +509,18 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup }) {
             <CopyButton value={bidNumber} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <StatusDotCell bidStatus={row.bid_status} />
-            <BidPipelineTagCell bidStatus={row.bid_status} />
+            <BidStatusPipelineCell bidStatus={row.bid_status} />
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Link
-            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-amber-50 hover:text-amber-700"
-            title="View"
-          >
-            <Eye className="h-4 w-4" />
-          </Link>
-          <Link
-            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/edit`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-amber-50 hover:text-amber-700"
-            title="Edit"
-          >
-            <Pencil className="h-4 w-4" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => onFollowup(row.bid_id)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-700"
-            title="Follow-up"
-          >
-            <MessageSquare className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDocuments(row)}
-            className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-amber-50 hover:text-amber-700"
-            title={docCount > 0 ? `Documents (${docCount})` : "Documents"}
-          >
-            <FileText className="h-4 w-4" />
-            {docCount > 0 ? (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
-                {docCount}
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => onHistory(row)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-amber-50 hover:text-amber-700"
-            title="History"
-          >
-            <History className="h-4 w-4" />
-          </button>
-        </div>
+        <SupportBidActions
+          row={row}
+          supportReturnQs={supportReturnQs}
+          docCount={docCount}
+          onFollowup={onFollowup}
+          onDocuments={onDocuments}
+          onHistory={onHistory}
+          tone="card"
+        />
       </div>
 
       {/* department / company */}
@@ -552,6 +586,7 @@ export default function GemSupportDetailPage() {
   const searchParams = useSearchParams();
   const slug = String(params?.type || "");
   const meta = TYPE_META[slug];
+  const supportReturnQs = supportBidQueryString(slug);
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -688,8 +723,7 @@ export default function GemSupportDetailPage() {
       "State",
       "Bid Value",
       "Call Status",
-      "Status",
-      "Pipeline Tag",
+      "Status / Tags",
       "Remark",
     ];
 
@@ -756,8 +790,9 @@ export default function GemSupportDetailPage() {
         state,
         totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "",
         row.call_status ? labelCallStatus(row.call_status) : "",
-        statusLabel(row.bid_status),
-        pipelineLabel(row.bid_status),
+        [statusLabel(row.bid_status), pipelineLabel(row.bid_status)]
+          .filter((p) => p && p !== "—")
+          .join(" · ") || "—",
         row.remarks?.trim() || "",
       ].map(escapeCsv);
     });
@@ -861,7 +896,9 @@ export default function GemSupportDetailPage() {
           {/* Add Bid */}
           <button
             type="button"
-            onClick={() => router.push("/admin-dashboard/gem-crm/bids/new")}
+            onClick={() =>
+              router.push(`/admin-dashboard/gem-crm/bids/new${supportBidQueryString(slug)}`)
+            }
             className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-600 hover:to-amber-700"
           >
             <Plus className="h-4 w-4" aria-hidden />
@@ -1005,10 +1042,7 @@ export default function GemSupportDetailPage() {
                     Call Status
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Status
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Pipeline Tag
+                    Status / Tags
                   </th>
                   <th className="min-w-[8rem] max-w-xs px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Remark
@@ -1063,10 +1097,7 @@ export default function GemSupportDetailPage() {
                         <CallStatusCell row={row} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <StatusDotCell bidStatus={row.bid_status} />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <BidPipelineTagCell bidStatus={row.bid_status} />
+                        <BidStatusPipelineCell bidStatus={row.bid_status} />
                       </td>
                       <td className="max-w-xs px-4 py-3 text-slate-700">
                         {row.remarks?.trim() ? (
@@ -1081,51 +1112,14 @@ export default function GemSupportDetailPage() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link
-                            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-amber-50 hover:text-amber-700"
-                            title="View"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Link>
-                          <Link
-                            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/edit`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-amber-50 hover:text-amber-700"
-                            title="Edit"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => setFollowupBidId(row.bid_id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-emerald-50 hover:text-emerald-700"
-                            title="Follow-up"
-                          >
-                            <MessageSquare className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDocumentsRow(row)}
-                            className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-amber-50 hover:text-amber-700"
-                            title={docCount > 0 ? `Documents (${docCount})` : "Documents"}
-                          >
-                            <FileText className="h-4 w-4" />
-                            {docCount > 0 ? (
-                              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
-                                {docCount}
-                              </span>
-                            ) : null}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setHistoryRow(row)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-amber-50 hover:text-amber-700"
-                            title="History"
-                          >
-                            <History className="h-4 w-4" />
-                          </button>
-                        </div>
+                        <SupportBidActions
+                          row={row}
+                          supportReturnQs={supportReturnQs}
+                          docCount={docCount}
+                          onFollowup={setFollowupBidId}
+                          onDocuments={setDocumentsRow}
+                          onHistory={setHistoryRow}
+                        />
                       </td>
                     </tr>
                   );
@@ -1144,6 +1138,7 @@ export default function GemSupportDetailPage() {
                 onHistory={setHistoryRow}
                 onDocuments={setDocumentsRow}
                 onFollowup={setFollowupBidId}
+                supportReturnQs={supportReturnQs}
               />
             ))}
           </div>

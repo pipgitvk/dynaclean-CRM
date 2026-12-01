@@ -1,0 +1,1 @@
+export { default } from "../../../admin-dashboard/gem-crm/bids-classic/[bid_id]/edit/page";

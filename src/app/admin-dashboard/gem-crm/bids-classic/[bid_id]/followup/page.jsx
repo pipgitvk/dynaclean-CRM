@@ -1,0 +1,1 @@
+export { default } from "../../../bids/[bid_id]/followup/page";

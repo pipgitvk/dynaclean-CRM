@@ -285,7 +285,7 @@ export default function GemCrmBidsPage() {
           <p className="text-gray-600 mt-1">Manage government tenders and bids</p>
         </div>
         <button
-          onClick={() => router.push(`${gemCrmBase}/bids/new`)}
+          onClick={() => router.push(`${gemCrmBase}/bids-classic/new`)}
           className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
         >
           <Plus className="w-4 h-4" />
@@ -680,14 +680,14 @@ export default function GemCrmBidsPage() {
                           );
                         })()}
                         <button
-                          onClick={() => router.push(`${gemCrmBase}/bids/${bid.bid_id}`)}
+                          onClick={() => router.push(`${gemCrmBase}/bids-classic/${bid.bid_id}`)}
                           className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                           title="View Details"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => router.push(`${gemCrmBase}/bids/${bid.bid_id}/edit`)}
+                          onClick={() => router.push(`${gemCrmBase}/bids-classic/${bid.bid_id}/edit`)}
                           className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
                           title="Edit"
                         >

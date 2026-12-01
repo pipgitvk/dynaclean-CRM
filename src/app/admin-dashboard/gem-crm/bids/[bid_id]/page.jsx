@@ -3,8 +3,9 @@
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 
 import { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
+import { gemBidBackHref, withSupportReturnContext } from "@/lib/gemSupportBidNav";
 import {
   ArrowLeft,
   Pencil,
@@ -247,7 +248,9 @@ function WinnerLaurel() {
 export default function BidDetailsPage({ params }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
+  const backHref = gemBidBackHref({ searchParams, defaultHref: `${gemCrmBase}/bids` });
   const [bid, setBid] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [logs, setLogs] = useState([]);
@@ -312,7 +315,7 @@ export default function BidDetailsPage({ params }) {
       const result = await res.json();
       if (result.success) {
         toast.success("Bid deleted successfully");
-        router.push(`${gemCrmBase}/bids`);
+        router.push(backHref);
       } else {
         toast.error(result.error || "Failed to delete bid");
       }
@@ -402,7 +405,7 @@ export default function BidDetailsPage({ params }) {
         <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => router.push(`${gemCrmBase}/bids`)}
+              onClick={() => router.push(backHref)}
               className="p-2 hover:bg-amber-50 rounded-lg transition-colors text-gray-600"
               aria-label="Back"
             >
@@ -423,7 +426,11 @@ export default function BidDetailsPage({ params }) {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => router.push(`${gemCrmBase}/bids/${bidId}/edit`)}
+              onClick={() =>
+                router.push(
+                  withSupportReturnContext(`${gemCrmBase}/bids/${bidId}/edit`, searchParams),
+                )
+              }
               className="flex items-center gap-2 bg-white text-gray-700 border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors text-sm font-medium"
             >
               <Pencil className="w-4 h-4" />
