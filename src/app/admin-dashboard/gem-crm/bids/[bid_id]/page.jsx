@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { parseBidDocuments } from "@/lib/bidDocuments";
+import Link from "next/link";
 
 const StatusBadge = ({ status }) => {
   const styles = {
@@ -590,6 +591,16 @@ export default function BidDetailsPage({ params }) {
           </div>
         </div>
       )}
+
+      {bidId ? (
+        <Link
+          href={`${gemCrmBase}/bids/${bidId}/followup`}
+          className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+        >
+          <History className="h-4 w-4" />
+          Bid follow-up (notes &amp; call history)
+        </Link>
+      ) : null}
     </div>
   );
 }

@@ -25,6 +25,19 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Admin dashboard: one scroll (inside main), not the whole document */
+html:has(.dashboard-print-shell) {
+  height: 100%;
+  overflow: hidden;
+}
+
+body:has(.dashboard-print-shell) {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #f4f4f5;
+}
+
 /* --- Shinchan Theme Assets --- */
 /* Wallpaper 16:9, Sidebar 9:16, Navbar 21:9 */
 .sinchan-wallpaper {

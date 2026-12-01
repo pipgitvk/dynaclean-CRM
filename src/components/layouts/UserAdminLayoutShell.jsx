@@ -42,7 +42,7 @@ function LayoutContent({
 
   return (
     <div
-      className={`dashboard-print-shell flex h-screen ${theme.body.bg} transition-colors duration-300`}
+      className={`dashboard-print-shell flex h-screen max-h-screen overflow-hidden ${theme.body.bg} transition-colors duration-300`}
     >
       <Sidebar
         isOpen={sidebarOpen}
@@ -56,7 +56,7 @@ function LayoutContent({
         <Navbar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
         <UserProvider>
           <main
-            className={`dashboard-print-main min-h-0 min-w-0 w-full flex-1 overflow-auto p-2 sm:p-3 md:p-4 print:p-0 print:overflow-visible ${theme.body.text}`}
+            className={`dashboard-print-main min-h-0 min-w-0 w-full flex-1 overflow-auto p-2 sm:p-3 md:p-4 print:p-0 print:overflow-visible ${theme.body.bg} ${theme.body.text}`}
           >
             {children}
           </main>

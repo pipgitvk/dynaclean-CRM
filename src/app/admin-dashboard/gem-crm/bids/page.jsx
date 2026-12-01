@@ -20,6 +20,8 @@ import {
 import toast from "react-hot-toast";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
+import { bidDocumentCount } from "@/lib/bidDocuments";
+import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 
 const StatusBadge = ({ status }) => {
   const styles = {
@@ -85,6 +87,7 @@ export default function GemCrmBidsPage() {
     l3_price: "",
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [documentsModalBid, setDocumentsModalBid] = useState(null);
 
   useEffect(() => {
     fetchBids();
@@ -573,7 +576,7 @@ export default function GemCrmBidsPage() {
             <tbody className="divide-y divide-gray-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan="16" className="py-8 text-center text-gray-500">
+                  <td colSpan="17" className="py-8 text-center text-gray-500">
                     <div className="flex items-center justify-center">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                     </div>
@@ -581,7 +584,7 @@ export default function GemCrmBidsPage() {
                 </tr>
               ) : bids.length === 0 ? (
                 <tr>
-                  <td colSpan="16" className="py-8 text-center text-gray-500">
+                  <td colSpan="17" className="py-8 text-center text-gray-500">
                     No bids found
                   </td>
                 </tr>
@@ -654,6 +657,28 @@ export default function GemCrmBidsPage() {
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-center gap-2">
+                        {(() => {
+                          const n = bidDocumentCount(bid);
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setDocumentsModalBid(bid)}
+                              className={`relative rounded-lg p-1.5 transition-colors ${
+                                n > 0
+                                  ? "text-violet-700 hover:bg-violet-50"
+                                  : "text-gray-400 hover:bg-gray-50"
+                              }`}
+                              title={n > 0 ? `Documents (${n})` : "Documents"}
+                            >
+                              <FileText className="h-4 w-4" />
+                              {n > 0 ? (
+                                <span className="absolute -right-1 -top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white">
+                                  {n}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })()}
                         <button
                           onClick={() => router.push(`${gemCrmBase}/bids/${bid.bid_id}`)}
                           className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -914,6 +939,8 @@ export default function GemCrmBidsPage() {
           </div>
         </div>
       )}
+
+      <GemBidDocumentsModal bid={documentsModalBid} onClose={() => setDocumentsModalBid(null)} />
     </div>
   );
 }

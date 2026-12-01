@@ -7,7 +7,6 @@ import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   Save,
   X,
-  Upload,
   FileText,
   DollarSign,
   Calendar,
@@ -15,11 +14,18 @@ import {
   Building2,
   AlertCircle,
   CheckCircle,
-  Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { BID_DOCUMENT_MAX_FILE_SIZE_MB } from "@/lib/bidDocuments";
-import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import GemBidDepartmentSection from "@/components/gem-crm/GemBidDepartmentSection";
+import GemBidDocumentUploadField from "@/components/gem-crm/GemBidDocumentUploadField";
+import {
+  SUPPORT_BID_STATUSES,
+  SUPPORT_BID_STATUS_LABELS,
+  resolveBidStatusForSave,
+  isLostBidOutcome,
+  validateLostRemarkRequired,
+} from "@/lib/gemSupportBidStatus";
+import BidWorkflowStatusTags from "@/components/gem-crm/BidWorkflowStatusTags";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -70,6 +76,8 @@ export default function NewBidPage() {
     dept_contact: "",
     dept_email: "",
     call_status: "call",
+    bid_status: "pending",
+    workflow_status: "new",
   });
 
   useEffect(() => {
@@ -119,7 +127,10 @@ export default function NewBidPage() {
   };
 
   const applyDepartmentFromCustomer = (customer) => {
-    if (!customer) return;
+    if (!customer) {
+      setFormData((prev) => ({ ...prev, customer_id: "" }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       customer_id: String(customer.customer_id ?? "").trim(),
@@ -133,11 +144,7 @@ export default function NewBidPage() {
   const handleChange = (e) => {
     const { name, value, type, files } = e.target;
     if (type === "file") {
-      if (name === "bid_document") {
-        setFormData((prev) => ({ ...prev, [name]: Array.from(files) }));
-      } else {
-        setFormData((prev) => ({ ...prev, [name]: files[0] }));
-      }
+      setFormData((prev) => ({ ...prev, [name]: files[0] }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
       if (name === "bid_number") {
@@ -154,6 +161,12 @@ export default function NewBidPage() {
       return;
     }
 
+    const lostRemarkErr = validateLostRemarkRequired(formData.bid_status, formData.remarks);
+    if (lostRemarkErr) {
+      toast.error(lostRemarkErr);
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -165,10 +178,18 @@ export default function NewBidPage() {
           });
           return;
         }
+        if (key === "bid_status" || key === "workflow_status") return;
         if (formData[key] !== null && formData[key] !== "") {
           formDataToSend.append(key, formData[key]);
         }
       });
+      if (isLostBidOutcome(formData.bid_status)) {
+        formDataToSend.set("remarks", String(formData.remarks || "").trim());
+      }
+      formDataToSend.append(
+        "bid_status",
+        resolveBidStatusForSave(formData.bid_status, formData.workflow_status),
+      );
 
       const res = await fetch("/api/gem-crm/bids", {
         method: "POST",
@@ -342,108 +363,18 @@ export default function NewBidPage() {
                 />
               </div>
 
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Document
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="file"
-                    name="bid_document"
-                    onChange={handleChange}
-                    accept=".pdf,.doc,.docx"
-                    multiple
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                  <Upload className="w-5 h-5 text-gray-400" />
-                </div>
-                <p className="text-xs text-gray-500 mt-1">PDF, DOC, DOCX — you can select multiple files (Max {BID_DOCUMENT_MAX_FILE_SIZE_MB}MB each)</p>
-                {Array.isArray(formData.bid_document) && formData.bid_document.length > 0 && (
-                  <ul className="mt-2 space-y-1">
-                    {formData.bid_document.map((file, index) => (
-                      <li
-                        key={`${file.name}-${index}`}
-                        className="flex items-center justify-between text-sm bg-gray-50 px-3 py-2 rounded-lg"
-                      >
-                        <span className="truncate">{file.name}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              bid_document: prev.bid_document.filter((_, i) => i !== index),
-                            }))
-                          }
-                          className="p-1 text-red-600 hover:bg-red-50 rounded"
-                          title="Remove"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="md:col-span-2 rounded-lg border border-slate-100 bg-slate-50/80 p-4">
-                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Department (Company name)
-                </p>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="md:col-span-2">
-                    <CustomerIdSearchField
-                      label="Customer ID (GEM ID)"
-                      customerId={formData.customer_id}
-                      placeholder="Search by ID, name, company, phone… or type ID manually"
-                      onCustomerIdChange={(id) =>
-                        setFormData((prev) => ({ ...prev, customer_id: id }))
-                      }
-                      onCustomerSelect={applyDepartmentFromCustomer}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Company name</label>
-                    <input
-                      type="text"
-                      name="dept_company"
-                      value={formData.dept_company}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Client name</label>
-                    <input
-                      type="text"
-                      name="dept_client_name"
-                      value={formData.dept_client_name}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Contact</label>
-                    <input
-                      type="text"
-                      name="dept_contact"
-                      value={formData.dept_contact}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                      placeholder="Phone or other contact"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Mail ID</label>
-                    <input
-                      type="email"
-                      name="dept_email"
-                      value={formData.dept_email}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-              </div>
+              <GemBidDepartmentSection
+                customerId={formData.customer_id}
+                deptCompany={formData.dept_company}
+                deptClientName={formData.dept_client_name}
+                deptContact={formData.dept_contact}
+                deptEmail={formData.dept_email}
+                onCustomerIdChange={(id) =>
+                  setFormData((prev) => ({ ...prev, customer_id: id }))
+                }
+                onCustomerSelect={applyDepartmentFromCustomer}
+                onFieldChange={handleChange}
+              />
             </div>
           </div>
 
@@ -627,6 +558,30 @@ export default function NewBidPage() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Outcome status
+                </label>
+                <select
+                  name="bid_status"
+                  value={formData.bid_status}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                >
+                  {SUPPORT_BID_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {SUPPORT_BID_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <BidWorkflowStatusTags
+                value={formData.workflow_status}
+                disabled={formData.bid_status === "won" || formData.bid_status === "lost"}
+                onChange={(tag) => setFormData((prev) => ({ ...prev, workflow_status: tag }))}
+              />
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Call status
                 </label>
                 <select
@@ -644,19 +599,39 @@ export default function NewBidPage() {
 
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Remarks
+                  {isLostBidOutcome(formData.bid_status) ? "Remark *" : "Remarks"}
                 </label>
+                {isLostBidOutcome(formData.bid_status) ? (
+                  <p className="mb-2 text-xs text-red-700">Required when outcome is Lost.</p>
+                ) : null}
                 <textarea
                   name="remarks"
                   value={formData.remarks}
                   onChange={handleChange}
                   rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  required={isLostBidOutcome(formData.bid_status)}
+                  className={`w-full rounded-lg border px-3 py-2 focus:ring-2 focus:ring-blue-500 ${
+                    isLostBidOutcome(formData.bid_status)
+                      ? "border-red-300 bg-red-50/40"
+                      : "border-gray-300"
+                  }`}
+                  placeholder={
+                    isLostBidOutcome(formData.bid_status) ? "Reason for lost (required)…" : ""
+                  }
                 />
               </div>
             </div>
           </div>
         </div>
+
+        <GemBidDocumentUploadField
+          prominent
+          className="mt-6"
+          pendingFiles={formData.bid_document}
+          onPendingFilesChange={(files) =>
+            setFormData((prev) => ({ ...prev, bid_document: files }))
+          }
+        />
 
         {/* Submit Button */}
         <div className="flex justify-end gap-3 mt-6 pt-6 border-t border-gray-200">

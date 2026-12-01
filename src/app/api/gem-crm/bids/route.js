@@ -367,6 +367,13 @@ export async function POST(req) {
     const initialBidStatus =
       bidStatusKey === "won" ? "won" : bidStatusKey === "lost" ? "lost" : "opened";
 
+    if (initialBidStatus === "lost" && !String(remarks || "").trim()) {
+      return NextResponse.json(
+        { error: "Remark is required when bid is marked as Lost", success: false },
+        { status: 400 },
+      );
+    }
+
     console.log("DEBUG: Received fields:", {
       ra_participated,
       ra_start_date,

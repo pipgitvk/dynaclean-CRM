@@ -18,6 +18,9 @@ export default function CustomerIdSearchField({
   onCustomerSelect,
   required = false,
   placeholder = "Search by customer ID, name, company, phone…",
+  /** When "select", customer ID updates only after picking a row (manual dept fields stay independent while typing). */
+  commitCustomerIdOn = "always",
+  helperText,
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -50,7 +53,12 @@ export default function CustomerIdSearchField({
   const handleInput = (e) => {
     const next = e.target.value;
     setQuery(next);
-    onCustomerIdChange?.(next.trim());
+    if (commitCustomerIdOn === "always") {
+      onCustomerIdChange?.(next.trim());
+    } else if (!next.trim()) {
+      onCustomerIdChange?.("");
+      onCustomerSelect?.(null);
+    }
     setOpen(true);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => fetchSuggestions(next), 280);
@@ -100,9 +108,13 @@ export default function CustomerIdSearchField({
         }}
         className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
       />
-      <p className="mt-1 text-xs text-gray-500">
-        Pick from customers list — name, company and phone will auto-fill.
-      </p>
+      {helperText !== undefined ? (
+        helperText ? <p className="mt-1 text-xs text-gray-500">{helperText}</p> : null
+      ) : (
+        <p className="mt-1 text-xs text-gray-500">
+          Pick from customers list — name, company and phone will auto-fill.
+        </p>
+      )}
 
       {open && (loading || suggestions.length > 0) && (
         <ul

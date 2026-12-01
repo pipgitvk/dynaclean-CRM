@@ -1,0 +1,160 @@
+import { NextResponse } from "next/server";
+import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import {
+  BID_FOLLOWUP_CALL_STATUSES,
+  datetimeLocalToMysql,
+  ensureGemBidFollowupsTables,
+  isNextFollowupBeforeFollowed,
+} from "@/lib/gemBidFollowups";
+
+async function bidExists(conn, bidId) {
+  const [rows] = await conn.execute(`SELECT bid_id FROM bids WHERE bid_id = ? LIMIT 1`, [bidId]);
+  return rows.length > 0;
+}
+
+export async function GET(_req, { params }) {
+  try {
+    const payload = await getSessionPayload();
+    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isSuperAdminRole(payload.role)) {
+      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    }
+
+    const resolved = await params;
+    const bidId = parseInt(resolved.bid_id, 10);
+    if (!bidId) return NextResponse.json({ error: "Invalid bid id" }, { status: 400 });
+
+    const conn = await getDbConnection();
+    await ensureGemBidFollowupsTables(conn);
+    if (!(await bidExists(conn, bidId))) {
+      return NextResponse.json({ error: "Bid not found" }, { status: 404 });
+    }
+
+    const [followups] = await conn.execute(
+      `SELECT * FROM gem_bid_followups WHERE bid_id = ? ORDER BY created_at DESC`,
+      [bidId],
+    );
+
+    return NextResponse.json({ success: true, data: followups });
+  } catch (error) {
+    console.error("[gem-crm/support/bids followups GET]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to load follow-ups", success: false },
+      { status: 500 },
+    );
+  }
+}
+
+export async function POST(req, { params }) {
+  try {
+    const payload = await getSessionPayload();
+    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isSuperAdminRole(payload.role)) {
+      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    }
+
+    const resolved = await params;
+    const bidId = parseInt(resolved.bid_id, 10);
+    if (!bidId) return NextResponse.json({ error: "Invalid bid id" }, { status: 400 });
+
+    const body = await req.json();
+    const note = String(body.note || "").trim();
+    if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
+
+    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
+    if (call_status && !BID_FOLLOWUP_CALL_STATUSES.includes(call_status)) {
+      return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
+    }
+
+    const hasNextFollowupKey = Object.hasOwn(body, "next_followup_date");
+    let next_followup_date = null;
+    if (hasNextFollowupKey) {
+      const raw = body.next_followup_date;
+      if (raw != null && String(raw).trim() !== "") {
+        next_followup_date = datetimeLocalToMysql(raw);
+        if (!next_followup_date) {
+          return NextResponse.json({ error: "Invalid next follow-up date" }, { status: 400 });
+        }
+      }
+    }
+
+    const followedFromBody =
+      body.followed_date != null && String(body.followed_date).trim() !== ""
+        ? datetimeLocalToMysql(body.followed_date)
+        : null;
+    const followed_date = followedFromBody || datetimeLocalToMysql(new Date().toISOString());
+
+    if (next_followup_date && isNextFollowupBeforeFollowed(next_followup_date, followed_date)) {
+      return NextResponse.json(
+        { error: "Next follow-up cannot be earlier than followed date" },
+        { status: 400 },
+      );
+    }
+
+    const conn = await getDbConnection();
+    await ensureGemBidFollowupsTables(conn);
+    if (!(await bidExists(conn, bidId))) {
+      return NextResponse.json({ error: "Bid not found" }, { status: 404 });
+    }
+
+    await conn.execute(
+      `INSERT INTO gem_bid_followups (bid_id, note, call_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
+      [bidId, note, call_status, next_followup_date, followed_date, payload.username || null],
+    );
+
+    const bidUpdates = [];
+    const bidParams = [];
+    if (call_status) {
+      bidUpdates.push("call_status = ?");
+      bidParams.push(call_status);
+    }
+    if (hasNextFollowupKey) {
+      if (next_followup_date != null) {
+        bidUpdates.push("next_followup_date = ?");
+        bidParams.push(next_followup_date);
+      } else {
+        bidUpdates.push("next_followup_date = NULL");
+      }
+    }
+    if (bidUpdates.length) {
+      try {
+        await conn.execute(`UPDATE bids SET ${bidUpdates.join(", ")} WHERE bid_id = ?`, [
+          ...bidParams,
+          bidId,
+        ]);
+      } catch {
+        /* columns may be missing on old DB */
+      }
+    }
+
+    const [followups] = await conn.execute(
+      `SELECT * FROM gem_bid_followups WHERE bid_id = ? ORDER BY created_at DESC`,
+      [bidId],
+    );
+
+    let bidNextFollowup = null;
+    try {
+      const [bidRows] = await conn.execute(
+        `SELECT next_followup_date FROM bids WHERE bid_id = ? LIMIT 1`,
+        [bidId],
+      );
+      bidNextFollowup = bidRows[0]?.next_followup_date ?? null;
+    } catch {
+      /* column may be missing */
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: followups,
+      next_followup_date: bidNextFollowup,
+    });
+  } catch (error) {
+    console.error("[gem-crm/support/bids followups POST]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to save follow-up", success: false },
+      { status: 500 },
+    );
+  }
+}

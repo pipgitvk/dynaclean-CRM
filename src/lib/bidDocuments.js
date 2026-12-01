@@ -75,3 +75,20 @@ export function normalizeFormidableFiles(fileOrArray) {
   if (!fileOrArray) return [];
   return Array.isArray(fileOrArray) ? fileOrArray.filter(Boolean) : [fileOrArray];
 }
+
+export const BID_DOCUMENT_ACCEPT = BID_DOCUMENT_PARSE_OPTIONS.allowedExt.join(",");
+
+export function bidDocumentCount(bid) {
+  if (!bid) return 0;
+  return parseBidDocuments(bid.bid_documents || bid.bid_document).length;
+}
+
+export function openBidDocumentUrl(filePath) {
+  if (!filePath) return;
+  if (filePath.includes("cloudinary.com")) {
+    const proxyUrl = `/api/cloudinary-proxy?url=${encodeURIComponent(filePath)}`;
+    window.open(proxyUrl, "_blank", "noopener,noreferrer");
+  } else {
+    window.open(filePath, "_blank", "noopener,noreferrer");
+  }
+}

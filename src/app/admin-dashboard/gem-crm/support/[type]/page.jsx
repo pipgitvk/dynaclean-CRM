@@ -13,12 +13,22 @@ import {
   FileInput,
   Loader2,
   Pencil,
+  History,
+  FileText,
   Plus,
   Search,
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { labelCallStatus } from "@/lib/gemSalesL1Links";
+import {
+  BidOutcomeStatusCell,
+  BidPipelineTagCell,
+} from "@/components/gem-crm/BidStatusTableCell";
+import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModal";
+import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
+import { formatBidNextFollowupDisplay } from "@/lib/gemBidFollowups";
+import { bidDocumentCount } from "@/lib/bidDocuments";
 
 const TYPE_META = {
   submissions: {
@@ -52,33 +62,6 @@ function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN");
-}
-
-function StatusBadge({ status }) {
-  const key = String(status || "").toLowerCase().trim();
-  const styles = {
-    new: "bg-blue-100 text-blue-700 border-blue-200",
-    under_review: "bg-yellow-100 text-yellow-700 border-yellow-200",
-    technical_preparation: "bg-purple-100 text-purple-700 border-purple-200",
-    submitted: "bg-indigo-100 text-indigo-700 border-indigo-200",
-    technical_qualified: "bg-teal-100 text-teal-700 border-teal-200",
-    ra_participated: "bg-orange-100 text-orange-700 border-orange-200",
-    won: "bg-green-100 text-green-700 border-green-200",
-    lost: "bg-red-100 text-red-700 border-red-200",
-    cancelled: "bg-gray-100 text-gray-700 border-gray-200",
-  };
-
-  const label = key ? key.replace(/_/g, " ").toUpperCase() : "—";
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-        styles[key] || "bg-gray-100 text-gray-700 border-gray-200"
-      }`}
-    >
-      {label}
-    </span>
-  );
 }
 
 function DepartmentDetail({ label, value, mail }) {
@@ -261,6 +244,8 @@ export default function GemSupportDetailPage() {
   });
   const [overviewStats, setOverviewStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [historyRow, setHistoryRow] = useState(null);
+  const [documentsRow, setDocumentsRow] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -440,15 +425,17 @@ export default function GemSupportDetailPage() {
                 <tr>
                   <th className="px-4 py-3 text-left font-semibold text-slate-600">Bid number</th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-600">
-                    Bid / submission date
+                    Created date
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-600">
-                    Created date
+                    Bid / submission date
                   </th>
                   <th className="px-4 py-3 text-left font-semibold text-slate-600">
                     Department (Company name)
                   </th>
-                  <th className="px-4 py-3 text-left font-semibold text-slate-600">Bid title / state</th>
+                  <th className="px-4 py-3 text-left font-semibold text-slate-600">
+                    Product model / state
+                  </th>
                   <th className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-600">
                     Bid value
                   </th>
@@ -456,9 +443,18 @@ export default function GemSupportDetailPage() {
                     Call status
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-600">
-                    Bid status
+                    Next follow-up
                   </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-center font-semibold text-slate-600">
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-600">
+                    Status
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-600">
+                    Pipeline tag
+                  </th>
+                  <th className="min-w-[8rem] max-w-xs px-4 py-3 text-left font-semibold text-slate-600">
+                    Remark
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-600">
                     Actions
                   </th>
                 </tr>
@@ -467,6 +463,7 @@ export default function GemSupportDetailPage() {
                 {rows.map((row) => {
                   const totalAmt =
                     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
+                  const docCount = bidDocumentCount(row);
                   return (
                     <tr key={row.bid_id} className="hover:bg-slate-50/80">
                       <td className="min-w-[11rem] max-w-md px-4 py-3 font-medium text-slate-900">
@@ -478,10 +475,10 @@ export default function GemSupportDetailPage() {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatDate(row.submission_date || row.bid_open_date)}
+                        {formatDate(row.created_date || row.created_at)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatDate(row.created_date || row.created_at)}
+                        {formatDate(row.submission_date || row.bid_open_date)}
                       </td>
                       <td className="px-4 py-3">
                         <DepartmentCell row={row} />
@@ -495,25 +492,70 @@ export default function GemSupportDetailPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {row.call_status ? labelCallStatus(row.call_status) : "—"}
                       </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={row.bid_status} />
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        {formatBidNextFollowupDisplay(row.next_followup_date)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <BidOutcomeStatusCell bidStatus={row.bid_status} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <BidPipelineTagCell bidStatus={row.bid_status} />
+                      </td>
+                      <td className="max-w-xs px-4 py-3 text-slate-700">
+                        {row.remarks?.trim() ? (
+                          <span
+                            className="line-clamp-2 whitespace-pre-wrap break-words text-sm"
+                            title={row.remarks.trim()}
+                          >
+                            {row.remarks.trim()}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-1">
+                        <div className="ml-auto grid w-[11.5rem] grid-cols-2 gap-1.5">
+                          <Link
+                            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/followup?from=support&supportType=${encodeURIComponent(slug)}`}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-center text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            Follow-up
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryRow(row)}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+                          >
+                            <History className="h-3.5 w-3.5 shrink-0" />
+                            History
+                            {(row.followup_count || 0) > 0 ? ` (${row.followup_count})` : ""}
+                          </button>
                           <Link
                             href={`/admin-dashboard/gem-crm/bids/${row.bid_id}`}
-                            className="inline-flex items-center justify-center rounded-lg p-2 text-violet-700 hover:bg-violet-50"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             title="View bid"
                           >
-                            <Eye className="h-4 w-4" aria-hidden />
+                            <Eye className="h-3.5 w-3.5 shrink-0" />
+                            View
                           </Link>
                           <Link
                             href={`/admin-dashboard/gem-crm/bids/${row.bid_id}/edit`}
-                            className="inline-flex items-center justify-center rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
                             title="Edit bid"
                           >
-                            <Pencil className="h-4 w-4" aria-hidden />
+                            <Pencil className="h-3.5 w-3.5 shrink-0" />
+                            Edit
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDocumentsRow(row)}
+                            className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                            title="Bid documents"
+                          >
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                            Docs
+                            {docCount > 0 ? ` (${docCount})` : ""}
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -549,6 +591,13 @@ export default function GemSupportDetailPage() {
             <ChevronRight className="h-4 w-4" aria-hidden />
           </button>
         </div>
+      ) : null}
+
+      {historyRow ? (
+        <BidFollowupHistoryModal row={historyRow} onClose={() => setHistoryRow(null)} />
+      ) : null}
+      {documentsRow ? (
+        <GemBidDocumentsModal bid={documentsRow} onClose={() => setDocumentsRow(null)} />
       ) : null}
     </div>
   );

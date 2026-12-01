@@ -349,7 +349,7 @@ export async function PUT(req, { params }) {
 
       // Get current bid to check for status change
       const [currentBids] = await conn.execute(
-        `SELECT bid_status, bid_document FROM bids ${whereClause}`,
+        `SELECT bid_status, bid_document, remarks FROM bids ${whereClause}`,
         queryParams
       );
 
@@ -358,6 +358,16 @@ export async function PUT(req, { params }) {
       }
 
       const currentBid = currentBids[0];
+
+      const nextStatus = fields.bid_status != null ? String(fields.bid_status).toLowerCase() : null;
+      if (nextStatus === "lost") {
+        const remarkText = String(fields.remarks ?? currentBid.remarks ?? "").trim();
+        if (!remarkText) {
+          return {
+            validationError: "Remark is required when bid is marked as Lost",
+          };
+        }
+      }
 
       // Ensure RA columns exist in database
       const columnsToCheck = [
@@ -499,6 +509,13 @@ export async function PUT(req, { params }) {
 
     if (result.notFound) {
       return NextResponse.json({ error: "Bid not found" }, { status: 404 });
+    }
+
+    if (result.validationError) {
+      return NextResponse.json(
+        { error: result.validationError, success: false },
+        { status: 400 },
+      );
     }
 
     if (result.noFieldsToUpdate) {

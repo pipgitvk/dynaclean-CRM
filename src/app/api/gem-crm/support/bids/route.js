@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import {
+  ensureBidNextFollowupDateColumn,
+  ensureGemBidFollowupsTables,
+} from "@/lib/gemBidFollowups";
 
 const TYPE_WHERE = {
   all: "1=1",
@@ -100,8 +104,13 @@ export async function GET(req) {
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
     const conn = await getDbConnection();
     await ensureDeptManualColumns(conn);
+    await ensureGemBidFollowupsTables(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
+    const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const callStatusSelect = hasCallStatus ? "b.call_status" : "NULL AS call_status";
+    const nextFollowupSelect = hasNextFollowup
+      ? "b.next_followup_date"
+      : "NULL AS next_followup_date";
 
     const joinCustomers = search ? "LEFT JOIN customers c ON c.customer_id = b.customer_id" : "";
 
@@ -149,7 +158,10 @@ export async function GET(req) {
         b.bidding_platform,
         b.bid_end_date,
         b.order_id,
+        b.remarks,
+        b.bid_document,
         ${callStatusSelect},
+        ${nextFollowupSelect},
         b.created_at,
         DATE(b.created_at) AS created_date,
         DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
@@ -168,9 +180,30 @@ export async function GET(req) {
       [...params, limit, offset],
     );
 
+    const [followupRows] = await conn.execute(
+      `SELECT f.*, f.bid_id FROM gem_bid_followups f ORDER BY f.created_at DESC`,
+    );
+    const followupsByBid = new Map();
+    for (const f of followupRows) {
+      const id = f.bid_id;
+      if (!followupsByBid.has(id)) followupsByBid.set(id, []);
+      followupsByBid.get(id).push(f);
+    }
+
+    const data = rows.map((row) => {
+      const list = followupsByBid.get(row.bid_id) || [];
+      const latest = list[0] || null;
+      return {
+        ...row,
+        followup_count: list.length,
+        last_followup: latest,
+        followups: list,
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      data: rows,
+      data,
       pagination: {
         page,
         limit,

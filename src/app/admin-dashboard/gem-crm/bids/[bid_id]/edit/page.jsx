@@ -7,17 +7,25 @@ import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   Save,
   X,
-  Upload,
   FileText,
   DollarSign,
   Calendar,
   User,
-  Eye,
-  Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { parseBidDocuments, BID_DOCUMENT_MAX_FILE_SIZE_MB } from "@/lib/bidDocuments";
-import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import { parseBidDocuments } from "@/lib/bidDocuments";
+import GemBidDepartmentSection from "@/components/gem-crm/GemBidDepartmentSection";
+import GemBidDocumentUploadField from "@/components/gem-crm/GemBidDocumentUploadField";
+import {
+  SUPPORT_BID_STATUSES,
+  SUPPORT_BID_STATUS_LABELS,
+  bidStatusToSupportForm,
+  resolveBidStatusForSave,
+  workflowStatusFromDb,
+  isLostBidOutcome,
+  validateLostRemarkRequired,
+} from "@/lib/gemSupportBidStatus";
+import BidWorkflowStatusTags from "@/components/gem-crm/BidWorkflowStatusTags";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -66,7 +74,8 @@ export default function EditBidPage({ params }) {
     inspection_required: "no",
     technical_status: "pending",
     financial_status: "pending",
-    bid_status: "new",
+    bid_status: "pending",
+    workflow_status: "new",
     assigned_employee_id: "",
     dd_id: "",
     remarks: "",
@@ -90,15 +99,6 @@ export default function EditBidPage({ params }) {
     l3_price: "",
   });
 
-  const handleViewFile = (filePath) => {
-    if (!filePath) return;
-    if (filePath.includes('cloudinary.com')) {
-      const proxyUrl = `/api/cloudinary-proxy?url=${encodeURIComponent(filePath)}`;
-      window.open(proxyUrl, "_blank");
-    } else {
-      window.open(filePath, "_blank");
-    }
-  };
 
   useEffect(() => {
     // Handle async params in Next.js 15+
@@ -213,7 +213,8 @@ export default function EditBidPage({ params }) {
         inspection_required: bid.inspection_required || "no",
         technical_status: bid.technical_status || "pending",
         financial_status: bid.financial_status || "pending",
-        bid_status: bid.bid_status || "new",
+        bid_status: bidStatusToSupportForm(bid.bid_status),
+        workflow_status: workflowStatusFromDb(bid.bid_status),
         assigned_employee_id: bid.assigned_employee_id || "",
         dd_id: bid.dd_id || "",
         remarks: bid.remarks || "",
@@ -261,7 +262,10 @@ export default function EditBidPage({ params }) {
   };
 
   const applyDepartmentFromCustomer = (customer) => {
-    if (!customer) return;
+    if (!customer) {
+      setFormData((prev) => ({ ...prev, customer_id: "" }));
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
       customer_id: String(customer.customer_id ?? "").trim(),
@@ -275,45 +279,21 @@ export default function EditBidPage({ params }) {
   const handleChange = (e) => {
     const { name, value, type, files } = e.target;
     if (type === "file") {
-      if (name === "bid_document") {
-        setFormData((prev) => ({ ...prev, [name]: Array.from(files) }));
-      } else {
-        setFormData((prev) => ({ ...prev, [name]: files[0] }));
-      }
+      setFormData((prev) => ({ ...prev, [name]: files[0] }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
   };
 
-  // Status timeline order
-  const statusOrder = [
-    'new',
-    'under_review',
-    'technical_preparation',
-    'submitted',
-    'technical_qualified',
-    'opened',
-    'won',
-    'lost',
-    'cancelled'
-  ];
-
-  const statusLabels = {
-    new: 'New',
-    under_review: 'Under Review',
-    technical_preparation: 'Technical Preparation',
-    submitted: 'Submitted',
-    technical_qualified: 'Technical Qualified',
-    opened: 'Opened',
-    won: 'Won',
-    lost: 'Lost',
-    cancelled: 'Cancelled'
-  };
-
-  const currentStatusIndex = statusOrder.indexOf(formData.bid_status);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const lostRemarkErr = validateLostRemarkRequired(formData.bid_status, formData.remarks);
+    if (lostRemarkErr) {
+      toast.error(lostRemarkErr);
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -325,10 +305,18 @@ export default function EditBidPage({ params }) {
           });
           return;
         }
+        if (key === "bid_status" || key === "workflow_status") return;
         if (formData[key] !== null && formData[key] !== "") {
           formDataToSend.append(key, formData[key]);
         }
       });
+      if (isLostBidOutcome(formData.bid_status)) {
+        formDataToSend.set("remarks", String(formData.remarks || "").trim());
+      }
+      formDataToSend.append(
+        "bid_status",
+        resolveBidStatusForSave(formData.bid_status, formData.workflow_status),
+      );
       formDataToSend.append("keep_bid_documents", JSON.stringify(existingDocuments));
 
       const res = await fetch(`/api/gem-crm/bids/${bidId}`, {
@@ -376,50 +364,51 @@ export default function EditBidPage({ params }) {
         </button>
       </div>
 
-      {/* Status Timeline */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-        <div className="flex items-center justify-between overflow-x-auto pb-2">
-          {statusOrder.map((status, index) => {
-            const isActive = status === formData.bid_status;
-            const isPast = index < currentStatusIndex;
-            
+      <div className="mb-6 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+        <p className="mb-3 text-sm font-semibold text-gray-900">Outcome</p>
+        <div className="mb-4 flex flex-wrap gap-2">
+          {SUPPORT_BID_STATUSES.map((status) => {
+            const active = formData.bid_status === status;
             return (
-              <div key={status} className="flex items-center flex-1 min-w-max">
-                <div className="flex flex-col items-center">
-                  <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold transition-all duration-300 ${
-                      isActive
-                        ? 'bg-blue-600 text-white ring-4 ring-blue-100'
-                        : isPast
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-gray-100 text-gray-400'
-                    }`}
-                  >
-                    {index + 1}
-                  </div>
-                  <span
-                    className={`text-xs mt-2 font-medium text-center transition-all duration-300 ${
-                      isActive ? 'text-blue-700 font-semibold' : isPast ? 'text-blue-600' : 'text-gray-400'
-                    }`}
-                  >
-                    {statusLabels[status]}
-                  </span>
-                </div>
-                {index < statusOrder.length - 1 && (
-                  <div
-                    className={`flex-1 h-0.5 mx-3 transition-all duration-500 ${
-                      index < currentStatusIndex ? 'bg-blue-600' : 'bg-gray-200'
-                    }`}
-                  />
-                )}
-              </div>
+              <button
+                key={status}
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, bid_status: status }))}
+                className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${
+                  active
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+                }`}
+              >
+                {SUPPORT_BID_STATUS_LABELS[status]}
+              </button>
             );
           })}
         </div>
+        <BidWorkflowStatusTags
+          value={formData.workflow_status}
+          disabled={formData.bid_status === "won" || formData.bid_status === "lost"}
+          onChange={(tag) => setFormData((prev) => ({ ...prev, workflow_status: tag }))}
+        />
+        {isLostBidOutcome(formData.bid_status) ? (
+          <div className="mt-4 rounded-lg border border-red-200 bg-red-50/60 p-4">
+            <label className="mb-1 block text-sm font-semibold text-red-900">Remark *</label>
+            <p className="mb-2 text-xs text-red-800">Lost bid ke liye remark zaroori hai.</p>
+            <textarea
+              name="remarks"
+              value={formData.remarks}
+              onChange={handleChange}
+              rows={3}
+              required
+              className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-red-400"
+              placeholder="Reason for lost…"
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* Bid Opened Details - Single Row (Top Display) */}
-      {["opened", "won", "lost", "cancelled"].includes(formData.bid_status) && (
+      {["pending", "won", "lost"].includes(formData.bid_status) && (
         <div className="bg-purple-50 rounded-lg shadow-sm border border-purple-100 p-6 mb-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Bid Opened Details</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -621,142 +610,18 @@ export default function EditBidPage({ params }) {
                 />
               </div>
 
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Documents
-                </label>
-                {existingDocuments.length > 0 && (
-                  <ul className="mb-3 space-y-1">
-                    {existingDocuments.map((doc) => (
-                      <li
-                        key={doc.url}
-                        className="flex items-center justify-between text-sm bg-white px-3 py-2 rounded-lg border border-gray-200"
-                      >
-                        <span className="truncate">{doc.name}</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleViewFile(doc.url)}
-                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="View Document"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExistingDocuments((prev) => prev.filter((d) => d.url !== doc.url))
-                            }
-                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Remove"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex items-center gap-2">
-                  <input
-                    type="file"
-                    name="bid_document"
-                    onChange={handleChange}
-                    accept=".pdf,.doc,.docx"
-                    multiple
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                  <Upload className="w-5 h-5 text-gray-400" />
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  PDF, DOC, DOCX — select more files to add (Max {BID_DOCUMENT_MAX_FILE_SIZE_MB}MB each). Existing documents stay unless you remove them.
-                </p>
-                {Array.isArray(formData.bid_document) && formData.bid_document.length > 0 && (
-                  <ul className="mt-2 space-y-1">
-                    {formData.bid_document.map((file, index) => (
-                      <li
-                        key={`${file.name}-${index}`}
-                        className="flex items-center justify-between text-sm bg-blue-50 px-3 py-2 rounded-lg"
-                      >
-                        <span className="truncate">New: {file.name}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              bid_document: prev.bid_document.filter((_, i) => i !== index),
-                            }))
-                          }
-                          className="p-1 text-red-600 hover:bg-red-50 rounded"
-                          title="Remove"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className="md:col-span-2 rounded-lg border border-slate-100 bg-slate-50/80 p-4">
-                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Department (Company name)
-                </p>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="md:col-span-2">
-                    <CustomerIdSearchField
-                      label="Customer ID (GEM ID)"
-                      customerId={formData.customer_id}
-                      placeholder="Search by ID, name, company, phone… or type ID manually"
-                      onCustomerIdChange={(id) =>
-                        setFormData((prev) => ({ ...prev, customer_id: id }))
-                      }
-                      onCustomerSelect={applyDepartmentFromCustomer}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Company name</label>
-                    <input
-                      type="text"
-                      name="dept_company"
-                      value={formData.dept_company}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Client name</label>
-                    <input
-                      type="text"
-                      name="dept_client_name"
-                      value={formData.dept_client_name}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Contact</label>
-                    <input
-                      type="text"
-                      name="dept_contact"
-                      value={formData.dept_contact}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                      placeholder="Phone or other contact"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Mail ID</label>
-                    <input
-                      type="email"
-                      name="dept_email"
-                      value={formData.dept_email}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-              </div>
+              <GemBidDepartmentSection
+                customerId={formData.customer_id}
+                deptCompany={formData.dept_company}
+                deptClientName={formData.dept_client_name}
+                deptContact={formData.dept_contact}
+                deptEmail={formData.dept_email}
+                onCustomerIdChange={(id) =>
+                  setFormData((prev) => ({ ...prev, customer_id: id }))
+                }
+                onCustomerSelect={applyDepartmentFromCustomer}
+                onFieldChange={handleChange}
+              />
             </div>
           </div>
 
@@ -766,7 +631,7 @@ export default function EditBidPage({ params }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bid Status
+                  Outcome status
                 </label>
                 <select
                   name="bid_status"
@@ -774,21 +639,19 @@ export default function EditBidPage({ params }) {
                   onChange={handleChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                 >
-                  {statusOrder.map((status) => {
-                    const statusIndex = statusOrder.indexOf(status);
-                    const isDisabled = statusIndex < currentStatusIndex && status !== formData.bid_status;
-                    return (
-                      <option 
-                        key={status} 
-                        value={status} 
-                        disabled={isDisabled}
-                      >
-                        {statusLabels[status]}
-                      </option>
-                    );
-                  })}
+                  {SUPPORT_BID_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {SUPPORT_BID_STATUS_LABELS[status]}
+                    </option>
+                  ))}
                 </select>
               </div>
+
+              <BidWorkflowStatusTags
+                value={formData.workflow_status}
+                disabled={formData.bid_status === "won" || formData.bid_status === "lost"}
+                onChange={(tag) => setFormData((prev) => ({ ...prev, workflow_status: tag }))}
+              />
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -906,103 +769,6 @@ export default function EditBidPage({ params }) {
               )}
             </div>
           </div>
-
-        {/* Bid Opened Details Section */}
-        {["opened", "won", "lost", "cancelled"].includes(formData.bid_status) && (
-          <div className="bg-purple-50 rounded-lg shadow-sm border border-purple-100 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Bid Opened Details</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* L1 Fields */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L1 Level (Company Name)
-                </label>
-                <input
-                  type="text"
-                  name="l1_level"
-                  value={formData.l1_level}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter company name"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L1 Price (₹)
-                </label>
-                <input
-                  type="number"
-                  name="l1_price"
-                  value={formData.l1_price}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter L1 price"
-                />
-              </div>
-
-              {/* L2 Fields */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L2 Level (Company Name)
-                </label>
-                <input
-                  type="text"
-                  name="l2_level"
-                  value={formData.l2_level}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter company name"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L2 Price (₹)
-                </label>
-                <input
-                  type="number"
-                  name="l2_price"
-                  value={formData.l2_price}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter L2 price"
-                />
-              </div>
-
-              {/* L3 Fields */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L3 Level (Company Name)
-                </label>
-                <input
-                  type="text"
-                  name="l3_level"
-                  value={formData.l3_level}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter company name"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  L3 Price (₹)
-                </label>
-                <input
-                  type="number"
-                  name="l3_price"
-                  value={formData.l3_price}
-                  onChange={handleChange}
-                  step="0.01"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter L3 price"
-                />
-              </div>
-
-
-            </div>
-          </div>
-        )}
 
         {/* Important Dates Section */}
         <div className="bg-yellow-50 rounded-lg shadow-sm border border-yellow-100 p-6">
@@ -1272,17 +1038,32 @@ export default function EditBidPage({ params }) {
                 <option value="google_meet">Google Meet</option>
               </select>
             </div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Remarks
-            </label>
-            <textarea
-              name="remarks"
-              value={formData.remarks}
-              onChange={handleChange}
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
+            {!isLostBidOutcome(formData.bid_status) ? (
+              <>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Remarks</label>
+                <textarea
+                  name="remarks"
+                  value={formData.remarks}
+                  onChange={handleChange}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                />
+              </>
+            ) : null}
           </div>
+
+        <GemBidDocumentUploadField
+          prominent
+          className="mt-6"
+          existingDocuments={existingDocuments}
+          onRemoveExisting={(url) =>
+            setExistingDocuments((prev) => prev.filter((d) => d.url !== url))
+          }
+          pendingFiles={formData.bid_document}
+          onPendingFilesChange={(files) =>
+            setFormData((prev) => ({ ...prev, bid_document: files }))
+          }
+        />
 
         {/* Submit Button */}
         <div className="flex justify-end gap-3 mt-6 pt-6 border-t border-gray-200">
