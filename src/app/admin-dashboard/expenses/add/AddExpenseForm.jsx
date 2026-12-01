@@ -36,6 +36,7 @@ export default function AddExpenseForm({
       expense_status: "",
       service_type: "",
       state: "",
+      address: "",
       train_class: "",
       HotelCost: 0,
       MealsCost: 0,
@@ -45,6 +46,8 @@ export default function AddExpenseForm({
   const expenseStatus = watch("expense_status");
   const travelMode = watch("travel_mode");
   const isTravelExpense = !isSbiUi || expenseStatus === "travel";
+  const isFoodOrHotelExpense =
+    isSbiUi && (expenseStatus === "food" || expenseStatus === "hotel");
   const showTrainClass = isSbiUi && expenseStatus === "travel" && isSbiTrainTravelMode(travelMode);
   const indianStateOptions = useMemo(
     () => INDIAN_STATES.map((st) => ({ value: st, label: st })),
@@ -61,8 +64,17 @@ export default function AddExpenseForm({
       return;
     }
 
-    if (isSbiUi && !String(data.state || "").trim()) {
+    const expenseMode = String(data.expense_status || "").toLowerCase();
+    const needsStateAndAddress =
+      isSbiUi && (expenseMode === "food" || expenseMode === "hotel");
+
+    if (needsStateAndAddress && !String(data.state || "").trim()) {
       toast.error("Please select state");
+      return;
+    }
+
+    if (needsStateAndAddress && !String(data.address || "").trim()) {
+      toast.error("Please enter address");
       return;
     }
 
@@ -201,28 +213,6 @@ export default function AddExpenseForm({
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">State *</label>
-              <Controller
-                name="state"
-                control={control}
-                rules={{ required: true }}
-                render={({ field }) => (
-                  <SearchableSelect
-                    options={indianStateOptions}
-                    value={field.value || ""}
-                    onChange={field.onChange}
-                    placeholder="Select state"
-                    searchPlaceholder="Search state…"
-                    className={
-                      isSbiUi
-                        ? "rounded-xl border-slate-200/90 py-2.5 shadow-sm focus:border-violet-300"
-                        : ""
-                    }
-                  />
-                )}
-              />
             </div>
           </>
         ) : null}
@@ -401,6 +391,38 @@ export default function AddExpenseForm({
             />
           </div>
         ) : null}
+        {isFoodOrHotelExpense ? (
+          <>
+            <div>
+              <label className="block text-sm font-medium mb-1">State *</label>
+              <Controller
+                name="state"
+                control={control}
+                rules={{ required: true }}
+                render={({ field }) => (
+                  <SearchableSelect
+                    options={indianStateOptions}
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select state"
+                    searchPlaceholder="Search state…"
+                    className="rounded-xl border-slate-200/90 py-2.5 shadow-sm focus:border-violet-300"
+                  />
+                )}
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-sm font-medium mb-1">Address *</label>
+              <textarea
+                {...register("address", { required: true })}
+                rows={2}
+                placeholder="Hotel / restaurant / stay location"
+                className={fieldClass}
+              />
+            </div>
+          </>
+        ) : null}
+
         {isSbiUi && expenseStatus === "food" ? (
           <div>
             <label className="block text-sm font-medium mb-1">Food Cost *</label>

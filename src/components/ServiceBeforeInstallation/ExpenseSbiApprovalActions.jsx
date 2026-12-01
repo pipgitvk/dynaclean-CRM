@@ -1,8 +1,9 @@
 "use client";
 
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { MoreVertical } from "lucide-react";
 
 const APPROVER_ROLES = new Set([
   "ACCOUNTANT",
@@ -98,8 +99,21 @@ export default function ExpenseSbiApprovalActions({
   const [approvalDate, setApprovalDate] = useState(
     new Date().toISOString().split("T")[0],
   );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
 
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [menuOpen]);
 
   const runUpdate = useCallback(
     async (kind, payload) => {
@@ -158,10 +172,8 @@ export default function ExpenseSbiApprovalActions({
     });
   };
 
-  const btnBase =
-    "w-full rounded-lg px-1.5 py-1.5 text-[9px] font-bold leading-tight shadow-sm transition disabled:opacity-50 sm:text-[10px] sm:leading-snug";
-
   const submitRevert = () => {
+    setMenuOpen(false);
     if (
       !window.confirm(
         "Revert this expense to Pending approval? Approval details will be cleared.",
@@ -188,50 +200,69 @@ export default function ExpenseSbiApprovalActions({
     return null;
   }
 
-  const actionCount = [showApprove, showReject, showRevert].filter(Boolean).length;
+  const menuItemClass =
+    "w-full px-3 py-2 text-left text-sm font-medium transition disabled:opacity-50";
 
   return (
     <>
-      <div
-        className={`grid w-full gap-2 ${
-          actionCount > 1 ? "grid-cols-2" : "grid-cols-1"
-        }`}
-        role="group"
-        aria-label="Expense approval actions"
-      >
-        {showApprove ? (
-          <button
-            type="button"
-            disabled={loading != null}
-            onClick={() => {
-              setApprovedAmount(String(Number(totalAmount || 0).toFixed(2)));
-              setApprovalDate(today);
-              setApproveOpen(true);
-            }}
-            className={`${btnBase} bg-emerald-100 text-emerald-900 ring-1 ring-emerald-300/90 hover:bg-emerald-200`}
+      <div className="relative shrink-0" ref={menuRef}>
+        <button
+          type="button"
+          disabled={loading != null}
+          onClick={() => setMenuOpen((open) => !open)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-violet-50 hover:text-violet-800"
+          aria-label="Approval actions"
+          aria-expanded={menuOpen}
+        >
+          <MoreVertical className="h-4 w-4" />
+        </button>
+        {menuOpen ? (
+          <div
+            className="absolute right-0 top-full z-50 mt-1 min-w-[10.5rem] overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+            role="menu"
           >
-            Approved
-          </button>
-        ) : null}
-        {showReject ? (
-          <button
-            type="button"
-            disabled={loading != null}
-            onClick={openRejectModal}
-            className={`${btnBase} bg-rose-100 text-rose-900 ring-1 ring-rose-300/90 hover:bg-rose-200`}
-          >
-            Reject
-          </button>
-        ) : null}
-        {showRevert ? (
-          <button
-            type="button"
-            disabled={loading != null}
-            onClick={submitRevert}
-            className={`${btnBase} bg-amber-100 text-amber-950 ring-1 ring-amber-300/90 hover:bg-amber-200`}
-          >
-            {loading === "revert" ? "Reverting…" : "Revert"}
-          </button>
+            {showApprove ? (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={loading != null}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setApprovedAmount(String(Number(totalAmount || 0).toFixed(2)));
+                  setApprovalDate(today);
+                  setApproveOpen(true);
+                }}
+                className={`${menuItemClass} text-emerald-800 hover:bg-emerald-50`}
+              >
+                Approve
+              </button>
+            ) : null}
+            {showReject ? (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={loading != null}
+                onClick={() => {
+                  setMenuOpen(false);
+                  openRejectModal();
+                }}
+                className={`${menuItemClass} text-rose-800 hover:bg-rose-50`}
+              >
+                Reject
+              </button>
+            ) : null}
+            {showRevert ? (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={loading != null}
+                onClick={submitRevert}
+                className={`${menuItemClass} text-amber-900 hover:bg-amber-50`}
+              >
+                {loading === "revert" ? "Reverting…" : "Revert to pending"}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <ExpenseApprovalModal

@@ -16,7 +16,7 @@ const EXPENSE_LIST_SQL =
          e.expense_status,
          e.FromLocation, e.Tolocation,
          e.TicketCost, e.HotelCost, e.MealsCost, e.OtherExpenses,
-         e.person_name, e.person_contact, e.designation, e.state, e.service_type, e.service_id,
+         e.person_name, e.person_contact, e.designation, e.state, e.address, e.service_type, e.service_id,
          e.approved_amount, e.payment_date, e.approval_status, e.rejection_remark, e.username,
          e.linked_statement_ids, e.approved_by,
          COALESCE(r.status, 1) AS employee_status
@@ -99,6 +99,16 @@ export async function ensureExpenseStateColumn(conn) {
   } catch (_) {
     try {
       await conn.execute("ALTER TABLE expenses ADD COLUMN state VARCHAR(64) NULL");
+    } catch (__) {}
+  }
+}
+
+export async function ensureExpenseAddressColumn(conn) {
+  try {
+    await conn.execute("SELECT address FROM expenses LIMIT 1");
+  } catch (_) {
+    try {
+      await conn.execute("ALTER TABLE expenses ADD COLUMN address VARCHAR(512) NULL");
     } catch (__) {}
   }
 }
@@ -193,6 +203,7 @@ export async function fetchExpenseDashboardRows({ viewerRole } = {}) {
   await ensureExpenseStatusColumn(conn);
   await ensureExpenseDesignationColumn(conn);
   await ensureExpenseStateColumn(conn);
+  await ensureExpenseAddressColumn(conn);
   let sql = EXPENSE_LIST_SQL;
   if (limitExpenseRowsToServiceEngineers(viewerRole)) {
     sql = sql.replace(

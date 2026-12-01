@@ -487,11 +487,17 @@ export default function ExpenseTable({
   const rowMatchesSearchAndDate = (row) => {
     const matchesSearch = expenseRowMatchesSearch(row, searchQuery);
     const useSubmitTimestamp =
-      clickableSummaryCards && summaryBucket === "pending_linked_statements";
+      isSbiUi ||
+      (clickableSummaryCards && summaryBucket === "pending_linked_statements");
     const rowDate = useSubmitTimestamp ? row.timestamp : row.TravelDate;
     const matchesDateRange =
-      (!fromDate || dayjs(rowDate).isAfter(dayjs(fromDate).subtract(1, "day"))) &&
-      (!toDate || dayjs(rowDate).isBefore(dayjs(toDate).add(1, "day")));
+      (!fromDate && !toDate) ||
+      (rowDate &&
+        rowDate !== "0000-00-00" &&
+        rowDate !== "0000-00-00 00:00:00" &&
+        dayjs(rowDate).isValid() &&
+        (!fromDate || !dayjs(rowDate).isBefore(dayjs(fromDate), "day")) &&
+        (!toDate || !dayjs(rowDate).isAfter(dayjs(toDate), "day")));
     return matchesSearch && matchesDateRange;
   };
 
@@ -714,6 +720,8 @@ export default function ExpenseTable({
           return (row.person_contact || "").toLowerCase();
         case "designation":
           return (row.designation || "").toLowerCase();
+        case "state":
+          return (row.state || "").toLowerCase();
         case "username":
           return (row.username || "").toLowerCase();
         case "FromLocation":
@@ -1442,6 +1450,13 @@ export default function ExpenseTable({
                     <SortIcon column="service_type" />
                   </th>
                   <th
+                    onClick={() => handleSort("state")}
+                    className="min-w-[6.5rem] whitespace-nowrap p-3 cursor-pointer select-none"
+                  >
+                    State
+                    <SortIcon column="state" />
+                  </th>
+                  <th
                     onClick={() => handleSort("Total")}
                     className="min-w-[10rem] max-w-[14rem] p-3 cursor-pointer select-none"
                   >
@@ -1565,6 +1580,9 @@ export default function ExpenseTable({
                             expenseStatus={row.expense_status}
                           />
                         </td>
+                        <td className="whitespace-nowrap p-3 text-sm text-slate-800">
+                          {row.state?.trim() || "—"}
+                        </td>
                         <td className="p-3 align-top">
                           <ExpenseAmountApprovalCell
                             expAmount={`₹${totalCost.toFixed(2)}`}
@@ -1646,8 +1664,11 @@ export default function ExpenseTable({
                     <td className="min-w-[10.5rem] p-3 align-top">
                       {showSbiApprovalActions ? (
                         <div
-                          className={`inline-flex flex-col items-stretch gap-2.5 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
+                          className={`inline-flex w-full items-center justify-between gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
                         >
+                          <div className="flex min-w-0 flex-1 items-center justify-between">
+                            {renderExpenseSecondaryActions(row)}
+                          </div>
                           <ExpenseSbiApprovalActions
                             expenseId={row.ID}
                             totalAmount={totalCost}
@@ -1655,9 +1676,6 @@ export default function ExpenseTable({
                             approverUsername={approverUsername}
                             onSuccess={refreshExpenseRows}
                           />
-                          <div className="flex w-full items-center justify-between pt-0.5">
-                            {renderExpenseSecondaryActions(row)}
-                          </div>
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
@@ -1671,7 +1689,7 @@ export default function ExpenseTable({
             ) : (
               <tr>
                 <td
-                  colSpan={isSbiUi ? 15 : 13}
+                  colSpan={isSbiUi ? 16 : 13}
                   className="p-4 text-center text-gray-500"
                 >
                   No entries found.
@@ -1737,6 +1755,11 @@ export default function ExpenseTable({
                   serviceId={row.service_id}
                   expenseStatus={row.expense_status}
                 />
+              ) : null}
+              {isSbiUi ? (
+                <div>
+                  <strong>State:</strong> {row.state?.trim() || "—"}
+                </div>
               ) : null}
               {isSbiUi ? (
                 <ExpenseAmountApprovalCell
@@ -1829,8 +1852,11 @@ export default function ExpenseTable({
               <div className="pt-2">
                 {showSbiApprovalActions ? (
                   <div
-                    className={`inline-flex flex-col items-stretch gap-2.5 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
+                    className={`inline-flex w-full items-center justify-between gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
                   >
+                    <div className="flex min-w-0 flex-1 items-center justify-between">
+                      {renderExpenseSecondaryActions(row)}
+                    </div>
                     <ExpenseSbiApprovalActions
                       expenseId={row.ID}
                       totalAmount={totalCost}
@@ -1838,9 +1864,6 @@ export default function ExpenseTable({
                       approverUsername={approverUsername}
                       onSuccess={refreshExpenseRows}
                     />
-                    <div className="flex w-full items-center justify-between pt-0.5">
-                      {renderExpenseSecondaryActions(row)}
-                    </div>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">

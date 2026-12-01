@@ -94,6 +94,7 @@ import { getDbConnection } from "@/lib/db";
 import {
   ensureExpenseDesignationColumn,
   ensureExpenseStateColumn,
+  ensureExpenseAddressColumn,
   ensureExpenseStatusColumn,
   ensureExpenseServiceIdColumn,
   ensureExpenseServiceTypeColumn,
@@ -160,6 +161,7 @@ export async function POST(req) {
     await ensureExpenseStatusColumn(conn);
     await ensureExpenseDesignationColumn(conn);
     await ensureExpenseStateColumn(conn);
+    await ensureExpenseAddressColumn(conn);
 
     const travelMode = String(fields.travel_mode || fields.ConveyanceMode || "").trim() || null;
     const expenseStatus = String(fields.expense_status || "").trim().toLowerCase() || null;
@@ -182,8 +184,14 @@ export async function POST(req) {
       );
     }
     const expenseState = String(fields.state || "").trim() || null;
-    if (expenseStatus && !expenseState) {
-      return NextResponse.json({ error: "Please select state." }, { status: 400 });
+    const expenseAddress = String(fields.address || "").trim() || null;
+    if (expenseStatus === "food" || expenseStatus === "hotel") {
+      if (!expenseState) {
+        return NextResponse.json({ error: "Please select state." }, { status: 400 });
+      }
+      if (!expenseAddress) {
+        return NextResponse.json({ error: "Please enter address." }, { status: 400 });
+      }
     }
     if (expenseState && !INDIAN_STATES.includes(expenseState)) {
       return NextResponse.json({ error: "Invalid state selected." }, { status: 400 });
@@ -234,11 +242,11 @@ export async function POST(req) {
     await conn.execute(
       `INSERT INTO expenses (
         username, TravelDate, FromLocation, Tolocation, distance,
-        description, person_name, person_contact, designation, state, ConveyanceMode, travel_mode,
+        description, person_name, person_contact, designation, state, address, ConveyanceMode, travel_mode,
         train_class, expense_status, service_type, service_id,
         TicketCost, HotelCost, MealsCost, OtherExpenses,
         attachments, approval_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         username,
         fields.TravelDate,
@@ -250,6 +258,7 @@ export async function POST(req) {
         fields.person_contact,
         fields.designation || null,
         expenseState,
+        expenseAddress,
         travelMode,
         travelMode,
         isSbiTrainTravelMode(travelMode) ? trainClass : null,

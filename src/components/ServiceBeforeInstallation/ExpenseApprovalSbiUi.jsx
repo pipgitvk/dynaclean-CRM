@@ -79,8 +79,7 @@ export function ExpenseServiceTypeAndModeCell({
 }) {
   const typeLabel = formatServiceTypeLabel(serviceType);
   const id = String(serviceId || "").trim();
-  const modeLabel = formatExpenseStatusLabel(expenseStatus);
-  const hasMode = modeLabel !== "-";
+  const hasMode = formatExpenseStatusLabel(expenseStatus) !== "-";
 
   if (!typeLabel && !id && !hasMode) {
     return <span className="text-slate-400">-</span>;
@@ -105,20 +104,25 @@ export function ExpenseServiceTypeAndModeCell({
       : []),
     {
       label: "Expense Mode",
-      value: hasMode ? modeLabel : "",
-      labelClass: "text-sky-700",
-      valueClass: "font-semibold text-sky-900",
+      labelClass: "text-slate-600",
+      isExpenseMode: true,
     },
   ];
 
   return (
     <div className="flex min-w-[8.5rem] max-w-[12.5rem] flex-col gap-1 text-xs sm:text-sm">
-      {fields.map(({ label, value, labelClass, valueClass }) => (
+      {fields.map(({ label, value, labelClass, valueClass, isExpenseMode }) => (
         <div key={label} className="min-w-0 leading-snug">
           <span className={`font-semibold ${labelClass}`}>{label}:</span>{" "}
-          <span className={`break-words ${valueClass}`}>
-            {formatMeetingFieldValue(value)}
-          </span>
+          {isExpenseMode ? (
+            <span className="mt-0.5 inline-flex">
+              <ExpenseStatusBadge status={expenseStatus} />
+            </span>
+          ) : (
+            <span className={`break-words ${valueClass}`}>
+              {formatMeetingFieldValue(value)}
+            </span>
+          )}
         </div>
       ))}
     </div>
@@ -135,8 +139,10 @@ export function ExpenseStatusBadge({ status }) {
       : key === "food"
         ? "bg-amber-50 text-amber-800 ring-amber-200/80"
         : key === "hotel"
-          ? "bg-indigo-50 text-indigo-800 ring-indigo-200/80"
-          : "bg-slate-100 text-slate-700 ring-slate-200/80";
+          ? "bg-violet-50 text-violet-800 ring-violet-200/80"
+          : key === "other"
+            ? "bg-slate-100 text-slate-700 ring-slate-200/80"
+            : "bg-slate-100 text-slate-700 ring-slate-200/80";
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}

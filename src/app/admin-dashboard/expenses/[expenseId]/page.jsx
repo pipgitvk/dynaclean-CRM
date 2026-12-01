@@ -85,6 +85,14 @@ export default async function ExpenseDetailPage({ params }) {
             <span className="font-medium">Description:</span>{" "}
             {expense.description}
           </p>
+          <p>
+            <span className="font-medium">State:</span>{" "}
+            {String(expense.state || "").trim() || "—"}
+          </p>
+          <p>
+            <span className="font-medium">Address:</span>{" "}
+            {String(expense.address || "").trim() || "—"}
+          </p>
           <p className="text-green-600 font-semibold">
             <span className="font-medium">Total:</span> ₹{total.toFixed(2)}
           </p>
