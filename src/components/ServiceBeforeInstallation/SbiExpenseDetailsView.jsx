@@ -122,7 +122,7 @@ export default function SbiExpenseDetailsView({ expense }) {
         ) : null}
 
         {isHotel ? (
-          <DetailRow label="Hotel Cost">
+          <DetailRow label="Room Cost">
             <Money amount={expense.HotelCost} />
           </DetailRow>
         ) : null}

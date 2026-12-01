@@ -1,6 +1,6 @@
 /** SBI allowances per 24-hour period (per completion task date). */
 export const SBI_FOOD_MAX_AMOUNT = 300;
-export const SBI_HOTEL_MAX_AMOUNT = 750;
+export const SBI_HOTEL_MAX_AMOUNT = 1200;
 
 export function getSbiFoodAmountError(mealsCost) {
   const amount = Number(mealsCost);
@@ -43,10 +43,10 @@ export function getSbiFoodExpenseError({ mealsCost, existingTotalForDay }) {
 export function getSbiHotelAmountError(hotelCost) {
   const amount = Number(hotelCost);
   if (!Number.isFinite(amount) || amount <= 0) {
-    return "Please enter a valid hotel cost.";
+    return "Please enter a valid room cost.";
   }
   if (amount > SBI_HOTEL_MAX_AMOUNT) {
-    return `Hotel allowance is ₹${SBI_HOTEL_MAX_AMOUNT} per 24 hours — amount cannot exceed ₹${SBI_HOTEL_MAX_AMOUNT}.`;
+    return `Room allowance is ₹${SBI_HOTEL_MAX_AMOUNT} per 24 hours — amount cannot exceed ₹${SBI_HOTEL_MAX_AMOUNT}.`;
   }
   return null;
 }
@@ -60,9 +60,9 @@ export function getSbiHotelDailyCapError(hotelCost, existingTotalForDay = 0) {
   if (existing + amount > SBI_HOTEL_MAX_AMOUNT) {
     const remaining = Math.max(0, SBI_HOTEL_MAX_AMOUNT - existing);
     if (remaining <= 0) {
-      return `Hotel allowance for this date is already ₹${SBI_HOTEL_MAX_AMOUNT} (24-hour limit reached).`;
+      return `Room allowance for this date is already ₹${SBI_HOTEL_MAX_AMOUNT} (24-hour limit reached).`;
     }
-    return `Hotel allowance is ₹${SBI_HOTEL_MAX_AMOUNT} per 24 hours. Already claimed ₹${existing} on this date — you can add up to ₹${remaining} more.`;
+    return `Room allowance is ₹${SBI_HOTEL_MAX_AMOUNT} per 24 hours. Already claimed ₹${existing} on this date — you can add up to ₹${remaining} more.`;
   }
 
   return null;

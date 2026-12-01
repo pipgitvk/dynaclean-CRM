@@ -3,7 +3,7 @@
 import { Controller, useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import {
   getSbiFoodAmountError,
@@ -21,6 +21,7 @@ import {
   SBI_SERVICE_TYPE_OPTIONS,
   SBI_TRAVEL_MODE_OPTIONS,
 } from "@/lib/sbiExpenseFilterOptions";
+import { SBI_HOTEL_BOOKING_OPTIONS } from "@/lib/sbiHotelBookingOptions";
 
 const SBI_EXPENSE_STATUS_OPTIONS = SBI_EXPENSE_MODE_OPTIONS;
 
@@ -31,20 +32,60 @@ export default function AddExpenseForm({
   const isSbiUi = uiVariant === "sbi";
   const router = useRouter();
   const [isSubmitting, setSubmitting] = useState(false);
-  const { register, handleSubmit, reset, watch, control } = useForm({
+  const { register, handleSubmit, reset, watch, control, setValue } = useForm({
     defaultValues: {
       expense_status: "",
       service_type: "",
       state: "",
       address: "",
       train_class: "",
+      hotel_booking: "",
+      hotel_employee: "",
       HotelCost: 0,
       MealsCost: 0,
       OtherExpenses: 0,
     },
   });
   const expenseStatus = watch("expense_status");
+  const hotelBooking = watch("hotel_booking");
   const travelMode = watch("travel_mode");
+  const [repEmployees, setRepEmployees] = useState([]);
+  const [repEmployeesLoading, setRepEmployeesLoading] = useState(false);
+  const [repEmployeesServiceOnly, setRepEmployeesServiceOnly] = useState(false);
+
+  useEffect(() => {
+    if (!isSbiUi) return;
+    let cancelled = false;
+    setRepEmployeesLoading(true);
+    fetch("/api/expenses/active-rep-employees", { credentials: "include" })
+      .then((res) => res.json())
+      .then((json) => {
+        if (!cancelled && json.success) {
+          setRepEmployees(json.data || []);
+          setRepEmployeesServiceOnly(Boolean(json.serviceEngineersOnly));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRepEmployees([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRepEmployeesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSbiUi]);
+
+  useEffect(() => {
+    if (isSbiUi && expenseStatus === "hotel") {
+      setValue("HotelCost", SBI_HOTEL_MAX_AMOUNT);
+    }
+  }, [expenseStatus, isSbiUi, setValue]);
+
+  const repEmployeeOptions = useMemo(
+    () => repEmployees.map((u) => ({ value: u, label: u })),
+    [repEmployees],
+  );
   const isTravelExpense = !isSbiUi || expenseStatus === "travel";
   const isFoodOrHotelExpense =
     isSbiUi && (expenseStatus === "food" || expenseStatus === "hotel");
@@ -87,6 +128,14 @@ export default function AddExpenseForm({
     }
 
     if (isSbiUi && String(data.expense_status || "").toLowerCase() === "hotel") {
+      if (!String(data.hotel_booking || "").trim()) {
+        toast.error("Please select room booking");
+        return;
+      }
+      if (!String(data.hotel_employee || "").trim()) {
+        toast.error("Please select an employee");
+        return;
+      }
       const hotelError = getSbiHotelAmountError(data.HotelCost);
       if (hotelError) {
         toast.error(hotelError);
@@ -457,11 +506,65 @@ export default function AddExpenseForm({
               <textarea
                 {...register("address", { required: true })}
                 rows={2}
-                placeholder="Hotel / restaurant / stay location"
+                placeholder="Restaurant / room / stay location"
                 className={fieldClass}
               />
             </div>
           </div>
+        ) : null}
+
+        {isSbiUi && expenseStatus === "hotel" ? (
+          <>
+            <div>
+              <label className="block text-sm font-medium mb-1">Room Booking *</label>
+              <select
+                {...register("hotel_booking", { required: true })}
+                className={fieldClass}
+                defaultValue=""
+              >
+                <option value="" disabled>
+                  Select room booking
+                </option>
+                {SBI_HOTEL_BOOKING_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {hotelBooking ? (
+              <div>
+                <label className="block text-sm font-medium mb-1">Employee *</label>
+                <Controller
+                  name="hotel_employee"
+                  control={control}
+                  rules={{ required: true }}
+                  render={({ field }) => (
+                    <SearchableSelect
+                      options={repEmployeeOptions}
+                      value={field.value || ""}
+                      onChange={field.onChange}
+                      placeholder={
+                        repEmployeesLoading ? "Loading employees…" : "Select employee"
+                      }
+                      searchPlaceholder={
+                        repEmployeesServiceOnly
+                          ? "Search active service engineer…"
+                          : "Search active employee…"
+                      }
+                      disabled={repEmployeesLoading}
+                      className="rounded-xl border-slate-200/90 py-2.5 shadow-sm focus:border-violet-300"
+                    />
+                  )}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  {repEmployeesServiceOnly
+                    ? "Active service engineers only."
+                    : "Active employees from rep list."}
+                </p>
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         {isSbiUi && expenseStatus === "food" ? (
@@ -488,7 +591,7 @@ export default function AddExpenseForm({
         ) : null}
         {isSbiUi && expenseStatus === "hotel" ? (
           <div>
-            <label className="block text-sm font-medium mb-1">Hotel Cost *</label>
+            <label className="block text-sm font-medium mb-1">Room Cost *</label>
             <input
               type="number"
               min={0}
@@ -504,7 +607,7 @@ export default function AddExpenseForm({
               className={fieldClass}
             />
             <p className="mt-1 text-xs text-slate-500">
-              Hotel allowance is ₹{SBI_HOTEL_MAX_AMOUNT} per 24 hours.
+              Room allowance is ₹{SBI_HOTEL_MAX_AMOUNT} per 24 hours.
             </p>
           </div>
         ) : null}

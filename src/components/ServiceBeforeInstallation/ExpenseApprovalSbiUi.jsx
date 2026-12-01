@@ -18,7 +18,7 @@ const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|heic)$/i;
 const EXPENSE_STATUS_LABELS = {
   travel: "Travel",
   food: "Food",
-  hotel: "Hotel",
+  hotel: "Room",
   other: "Other",
 };
 

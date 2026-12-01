@@ -434,7 +434,7 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
 
         {expenseStatus === "hotel" ? (
           <div>
-            <label className="block text-sm font-medium mb-1">Hotel Cost *</label>
+            <label className="block text-sm font-medium mb-1">Room Cost *</label>
             <input
               type="number"
               min={0}
@@ -444,7 +444,7 @@ export default function SbiExpenseEditForm({ expenseId, successRedirect }) {
               className={fieldClass}
             />
             <p className="mt-1 text-xs text-slate-500">
-              Hotel allowance is ₹{SBI_HOTEL_MAX_AMOUNT} per 24 hours.
+              Room allowance is ₹{SBI_HOTEL_MAX_AMOUNT} per 24 hours.
             </p>
           </div>
         ) : null}

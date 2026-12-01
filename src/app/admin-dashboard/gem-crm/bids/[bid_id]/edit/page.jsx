@@ -604,7 +604,7 @@ export default function EditBidPage({ params }) {
               </div>
 
               <div>
-                <label className={labelCls}>Bid Number *</label>
+                <label className={labelCls}>GEM BID No *</label>
                 <input
                   type="text"
                   name="bid_number"
@@ -627,7 +627,7 @@ export default function EditBidPage({ params }) {
               </div>
 
               <div>
-                <label className={labelCls}>Bid Title *</label>
+                <label className={labelCls}>Product Name *</label>
                 <input
                   type="text"
                   name="bid_title"
@@ -856,7 +856,7 @@ export default function EditBidPage({ params }) {
             </div>
 
             <div>
-              <label className={labelCls}>Bid Open Date</label>
+              <label className={labelCls}>Bid Submission Date</label>
               <TypeableDateFilterInput
                 value={formData.bid_open_date}
                 onChange={(v) => handleChange({ target: { name: "bid_open_date", value: v } })}

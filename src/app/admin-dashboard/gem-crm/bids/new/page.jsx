@@ -330,7 +330,7 @@ export default function NewBidPage() {
               </div>
 
               <div>
-                <FieldLabel required>Bid Number</FieldLabel>
+                <FieldLabel required>GEM BID No</FieldLabel>
                 <div className="relative">
                   <FieldIcon icon={Hash} />
                   <input
@@ -339,7 +339,7 @@ export default function NewBidPage() {
                     value={formData.bid_number}
                     onChange={handleChange}
                     className={`${inputBase} ${bidNumberBorder}`}
-                    placeholder="Enter bid number"
+                    placeholder="Enter GEM BID no"
                     required
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2">
@@ -363,7 +363,7 @@ export default function NewBidPage() {
               </div>
 
               <div>
-                <FieldLabel required>Bid Title</FieldLabel>
+                <FieldLabel required>Product Name</FieldLabel>
                 <div className="relative">
                   <FieldIcon icon={Type} />
                   <input
@@ -372,7 +372,7 @@ export default function NewBidPage() {
                     value={formData.bid_title}
                     onChange={handleChange}
                     className={inputBase}
-                    placeholder="Enter bid title"
+                    placeholder="Enter product name"
                     required
                   />
                 </div>
@@ -486,7 +486,7 @@ export default function NewBidPage() {
               </div>
 
               <div>
-                <FieldLabel>Bid Open Date</FieldLabel>
+                <FieldLabel>Bid Submission Date</FieldLabel>
                 <TypeableDateFilterInput
                   value={formData.bid_open_date}
                   onChange={(v) => handleChange({ target: { name: "bid_open_date", value: v } })}

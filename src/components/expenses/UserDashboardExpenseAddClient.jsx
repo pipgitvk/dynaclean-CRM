@@ -32,7 +32,7 @@ export default function UserDashboardExpenseAddClient() {
               <div className="min-w-0">
                 <h1 className="text-lg font-bold text-slate-900 sm:text-xl">Add Expense</h1>
                 <p className="mt-0.5 text-sm text-slate-500">
-                  Travel, food, hotel, and other field expenses — same rules as approval dashboard
+                  Travel, food, room, and other field expenses — same rules as approval dashboard
                 </p>
               </div>
             </div>

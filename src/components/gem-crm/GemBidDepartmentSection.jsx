@@ -135,7 +135,7 @@ export default function GemBidDepartmentSection({
           </div>
         </div>
         <div className={themed ? "sm:col-span-2" : ""}>
-          <label className={labelCls}>Mail ID</label>
+          <label className={labelCls}>Email</label>
           <div className="relative">
             <IconWrap icon={Mail} />
             <input

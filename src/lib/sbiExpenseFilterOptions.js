@@ -12,7 +12,7 @@ export const SBI_TRAVEL_MODE_OPTIONS = [
 export const SBI_EXPENSE_MODE_OPTIONS = [
   { value: "travel", label: "Travel" },
   { value: "food", label: "Food" },
-  { value: "hotel", label: "Hotel" },
+  { value: "hotel", label: "Room" },
   { value: "other", label: "Other" },
 ];
 

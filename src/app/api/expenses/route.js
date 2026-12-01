@@ -100,7 +100,12 @@ import {
   ensureExpenseServiceTypeColumn,
   ensureExpenseTrainClassColumn,
   ensureExpenseTravelModeColumn,
+  ensureExpenseHotelBookingColumn,
+  ensureExpenseHotelEmployeeColumn,
 } from "@/lib/fetchExpenseDashboardRows";
+import {
+  normalizeSbiHotelBooking,
+} from "@/lib/sbiHotelBookingOptions";
 import { isSbiTrainTravelMode } from "@/lib/sbiTravelOptions";
 import {
   getSbiFoodExpenseError,
@@ -108,6 +113,10 @@ import {
 } from "@/lib/sbiFoodExpenseRules";
 import { jwtVerify } from "jose";
 import { INDIAN_STATES } from "@/lib/indianStates";
+import {
+  limitExpenseRowsToServiceEngineers,
+  resolveExpenseViewerRole,
+} from "@/lib/expenseViewerScope";
 import fs from "fs/promises"; // For asynchronous file operations
 import path from "path"; // For path manipulation
 
@@ -124,6 +133,9 @@ export async function POST(req) {
 
     const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.JWT_SECRET));
     const username = payload.username;
+    const submitterRole = resolveExpenseViewerRole(payload);
+    const restrictHotelEmployeeToServiceEngineers =
+      limitExpenseRowsToServiceEngineers(submitterRole);
     console.log(`[expense-api] user=${username}`);
 
     const data = await req.formData();
@@ -162,6 +174,8 @@ export async function POST(req) {
     await ensureExpenseDesignationColumn(conn);
     await ensureExpenseStateColumn(conn);
     await ensureExpenseAddressColumn(conn);
+    await ensureExpenseHotelBookingColumn(conn);
+    await ensureExpenseHotelEmployeeColumn(conn);
 
     const travelMode = String(fields.travel_mode || fields.ConveyanceMode || "").trim() || null;
     const expenseStatus = String(fields.expense_status || "").trim().toLowerCase() || null;
@@ -190,7 +204,7 @@ export async function POST(req) {
         return NextResponse.json({ error: "Please select state." }, { status: 400 });
       }
       if (!expenseAddress) {
-        return NextResponse.json({ error: "Please enter address." }, { status: 400 });
+        return NextResponse.json({ error: "Please enter area." }, { status: 400 });
       }
     }
     if (expenseState && !INDIAN_STATES.includes(expenseState)) {
@@ -219,6 +233,45 @@ export async function POST(req) {
     }
 
     if (expenseStatus === "hotel") {
+      const hotelBooking = normalizeSbiHotelBooking(fields.hotel_booking);
+      if (!hotelBooking || !["by_employee", "by_company"].includes(hotelBooking)) {
+        return NextResponse.json(
+          {
+            error:
+              "Please select room booking (room booked by employee or room booked by company).",
+          },
+          { status: 400 },
+        );
+      }
+      const hotelEmployee = String(fields.hotel_employee || "").trim();
+      if (!hotelEmployee) {
+        return NextResponse.json(
+          { error: "Please select an employee." },
+          { status: 400 },
+        );
+      }
+      const empSql = restrictHotelEmployeeToServiceEngineers
+        ? `SELECT 1 FROM rep_list
+           WHERE TRIM(username) = ?
+             AND COALESCE(status, 1) = 1
+             AND UPPER(TRIM(COALESCE(userRole, ''))) = 'SERVICE ENGINEER'
+           LIMIT 1`
+        : `SELECT 1 FROM rep_list
+           WHERE TRIM(username) = ?
+             AND COALESCE(status, 1) = 1
+           LIMIT 1`;
+      const [empRows] = await conn.execute(empSql, [hotelEmployee]);
+      if (!empRows?.length) {
+        return NextResponse.json(
+          {
+            error: restrictHotelEmployeeToServiceEngineers
+              ? "Selected employee must be an active service engineer."
+              : "Selected employee is not active.",
+          },
+          { status: 400 },
+        );
+      }
+
       const travelDate = fields.TravelDate;
       const [hotelRows] = await conn.execute(
         `SELECT COALESCE(SUM(HotelCost), 0) AS total
@@ -237,16 +290,29 @@ export async function POST(req) {
       if (hotelError) {
         return NextResponse.json({ error: hotelError }, { status: 400 });
       }
+
+      fields.hotel_booking = hotelBooking;
+      fields.hotel_employee = hotelEmployee;
     }
+
+    const hotelBookingSave =
+      expenseStatus === "hotel"
+        ? normalizeSbiHotelBooking(fields.hotel_booking)
+        : null;
+    const hotelEmployeeSave =
+      expenseStatus === "hotel"
+        ? String(fields.hotel_employee || "").trim() || null
+        : null;
 
     await conn.execute(
       `INSERT INTO expenses (
         username, TravelDate, FromLocation, Tolocation, distance,
         description, person_name, person_contact, designation, state, address, ConveyanceMode, travel_mode,
         train_class, expense_status, service_type, service_id,
+        hotel_booking, hotel_employee,
         TicketCost, HotelCost, MealsCost, OtherExpenses,
         attachments, approval_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         username,
         fields.TravelDate,
@@ -265,6 +331,8 @@ export async function POST(req) {
         expenseStatus,
         serviceType,
         serviceId,
+        hotelBookingSave,
+        hotelEmployeeSave,
         fields.TicketCost,
         fields.HotelCost,
         fields.MealsCost,

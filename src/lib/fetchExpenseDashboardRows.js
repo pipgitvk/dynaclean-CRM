@@ -133,6 +133,30 @@ export async function ensureExpenseStatusColumn(conn) {
   }
 }
 
+export async function ensureExpenseHotelBookingColumn(conn) {
+  try {
+    await conn.execute("SELECT hotel_booking FROM expenses LIMIT 1");
+  } catch (_) {
+    try {
+      await conn.execute(
+        "ALTER TABLE expenses ADD COLUMN hotel_booking VARCHAR(32) NULL",
+      );
+    } catch (__) {}
+  }
+}
+
+export async function ensureExpenseHotelEmployeeColumn(conn) {
+  try {
+    await conn.execute("SELECT hotel_employee FROM expenses LIMIT 1");
+  } catch (_) {
+    try {
+      await conn.execute(
+        "ALTER TABLE expenses ADD COLUMN hotel_employee VARCHAR(128) NULL",
+      );
+    } catch (__) {}
+  }
+}
+
 /** SBI / accounts — approved, no statement link, submit on or after this date */
 export const SBI_PENDING_LINK_STATEMENTS_FROM_DATE = "2026-05-10";
 
