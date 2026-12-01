@@ -382,11 +382,6 @@ function GemBidFollowupSection(
                         <Phone className="w-5 h-5" />
                       </span>
                       <div className="flex-1 rounded-xl border border-amber-100 bg-amber-50/30 shadow-sm overflow-hidden">
-                        <div className="px-4 py-3 border-b border-amber-100">
-                          <p className="whitespace-pre-wrap text-base font-bold text-gray-900">
-                            {f.note || "—"}
-                          </p>
-                        </div>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 py-3">
                           <div className="flex items-center gap-2 min-w-0">
                             <CalendarDays className="w-4 h-4 text-amber-500 shrink-0" />
@@ -424,7 +419,9 @@ function GemBidFollowupSection(
                               </div>
                             </div>
                           ) : <div />}
-                          <div className="flex items-center gap-2 min-w-0">
+                        </div>
+                        <div className="flex flex-col gap-3 border-t border-amber-100 px-4 py-3 sm:flex-row sm:items-start sm:gap-6">
+                          <div className="flex shrink-0 items-center gap-2 min-w-0">
                             <User className="w-4 h-4 text-amber-500 shrink-0" />
                             <div className="min-w-0">
                               <p className="text-xs text-gray-500 leading-tight">By:</p>
@@ -432,6 +429,12 @@ function GemBidFollowupSection(
                                 {by}
                               </span>
                             </div>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Note</p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed text-gray-900">
+                              {String(f.note || "").trim() || "—"}
+                            </p>
                           </div>
                         </div>
                       </div>

@@ -198,7 +198,7 @@ function CardGrid({ stats, router }) {
   return (
     <div className="grid auto-rows-fr grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-4 xl:gap-7 2xl:gap-8">
       <SupportStatCard
-        title="Government bids"
+        title="Total bids submission (bid participation)"
         count={stats.totalBidsSubmission}
         amount={stats.totalBidsSubmissionAmount}
         icon={FileInput}

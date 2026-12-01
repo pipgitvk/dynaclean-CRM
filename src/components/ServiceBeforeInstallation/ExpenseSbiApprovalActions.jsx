@@ -4,6 +4,7 @@ import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical } from "lucide-react";
+import { compactActionIconButtonClass } from "@/components/ui/CompactActionIcons";
 
 const APPROVER_ROLES = new Set([
   "ACCOUNTANT",
@@ -14,9 +15,6 @@ const APPROVER_ROLES = new Set([
 ]);
 
 const PENDING_APPROVAL_LABEL = "Pending approval";
-
-/** Action icon group in the expense table (compact, no forced width). */
-export const SBI_EXPENSE_ACTION_ROW_CLASS = "";
 
 function normalizeApprovalStatus(raw) {
   const v = String(raw || "").trim().toLowerCase();
@@ -210,11 +208,11 @@ export default function ExpenseSbiApprovalActions({
           type="button"
           disabled={loading != null}
           onClick={() => setMenuOpen((open) => !open)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-violet-50 hover:text-violet-800"
+          className={`${compactActionIconButtonClass} text-violet-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700`}
           aria-label="Approval actions"
           aria-expanded={menuOpen}
         >
-          <MoreVertical className="h-4 w-4" />
+          <MoreVertical className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
         </button>
         {menuOpen ? (
           <div

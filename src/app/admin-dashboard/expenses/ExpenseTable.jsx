@@ -37,8 +37,12 @@ import StatementLinkModal from "./StatementLinkModal";
 import MultiStatementLinkModal from "./MultiStatementLinkModal";
 import ExpenseSbiApprovalActions, {
   canManageExpenseApproval,
-  SBI_EXPENSE_ACTION_ROW_CLASS,
 } from "@/components/ServiceBeforeInstallation/ExpenseSbiApprovalActions";
+import {
+  CompactActionDivider,
+  CompactActionGroup,
+  CompactActionIcon,
+} from "@/components/ui/CompactActionIcons";
 import { canProcessExpensePaymentRole } from "@/lib/roleKeyUtils";
 import { expenseHasLinkedStatements } from "@/lib/expenseLinkedStatements";
 import {
@@ -537,17 +541,65 @@ export default function ExpenseTable({
         row.approval_status !== "Approved" && row.approval_status !== "Rejected";
 
       if (isSbiUi) {
+        const payLabel =
+          row.approval_status === "Approved"
+            ? "Process payment / link statement"
+            : "Process payment";
         return (
           <>
-            <Link
+            <CompactActionIcon
               href={`${expensesRoot}/${row.ID}`}
-              className="inline-flex h-8 w-8 items-center justify-center text-blue-600 hover:text-blue-800"
-              title="View expense"
+              label="View expense"
+              className="text-sky-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-800"
             >
-              <Eye size={16} />
-            </Link>
-            {payExpenseAction(row)}
-            {isPending ? editExpenseAction(row) : null}
+              <Eye className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+            </CompactActionIcon>
+            {canProcessExpensePaymentRole(role) ? (
+              <>
+                <CompactActionDivider />
+                <CompactActionIcon
+                  label={payLabel}
+                  className="text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                  onClick={() => {
+                    if (row.approval_status !== "Approved") {
+                      alert("Please Approve the expense first");
+                      return;
+                    }
+                    setSelectedRow(row);
+                    setIsModalOpen(true);
+                  }}
+                >
+                  {row.approval_status === "Approved" ? (
+                    <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                      <CreditCard
+                        className="h-[1.125rem] w-[1.125rem] text-emerald-600"
+                        aria-hidden
+                      />
+                      <LinkIcon
+                        size={11}
+                        strokeWidth={2.5}
+                        className="absolute -bottom-0.5 -right-1 text-indigo-700"
+                        aria-hidden
+                      />
+                    </span>
+                  ) : (
+                    <CreditCard className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+                  )}
+                </CompactActionIcon>
+              </>
+            ) : null}
+            {isPending ? (
+              <>
+                <CompactActionDivider />
+                <CompactActionIcon
+                  href={`${expensesRoot}/${row.ID}/edit`}
+                  label="Edit expense"
+                  className="text-amber-700 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-800"
+                >
+                  <Pencil className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+                </CompactActionIcon>
+              </>
+            ) : null}
           </>
         );
       }
@@ -581,7 +633,7 @@ export default function ExpenseTable({
         </>
       );
     },
-    [expensesRoot, role, isSbiUi, isExpenseSettled],
+    [expensesRoot, role, isSbiUi, isExpenseSettled, setSelectedRow, setIsModalOpen],
   );
 
   const isBlankAmount = (value) =>
@@ -1789,21 +1841,22 @@ export default function ExpenseTable({
                       </td>
                     ) : null}
                     <td className="min-w-[10.5rem] p-3 align-top">
-                      {showSbiApprovalActions ? (
-                        <div
-                          className={`inline-flex items-center gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
-                        >
-                          <div className="flex items-center gap-1">
-                            {renderExpenseSecondaryActions(row)}
-                          </div>
-                          <ExpenseSbiApprovalActions
-                            expenseId={row.ID}
-                            totalAmount={totalCost}
-                            approvalStatus={row.approval_status}
-                            approverUsername={approverUsername}
-                            onSuccess={refreshExpenseRows}
-                          />
-                        </div>
+                      {isSbiUi ? (
+                        <CompactActionGroup ariaLabel="Expense actions">
+                          {renderExpenseSecondaryActions(row)}
+                          {showSbiApprovalActions ? (
+                            <>
+                              <CompactActionDivider />
+                              <ExpenseSbiApprovalActions
+                                expenseId={row.ID}
+                                totalAmount={totalCost}
+                                approvalStatus={row.approval_status}
+                                approverUsername={approverUsername}
+                                onSuccess={refreshExpenseRows}
+                              />
+                            </>
+                          ) : null}
+                        </CompactActionGroup>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
                           {renderExpenseSecondaryActions(row)}
@@ -1981,21 +2034,22 @@ export default function ExpenseTable({
                 </div>
               ) : null}
               <div className="pt-2">
-                {showSbiApprovalActions ? (
-                  <div
-                    className={`inline-flex items-center gap-1 ${SBI_EXPENSE_ACTION_ROW_CLASS}`}
-                  >
-                    <div className="flex items-center gap-1">
-                      {renderExpenseSecondaryActions(row)}
-                    </div>
-                    <ExpenseSbiApprovalActions
-                      expenseId={row.ID}
-                      totalAmount={totalCost}
-                      approvalStatus={row.approval_status}
-                      approverUsername={approverUsername}
-                      onSuccess={refreshExpenseRows}
-                    />
-                  </div>
+                {isSbiUi ? (
+                  <CompactActionGroup ariaLabel="Expense actions">
+                    {renderExpenseSecondaryActions(row)}
+                    {showSbiApprovalActions ? (
+                      <>
+                        <CompactActionDivider />
+                        <ExpenseSbiApprovalActions
+                          expenseId={row.ID}
+                          totalAmount={totalCost}
+                          approvalStatus={row.approval_status}
+                          approverUsername={approverUsername}
+                          onSuccess={refreshExpenseRows}
+                        />
+                      </>
+                    ) : null}
+                  </CompactActionGroup>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     {renderExpenseSecondaryActions(row)}

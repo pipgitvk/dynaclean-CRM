@@ -1,6 +1,7 @@
 "use client";
 
-import { X, CalendarDays, Phone, User, Clock, ListChecks } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { X, CalendarDays, Phone, User, Clock, ListChecks, Loader2, MessageSquare } from "lucide-react";
 import {
   formatBidFollowedDisplay,
   formatBidNextFollowupDisplay,
@@ -69,9 +70,40 @@ function MetaItem({ icon: Icon, label, value, badge = false }) {
 }
 
 export default function BidFollowupHistoryModal({ row, onClose }) {
+  const [list, setList] = useState(() => row?.followups || []);
+  const [loading, setLoading] = useState(false);
+
+  const loadFollowups = useCallback(async () => {
+    if (!row?.bid_id) {
+      setList(row?.followups || []);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setList(row.followups || []);
+    try {
+      const res = await fetch(`/api/gem-crm/support/bids/${row.bid_id}/followups`, {
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setList(json.data || []);
+      }
+    } catch {
+      setList(row.followups || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [row]);
+
+  useEffect(() => {
+    if (!row) return;
+    loadFollowups();
+  }, [row, loadFollowups]);
+
   if (!row) return null;
-  const count = row.followup_count || 0;
-  const list = row.followups || [];
+
+  const count = list.length || row.followup_count || 0;
   const title = row.bid_number?.trim() || row.gem_bid_no?.trim() || `#${row.bid_id}`;
 
   return (
@@ -104,7 +136,11 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5">
-          {count === 0 ? (
+          {loading && list.length === 0 ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="h-9 w-9 animate-spin text-amber-500" />
+            </div>
+          ) : count === 0 ? (
             <p className="py-10 text-center text-sm text-slate-500">No follow-up history yet.</p>
           ) : (
             <div className="relative">
@@ -128,13 +164,6 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
 
                       {/* card */}
                       <div className="flex-1 rounded-xl border border-amber-100 bg-amber-50/30 shadow-sm overflow-hidden">
-                        {/* note */}
-                        <div className="px-4 py-3 border-b border-amber-100">
-                          <p className="whitespace-pre-wrap text-base font-bold text-gray-900">
-                            {f.note || "—"}
-                          </p>
-                        </div>
-                        {/* meta row */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-4 py-3">
                           <MetaItem icon={CalendarDays} label="Followed:" value={followed} />
                           <MetaItem
@@ -156,7 +185,22 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
                           ) : (
                             <div />
                           )}
-                          <MetaItem icon={User} label="By:" value={by} badge />
+                        </div>
+                        <div className="flex flex-col gap-3 border-t border-amber-100 bg-white/60 px-4 py-3 sm:flex-row sm:items-start sm:gap-6">
+                          <div className="shrink-0">
+                            <MetaItem icon={User} label="By:" value={by} badge />
+                          </div>
+                          <div className="flex min-w-0 flex-1 items-start gap-2">
+                            <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                Note
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed text-slate-900">
+                                {String(f.note || "").trim() || "—"}
+                              </p>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </li>

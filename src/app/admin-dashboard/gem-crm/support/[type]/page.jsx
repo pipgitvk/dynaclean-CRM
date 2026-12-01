@@ -286,6 +286,13 @@ function BidTagsCell({ bidStatus, bidSubmitStatus }) {
   return <BidPipelineTagCell bidStatus={bidStatus} bidSubmitStatus={bidSubmitStatus} />;
 }
 
+/** Remark column: latest follow-up note, else bid remarks. */
+function supportBidRemarkText(row) {
+  const followupNote = String(row?.last_followup?.note ?? "").trim();
+  if (followupNote) return followupNote;
+  return String(row?.remarks ?? "").trim();
+}
+
 /* ---------------- Pagination numbers ---------------- */
 function Pagination({ pagination, onPageChange, onLimitChange, loading }) {
   const { page, totalPages, total, limit } = pagination;
@@ -392,8 +399,20 @@ function Pagination({ pagination, onPageChange, onLimitChange, loading }) {
   );
 }
 
-const actionIconBtn =
-  "inline-flex h-8 w-8 items-center justify-center rounded-md transition";
+function SupportActionIcon({ onClick, label, children, className, badge }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-500 shadow-sm transition hover:shadow ${className}`}
+    >
+      {children}
+      {badge}
+    </button>
+  );
+}
 
 function SupportBidActions({
   row,
@@ -401,44 +420,44 @@ function SupportBidActions({
   onFollowup,
   onDocuments,
   onHistory,
-  tone = "slate",
 }) {
-  const idle = tone === "card" ? "text-slate-400" : "text-slate-500";
+  const docTitle =
+    docCount > 0 ? `Documents — view / upload (${docCount})` : "Documents — view / upload";
   return (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={() => onDocuments(row)}
-          className={`relative ${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
-          title={docCount > 0 ? `Documents & upload (${docCount})` : "Documents & upload"}
-        >
-          <Upload className="h-4 w-4" />
-          {docCount > 0 ? (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-bold text-white">
-              {docCount}
+    <div
+      className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm"
+      role="group"
+      aria-label="Bid actions"
+    >
+      <SupportActionIcon
+        onClick={() => onDocuments(row)}
+        label={docTitle}
+        className="text-violet-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+        badge={
+          docCount > 0 ? (
+            <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+              {docCount > 9 ? "9+" : docCount}
             </span>
-          ) : null}
-        </button>
-      </div>
-      <div className="flex items-center justify-end gap-1">
-        <button
-          type="button"
-          onClick={() => onFollowup(row.bid_id)}
-          className={`${actionIconBtn} ${idle} hover:bg-emerald-50 hover:text-emerald-700`}
-          title="Follow-up"
-        >
-          <MessageSquare className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onHistory(row)}
-          className={`${actionIconBtn} ${idle} hover:bg-amber-50 hover:text-amber-700`}
-          title="History"
-        >
-          <History className="h-4 w-4" />
-        </button>
-      </div>
+          ) : null
+        }
+      >
+        <Upload className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </SupportActionIcon>
+      <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
+      <SupportActionIcon
+        onClick={() => onFollowup(row.bid_id)}
+        label="Follow-up"
+        className="text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+      >
+        <MessageSquare className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </SupportActionIcon>
+      <SupportActionIcon
+        onClick={() => onHistory(row)}
+        label="Follow-up history"
+        className="text-amber-700 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-800"
+      >
+        <History className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </SupportActionIcon>
     </div>
   );
 }
@@ -450,6 +469,7 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
   const docCount = bidDocumentCount(row);
   const bidNumber =
     row.bid_number?.trim() || row.gem_bid_no?.trim() || "#" + row.bid_id;
+  const remarkText = supportBidRemarkText(row);
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-amber-300 hover:shadow-md">
@@ -476,7 +496,6 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
           onFollowup={onFollowup}
           onDocuments={onDocuments}
           onHistory={onHistory}
-          tone="card"
         />
       </div>
 
@@ -515,14 +534,11 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
             {totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "—"}
           </p>
         </div>
-        {row.remarks?.trim() ? (
+        {remarkText ? (
           <div className="max-w-[55%] text-right">
             <p className="text-xs text-slate-400">Remark</p>
-            <p
-              className="line-clamp-2 text-xs text-slate-600"
-              title={row.remarks.trim()}
-            >
-              {row.remarks.trim()}
+            <p className="line-clamp-2 text-xs text-slate-600" title={remarkText}>
+              {remarkText}
             </p>
           </div>
         ) : null}
@@ -733,7 +749,7 @@ export default function GemSupportDetailPage() {
         state,
         totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "",
         pipelineLabel(row) || "—",
-        row.remarks?.trim() || "",
+        supportBidRemarkText(row) || "",
       ].map(escapeCsv);
     });
 
@@ -1034,12 +1050,12 @@ export default function GemSupportDetailPage() {
                         <BidTagsCell bidStatus={row.bid_status} bidSubmitStatus={row.bid_submit_status} />
                       </td>
                       <td className="max-w-xs px-4 py-3 text-slate-700">
-                        {row.remarks?.trim() ? (
+                        {supportBidRemarkText(row) ? (
                           <span
                             className="line-clamp-2 whitespace-pre-wrap break-words text-sm"
-                            title={row.remarks.trim()}
+                            title={supportBidRemarkText(row)}
                           >
-                            {row.remarks.trim()}
+                            {supportBidRemarkText(row)}
                           </span>
                         ) : (
                           "—"
