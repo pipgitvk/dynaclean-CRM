@@ -247,9 +247,9 @@ export async function POST(req) {
           { status: 400 },
         );
       }
-      const [empRows] = await conn.execute(
-        `SELECT 1 FROM rep_list
-         WHERE TRIM(username) = ?
+      const restrictHotelEmployeeToServiceEngineers = limitExpenseRowsToServiceEngineers(
+        resolveExpenseViewerRole(payload),
+      );
       const empSql = restrictHotelEmployeeToServiceEngineers
         ? `SELECT 1 FROM rep_list
            WHERE TRIM(username) = ?
@@ -268,6 +268,9 @@ export async function POST(req) {
               ? "Selected employee must be an active service engineer."
               : "Selected employee is not active.",
           },
+          { status: 400 },
+        );
+      }
 
       const travelDate = fields.TravelDate;
       const [hotelRows] = await conn.execute(
