@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
-import { ensureGemSalesL1LinksTables, L1_CALL_STATUSES } from "@/lib/gemSalesL1Links";
+import { ensureGemSalesL1LinksTables, L1_CALL_STATUSES, L1_LINK_STATUSES } from "@/lib/gemSalesL1Links";
 
 export async function POST(req, { params }) {
   try {
@@ -23,6 +23,9 @@ export async function POST(req, { params }) {
     let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
     if (call_status && !L1_CALL_STATUSES.includes(call_status)) call_status = null;
 
+    let status = body.status ? String(body.status).toLowerCase() : null;
+    if (status && !L1_LINK_STATUSES.includes(status)) status = null;
+
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
 
@@ -40,6 +43,10 @@ export async function POST(req, { params }) {
     if (call_status) {
       updates.push("call_status = ?");
       updateParams.push(call_status);
+    }
+    if (status) {
+      updates.push("status = ?");
+      updateParams.push(status);
     }
     updateParams.push(id);
     await conn.execute(

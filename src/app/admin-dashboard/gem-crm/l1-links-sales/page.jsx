@@ -10,12 +10,12 @@ import {
   CircleX,
   Clock3,
   ClipboardList,
+  History,
   Loader2,
   Eye,
-  Pencil,
+  MessageSquarePlus,
   Plus,
   Search,
-  Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -24,6 +24,8 @@ import {
   labelL1Status,
   L1_LINK_STATUSES,
 } from "@/lib/gemSalesL1Links";
+import GemL1FollowupModal from "@/components/gem-crm/GemL1FollowupModal";
+import GemL1FollowupHistoryModal from "@/components/gem-crm/GemL1FollowupHistoryModal";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -55,33 +57,8 @@ export default function GemL1LinksListPage() {
     total: 0,
     totalPages: 0,
   });
-  const [deletingId, setDeletingId] = useState(null);
-
-  const handleDelete = async (row) => {
-    const code = row.l1_link_id || `#${row.id}`;
-    if (
-      !window.confirm(
-        `Delete Sales L1 record ${code}? Follow-ups, documents, and payment follow-up data for this row will be removed. This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
-    try {
-      setDeletingId(row.id);
-      const res = await fetch(`/api/gem-crm/support/l1-links/${row.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || "Delete failed");
-      toast.success("Deleted");
-      fetchRows();
-    } catch (e) {
-      toast.error(e.message || "Delete failed");
-    } finally {
-      setDeletingId(null);
-    }
-  };
+  const [followupRow, setFollowupRow] = useState(null);
+  const [historyRow, setHistoryRow] = useState(null);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search.trim()), 350);
@@ -381,27 +358,25 @@ export default function GemL1LinksListPage() {
                           >
                             <Eye className="h-4 w-4" aria-hidden />
                           </Link>
-                          <Link
-                            href={`/admin-dashboard/gem-crm/l1-links-sales/${row.id}?mode=edit`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-violet-200 bg-white text-violet-600 shadow-sm transition hover:bg-violet-50"
-                            title="Edit L1 link"
-                            aria-label="Edit L1 link"
-                          >
-                            <Pencil className="h-4 w-4" aria-hidden />
-                          </Link>
                           <button
                             type="button"
-                            disabled={deletingId === row.id}
-                            onClick={() => handleDelete(row)}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 shadow-sm transition hover:bg-rose-50 disabled:opacity-50"
-                            title="Delete L1 link"
-                            aria-label="Delete L1 link"
+                            onClick={() => setFollowupRow(row)}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-white px-2.5 text-xs font-semibold text-amber-700 shadow-sm transition hover:border-amber-300 hover:bg-amber-50"
+                            title="Add follow-up"
+                            aria-label="Add follow-up"
                           >
-                            {deletingId === row.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                            ) : (
-                              <Trash2 className="h-4 w-4" aria-hidden />
-                            )}
+                            <MessageSquarePlus className="h-4 w-4" aria-hidden />
+                            Follow-up
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryRow(row)}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 text-xs font-semibold text-sky-700 shadow-sm transition hover:border-sky-300 hover:bg-sky-50"
+                            title="Follow-up history"
+                            aria-label="Follow-up history"
+                          >
+                            <History className="h-4 w-4" aria-hidden />
+                            History
                           </button>
                         </div>
                       </td>
@@ -437,6 +412,18 @@ export default function GemL1LinksListPage() {
           </div>
         ) : null}
       </div>
+
+      {followupRow ? (
+        <GemL1FollowupModal
+          link={followupRow}
+          onClose={() => setFollowupRow(null)}
+          onSaved={fetchRows}
+        />
+      ) : null}
+
+      {historyRow ? (
+        <GemL1FollowupHistoryModal link={historyRow} onClose={() => setHistoryRow(null)} />
+      ) : null}
     </div>
   );
 }

@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
-import { DIRECT_L1_CALL_STATUSES, ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
+import {
+  DIRECT_L1_CALL_STATUSES,
+  DIRECT_L1_STATUSES,
+  ensureGemDirectL1LinksTables,
+} from "@/lib/gemDirectL1Links";
 
 export async function POST(req, { params }) {
   try {
@@ -23,20 +27,14 @@ export async function POST(req, { params }) {
     let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
     if (call_status && !DIRECT_L1_CALL_STATUSES.includes(call_status)) call_status = null;
 
+    let status = body.status ? String(body.status).toLowerCase() : null;
+    if (status && !DIRECT_L1_STATUSES.includes(status)) status = null;
+
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
 
-    const [exists] = await conn.execute(
-      `SELECT id, status FROM gem_direct_l1_links WHERE id = ?`,
-      [id],
-    );
+    const [exists] = await conn.execute(`SELECT id FROM gem_direct_l1_links WHERE id = ?`, [id]);
     if (!exists.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (String(exists[0].status || "").toLowerCase() !== "won") {
-      return NextResponse.json(
-        { error: "Follow-up is only allowed when L1 Link Status is Won", success: false },
-        { status: 400 },
-      );
-    }
 
     await conn.execute(
       `INSERT INTO gem_direct_l1_followups (direct_l1_row_id, note, call_status, created_by)
@@ -49,6 +47,10 @@ export async function POST(req, { params }) {
     if (call_status) {
       updates.push("call_status = ?");
       updateParams.push(call_status);
+    }
+    if (status) {
+      updates.push("status = ?");
+      updateParams.push(status);
     }
     updateParams.push(id);
     await conn.execute(`UPDATE gem_direct_l1_links SET ${updates.join(", ")} WHERE id = ?`, updateParams);

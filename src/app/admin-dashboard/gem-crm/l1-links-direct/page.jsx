@@ -10,12 +10,12 @@ import {
   CircleX,
   Clock3,
   ClipboardList,
+  History,
   Loader2,
   Eye,
-  Pencil,
+  MessageSquarePlus,
   Plus,
   Search,
-  Trash2,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -24,6 +24,8 @@ import {
   labelDirectL1Status,
 } from "@/lib/gemDirectL1Links";
 import { formatProductModelsDisplay } from "@/lib/gemSalesL1Links";
+import GemDirectL1FollowupModal from "@/components/gem-crm/GemDirectL1FollowupModal";
+import GemDirectL1FollowupHistoryModal from "@/components/gem-crm/GemDirectL1FollowupHistoryModal";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -114,33 +116,8 @@ export default function GemDirectL1LinksListPage() {
     total: 0,
     totalPages: 0,
   });
-  const [deletingId, setDeletingId] = useState(null);
-
-  const handleDelete = async (row) => {
-    const code = row.direct_l1_id || `#${row.id}`;
-    if (
-      !window.confirm(
-        `Delete Direct L1 record ${code}? Follow-ups, documents, and payment follow-up data for this row will be removed. This cannot be undone.`,
-      )
-    ) {
-      return;
-    }
-    try {
-      setDeletingId(row.id);
-      const res = await fetch(`/api/gem-crm/support/direct-l1-links/${row.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.error || "Delete failed");
-      toast.success("Deleted");
-      fetchRows();
-    } catch (e) {
-      toast.error(e.message || "Delete failed");
-    } finally {
-      setDeletingId(null);
-    }
-  };
+  const [followupRow, setFollowupRow] = useState(null);
+  const [historyRow, setHistoryRow] = useState(null);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search.trim()), 350);
@@ -328,7 +305,7 @@ export default function GemDirectL1LinksListPage() {
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Last Follow-up Note</th>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Call Status</th>
                     <th className="sticky right-0 bg-[#fffdf4] px-3 py-3 text-center text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                      History
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -385,15 +362,9 @@ export default function GemDirectL1LinksListPage() {
                       </td>
                       <td
                         className="max-w-[180px] truncate px-3 py-3 text-slate-600"
-                        title={
-                          String(row.status || "").toLowerCase() === "won"
-                            ? row.last_followup_note
-                            : undefined
-                        }
+                        title={row.last_followup_note}
                       >
-                        {String(row.status || "").toLowerCase() === "won"
-                          ? row.last_followup_note || "—"
-                          : "—"}
+                        {row.last_followup_note || "—"}
                       </td>
                       <td className="px-3 py-3 text-slate-600">
                         {labelDirectCallStatus(row.call_status)}
@@ -403,32 +374,30 @@ export default function GemDirectL1LinksListPage() {
                           <Link
                             href={`/admin-dashboard/gem-crm/l1-links-direct/${row.id}?mode=view`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
-                            title="Documents & follow-up history"
-                            aria-label="View documents and follow-up history"
+                            title="View Direct L1 record"
+                            aria-label="View Direct L1 record"
                           >
                             <Eye className="h-4 w-4" aria-hidden />
                           </Link>
-                          <Link
-                            href={`/admin-dashboard/gem-crm/l1-links-direct/${row.id}?mode=edit`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-violet-200 bg-white text-violet-600 shadow-sm transition hover:bg-violet-50"
-                            title="Edit Direct L1 record"
-                            aria-label="Edit Direct L1 record"
-                          >
-                            <Pencil className="h-4 w-4" aria-hidden />
-                          </Link>
                           <button
                             type="button"
-                            disabled={deletingId === row.id}
-                            onClick={() => handleDelete(row)}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 shadow-sm transition hover:bg-rose-50 disabled:opacity-50"
-                            title="Delete Direct L1 record"
-                            aria-label="Delete Direct L1 record"
+                            onClick={() => setFollowupRow(row)}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-white px-2.5 text-xs font-semibold text-amber-700 shadow-sm transition hover:border-amber-300 hover:bg-amber-50"
+                            title="Add follow-up"
+                            aria-label="Add follow-up"
                           >
-                            {deletingId === row.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                            ) : (
-                              <Trash2 className="h-4 w-4" aria-hidden />
-                            )}
+                            <MessageSquarePlus className="h-4 w-4" aria-hidden />
+                            Follow-up
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryRow(row)}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 text-xs font-semibold text-sky-700 shadow-sm transition hover:border-sky-300 hover:bg-sky-50"
+                            title="Follow-up history"
+                            aria-label="Follow-up history"
+                          >
+                            <History className="h-4 w-4" aria-hidden />
+                            History
                           </button>
                         </div>
                       </td>
@@ -464,6 +433,18 @@ export default function GemDirectL1LinksListPage() {
           </div>
         ) : null}
       </div>
+
+      {followupRow ? (
+        <GemDirectL1FollowupModal
+          link={followupRow}
+          onClose={() => setFollowupRow(null)}
+          onSaved={fetchRows}
+        />
+      ) : null}
+
+      {historyRow ? (
+        <GemDirectL1FollowupHistoryModal link={historyRow} onClose={() => setHistoryRow(null)} />
+      ) : null}
     </div>
   );
 }
