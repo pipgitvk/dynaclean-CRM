@@ -36,6 +36,10 @@ const STATUS_COLORS = {
 };
 
 function DepartmentCell({ row }) {
+  const gemCustomerId =
+    row.gem_customer_id != null && String(row.gem_customer_id).trim() !== ""
+      ? String(row.gem_customer_id).trim()
+      : null;
   const customerId =
     row.customer_id != null && String(row.customer_id).trim() !== ""
       ? String(row.customer_id).trim()
@@ -44,11 +48,16 @@ function DepartmentCell({ row }) {
   const client = row.dept_client_name?.trim() || null;
   const contact = row.dept_contact?.trim() || null;
   const email = row.dept_email?.trim() || null;
-  if (!customerId && !company && !client && !contact && !email) {
+  if (!gemCustomerId && !customerId && !company && !client && !contact && !email) {
     return <span className="text-slate-400">—</span>;
   }
   return (
     <div className="min-w-[10rem] max-w-xs space-y-0.5 text-xs leading-snug">
+      {gemCustomerId ? (
+        <p className="font-semibold text-amber-700">
+          {row.gem_customer_code || `GEM-${gemCustomerId.padStart(3, "0")}`}
+        </p>
+      ) : null}
       {customerId ? (
         <Link
           href={`/admin-dashboard/view-customer/${customerId}`}

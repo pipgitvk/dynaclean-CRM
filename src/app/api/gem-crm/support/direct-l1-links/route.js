@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   DIRECT_L1_CALL_STATUSES,
   DIRECT_L1_STATUSES,
@@ -9,6 +10,17 @@ import {
   formatDirectL1Code,
 } from "@/lib/gemDirectL1Links";
 import { parseProductLines, serializeProductLines } from "@/lib/gemSalesL1Links";
+
+const GEM_CUSTOMER_JOIN = `
+  LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id`;
+
+const GEM_CUSTOMER_SELECT = `
+  gc.company_name AS gem_customer_company_name,
+  gc.person_name AS gem_customer_person_name,
+  gc.contact AS gem_customer_contact,
+  gc.email AS gem_customer_email,
+  CASE WHEN gc.gem_customer_id IS NOT NULL
+    THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductLines(row) {
   if (!row) return row;
@@ -34,6 +46,7 @@ export async function GET(req) {
 
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const conditions = [];
     const params = [];
@@ -43,21 +56,36 @@ export async function GET(req) {
     }
     if (search) {
       conditions.push(
-        `(l.direct_l1_id LIKE ? OR l.dept_company LIKE ? OR l.dept_client_name LIKE ? OR l.product_model LIKE ? OR l.dept_contact LIKE ? OR l.dept_email LIKE ? OR CAST(l.customer_id AS CHAR) LIKE ?)`,
+        `(l.direct_l1_id LIKE ? OR l.dept_company LIKE ? OR l.dept_client_name LIKE ? OR l.product_model LIKE ? OR l.dept_contact LIKE ? OR l.dept_email LIKE ? OR CAST(l.customer_id AS CHAR) LIKE ? OR gc.company_name LIKE ? OR gc.person_name LIKE ? OR gc.contact LIKE ? OR gc.email LIKE ? OR CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) LIKE ?)`,
       );
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
+      params.push(
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+        pattern,
+      );
     }
     const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS total FROM gem_direct_l1_links l ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM gem_direct_l1_links l ${GEM_CUSTOMER_JOIN} ${whereClause}`,
       params,
     );
     const total = Number(countRows[0]?.total) || 0;
 
     const [rows] = await conn.execute(
-      `SELECT l.* FROM gem_direct_l1_links l
+      `SELECT l.*, ${GEM_CUSTOMER_SELECT}
+       FROM gem_direct_l1_links l
+       ${GEM_CUSTOMER_JOIN}
        ${whereClause}
        ORDER BY l.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -111,10 +139,10 @@ export async function POST(req) {
 
     const body = await req.json();
     const l1_creation_date = body.l1_creation_date || new Date().toISOString().slice(0, 10);
-    const dept_company = String(body.dept_company || "").trim() || null;
-    const dept_client_name = String(body.dept_client_name || "").trim() || null;
-    const dept_contact = String(body.dept_contact || "").trim() || null;
-    const dept_email = String(body.dept_email || "").trim() || null;
+    let dept_company = String(body.dept_company || "").trim() || null;
+    let dept_client_name = String(body.dept_client_name || "").trim() || null;
+    let dept_contact = String(body.dept_contact || "").trim() || null;
+    let dept_email = String(body.dept_email || "").trim() || null;
     const product_model = serializeProductLines(
       body.product_lines ?? body.product_models ?? body.product_model,
     );
@@ -132,12 +160,13 @@ export async function POST(req) {
         ? parseInt(String(customer_id_raw).trim(), 10)
         : null;
     if (customer_id !== null && Number.isNaN(customer_id)) customer_id = null;
-
-    if (!dept_company && !product_model) {
-      return NextResponse.json(
-        { error: "Company name or at least one product line is required" },
-        { status: 400 },
-      );
+    const gem_customer_id_raw = body.gem_customer_id;
+    let gem_customer_id =
+      gem_customer_id_raw != null && String(gem_customer_id_raw).trim() !== ""
+        ? parseInt(String(gem_customer_id_raw).trim(), 10)
+        : null;
+    if (gem_customer_id !== null && (!gem_customer_id || Number.isNaN(gem_customer_id))) {
+      return NextResponse.json({ error: "Invalid gem_customer_id" }, { status: 400 });
     }
 
     let bid_id = null;
@@ -152,6 +181,32 @@ export async function POST(req) {
 
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
+
+    if (gem_customer_id !== null) {
+      const [customerRows] = await conn.execute(
+        `SELECT company_name, person_name, contact, email
+         FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
+        [gem_customer_id],
+      );
+      const gemCustomer = customerRows[0];
+      if (!gemCustomer) {
+        return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
+      }
+      dept_company = dept_company || String(gemCustomer.company_name || "").trim() || null;
+      dept_client_name =
+        dept_client_name || String(gemCustomer.person_name || "").trim() || null;
+      dept_contact = dept_contact || String(gemCustomer.contact || "").trim() || null;
+      dept_email = dept_email || String(gemCustomer.email || "").trim() || null;
+      customer_id = null;
+    }
+
+    if (!dept_company && !product_model) {
+      return NextResponse.json(
+        { error: "Company name or at least one product line is required" },
+        { status: 400 },
+      );
+    }
 
     if (bid_id) {
       const [bidRows] = await conn.execute(
@@ -178,9 +233,9 @@ export async function POST(req) {
     const [insertResult] = await conn.execute(
       `INSERT INTO gem_direct_l1_links (
         direct_l1_id, l1_creation_date, dept_company, dept_client_name, dept_contact, dept_email,
-        customer_id, product_model, order_value, l1_link_url, status, call_status, last_followup_note,
+        customer_id, gem_customer_id, product_model, order_value, l1_link_url, status, call_status, last_followup_note,
         gem_executive, bid_id, gem_bid_no, gem_order_id, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tempCode,
         l1_creation_date,
@@ -189,6 +244,7 @@ export async function POST(req) {
         dept_contact,
         dept_email,
         customer_id,
+        gem_customer_id,
         product_model,
         order_value,
         l1_link_url,
@@ -218,7 +274,13 @@ export async function POST(req) {
       );
     }
 
-    const [created] = await conn.execute(`SELECT * FROM gem_direct_l1_links WHERE id = ?`, [rowId]);
+    const [created] = await conn.execute(
+      `SELECT l.*, ${GEM_CUSTOMER_SELECT}
+       FROM gem_direct_l1_links l
+       ${GEM_CUSTOMER_JOIN}
+       WHERE l.id = ?`,
+      [rowId],
+    );
 
     return NextResponse.json({ success: true, data: withProductLines(created[0]) });
   } catch (error) {

@@ -150,15 +150,22 @@ export default function L1LinkProductsTable({
 }) {
   const lines = coerceProductLines(items);
   const isViolet = variant === "violet";
+  const isAmber = variant === "amber";
   const tableCellClass = isViolet
     ? "border border-violet-100 px-2.5 py-2.5 align-middle text-xs text-slate-800"
-    : cellClass;
+    : isAmber
+      ? "border border-amber-100 px-2.5 py-2.5 align-middle text-xs text-slate-800"
+      : cellClass;
   const tableHeaderClass = isViolet
     ? "border border-violet-200 bg-violet-100/80 px-2.5 py-2.5 text-left text-xs font-semibold text-violet-950"
-    : thClass;
+    : isAmber
+      ? "border border-amber-200 bg-amber-50 px-2.5 py-2.5 text-left text-xs font-semibold text-slate-800"
+      : thClass;
   const productInputClass = isViolet
     ? "box-border w-full min-w-0 rounded-md border border-violet-200 bg-white px-2 py-1.5 text-xs text-slate-900 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
-    : inputClass;
+    : isAmber
+      ? "box-border w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 shadow-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+      : inputClass;
   const [productSuggestions, setProductSuggestions] = useState([]);
   const [activeRowIndex, setActiveRowIndex] = useState(null);
   const lastTotalsKey = useRef("");
@@ -273,16 +280,25 @@ export default function L1LinkProductsTable({
 
   return (
     <div className="space-y-3">
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className={`mb-3 flex items-center justify-between gap-3 ${isAmber ? "rounded-xl border border-amber-100 bg-[#fffbea] px-3 py-2.5" : ""}`}>
         <div>
-          <p className="text-sm font-bold text-slate-900">Products</p>
+          <p className={`text-sm font-bold ${isAmber ? "text-slate-800" : "text-slate-900"}`}>Products</p>
           <p className="mt-0.5 text-xs text-slate-500">
             Add products and review quantity, unit price and GST.
           </p>
         </div>
+        {readOnly || !isAmber ? null : (
+          <button
+            type="button"
+            onClick={addRow}
+            className="shrink-0 rounded-lg bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600"
+          >
+            + Add product
+          </button>
+        )}
       </div>
-      <div className={`w-full overflow-x-auto rounded-xl border bg-white shadow-sm [-webkit-overflow-scrolling:touch] ${isViolet ? "border-violet-200" : "border-slate-200"}`}>
-        <table className={`w-full table-fixed border-collapse text-sm ${isViolet ? "min-w-[1120px]" : "min-w-[1320px]"}`}>
+      <div className={`w-full overflow-x-auto rounded-xl border bg-white shadow-sm [-webkit-overflow-scrolling:touch] ${isViolet ? "border-violet-200" : isAmber ? "border-amber-200" : "border-slate-200"}`}>
+        <table className={`w-full table-fixed border-collapse text-sm ${isViolet || isAmber ? "min-w-[1120px]" : "min-w-[1320px]"}`}>
           <colgroup>
             <col style={{ width: 40 }} />
             <col style={{ width: 56 }} />
@@ -361,7 +377,7 @@ export default function L1LinkProductsTable({
                             <li key={`${p.item_code}-${i}`}>
                               <button
                                 type="button"
-                                className="w-full px-2 py-2 text-left hover:bg-sky-50"
+                                className={`w-full px-2 py-2 text-left ${isAmber ? "hover:bg-amber-50" : "hover:bg-sky-50"}`}
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => {
                                   handleChange(idx, "productCode", p.item_code);
@@ -450,7 +466,7 @@ export default function L1LinkProductsTable({
                 </tr>
               );
             })}
-            <tr className={`border-t-2 text-xs font-semibold ${isViolet ? "border-violet-200 bg-violet-50 text-violet-950" : "border-slate-300 bg-slate-100 text-slate-800"}`}>
+            <tr className={`border-t-2 text-xs font-semibold ${isViolet ? "border-violet-200 bg-violet-50 text-violet-950" : isAmber ? "border-amber-200 bg-amber-50 text-slate-900" : "border-slate-300 bg-slate-100 text-slate-800"}`}>
               <td className={`${tableCellClass} text-right`} colSpan={6}>
                 Total
               </td>
@@ -462,16 +478,16 @@ export default function L1LinkProductsTable({
             </tr>
           </tbody>
         </table>
-        <p className={`border-t px-3 py-2 text-right text-xs font-semibold ${isViolet ? "border-violet-100 bg-violet-50/70 text-violet-950" : "border-slate-200 bg-slate-50 text-slate-800"}`}>
+        <p className={`border-t px-3 py-2 text-right text-xs font-semibold ${isViolet ? "border-violet-100 bg-violet-50/70 text-violet-950" : isAmber ? "border-amber-100 bg-amber-50/70 text-slate-900" : "border-slate-200 bg-slate-50 text-slate-800"}`}>
           Grand total (incl. GST):{" "}
           <span className="tabular-nums text-slate-900">₹{formatMoney(grandTotal)}</span>
         </p>
       </div>
-      {readOnly ? null : (
+      {readOnly || isAmber ? null : (
         <button
           type="button"
           onClick={addRow}
-          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition ${isViolet ? "bg-gradient-to-r from-violet-600 to-indigo-700 hover:from-violet-700 hover:to-indigo-800" : "bg-emerald-600 hover:bg-emerald-700"}`}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition ${isViolet ? "bg-gradient-to-r from-violet-600 to-indigo-700 hover:from-violet-700 hover:to-indigo-800" : isAmber ? "bg-amber-500 hover:bg-amber-600" : "bg-emerald-600 hover:bg-emerald-700"}`}
         >
           + Add product
         </button>

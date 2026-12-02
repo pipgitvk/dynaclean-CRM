@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink, Loader2, Pencil, Save, Trash2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import L1LinkProductsTable, { emptyL1ProductLine } from "@/components/gem-crm/L1LinkProductsTable";
-import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import GemBidSearchField, { gemOrderIdFromBid } from "@/components/gem-crm/GemBidSearchField";
 import {
   DIRECT_L1_CALL_STATUSES,
@@ -21,7 +21,7 @@ function formatInr(value) {
 }
 
 function clientNameFromCustomer(customer) {
-  const built = String(customer?.customer_name || "").trim();
+  const built = String(customer?.person_name || customer?.customer_name || "").trim();
   if (built) return built;
   return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
 }
@@ -39,6 +39,7 @@ export default function GemDirectL1DetailPage() {
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [customerId, setCustomerId] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -57,6 +58,20 @@ export default function GemDirectL1DetailPage() {
         product_lines: product_lines.length ? product_lines : [emptyL1ProductLine()],
       });
       setCustomerId(data.customer_id ? String(data.customer_id) : "");
+      setSelectedCustomer(
+        data.gem_customer_id
+          ? {
+              gem_customer_id: data.gem_customer_id,
+              customer_code:
+                data.gem_customer_code ||
+                `GEM-${String(data.gem_customer_id).padStart(3, "0")}`,
+              company_name: data.gem_customer_company_name || data.dept_company || "",
+              person_name: data.gem_customer_person_name || data.dept_client_name || "",
+              contact: data.gem_customer_contact || data.dept_contact || "",
+              email: data.gem_customer_email || data.dept_email || "",
+            }
+          : null,
+      );
       setDocuments(json.data.documents || []);
     } catch (e) {
       toast.error(e.message || "Failed to load");
@@ -76,20 +91,27 @@ export default function GemDirectL1DetailPage() {
 
   const applyDepartmentFromCustomer = (customer) => {
     if (!customer) return;
-    const id = String(customer.customer_id ?? "").trim();
-    setCustomerId(id);
+    const id = String(customer.gem_customer_id ?? "").trim();
+    setSelectedCustomer(customer);
+    setCustomerId("");
     setRow((r) =>
       r
         ? {
             ...r,
-            customer_id: id ? parseInt(id, 10) : null,
-            dept_company: String(customer.company || "").trim(),
+            customer_id: null,
+            gem_customer_id: id ? parseInt(id, 10) : null,
+            dept_company: String(customer.company_name || "").trim(),
             dept_client_name: clientNameFromCustomer(customer),
-            dept_contact: String(customer.phone || "").trim(),
+            dept_contact: String(customer.contact || "").trim(),
             dept_email: String(customer.email || "").trim(),
           }
         : r,
     );
+  };
+
+  const clearDepartmentCustomer = () => {
+    setSelectedCustomer(null);
+    setRow((r) => (r ? { ...r, gem_customer_id: null } : r));
   };
 
   const deleteRecord = async () => {
@@ -132,7 +154,8 @@ export default function GemDirectL1DetailPage() {
           dept_client_name: row.dept_client_name,
           dept_contact: row.dept_contact,
           dept_email: row.dept_email,
-          customer_id: customerId.trim() || null,
+          customer_id: row.gem_customer_id ? null : customerId.trim() || null,
+          gem_customer_id: row.gem_customer_id || null,
           product_lines: (row.product_lines || []).filter((l) =>
             String(l.productCode || "").trim(),
           ),
@@ -297,7 +320,15 @@ export default function GemDirectL1DetailPage() {
             Department (Company name)
           </p>
           {viewOnly ? (
-            row.customer_id ? (
+            row.gem_customer_id ? (
+              <p className="mb-4 text-sm">
+                <span className="font-medium text-slate-600">GEM Customer: </span>
+                <span className="font-semibold text-amber-700">
+                  {row.gem_customer_code ||
+                    `GEM-${String(row.gem_customer_id).padStart(3, "0")}`}
+                </span>
+              </p>
+            ) : row.customer_id ? (
               <p className="mb-4 text-sm">
                 <span className="font-medium text-slate-600">Customer ID: </span>
                 <Link
@@ -310,17 +341,22 @@ export default function GemDirectL1DetailPage() {
             ) : null
           ) : (
             <div className="mb-4">
-              <CustomerIdSearchField
-                label="Customer ID (GEM ID)"
-                customerId={customerId}
-                placeholder="Search by ID, name, company, phone… or type ID manually"
-                onCustomerIdChange={(id) => {
-                  setCustomerId(id);
-                  if (!id) {
-                    setRow((r) => (r ? { ...r, customer_id: null } : r));
-                  }
-                }}
-                onCustomerSelect={applyDepartmentFromCustomer}
+              {row.customer_id && !row.gem_customer_id ? (
+                <p className="mb-2 text-xs text-slate-500">
+                  Existing legacy customer #{row.customer_id} remains linked unless you select a GEM customer.
+                </p>
+              ) : null}
+              <GemCustomerSearchSelect
+                label="GEM Customer"
+                selected={selectedCustomer}
+                placeholder="Search GEM ID, company, person or contact…"
+                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                iconClassName="text-amber-500"
+                labelClassName="mb-1.5 block text-xs font-bold text-slate-700"
+                suggestionClassName="hover:bg-amber-50"
+                hint="Selecting a GEM customer fills company, client, contact and mail details."
+                onSelect={applyDepartmentFromCustomer}
+                onClear={clearDepartmentCustomer}
               />
             </div>
           )}

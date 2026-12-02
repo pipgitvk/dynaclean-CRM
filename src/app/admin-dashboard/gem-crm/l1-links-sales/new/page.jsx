@@ -157,18 +157,18 @@ export default function NewGemL1LinkPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-violet-50 via-white to-indigo-50 px-2 py-4 sm:px-5 sm:py-6">
-      <div className="mx-auto w-full max-w-[96rem] space-y-5">
+    <div className="min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6">
+      <div className="mx-auto w-full max-w-[96rem] space-y-4">
       <button
         type="button"
         onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales")}
-        className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-violet-700 transition hover:bg-violet-100/70 hover:text-violet-900"
+        className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-amber-700 transition hover:bg-amber-100/70 hover:text-amber-900"
       >
         <ArrowLeft className="h-4 w-4" /> Back to List
       </button>
 
-      <header className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/70 px-3 py-3 shadow-sm backdrop-blur sm:px-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-700 text-white shadow-lg shadow-violet-200">
+      <header className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm sm:px-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-200">
           <ShoppingCart className="h-6 w-6" />
         </div>
         <div className="min-w-0">
@@ -182,10 +182,10 @@ export default function NewGemL1LinkPage() {
       </header>
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <section className="space-y-4 rounded-2xl border border-violet-100 bg-white/90 p-4 shadow-[0_8px_30px_-18px_rgba(91,33,182,0.3)] sm:p-5">
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <SectionHeading icon={ClipboardList} title="Order & Customer" />
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-3">
+            <div className="rounded-xl border border-slate-200 p-3">
               <GemBidSearchField
                 bidId={linkedBidId}
                 gemBidNo={linkedGemBidNo}
@@ -194,8 +194,8 @@ export default function NewGemL1LinkPage() {
                 onGemOrderIdChange={(v) => setGemOrderId(v || "")}
                 className="w-full max-w-none"
                 labelClassName="mb-1 block text-xs font-bold text-slate-700"
-                inputClassName="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-                suggestionClassName="hover:bg-violet-50"
+                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                suggestionClassName="hover:bg-amber-50"
                 onBidSelect={(bid) => {
                   if (!bid) {
                     setLinkedBidId("");
@@ -230,15 +230,15 @@ export default function NewGemL1LinkPage() {
                 }}
               />
             </div>
-            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-3">
+            <div className="rounded-xl border border-slate-200 p-3">
               <GemCustomerSearchSelect
                 label="GEM Customer"
                 required
                 selected={selectedCustomer}
                 labelClassName="mb-1 block text-xs font-bold text-slate-700"
-                inputClassName="w-full rounded-lg border border-violet-200 bg-white py-2 pl-9 pr-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-                iconClassName="text-violet-500"
-                suggestionClassName="hover:bg-violet-50"
+                inputClassName="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                iconClassName="text-amber-500"
+                suggestionClassName="hover:bg-amber-50"
                 hint="Search by GEM ID, company or contact, or choose a bid above to auto-fill."
                 onSelect={applyCustomer}
                 onClear={clearCustomer}
@@ -249,11 +249,11 @@ export default function NewGemL1LinkPage() {
           <L1CustomerSummaryCard
             customer={selectedCustomer}
             companyName={form.company_name}
-            variant="violet"
+            variant="amber"
           />
 
-          <div className="grid gap-4 border-t border-violet-100 pt-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+          <div className="grid gap-4 border-t border-slate-200 pt-4 lg:grid-cols-3">
+            <div>
               <Field
                 label="Created Date"
                 name="created_date"
@@ -263,19 +263,29 @@ export default function NewGemL1LinkPage() {
                 icon={CalendarDays}
               />
             </div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+            <div>
               <SalesExecutiveSelect
                 value={form.sales_executive}
                 onChange={(v) => setForm((f) => ({ ...f, sales_executive: v }))}
               />
             </div>
+            <div>
+              <Field
+                label="GEM Executive"
+                name="gem_executive"
+                value={form.gem_executive}
+                readOnly
+                icon={UserRound}
+              />
+              <p className="mt-1.5 text-xs text-slate-500">Set from the signed-in user.</p>
+            </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-violet-100 bg-white/90 p-4 shadow-[0_8px_30px_-18px_rgba(91,33,182,0.3)] sm:p-5">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <L1LinkProductsTable
             items={form.product_lines}
-            variant="violet"
+            variant="amber"
             setItems={(next) =>
               setForm((f) => ({
                 ...f,
@@ -291,10 +301,10 @@ export default function NewGemL1LinkPage() {
           />
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-violet-100 bg-white/90 p-4 shadow-[0_8px_30px_-18px_rgba(91,33,182,0.3)] sm:p-5">
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <SectionHeading icon={BadgeIndianRupee} title="L1 Details" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
               <Field
                 label="Order Value (L1 Amount)"
                 name="l1_order_value"
@@ -308,7 +318,7 @@ export default function NewGemL1LinkPage() {
                 Auto-calculated from product totals, including GST.
               </p>
             </div>
-            <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-3">
+            <div>
               <Field
                 label="L1 Link URL"
                 name="l1_link_url"
@@ -318,19 +328,7 @@ export default function NewGemL1LinkPage() {
                 icon={Link2}
               />
             </div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-              <Field
-                label="GEM Executive"
-                name="gem_executive"
-                value={form.gem_executive}
-                readOnly
-                icon={UserRound}
-              />
-              <p className="mt-1.5 text-xs text-slate-500">
-                Set from the signed-in user.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-3">
               <FormSelect
                 label="Status"
                 name="status"
@@ -355,7 +353,7 @@ export default function NewGemL1LinkPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-w-44 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-700 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-violet-200 transition hover:-translate-y-0.5 hover:from-violet-700 hover:to-indigo-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-w-44 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3 text-sm font-bold text-white shadow-md shadow-amber-200 transition hover:-translate-y-0.5 hover:from-amber-600 hover:to-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
             {saving ? "Saving..." : "Create Sales L1"}
@@ -369,11 +367,11 @@ export default function NewGemL1LinkPage() {
 
 function SectionHeading({ icon: Icon, title }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+    <div className="flex items-center gap-2.5 rounded-xl border border-amber-100 bg-[#fffbea] px-3 py-2.5">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
         <Icon className="h-4 w-4" />
       </span>
-      <h2 className="text-sm font-bold text-slate-900 sm:text-base">{title}</h2>
+      <h2 className="text-sm font-bold text-slate-800 sm:text-base">{title}</h2>
     </div>
   );
 }
@@ -382,13 +380,13 @@ function Field({ label, readOnly, className = "", icon: Icon, ...props }) {
   return (
     <div>
       <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
-        {Icon ? <Icon className="h-3.5 w-3.5 text-violet-600" /> : null}
+        {Icon ? <Icon className="h-3.5 w-3.5 text-amber-600" /> : null}
         {label}
       </label>
       <input
         readOnly={readOnly}
         {...props}
-        className={`w-full rounded-lg border border-violet-100 px-3 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100 ${
+        className={`w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 ${
           readOnly
             ? "cursor-default bg-white text-slate-700"
             : "bg-white text-slate-900"
@@ -406,7 +404,7 @@ function FormSelect({ label, name, value, onChange, options, labels }) {
         name={name}
         value={value}
         onChange={onChange}
-        className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
       >
         {options.map((opt, i) => (
           <option key={opt || "empty"} value={opt}>

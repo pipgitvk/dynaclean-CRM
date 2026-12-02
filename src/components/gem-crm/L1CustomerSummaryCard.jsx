@@ -40,11 +40,15 @@ export default function L1CustomerSummaryCard({
         className={`rounded-xl border border-dashed px-4 py-3 text-sm ${
           variant === "violet"
             ? "border-violet-200 bg-violet-50/70 text-violet-700"
-            : "border-slate-200 bg-slate-50 text-slate-500"
+            : variant === "amber"
+              ? "border-amber-200 bg-amber-50/70 text-amber-800"
+              : "border-slate-200 bg-slate-50 text-slate-500"
         } ${className}`}
       >
         {variant === "violet"
           ? "Select a GEM customer to see the ID, name, phone and company."
+          : variant === "amber"
+            ? "Select a GEM customer to display their details."
           : "Select a customer to see ID, name, phone and company."}
       </div>
     );
@@ -67,8 +71,15 @@ export default function L1CustomerSummaryCard({
   const cardTheme =
     variant === "violet"
       ? "border-violet-100 bg-gradient-to-r from-violet-50 via-white to-indigo-50"
-      : "border-sky-100 bg-sky-50/80";
-  const headingTheme = variant === "violet" ? "text-violet-800" : "text-sky-800";
+      : variant === "amber"
+        ? "border-amber-100 bg-amber-50/60"
+        : "border-sky-100 bg-sky-50/80";
+  const headingTheme =
+    variant === "violet"
+      ? "text-violet-800"
+      : variant === "amber"
+        ? "text-amber-800"
+        : "text-sky-800";
 
   return (
     <div
@@ -88,7 +99,9 @@ export default function L1CustomerSummaryCard({
       {profileId ? (
         <Link
           href={`/admin-dashboard/view-customer/${profileId}`}
-          className="mt-3 inline-block text-sm font-medium text-violet-700 hover:underline"
+          className={`mt-3 inline-block text-sm font-medium hover:underline ${
+            variant === "amber" ? "text-amber-700" : "text-violet-700"
+          }`}
         >
           View customer profile
         </Link>

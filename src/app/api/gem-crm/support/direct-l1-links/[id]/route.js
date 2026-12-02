@@ -3,12 +3,21 @@ import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
 import { ensureGemPaymentFollowupsTables } from "@/lib/gemPaymentFollowups";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   DIRECT_L1_CALL_STATUSES,
   DIRECT_L1_STATUSES,
   ensureGemDirectL1LinksTables,
 } from "@/lib/gemDirectL1Links";
 import { parseProductLines, serializeProductLines } from "@/lib/gemSalesL1Links";
+
+const GEM_CUSTOMER_SELECT = `
+  gc.company_name AS gem_customer_company_name,
+  gc.person_name AS gem_customer_person_name,
+  gc.contact AS gem_customer_contact,
+  gc.email AS gem_customer_email,
+  CASE WHEN gc.gem_customer_id IS NOT NULL
+    THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductLines(row) {
   if (!row) return row;
@@ -17,7 +26,13 @@ function withProductLines(row) {
 }
 
 async function loadRow(conn, id) {
-  const [rows] = await conn.execute(`SELECT * FROM gem_direct_l1_links WHERE id = ? LIMIT 1`, [id]);
+  const [rows] = await conn.execute(
+    `SELECT l.*, ${GEM_CUSTOMER_SELECT}
+     FROM gem_direct_l1_links l
+     LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id
+     WHERE l.id = ? LIMIT 1`,
+    [id],
+  );
   return rows[0] || null;
 }
 
@@ -35,6 +50,7 @@ export async function GET(_req, { params }) {
 
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const row = await loadRow(conn, id);
     if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -76,6 +92,7 @@ export async function PATCH(req, { params }) {
     const body = await req.json();
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const existing = await loadRow(conn, id);
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -104,6 +121,26 @@ export async function PATCH(req, { params }) {
           return NextResponse.json({ error: "Invalid customer_id" }, { status: 400 });
         }
         assign("customer_id", customer_id);
+      }
+    }
+    if (body.gem_customer_id !== undefined) {
+      const raw = body.gem_customer_id;
+      if (raw == null || String(raw).trim() === "") {
+        assign("gem_customer_id", null);
+      } else {
+        const gem_customer_id = parseInt(String(raw).trim(), 10);
+        if (!gem_customer_id || Number.isNaN(gem_customer_id)) {
+          return NextResponse.json({ error: "Invalid gem_customer_id" }, { status: 400 });
+        }
+        const [customerRows] = await conn.execute(
+          `SELECT gem_customer_id FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
+          [gem_customer_id],
+        );
+        if (!customerRows.length) {
+          return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
+        }
+        assign("gem_customer_id", gem_customer_id);
+        assign("customer_id", null);
       }
     }
     if (
@@ -224,6 +261,7 @@ export async function DELETE(_req, { params }) {
 
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
     await ensureGemPaymentFollowupsTables(conn);
 
     const existing = await loadRow(conn, id);

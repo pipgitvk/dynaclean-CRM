@@ -41,6 +41,7 @@ export async function ensureGemDirectL1LinksTables(conn) {
       dept_contact VARCHAR(255) NULL,
       dept_email VARCHAR(255) NULL,
       customer_id INT NULL,
+      gem_customer_id INT NULL,
       product_model TEXT NULL,
       order_value DECIMAL(15, 2) NULL DEFAULT 0,
       l1_link_url TEXT NULL,
@@ -67,7 +68,13 @@ export async function ensureGemDirectL1LinksTables(conn) {
       `ALTER TABLE gem_direct_l1_links ADD COLUMN IF NOT EXISTS customer_id INT NULL`,
     );
     await conn.execute(
+      `ALTER TABLE gem_direct_l1_links ADD COLUMN IF NOT EXISTS gem_customer_id INT NULL`,
+    );
+    await conn.execute(
       `ALTER TABLE gem_direct_l1_links ADD INDEX IF NOT EXISTS idx_gem_direct_l1_customer (customer_id)`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_direct_l1_links ADD INDEX IF NOT EXISTS idx_gem_direct_l1_gem_customer (gem_customer_id)`,
     );
     await conn.execute(`ALTER TABLE gem_direct_l1_links ADD COLUMN IF NOT EXISTS bid_id INT NULL`);
     await conn.execute(
