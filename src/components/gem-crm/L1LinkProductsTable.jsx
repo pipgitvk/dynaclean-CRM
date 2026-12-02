@@ -304,8 +304,6 @@ export default function L1LinkProductsTable({
               const enteredPrice = parseFloat(item.price);
               const hasEnteredPrice =
                 Number.isFinite(enteredPrice) && enteredPrice > 0;
-              const gemRef = parseFloat(item.gem_price) || 0;
-              const lastNeg = parseFloat(item.gem_last_negotiation_price) || 0;
               const floor = minL1UnitPrice(item);
               return (
                 <tr key={idx} className="border-t border-slate-200 hover:bg-slate-50/60">
@@ -402,53 +400,6 @@ export default function L1LinkProductsTable({
                       className={`${inputClass} text-right font-medium tabular-nums placeholder:font-normal placeholder:text-slate-400`}
                       title={priceFieldTitle(item)}
                     />
-                    {(gemRef > 0 || lastNeg > 0) && (
-                      <p className="mt-1 space-y-0.5 text-[10px] leading-snug text-slate-500">
-                        {gemRef > 0 ? (
-                          <span className="block">
-                            GEM: ₹{formatMoney(gemRef)}
-                          </span>
-                        ) : null}
-                        {lastNeg > 0 ? (
-                          <span className="block">
-                            Last neg.: ₹{formatMoney(lastNeg)}
-                            {floor === lastNeg ? " (minimum)" : ""}
-                          </span>
-                        ) : null}
-                      </p>
-                    )}
-                    {!readOnly && (gemRef > 0 || lastNeg > 0) ? (
-                      <div className="mt-1 flex flex-col gap-0.5">
-                        {gemRef > 0 ? (
-                          <button
-                            type="button"
-                            className="text-left text-xs font-medium text-sky-700 hover:text-sky-900 hover:underline"
-                            onClick={() =>
-                              handleChange(
-                                idx,
-                                "price",
-                                String(
-                                  floor > 0 && gemRef < floor ? floor : gemRef,
-                                ),
-                              )
-                            }
-                          >
-                            Use GEM ₹{formatMoney(gemRef)}
-                          </button>
-                        ) : null}
-                        {lastNeg > 0 ? (
-                          <button
-                            type="button"
-                            className="text-left text-xs font-medium text-violet-700 hover:text-violet-900 hover:underline"
-                            onClick={() =>
-                              handleChange(idx, "price", String(lastNeg))
-                            }
-                          >
-                            Use last neg. ₹{formatMoney(lastNeg)}
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
                   </td>
                   <td className={cellClass}>
                     <input

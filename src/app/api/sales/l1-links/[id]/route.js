@@ -2,11 +2,23 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSalesRole } from "@/lib/isSalesRole";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   ensureGemSalesL1LinksTables,
   parseProductLines,
   salesExecutiveMatches,
 } from "@/lib/gemSalesL1Links";
+
+/** GEM customers first, legacy `customers` as fallback. */
+const CUSTOMER_JOINS = `
+  LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id
+  LEFT JOIN customers c ON c.customer_id = l.customer_id`;
+
+const CUSTOMER_SELECT = `
+  COALESCE(gc.company_name, c.company) AS customer_company,
+  COALESCE(gc.contact, c.phone) AS customer_phone,
+  COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductModels(row) {
   if (!row) return row;
@@ -20,12 +32,9 @@ function withProductModels(row) {
 
 async function loadRow(conn, id) {
   const [rows] = await conn.execute(
-    `SELECT l.*,
-      c.company AS customer_company,
-      c.phone AS customer_phone,
-      TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+    `SELECT l.*, ${CUSTOMER_SELECT}
      FROM gem_sales_l1_links l
-     LEFT JOIN customers c ON c.customer_id = l.customer_id
+     ${CUSTOMER_JOINS}
      WHERE l.id = ? LIMIT 1`,
     [id],
   );
@@ -47,6 +56,7 @@ export async function GET(_req, { params }) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const row = await loadRow(conn, id);
     if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });

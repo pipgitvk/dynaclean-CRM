@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Eye, Loader2, Pencil, Trash2, Upload } from "lucide-react";
-import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import SalesExecutiveSelect from "@/components/gem-crm/SalesExecutiveSelect";
 import L1LinkProductsTable, { emptyL1ProductLine } from "@/components/gem-crm/L1LinkProductsTable";
 import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
@@ -35,7 +35,7 @@ export default function GemL1LinkDetailPage() {
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [customerId, setCustomerId] = useState("");
-  const [customerPreview, setCustomerPreview] = useState(null);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -53,15 +53,18 @@ export default function GemL1LinkDetailPage() {
         ...data,
         product_lines: product_lines.length ? product_lines : [emptyL1ProductLine()],
       });
-      setCustomerId(json.data.customer_id ? String(json.data.customer_id) : "");
-      setCustomerPreview({
-        customer_id: json.data.customer_id,
-        first_name: "",
-        last_name: "",
-        customer_contact_name: json.data.customer_contact_name,
-        phone: json.data.customer_phone,
-        company: json.data.customer_company || json.data.company_name,
-      });
+      setCustomerId(data.gem_customer_id ? String(data.gem_customer_id) : "");
+      setSelectedCustomer(
+        data.gem_customer_id
+          ? {
+              gem_customer_id: data.gem_customer_id,
+              customer_code: data.gem_customer_code,
+              person_name: data.customer_contact_name,
+              contact: data.customer_phone,
+              company_name: data.customer_company || data.company_name,
+            }
+          : null,
+      );
       setDocuments(json.data.documents || []);
     } catch (e) {
       toast.error(e.message || "Failed to load");
@@ -74,32 +77,6 @@ export default function GemL1LinkDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    const id = String(customerId || "").trim();
-    if (!id || !/^\d+$/.test(id)) {
-      setCustomerPreview(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/customer-by-id", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ customer_id: id }),
-        });
-        const data = await res.json();
-        if (cancelled || !data.success) return;
-        setCustomerPreview(data.customer);
-      } catch {
-        /* keep join data from row */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [customerId]);
 
   const updateField = (name, value) => {
     setRow((r) => (r ? { ...r, [name]: value } : r));
@@ -141,7 +118,7 @@ export default function GemL1LinkDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           created_date: row.created_date,
-          customer_id: customerId ? parseInt(customerId, 10) : row.customer_id,
+          gem_customer_id: customerId ? parseInt(customerId, 10) : row.gem_customer_id,
           sales_executive: row.sales_executive,
           product_lines: (row.product_lines || []).filter((l) =>
             String(l.productCode || "").trim(),
@@ -261,21 +238,25 @@ export default function GemL1LinkDetailPage() {
         ) : null}
         <div className="mb-4 space-y-4">
           {isViewMode ? null : (
-            <CustomerIdSearchField
-              label="Customer"
+            <GemCustomerSearchSelect
+              label="GEM Customer"
               required
-              customerId={customerId}
-              onCustomerIdChange={setCustomerId}
-              onCustomerSelect={(c) => {
-                setCustomerId(String(c.customer_id));
-                setCustomerPreview(c);
-                updateField("company_name", String(c.company || "").trim());
+              selected={selectedCustomer}
+              hint="Search and pick an existing GEM customer."
+              onSelect={(c) => {
+                setCustomerId(String(c.gem_customer_id ?? ""));
+                setSelectedCustomer(c);
+                updateField("company_name", String(c.company_name || "").trim());
+              }}
+              onClear={() => {
+                setCustomerId("");
+                setSelectedCustomer(null);
+                updateField("company_name", "");
               }}
             />
           )}
           <L1CustomerSummaryCard
-            customerId={customerId || row.customer_id}
-            customer={customerPreview}
+            customer={selectedCustomer}
             companyName={row.company_name || row.customer_company}
           />
           <GemBidSearchField
@@ -312,7 +293,6 @@ export default function GemL1LinkDetailPage() {
           row={row}
           updateField={updateField}
           onSalesExecutiveChange={(v) => updateField("sales_executive", v)}
-          customerId={customerId || row.customer_id}
           viewOnly={isViewMode}
           onProductLinesChange={(product_lines) =>
             setRow((r) => (r ? { ...r, product_lines } : r))
@@ -395,7 +375,6 @@ function DetailFormGrid({
   row,
   updateField,
   onSalesExecutiveChange,
-  customerId,
   viewOnly,
   onProductLinesChange,
 }) {
@@ -469,7 +448,6 @@ function DetailFormGrid({
               typeof next === "function" ? next(prev) : Array.isArray(next) ? next : [];
             onProductLinesChange?.(product_lines);
           }}
-          customerId={customerId ? String(customerId) : undefined}
           onTotalsChange={(totals) => {
             if (viewOnly) return;
             if (totals.grandTotal > 0) {

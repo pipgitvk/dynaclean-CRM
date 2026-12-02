@@ -43,14 +43,17 @@ export default function SalesL1LinkViewPage() {
         followups: data.followups || [],
         documents: data.documents || [],
       });
-      setCustomerPreview({
-        customer_id: data.customer_id,
-        first_name: "",
-        last_name: "",
-        customer_contact_name: data.customer_contact_name,
-        phone: data.customer_phone,
-        company: data.customer_company || data.company_name,
-      });
+      setCustomerPreview(
+        data.gem_customer_id
+          ? {
+              gem_customer_id: data.gem_customer_id,
+              customer_code: data.gem_customer_code,
+              person_name: data.customer_contact_name,
+              contact: data.customer_phone,
+              company_name: data.customer_company || data.company_name,
+            }
+          : null,
+      );
     } catch (e) {
       toast.error(e.message || "Failed to load");
       setRow(null);
@@ -107,7 +110,6 @@ export default function SalesL1LinkViewPage() {
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
         <L1CustomerSummaryCard
-          customerId={row.customer_id}
           customer={customerPreview}
           companyName={row.company_name || row.customer_company}
         />

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   ensureGemSalesL1LinksTables,
   formatL1LinkCode,
@@ -10,6 +11,18 @@ import {
   parseProductLines,
   serializeProductLines,
 } from "@/lib/gemSalesL1Links";
+
+/** GEM customers first, legacy `customers` as fallback. */
+const CUSTOMER_JOINS = `
+  LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id
+  LEFT JOIN customers c ON c.customer_id = l.customer_id`;
+
+const CUSTOMER_SELECT = `
+  COALESCE(gc.company_name, c.company) AS customer_company,
+  COALESCE(gc.contact, c.phone) AS customer_phone,
+  COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
+
 
 function withProductModels(row) {
   if (!row) return row;
@@ -39,6 +52,7 @@ export async function GET(req) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const conditions = [];
     const params = [];
@@ -48,31 +62,31 @@ export async function GET(req) {
     }
     const customerId = searchParams.get("customer_id");
     if (customerId && /^\d+$/.test(String(customerId).trim())) {
-      conditions.push("l.customer_id = ?");
-      params.push(parseInt(customerId, 10));
+      conditions.push("(l.customer_id = ? OR l.gem_customer_id = ?)");
+      params.push(parseInt(customerId, 10), parseInt(customerId, 10));
     }
     if (search) {
       conditions.push(
-        `(l.l1_link_id LIKE ? OR l.company_name LIKE ? OR l.sales_executive LIKE ? OR l.product_model LIKE ? OR CAST(l.customer_id AS CHAR) LIKE ?)`,
+        `(l.l1_link_id LIKE ? OR l.company_name LIKE ? OR l.sales_executive LIKE ? OR l.product_model LIKE ?
+          OR CAST(l.customer_id AS CHAR) LIKE ?
+          OR gc.company_name LIKE ? OR gc.person_name LIKE ? OR gc.contact LIKE ?
+          OR CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) LIKE ?)`,
       );
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
     const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS total FROM gem_sales_l1_links l ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM gem_sales_l1_links l ${CUSTOMER_JOINS} ${whereClause}`,
       params,
     );
     const total = Number(countRows[0]?.total) || 0;
 
     const [rows] = await conn.execute(
-      `SELECT l.*,
-        c.company AS customer_company,
-        c.phone AS customer_phone,
-        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+      `SELECT l.*, ${CUSTOMER_SELECT}
        FROM gem_sales_l1_links l
-       LEFT JOIN customers c ON c.customer_id = l.customer_id
+       ${CUSTOMER_JOINS}
        ${whereClause}
        ORDER BY l.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -118,14 +132,14 @@ export async function POST(req) {
     }
 
     const body = await req.json();
-    const customer_id_raw = body.customer_id;
-    const customer_id =
-      customer_id_raw != null && String(customer_id_raw).trim() !== ""
-        ? parseInt(String(customer_id_raw).trim(), 10)
+    const gemCustomerIdRaw = body.gem_customer_id;
+    const gem_customer_id =
+      gemCustomerIdRaw != null && String(gemCustomerIdRaw).trim() !== ""
+        ? parseInt(String(gemCustomerIdRaw).trim(), 10)
         : null;
 
-    if (!customer_id || Number.isNaN(customer_id)) {
-      return NextResponse.json({ error: "Customer ID is required" }, { status: 400 });
+    if (!gem_customer_id || Number.isNaN(gem_customer_id)) {
+      return NextResponse.json({ error: "GEM customer is required" }, { status: 400 });
     }
 
     let sales_executive = String(body.sales_executive || "").trim();
@@ -156,6 +170,7 @@ export async function POST(req) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     if (bid_id) {
       const [bidRows] = await conn.execute(
@@ -178,18 +193,17 @@ export async function POST(req) {
     }
 
     const [custRows] = await conn.execute(
-      `SELECT customer_id, company, lead_source, TRIM(COALESCE(assigned_to, '')) AS assigned_to
-       FROM customers WHERE customer_id = ? LIMIT 1`,
-      [customer_id],
+      `SELECT gem_customer_id, company_name
+       FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
+      [gem_customer_id],
     );
     if (!custRows.length) {
-      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+      return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
     }
-    const customer = custRows[0];
-    const company_name = String(customer.company || "").trim();
+    const company_name = String(custRows[0].company_name || "").trim();
     if (!company_name) {
       return NextResponse.json(
-        { error: "Selected customer has no company name in the customer master" },
+        { error: "Selected GEM customer has no company name" },
         { status: 400 },
       );
     }
@@ -199,7 +213,7 @@ export async function POST(req) {
       `INSERT INTO gem_sales_l1_links (
         l1_link_id, created_date, company_name, sales_executive, product_model,
         l1_order_value, l1_link_url, status, call_status, last_followup_note,
-        gem_executive, customer_id, bid_id, gem_bid_no, gem_order_id, created_by
+        gem_executive, gem_customer_id, bid_id, gem_bid_no, gem_order_id, created_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tempCode,
@@ -213,7 +227,7 @@ export async function POST(req) {
         call_status,
         last_followup_note,
         gem_executive || null,
-        customer_id,
+        gem_customer_id,
         bid_id,
         gem_bid_no,
         gem_order_id,

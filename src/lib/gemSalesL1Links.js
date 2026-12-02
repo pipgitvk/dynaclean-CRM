@@ -127,6 +127,7 @@ export async function ensureGemSalesL1LinksTables(conn) {
       last_followup_note TEXT NULL,
       gem_executive VARCHAR(255) NULL,
       customer_id INT NULL,
+      gem_customer_id INT NULL,
       bid_id INT NULL,
       gem_bid_no VARCHAR(255) NULL,
       gem_order_id VARCHAR(128) NULL,
@@ -137,7 +138,8 @@ export async function ensureGemSalesL1LinksTables(conn) {
       UNIQUE KEY uq_gem_sales_l1_link_id (l1_link_id),
       KEY idx_gem_sales_l1_status (status),
       KEY idx_gem_sales_l1_created_date (created_date),
-      KEY idx_gem_sales_l1_customer (customer_id)
+      KEY idx_gem_sales_l1_customer (customer_id),
+      KEY idx_gem_sales_l1_gem_customer (gem_customer_id)
     )
   `);
 
@@ -164,6 +166,12 @@ export async function ensureGemSalesL1LinksTables(conn) {
     );
     await conn.execute(
       `ALTER TABLE gem_sales_l1_links ADD INDEX IF NOT EXISTS idx_gem_sales_l1_customer (customer_id)`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_sales_l1_links ADD COLUMN IF NOT EXISTS gem_customer_id INT NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_sales_l1_links ADD INDEX IF NOT EXISTS idx_gem_sales_l1_gem_customer (gem_customer_id)`,
     );
     await conn.execute(`ALTER TABLE gem_sales_l1_links ADD COLUMN IF NOT EXISTS bid_id INT NULL`);
     await conn.execute(

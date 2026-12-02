@@ -9,16 +9,31 @@ function customerDisplayName(customer) {
   return [customer.first_name, customer.last_name].filter(Boolean).join(" ").trim();
 }
 
+function gemCustomerCode(customer, gemCustomerId) {
+  const code = String(customer?.customer_code || "").trim();
+  if (code) return code;
+  const id = customer?.gem_customer_id ?? gemCustomerId;
+  return id != null && String(id).trim() !== ""
+    ? `GEM-${String(id).padStart(3, "0")}`
+    : "";
+}
+
 /**
  * Read-only buyer details for L1 link create / edit.
+ * Supports GEM customers (`gem_customers`) and legacy `customers`.
  */
 export default function L1CustomerSummaryCard({
   customerId,
+  gemCustomerId,
   customer,
   companyName,
   className = "",
 }) {
-  if (!customerId && !customer?.customer_id) {
+  const isGem = Boolean(
+    gemCustomerId || customer?.gem_customer_id != null || customer?.customer_code,
+  );
+
+  if (!customerId && !gemCustomerId && !customer) {
     return (
       <div
         className={`rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500 ${className}`}
@@ -28,18 +43,20 @@ export default function L1CustomerSummaryCard({
     );
   }
 
-  const id = customer?.customer_id ?? customerId;
-  const name = customerDisplayName(customer);
-  const phone = String(customer?.phone || "").trim();
+  const id = isGem ? gemCustomerCode(customer, gemCustomerId) : customer?.customer_id ?? customerId;
+  const name = isGem ? String(customer?.person_name || "").trim() : customerDisplayName(customer);
+  const phone = String((isGem ? customer?.contact : customer?.phone) || "").trim();
   const company =
-    String(companyName || customer?.company || "").trim() || "—";
+    String(companyName || (isGem ? customer?.company_name : customer?.company) || "").trim() || "—";
 
   const fields = [
-    { label: "Customer ID", value: id ? `#${id}` : "—" },
+    { label: isGem ? "GEM Customer ID" : "Customer ID", value: id || "—" },
     { label: "Name", value: name || "—" },
     { label: "Phone", value: phone || "—" },
     { label: "Company", value: company },
   ];
+
+  const profileId = !isGem ? customer?.customer_id ?? customerId : null;
 
   return (
     <div
@@ -56,9 +73,9 @@ export default function L1CustomerSummaryCard({
           </div>
         ))}
       </dl>
-      {id ? (
+      {profileId ? (
         <Link
-          href={`/admin-dashboard/view-customer/${id}`}
+          href={`/admin-dashboard/view-customer/${profileId}`}
           className="mt-3 inline-block text-sm font-medium text-violet-700 hover:underline"
         >
           View customer profile
@@ -67,5 +84,3 @@ export default function L1CustomerSummaryCard({
     </div>
   );
 }
-
-export { customerDisplayName };

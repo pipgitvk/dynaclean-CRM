@@ -3,6 +3,7 @@ import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
 import { ensureGemPaymentFollowupsTables } from "@/lib/gemPaymentFollowups";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   ensureGemSalesL1LinksTables,
   L1_CALL_STATUSES,
@@ -10,6 +11,17 @@ import {
   parseProductLines,
   serializeProductLines,
 } from "@/lib/gemSalesL1Links";
+
+/** GEM customers first, legacy `customers` as fallback. */
+const CUSTOMER_JOINS = `
+  LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id
+  LEFT JOIN customers c ON c.customer_id = l.customer_id`;
+
+const CUSTOMER_SELECT = `
+  COALESCE(gc.company_name, c.company) AS customer_company,
+  COALESCE(gc.contact, c.phone) AS customer_phone,
+  COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductModels(row) {
   if (!row) return row;
@@ -23,12 +35,9 @@ function withProductModels(row) {
 
 async function loadRow(conn, id) {
   const [rows] = await conn.execute(
-    `SELECT l.*,
-      c.company AS customer_company,
-      c.phone AS customer_phone,
-      TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+    `SELECT l.*, ${CUSTOMER_SELECT}
      FROM gem_sales_l1_links l
-     LEFT JOIN customers c ON c.customer_id = l.customer_id
+     ${CUSTOMER_JOINS}
      WHERE l.id = ? LIMIT 1`,
     [id],
   );
@@ -50,6 +59,7 @@ export async function GET(_req, { params }) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const row = await loadRow(conn, id);
     if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -93,6 +103,7 @@ export async function PATCH(req, { params }) {
     const body = await req.json();
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const existing = await loadRow(conn, id);
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -121,33 +132,21 @@ export async function PATCH(req, { params }) {
     }
     if (body.l1_order_value != null) assign("l1_order_value", parseFloat(body.l1_order_value) || 0);
     if (body.l1_link_url != null) assign("l1_link_url", String(body.l1_link_url).trim());
-    if (body.customer_id != null) {
-      const customer_id = parseInt(String(body.customer_id).trim(), 10);
-      if (!customer_id || Number.isNaN(customer_id)) {
-        return NextResponse.json({ error: "Invalid customer_id" }, { status: 400 });
+    if (body.gem_customer_id != null) {
+      const gem_customer_id = parseInt(String(body.gem_customer_id).trim(), 10);
+      if (!gem_customer_id || Number.isNaN(gem_customer_id)) {
+        return NextResponse.json({ error: "Invalid gem_customer_id" }, { status: 400 });
       }
       const [custRows] = await conn.execute(
-        `SELECT customer_id, company FROM customers WHERE customer_id = ? LIMIT 1`,
-        [customer_id],
+        `SELECT gem_customer_id, company_name FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
+        [gem_customer_id],
       );
       if (!custRows.length) {
-        return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+        return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
       }
-      assign("customer_id", customer_id);
-    }
-
-    const syncCustomerId =
-      body.customer_id != null
-        ? parseInt(String(body.customer_id).trim(), 10)
-        : Number(existing.customer_id) || null;
-    if (syncCustomerId && !Number.isNaN(syncCustomerId)) {
-      const [syncRows] = await conn.execute(
-        `SELECT company FROM customers WHERE customer_id = ? LIMIT 1`,
-        [syncCustomerId],
-      );
-      if (syncRows.length) {
-        assign("company_name", String(syncRows[0].company || "").trim());
-      }
+      assign("gem_customer_id", gem_customer_id);
+      assign("customer_id", null);
+      assign("company_name", String(custRows[0].company_name || "").trim());
     }
 
     if (body.status != null) {
@@ -254,6 +253,7 @@ export async function DELETE(_req, { params }) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
     await ensureGemPaymentFollowupsTables(conn);
 
     const existing = await loadRow(conn, id);

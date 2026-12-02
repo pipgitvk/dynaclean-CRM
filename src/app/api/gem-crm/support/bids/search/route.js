@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
+import {
+  GEM_BID_COMPANY_EXPR,
+  GEM_BID_CONTACT_DIGITS_EXPR,
+} from "@/lib/gemBidCustomerGroup";
 
 /** Bid lookup for GEM Order ID search on L1 (order_id, bid number, GEM BID-no). */
 export async function GET(req) {
@@ -21,6 +26,7 @@ export async function GET(req) {
     }
 
     const conn = await getDbConnection();
+    await ensureGemCustomersTable(conn);
     const pattern = `%${q}%`;
     const idNum = /^\d+$/.test(q) ? parseInt(q, 10) : null;
 
@@ -45,8 +51,26 @@ export async function GET(req) {
         b.bid_title,
         b.bid_status,
         b.order_id,
-        COALESCE(b.bid_value, b.estimated_bid_value) AS bid_amount
+        b.model_id,
+        b.item_category,
+        b.specification,
+        b.total_quantity,
+        b.estimated_bid_value,
+        b.bid_value,
+        b.ra_last_price,
+        COALESCE(b.bid_value, b.estimated_bid_value) AS bid_amount,
+        gc.gem_customer_id,
+        gc.company_name AS gem_company_name,
+        gc.person_name AS gem_person_name,
+        gc.designation AS gem_designation,
+        gc.contact AS gem_contact,
+        gc.email AS gem_email,
+        CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code
        FROM bids b
+       LEFT JOIN customers c ON c.customer_id = b.customer_id
+       LEFT JOIN gem_customers gc
+         ON gc.company_name = ${GEM_BID_COMPANY_EXPR}
+        AND gc.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
        WHERE (${conditions.join(" OR ")})
        ORDER BY b.created_at DESC
        LIMIT ?`,

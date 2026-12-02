@@ -2,11 +2,23 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { isSalesRole } from "@/lib/isSalesRole";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   ensureGemSalesL1LinksTables,
   L1_LINK_STATUSES,
   parseProductLines,
 } from "@/lib/gemSalesL1Links";
+
+/** GEM customers first, legacy `customers` as fallback. */
+const CUSTOMER_JOINS = `
+  LEFT JOIN gem_customers gc ON gc.gem_customer_id = l.gem_customer_id
+  LEFT JOIN customers c ON c.customer_id = l.customer_id`;
+
+const CUSTOMER_SELECT = `
+  COALESCE(gc.company_name, c.company) AS customer_company,
+  COALESCE(gc.contact, c.phone) AS customer_phone,
+  COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductModels(row) {
   if (!row) return row;
@@ -41,6 +53,7 @@ export async function GET(req) {
 
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
+    await ensureGemCustomersTable(conn);
 
     const conditions = ["LOWER(TRIM(l.sales_executive)) = LOWER(?)"];
     const params = [username];
@@ -51,27 +64,27 @@ export async function GET(req) {
     }
     if (search) {
       conditions.push(
-        `(l.l1_link_id LIKE ? OR l.company_name LIKE ? OR l.product_model LIKE ? OR CAST(l.customer_id AS CHAR) LIKE ?)`,
+        `(l.l1_link_id LIKE ? OR l.company_name LIKE ? OR l.product_model LIKE ?
+          OR CAST(l.customer_id AS CHAR) LIKE ?
+          OR gc.company_name LIKE ? OR gc.person_name LIKE ? OR gc.contact LIKE ?
+          OR CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) LIKE ?)`,
       );
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
     }
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
     const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS total FROM gem_sales_l1_links l ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM gem_sales_l1_links l ${CUSTOMER_JOINS} ${whereClause}`,
       params,
     );
     const total = Number(countRows[0]?.total) || 0;
 
     const [rows] = await conn.execute(
-      `SELECT l.*,
-        c.company AS customer_company,
-        c.phone AS customer_phone,
-        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+      `SELECT l.*, ${CUSTOMER_SELECT}
        FROM gem_sales_l1_links l
-       LEFT JOIN customers c ON c.customer_id = l.customer_id
+       ${CUSTOMER_JOINS}
        ${whereClause}
        ORDER BY l.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -81,8 +94,9 @@ export async function GET(req) {
     const [summaryRows] = await conn.execute(
       `SELECT
         COUNT(*) AS link_count,
-        COALESCE(SUM(l1_order_value), 0) AS total_value
+        COALESCE(SUM(l.l1_order_value), 0) AS total_value
        FROM gem_sales_l1_links l
+       ${CUSTOMER_JOINS}
        ${whereClause}`,
       params,
     );

@@ -207,7 +207,20 @@ export default function GemL1LinksListPage() {
                       </Link>
                     </td>
                     <td className="px-3 py-3 align-top" onClick={(e) => e.stopPropagation()}>
-                      {row.customer_id ? (
+                      {row.gem_customer_id ? (
+                        <div className="min-w-[140px] space-y-0.5 text-sm">
+                          <span className="font-semibold text-amber-700">
+                            {row.gem_customer_code ||
+                              `GEM-${String(row.gem_customer_id).padStart(3, "0")}`}
+                          </span>
+                          {row.customer_contact_name ? (
+                            <p className="text-slate-800">{row.customer_contact_name}</p>
+                          ) : null}
+                          {row.customer_phone ? (
+                            <p className="text-xs text-slate-600">{row.customer_phone}</p>
+                          ) : null}
+                        </div>
+                      ) : row.customer_id ? (
                         <div className="min-w-[140px] space-y-0.5 text-sm">
                           <Link
                             href={`/admin-dashboard/view-customer/${row.customer_id}`}
