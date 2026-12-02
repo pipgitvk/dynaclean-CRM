@@ -96,16 +96,23 @@ export async function GET(req) {
     const [summaryRows] = await conn.execute(`
       SELECT
         COUNT(*) AS link_count,
-        COALESCE(SUM(l1_order_value), 0) AS total_value
+        COALESCE(SUM(l1_order_value), 0) AS total_value,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+        SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won_count,
+        SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END) AS lost_count
       FROM gem_sales_l1_links
     `);
 
+    const summaryRow = summaryRows[0] || {};
     return NextResponse.json({
       success: true,
       data: rows.map(withProductModels),
       summary: {
-        count: Number(summaryRows[0]?.link_count) || 0,
-        totalValue: parseFloat(summaryRows[0]?.total_value) || 0,
+        count: Number(summaryRow.link_count) || 0,
+        totalValue: parseFloat(summaryRow.total_value) || 0,
+        pendingCount: Number(summaryRow.pending_count) || 0,
+        wonCount: Number(summaryRow.won_count) || 0,
+        lostCount: Number(summaryRow.lost_count) || 0,
       },
       pagination: {
         page,

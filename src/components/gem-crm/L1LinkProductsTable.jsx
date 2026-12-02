@@ -146,8 +146,19 @@ export default function L1LinkProductsTable({
   customerId,
   onTotalsChange,
   readOnly = false,
+  variant = "default",
 }) {
   const lines = coerceProductLines(items);
+  const isViolet = variant === "violet";
+  const tableCellClass = isViolet
+    ? "border border-violet-100 px-2.5 py-2.5 align-middle text-xs text-slate-800"
+    : cellClass;
+  const tableHeaderClass = isViolet
+    ? "border border-violet-200 bg-violet-100/80 px-2.5 py-2.5 text-left text-xs font-semibold text-violet-950"
+    : thClass;
+  const productInputClass = isViolet
+    ? "box-border w-full min-w-0 rounded-md border border-violet-200 bg-white px-2 py-1.5 text-xs text-slate-900 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+    : inputClass;
   const [productSuggestions, setProductSuggestions] = useState([]);
   const [activeRowIndex, setActiveRowIndex] = useState(null);
   const lastTotalsKey = useRef("");
@@ -262,9 +273,16 @@ export default function L1LinkProductsTable({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-slate-800">Products</p>
-      <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm [-webkit-overflow-scrolling:touch]">
-        <table className="w-full min-w-[1320px] table-fixed border-collapse text-sm">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-slate-900">Products</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Add products and review quantity, unit price and GST.
+          </p>
+        </div>
+      </div>
+      <div className={`w-full overflow-x-auto rounded-xl border bg-white shadow-sm [-webkit-overflow-scrolling:touch] ${isViolet ? "border-violet-200" : "border-slate-200"}`}>
+        <table className={`w-full table-fixed border-collapse text-sm ${isViolet ? "min-w-[1120px]" : "min-w-[1320px]"}`}>
           <colgroup>
             <col style={{ width: 40 }} />
             <col style={{ width: 56 }} />
@@ -282,19 +300,19 @@ export default function L1LinkProductsTable({
           </colgroup>
           <thead>
             <tr>
-              <th className={`${thClass} text-center`}>#</th>
-              <th className={thClass}>Image</th>
-              <th className={thClass}>Name</th>
-              <th className={thClass}>Code</th>
-              <th className={thClass}>HSN</th>
-              <th className={thClass}>Specification</th>
-              <th className={`${thClass} text-right`}>Qty</th>
-              <th className={`${thClass} text-center`}>Unit</th>
-              <th className={`${thClass} text-right`}>Price/Unit</th>
-              <th className={`${thClass} text-center`}>GST %</th>
-              <th className={`${thClass} text-right`}>Taxable</th>
-              <th className={`${thClass} text-right`}>GST Amt</th>
-              <th className={`${thClass} text-center`} />
+              <th className={`${tableHeaderClass} text-center`}>#</th>
+              <th className={tableHeaderClass}>Image</th>
+              <th className={tableHeaderClass}>Name</th>
+              <th className={tableHeaderClass}>Code</th>
+              <th className={tableHeaderClass}>HSN</th>
+              <th className={tableHeaderClass}>Specification</th>
+              <th className={`${tableHeaderClass} text-right`}>Qty</th>
+              <th className={`${tableHeaderClass} text-center`}>Unit</th>
+              <th className={`${tableHeaderClass} text-right`}>Price/Unit</th>
+              <th className={`${tableHeaderClass} text-center`}>GST %</th>
+              <th className={`${tableHeaderClass} text-right`}>Taxable</th>
+              <th className={`${tableHeaderClass} text-right`}>GST Amt</th>
+              <th className={`${tableHeaderClass} text-center`} />
             </tr>
           </thead>
           <tbody>
@@ -307,16 +325,16 @@ export default function L1LinkProductsTable({
               const floor = minL1UnitPrice(item);
               return (
                 <tr key={idx} className="border-t border-slate-200 hover:bg-slate-50/60">
-                  <td className={`${cellClass} text-center text-slate-500`}>{idx + 1}</td>
-                  <td className={cellClass}>
+                  <td className={`${tableCellClass} text-center text-slate-500`}>{idx + 1}</td>
+                  <td className={tableCellClass}>
                     <ProductThumb src={item.imageUrl} alt={item.name} />
                   </td>
-                  <td className={cellClass}>
+                  <td className={tableCellClass}>
                     <span className="block whitespace-normal break-words leading-snug" title={item.name || ""}>
                       {item.name || "—"}
                     </span>
                   </td>
-                  <td className={cellClass}>
+                  <td className={tableCellClass}>
                     <div className="relative w-full">
                       <input
                         type="text"
@@ -334,7 +352,7 @@ export default function L1LinkProductsTable({
                           const code = String(item.productCode || "").trim();
                           if (code.length >= 2) fetchProductDetails(code, idx, false);
                         }}
-                        className={inputClass}
+                        className={productInputClass}
                         placeholder="Search…"
                       />
                       {activeRowIndex === idx && productSuggestions.length > 0 ? (
@@ -361,19 +379,19 @@ export default function L1LinkProductsTable({
                       ) : null}
                     </div>
                   </td>
-                  <td className={`${cellClass} font-mono text-[11px] text-slate-600`}>
+                  <td className={`${tableCellClass} font-mono text-[11px] text-slate-600`}>
                     {item.hsn || "—"}
                   </td>
-                  <td className={`${cellClass} align-top`}>
+                  <td className={`${tableCellClass} align-top`}>
                     <textarea
                       readOnly={readOnly}
                       value={item.specification ?? ""}
                       onChange={(e) => handleChange(idx, "specification", e.target.value)}
                       rows={3}
-                      className={`${inputClass} min-h-[4.5rem] resize-y leading-snug`}
+                      className={`${productInputClass} min-h-[4.5rem] resize-y leading-snug`}
                     />
                   </td>
-                  <td className={cellClass}>
+                  <td className={tableCellClass}>
                     <input
                       type="number"
                       readOnly={readOnly}
@@ -381,13 +399,13 @@ export default function L1LinkProductsTable({
                       step="1"
                       value={item.quantity ?? 1}
                       onChange={(e) => handleChange(idx, "quantity", e.target.value)}
-                      className={`${inputClass} text-right tabular-nums`}
+                      className={`${productInputClass} text-right tabular-nums`}
                     />
                   </td>
-                  <td className={`${cellClass} text-center text-slate-600`}>
+                  <td className={`${tableCellClass} text-center text-slate-600`}>
                     {item.unit || "—"}
                   </td>
-                  <td className={`${cellClass} min-w-[9.25rem] align-top`}>
+                  <td className={`${tableCellClass} min-w-[9.25rem] align-top`}>
                     <input
                       type="number"
                       readOnly={readOnly}
@@ -397,11 +415,11 @@ export default function L1LinkProductsTable({
                       placeholder={priceUnitPlaceholder(item)}
                       onChange={(e) => handleChange(idx, "price", e.target.value)}
                       onBlur={(e) => handleChange(idx, "price", e.target.value)}
-                      className={`${inputClass} text-right font-medium tabular-nums placeholder:font-normal placeholder:text-slate-400`}
+                      className={`${productInputClass} text-right font-medium tabular-nums placeholder:font-normal placeholder:text-slate-400`}
                       title={priceFieldTitle(item)}
                     />
                   </td>
-                  <td className={cellClass}>
+                  <td className={tableCellClass}>
                     <input
                       type="number"
                       readOnly={readOnly}
@@ -409,16 +427,16 @@ export default function L1LinkProductsTable({
                       step="0.5"
                       value={item.gst ?? 18}
                       onChange={(e) => handleChange(idx, "gst", e.target.value)}
-                      className={`${inputClass} text-center tabular-nums`}
+                      className={`${productInputClass} text-center tabular-nums`}
                     />
                   </td>
-                  <td className={`${cellClass} text-right font-medium tabular-nums whitespace-nowrap`}>
+                  <td className={`${tableCellClass} text-right font-medium tabular-nums whitespace-nowrap`}>
                     ₹{formatMoney(taxable)}
                   </td>
-                  <td className={`${cellClass} text-right tabular-nums whitespace-nowrap text-slate-600`}>
+                  <td className={`${tableCellClass} text-right tabular-nums whitespace-nowrap text-slate-600`}>
                     ₹{formatMoney(gstAmt)}
                   </td>
-                  <td className={`${cellClass} text-center`}>
+                  <td className={`${tableCellClass} text-center`}>
                     {readOnly ? null : (
                       <button
                         type="button"
@@ -432,19 +450,19 @@ export default function L1LinkProductsTable({
                 </tr>
               );
             })}
-            <tr className="border-t-2 border-slate-300 bg-slate-100 text-xs font-semibold text-slate-800">
-              <td className={`${cellClass} text-right`} colSpan={6}>
+            <tr className={`border-t-2 text-xs font-semibold ${isViolet ? "border-violet-200 bg-violet-50 text-violet-950" : "border-slate-300 bg-slate-100 text-slate-800"}`}>
+              <td className={`${tableCellClass} text-right`} colSpan={6}>
                 Total
               </td>
-              <td className={`${cellClass} text-right tabular-nums`}>{totals.totalQty}</td>
-              <td className={cellClass} colSpan={3} />
-              <td className={`${cellClass} text-right tabular-nums`}>₹{formatMoney(totals.totalTaxable)}</td>
-              <td className={`${cellClass} text-right tabular-nums`}>₹{formatMoney(totals.totalGst)}</td>
-              <td className={cellClass} />
+              <td className={`${tableCellClass} text-right tabular-nums`}>{totals.totalQty}</td>
+              <td className={tableCellClass} colSpan={3} />
+              <td className={`${tableCellClass} text-right tabular-nums`}>₹{formatMoney(totals.totalTaxable)}</td>
+              <td className={`${tableCellClass} text-right tabular-nums`}>₹{formatMoney(totals.totalGst)}</td>
+              <td className={tableCellClass} />
             </tr>
           </tbody>
         </table>
-        <p className="border-t border-slate-200 bg-slate-50 px-3 py-2 text-right text-xs font-semibold text-slate-800">
+        <p className={`border-t px-3 py-2 text-right text-xs font-semibold ${isViolet ? "border-violet-100 bg-violet-50/70 text-violet-950" : "border-slate-200 bg-slate-50 text-slate-800"}`}>
           Grand total (incl. GST):{" "}
           <span className="tabular-nums text-slate-900">₹{formatMoney(grandTotal)}</span>
         </p>
@@ -453,7 +471,7 @@ export default function L1LinkProductsTable({
         <button
           type="button"
           onClick={addRow}
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition ${isViolet ? "bg-gradient-to-r from-violet-600 to-indigo-700 hover:from-violet-700 hover:to-indigo-800" : "bg-emerald-600 hover:bg-emerald-700"}`}
         >
           + Add product
         </button>

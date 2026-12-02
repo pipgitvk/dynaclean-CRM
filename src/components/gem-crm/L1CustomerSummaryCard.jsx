@@ -28,6 +28,7 @@ export default function L1CustomerSummaryCard({
   customer,
   companyName,
   className = "",
+  variant = "sky",
 }) {
   const isGem = Boolean(
     gemCustomerId || customer?.gem_customer_id != null || customer?.customer_code,
@@ -36,9 +37,15 @@ export default function L1CustomerSummaryCard({
   if (!customerId && !gemCustomerId && !customer) {
     return (
       <div
-        className={`rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500 ${className}`}
+        className={`rounded-xl border border-dashed px-4 py-3 text-sm ${
+          variant === "violet"
+            ? "border-violet-200 bg-violet-50/70 text-violet-700"
+            : "border-slate-200 bg-slate-50 text-slate-500"
+        } ${className}`}
       >
-        Select a customer to see ID, name, phone and company.
+        {variant === "violet"
+          ? "Select a GEM customer to see the ID, name, phone and company."
+          : "Select a customer to see ID, name, phone and company."}
       </div>
     );
   }
@@ -57,13 +64,18 @@ export default function L1CustomerSummaryCard({
   ];
 
   const profileId = !isGem ? customer?.customer_id ?? customerId : null;
+  const cardTheme =
+    variant === "violet"
+      ? "border-violet-100 bg-gradient-to-r from-violet-50 via-white to-indigo-50"
+      : "border-sky-100 bg-sky-50/80";
+  const headingTheme = variant === "violet" ? "text-violet-800" : "text-sky-800";
 
   return (
     <div
-      className={`rounded-lg border border-sky-100 bg-sky-50/80 px-4 py-3 ${className}`}
+      className={`rounded-xl border px-4 py-3 ${cardTheme} ${className}`}
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Customer</p>
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+      <p className={`text-sm font-bold ${headingTheme}`}>Customer Details</p>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {fields.map((f) => (
           <div key={f.label}>
             <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">

@@ -32,6 +32,7 @@ export default function GemCustomerSearchSelect({
   inputClassName = "w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400",
   labelClassName = "mb-1 block text-xs font-semibold text-slate-600",
   iconClassName = "text-amber-500",
+  suggestionClassName = "hover:bg-amber-50",
   hint,
 }) {
   const [query, setQuery] = useState("");
@@ -172,7 +173,7 @@ export default function GemCustomerSearchSelect({
               <li key={customer.gem_customer_id}>
                 <button
                   type="button"
-                  className="w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-amber-50"
+                  className={`w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 ${suggestionClassName}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(customer)}
                 >
