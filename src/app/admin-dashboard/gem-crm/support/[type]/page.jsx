@@ -9,7 +9,6 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   FileInput,
   Loader2,
   History,
@@ -26,13 +25,14 @@ import {
   RefreshCw,
   ClipboardList,
   MessageSquare,
-  Users,
+  Layers,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
 import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModal";
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
+import GemCustomerBidsModal from "@/components/gem-crm/GemCustomerBidsModal";
 import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { supportBidQueryString } from "@/lib/gemSupportBidNav";
@@ -59,13 +59,6 @@ const TYPE_META = {
     description: "Bids marked as cancelled.",
   },
 };
-
-const PERIOD_OPTIONS = [
-  { id: "30d", label: "Last 30 Days" },
-  { id: "7d", label: "Last 7 Days" },
-  { id: "90d", label: "Last 90 Days" },
-  { id: "all", label: "All Time" },
-];
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -213,6 +206,7 @@ function DepartmentCell({ row }) {
   const company =
     row.dept_company?.trim() || row.customer_company?.trim() || row.item_category?.trim() || null;
   const client = row.dept_client_name?.trim() || row.customer_contact_name?.trim() || null;
+  const designation = row.dept_designation?.trim() || null;
   const phone = row.dept_contact?.trim() || row.customer_phone?.trim() || null;
   const email = row.dept_email?.trim() || row.customer_email?.trim() || null;
   const department =
@@ -222,7 +216,7 @@ function DepartmentCell({ row }) {
       ? row.item_category.trim()
       : null;
 
-  if (!customerId && !company && !client && !phone && !email && !department) {
+  if (!customerId && !company && !client && !designation && !phone && !email && !department) {
     return <span className="text-slate-400">—</span>;
   }
 
@@ -234,6 +228,7 @@ function DepartmentCell({ row }) {
       <DepartmentDetail label="Customer ID" value={customerId ? `#${customerId}` : null} />
       <DepartmentDetail label="Company" value={company} />
       <DepartmentDetail label="Client" value={client} />
+      <DepartmentDetail label="Designation" value={designation} />
       <DepartmentDetail label="Contact" value={phone} />
       <DepartmentDetail label="Mail" value={email} mail />
     </div>
@@ -415,21 +410,55 @@ function SupportActionIcon({ onClick, label, children, className, badge }) {
   );
 }
 
+/** Customer identity used to group bids (mirrors the API's grouping rule). */
+function rowCustomerKey(row) {
+  const company =
+    String(row?.dept_company || "").trim() ||
+    String(row?.customer_company || "").trim();
+  const contact =
+    String(row?.dept_contact || "").trim() ||
+    String(row?.customer_phone || "").trim();
+  return { company, contact };
+}
+
 function SupportBidActions({
   row,
   docCount,
+  bidCount = 1,
   onFollowup,
   onDocuments,
   onHistory,
+  onCustomerBids,
 }) {
   const docTitle =
     docCount > 0 ? `Documents — view / upload (${docCount})` : "Documents — view / upload";
+  const canShowCustomerBids =
+    Boolean(onCustomerBids) && Boolean(rowCustomerKey(row).company || rowCustomerKey(row).contact);
   return (
     <div
       className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm"
       role="group"
       aria-label="Bid actions"
     >
+      {canShowCustomerBids ? (
+        <>
+          <SupportActionIcon
+            onClick={() => onCustomerBids(row)}
+            label={`All bids of this customer (${bidCount})`}
+            className="text-sky-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+            badge={
+              bidCount > 1 ? (
+                <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-sky-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                  {bidCount > 9 ? "9+" : bidCount}
+                </span>
+              ) : null
+            }
+          >
+            <Layers className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+          </SupportActionIcon>
+          <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
+        </>
+      ) : null}
       <SupportActionIcon
         onClick={() => onDocuments(row)}
         label={docTitle}
@@ -464,7 +493,7 @@ function SupportBidActions({
 }
 
 /* ---------------- Bid card (grid view) ---------------- */
-function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, supportReturnQs }) {
+function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCustomerBids, supportReturnQs }) {
   const totalAmt =
     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
   const docCount = bidDocumentCount(row);
@@ -479,12 +508,13 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-amber-600">#{index + 1}</span>
-            <span
-              className="inline-block truncate text-sm font-semibold text-amber-700"
-              title={bidNumber}
+            <Link
+              href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
+              className="inline-block truncate text-sm font-semibold text-amber-700 hover:underline"
+              title={`View bid ${bidNumber}`}
             >
               {bidNumber}
-            </span>
+            </Link>
             <CopyButton value={bidNumber} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -494,9 +524,11 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, support
         <SupportBidActions
           row={row}
           docCount={docCount}
+          bidCount={Number(row.customer_bid_count) || 1}
           onFollowup={onFollowup}
           onDocuments={onDocuments}
           onHistory={onHistory}
+          onCustomerBids={onCustomerBids}
         />
       </div>
 
@@ -559,7 +591,7 @@ export default function GemSupportDetailPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [searchDebounced, setSearchDebounced] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -570,8 +602,8 @@ export default function GemSupportDetailPage() {
   const [statsLoading, setStatsLoading] = useState(true);
   const [historyRow, setHistoryRow] = useState(null);
   const [documentsRow, setDocumentsRow] = useState(null);
+  const [customerBidsTarget, setCustomerBidsTarget] = useState(null);
   const [followupBidId, setFollowupBidId] = useState(null);
-  const [period, setPeriod] = useState("30d");
   const [viewMode, setViewMode] = useState("list"); // list | grid
 
   useEffect(() => {
@@ -595,9 +627,9 @@ export default function GemSupportDetailPage() {
     };
   }, []);
 
-  useEffect(() => {
-    const t = setTimeout(() => setSearchDebounced(search.trim()), 350);
-    return () => clearTimeout(t);
+  // Search only applies when the user clicks "Search" (or presses Enter).
+  const applySearch = useCallback(() => {
+    setAppliedSearch(search.trim());
   }, [search]);
 
   const fetchRows = useCallback(async () => {
@@ -608,7 +640,7 @@ export default function GemSupportDetailPage() {
         type: meta.apiType,
         page: String(pagination.page),
         limit: String(pagination.limit),
-        ...(searchDebounced && { search: searchDebounced }),
+        ...(appliedSearch && { search: appliedSearch }),
       });
       const res = await fetch(`/api/gem-crm/support/bids?${qs}`);
       const json = await res.json();
@@ -623,7 +655,7 @@ export default function GemSupportDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [meta, pagination.page, pagination.limit, searchDebounced]);
+  }, [meta, pagination.page, pagination.limit, appliedSearch]);
 
   useEffect(() => {
     fetchRows();
@@ -645,13 +677,14 @@ export default function GemSupportDetailPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [searchDebounced, slug]);
+  }, [appliedSearch, slug]);
 
   const totals = useMemo(() => {
     return rows.reduce(
       (sum, row) =>
         sum +
-        (parseFloat(row.total_bid_amount) ||
+        (parseFloat(row.customer_bid_amount_total) ||
+          parseFloat(row.total_bid_amount) ||
           parseFloat(row.bid_value) ||
           parseFloat(row.estimated_bid_value) ||
           0),
@@ -670,6 +703,18 @@ export default function GemSupportDetailPage() {
   const handleRefresh = () => {
     fetchRows();
   };
+
+  const openCustomerBids = useCallback(
+    (row) => {
+      const { company, contact } = rowCustomerKey(row);
+      if (!company && !contact) {
+        toast.error("This bid has no customer company or contact to group by");
+        return;
+      }
+      setCustomerBidsTarget({ company, contact });
+    },
+    [],
+  );
 
   const handleExport = () => {
     if (rows.length === 0) {
@@ -690,6 +735,7 @@ export default function GemSupportDetailPage() {
       "Product Model",
       "State",
       "Bid Value",
+      "Total Bids",
       "Followup Status",
       "Remark",
     ];
@@ -749,6 +795,7 @@ export default function GemSupportDetailPage() {
         model,
         state,
         totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "",
+        Number(row.customer_bid_count) || 1,
         pipelineLabel(row) || "—",
         supportBidRemarkText(row) || "",
       ].map(escapeCsv);
@@ -813,66 +860,6 @@ export default function GemSupportDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:justify-end">
-          {/* period filter */}
-          <label className="relative inline-flex items-center">
-            <Calendar
-              className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
-              aria-hidden
-            />
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="appearance-none rounded-full border border-slate-200 bg-white py-2 pl-10 pr-9 text-sm font-medium text-slate-700 shadow-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-100"
-            >
-              {PERIOD_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400"
-              aria-hidden
-            />
-          </label>
-          {/* search */}
-          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden
-            />
-            <input
-              type="search"
-              placeholder="Search GEM bid no., company, product…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
-            />
-          </div>
-          {/* Customers */}
-          <button
-            type="button"
-            onClick={() =>
-              router.push("/admin-dashboard/gem-crm/support/customers")
-            }
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-semibold text-amber-700 shadow-sm transition hover:bg-amber-50"
-          >
-            <Users className="h-4 w-4" aria-hidden />
-            Customer
-          </button>
-          {/* Add Bid */}
-          <button
-            type="button"
-            onClick={() =>
-              router.push(`/admin-dashboard/gem-crm/bids/new${supportBidQueryString(slug)}`)
-            }
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-600 hover:to-amber-700"
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            Add Bid
-          </button>
-        </div>
       </div>
 
       {/* Stat cards */}
@@ -923,6 +910,46 @@ export default function GemSupportDetailPage() {
           ) : null}
         </div>
         <div className="flex items-center gap-2">
+          {/* search */}
+          <div className="relative w-full min-w-[220px] sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden
+            />
+            <input
+              type="search"
+              placeholder="Search anything — bid no., GEM ID, customer, company, contact, status…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applySearch();
+                }
+              }}
+              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+            />
+          </div>
+          {/* search button */}
+          <button
+            type="button"
+            onClick={applySearch}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700"
+          >
+            <Search className="h-4 w-4" aria-hidden />
+            Search
+          </button>
+          {/* Add Bid */}
+          <button
+            type="button"
+            onClick={() =>
+              router.push(`/admin-dashboard/gem-crm/bids/new${supportBidQueryString(slug)}`)
+            }
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-600 hover:to-amber-700"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add Bid
+          </button>
           {/* view toggle */}
           <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
             <button
@@ -992,10 +1019,7 @@ export default function GemSupportDetailPage() {
                     Bid Number
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Created Date
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Bid /<br />Submission Date
+                    Created /<br />Submission Date
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Department (Company Name)
@@ -1031,14 +1055,23 @@ export default function GemSupportDetailPage() {
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <span
-                            className="inline-block whitespace-normal break-all leading-snug font-medium text-amber-700"
-                            title={bidNumber}
+                          <Link
+                            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
+                            className="inline-block whitespace-normal break-all leading-snug font-medium text-amber-700 hover:underline"
+                            title={`View bid ${bidNumber}`}
                           >
                             {bidNumber}
-                          </span>
+                          </Link>
                           <CopyButton value={bidNumber} />
                         </div>
+                        {row.gem_customer_id != null && String(row.gem_customer_id).trim() !== "" ? (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            GEM Customer ID:{" "}
+                            <span className="font-medium text-amber-700">
+                              GEM-{String(row.gem_customer_id).padStart(3, "0")}
+                            </span>
+                          </p>
+                        ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         <div className="flex items-center gap-1.5">
@@ -1077,9 +1110,11 @@ export default function GemSupportDetailPage() {
                         <SupportBidActions
                           row={row}
                           docCount={docCount}
+                          bidCount={Number(row.customer_bid_count) || 1}
                           onFollowup={setFollowupBidId}
                           onDocuments={setDocumentsRow}
                           onHistory={setHistoryRow}
+                          onCustomerBids={openCustomerBids}
                         />
                       </td>
                     </tr>
@@ -1099,6 +1134,7 @@ export default function GemSupportDetailPage() {
                 onHistory={setHistoryRow}
                 onDocuments={setDocumentsRow}
                 onFollowup={setFollowupBidId}
+                onCustomerBids={openCustomerBids}
                 supportReturnQs={supportReturnQs}
               />
             ))}
@@ -1129,6 +1165,14 @@ export default function GemSupportDetailPage() {
               prev.map((r) => (r.bid_id === updated.bid_id ? { ...r, ...updated } : r)),
             );
           }}
+        />
+      ) : null}
+      {customerBidsTarget ? (
+        <GemCustomerBidsModal
+          company={customerBidsTarget.company}
+          contact={customerBidsTarget.contact}
+          type={meta.apiType}
+          onClose={() => setCustomerBidsTarget(null)}
         />
       ) : null}
       {followupBidId ? (

@@ -7,6 +7,12 @@ import {
   ensureBidSubmitStatusColumns,
   ensureGemBidFollowupsTables,
 } from "@/lib/gemBidFollowups";
+import {
+  GEM_BID_CUSTOMER_KEY_SQL,
+  GEM_BID_COMPANY_EXPR,
+  GEM_BID_CONTACT_DIGITS_EXPR,
+} from "@/lib/gemBidCustomerGroup";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 
 const TYPE_WHERE = {
   all: "1=1",
@@ -21,6 +27,7 @@ const DEPT_MANUAL_COLUMNS = [
   { name: "dept_client_name", type: "VARCHAR(255) NULL" },
   { name: "dept_contact", type: "VARCHAR(128) NULL" },
   { name: "dept_email", type: "VARCHAR(255) NULL" },
+  { name: "dept_designation", type: "VARCHAR(128) NULL" },
 ];
 
 async function ensureDeptManualColumns(conn) {
@@ -87,19 +94,51 @@ export async function GET(req) {
     const params = [];
 
     if (search) {
-      conditions.push(`(
-        b.bid_number LIKE ?
-        OR b.gem_bid_no LIKE ?
-        OR b.bid_title LIKE ?
-        OR b.item_category LIKE ?
-        OR b.model_id LIKE ?
-        OR c.company LIKE ?
-        OR c.email LIKE ?
-        OR c.phone LIKE ?
-        OR CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')) LIKE ?
+      // Free-text search across every column shown in the support table.
+      const searchColumns = [
+        "b.bid_number",
+        "b.gem_bid_no",
+        "b.bid_title",
+        "b.item_category",
+        "b.model_id",
+        "b.bidding_platform",
+        "b.remarks",
+        "b.bid_status",
+        "b.bid_submit_status",
+        "CAST(b.customer_id AS CHAR)",
+        "b.dept_company",
+        "b.dept_client_name",
+        "b.dept_contact",
+        "b.dept_email",
+        "b.dept_designation",
+        "c.company",
+        "c.email",
+        "c.phone",
+        "c.state",
+        "CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))",
+      ];
+      const searchParts = searchColumns.map((col) => `${col} LIKE ?`);
+      // GEM customer id (matched by company + contact, like the table column).
+      searchParts.push(`EXISTS (
+        SELECT 1 FROM gem_customers gc2
+        WHERE gc2.company_name = ${GEM_BID_COMPANY_EXPR}
+          AND gc2.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
+          AND (
+            CAST(gc2.gem_customer_id AS CHAR) LIKE ?
+            OR CONCAT('GEM-', LPAD(gc2.gem_customer_id, 3, '0')) LIKE ?
+          )
       )`);
+      // Latest / any follow-up note (shown in the Remark column).
+      searchParts.push(`EXISTS (
+        SELECT 1 FROM gem_bid_followups f2
+        WHERE f2.bid_id = b.bid_id AND f2.note LIKE ?
+      )`);
+
+      const clause = `(${searchParts.join(" OR ")})`;
+      conditions.push(clause);
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
+      const placeholderCount = (clause.match(/\?/g) || []).length;
+      for (let i = 0; i < placeholderCount; i++) params.push(pattern);
     }
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
@@ -107,6 +146,7 @@ export async function GET(req) {
     await ensureDeptManualColumns(conn);
     await ensureGemBidFollowupsTables(conn);
     await ensureBidSubmitStatusColumns(conn);
+    await ensureGemCustomersTable(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
     const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const callStatusSelect = hasCallStatus ? "b.call_status" : "NULL AS call_status";
@@ -114,10 +154,17 @@ export async function GET(req) {
       ? "b.next_followup_date"
       : "NULL AS next_followup_date";
 
-    const joinCustomers = search ? "LEFT JOIN customers c ON c.customer_id = b.customer_id" : "";
+    const joinCustomers = "LEFT JOIN customers c ON c.customer_id = b.customer_id";
 
+    // Bids are grouped per customer so one customer occupies a single row.
     const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS total FROM bids b ${joinCustomers} ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM (
+        SELECT ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
+        FROM bids b
+        ${joinCustomers}
+        ${whereClause}
+        GROUP BY customer_key
+      ) g`,
       params,
     );
     const total = Number(countRows[0]?.total) || 0;
@@ -141,46 +188,69 @@ export async function GET(req) {
         : "";
 
     const [rows] = await conn.execute(
-      `SELECT
-        b.bid_id,
-        b.bid_number,
-        b.gem_bid_no,
-        b.bid_title,
-        b.bid_status,
-        b.bid_submit_status,
-        b.estimated_bid_value,
-        b.bid_value,
-        b.item_category,
-        b.customer_id,
-        b.dept_company,
-        b.dept_client_name,
-        b.dept_contact,
-        b.dept_email,
-        b.model_id,
-        b.bid_open_date,
-        b.bidding_platform,
-        b.bid_end_date,
-        b.order_id,
-        b.remarks,
-        b.bid_document,
-        b.product_upload_document,
-        b.document_prepared_document,
-        ${callStatusSelect},
-        ${nextFollowupSelect},
-        b.created_at,
-        DATE(b.created_at) AS created_date,
-        DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
-        COALESCE(b.bid_value, b.estimated_bid_value) AS total_bid_amount,
-        c.company AS customer_company,
-        c.email AS customer_email,
-        c.phone AS customer_phone,
-        c.state AS customer_state,
-        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
-        ${selectExtra}
-      FROM bids b
-      LEFT JOIN customers c ON c.customer_id = b.customer_id
-      ${whereClause}
-      ORDER BY b.created_at DESC
+      `SELECT * FROM (
+        SELECT
+          grouped.*,
+          COUNT(*) OVER (PARTITION BY grouped.customer_key) AS customer_bid_count,
+          SUM(COALESCE(grouped.bid_value, grouped.estimated_bid_value, 0))
+            OVER (PARTITION BY grouped.customer_key) AS customer_bid_amount_total,
+          ROW_NUMBER() OVER (
+            PARTITION BY grouped.customer_key
+            ORDER BY grouped.created_at DESC, grouped.bid_id DESC
+          ) AS rn
+        FROM (
+          SELECT
+            b.bid_id,
+            b.bid_number,
+            b.gem_bid_no,
+            b.bid_title,
+            b.bid_status,
+            b.bid_submit_status,
+            b.estimated_bid_value,
+            b.bid_value,
+            b.item_category,
+            b.customer_id,
+            b.dept_company,
+            b.dept_client_name,
+            b.dept_contact,
+            b.dept_email,
+            b.dept_designation,
+            b.model_id,
+            b.bid_open_date,
+            b.bidding_platform,
+            b.bid_end_date,
+            b.order_id,
+            b.remarks,
+            b.bid_document,
+            b.product_upload_document,
+            b.document_prepared_document,
+            ${callStatusSelect},
+            ${nextFollowupSelect},
+            b.created_at,
+            DATE(b.created_at) AS created_date,
+            DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
+            COALESCE(b.bid_value, b.estimated_bid_value) AS total_bid_amount,
+            c.company AS customer_company,
+            c.email AS customer_email,
+            c.phone AS customer_phone,
+            c.state AS customer_state,
+            TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
+            (
+              SELECT gc.gem_customer_id
+              FROM gem_customers gc
+              WHERE gc.company_name = ${GEM_BID_COMPANY_EXPR}
+                AND gc.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
+              LIMIT 1
+            ) AS gem_customer_id,
+            ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
+            ${selectExtra}
+          FROM bids b
+          ${joinCustomers}
+          ${whereClause}
+        ) grouped
+      ) t
+      WHERE t.rn = 1
+      ORDER BY t.created_at DESC, t.bid_id DESC
       LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     );

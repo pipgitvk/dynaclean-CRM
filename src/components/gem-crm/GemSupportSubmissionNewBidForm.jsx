@@ -350,9 +350,6 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
         toast.error(json.error || "Could not save customer in GEM customers");
         return null;
       }
-      if (json.created) {
-        toast.success(`Customer ${json.customerCode} added to GEM customers`);
-      }
       return json;
     } catch {
       toast.error("Could not save customer in GEM customers");
