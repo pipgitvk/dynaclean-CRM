@@ -26,6 +26,7 @@ import {
   RefreshCw,
   ClipboardList,
   MessageSquare,
+  Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
@@ -849,6 +850,17 @@ export default function GemSupportDetailPage() {
               className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
             />
           </div>
+          {/* Customers */}
+          <button
+            type="button"
+            onClick={() =>
+              router.push("/admin-dashboard/gem-crm/support/customers")
+            }
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-white px-4 py-2 text-sm font-semibold text-amber-700 shadow-sm transition hover:bg-amber-50"
+          >
+            <Users className="h-4 w-4" aria-hidden />
+            Customer
+          </button>
           {/* Add Bid */}
           <button
             type="button"

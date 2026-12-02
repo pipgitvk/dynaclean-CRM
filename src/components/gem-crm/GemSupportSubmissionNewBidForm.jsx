@@ -119,12 +119,6 @@ function FieldLabel({ children, required }) {
 const inputBase =
   "h-10 w-full rounded-lg border border-slate-200 bg-white pl-3 pr-3 text-sm text-slate-800 placeholder:text-slate-400 transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100 outline-none";
 
-function clientNameFromCustomer(customer) {
-  const built = String(customer?.customer_name || "").trim();
-  if (built) return built;
-  return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
-}
-
 function YesNoField({ label, name, value, onChange, required }) {
   return (
     <div>
@@ -169,6 +163,7 @@ const initialForm = {
   epbg_percentage: "",
   epbg_amount: "",
   epbg_duration_months: "",
+  gem_customer_id: "",
   customer_id: "",
   dept_company: "",
   dept_client_name: "",
@@ -316,29 +311,59 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const applyDepartmentFromCustomer = (customer) => {
+  const clearGemCustomer = () => {
+    setFormData((prev) => ({ ...prev, gem_customer_id: "" }));
+  };
+
+  const applyGemCustomer = (customer) => {
     if (!customer) {
-      setFormData((prev) => ({ ...prev, customer_id: "" }));
+      clearGemCustomer();
       return;
     }
     setFormData((prev) => ({
       ...prev,
-      customer_id: String(customer.customer_id ?? "").trim(),
-      dept_company: String(customer.company || "").trim(),
-      dept_client_name: clientNameFromCustomer(customer),
-      dept_contact: String(customer.phone || "").trim(),
+      gem_customer_id: String(customer.gem_customer_id ?? "").trim(),
+      dept_company: String(customer.company_name || "").trim(),
+      dept_client_name: String(customer.person_name || "").trim(),
+      dept_designation: String(customer.designation || "").trim(),
+      dept_contact: String(customer.contact || "").trim(),
       dept_email: String(customer.email || "").trim(),
     }));
+  };
+
+  /** Matches on company + contact; creates the GEM customer when no match is found. */
+  const ensureGemCustomer = async () => {
+    try {
+      const res = await fetch("/api/gem-crm/support/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          company: formData.dept_company,
+          client_name: formData.dept_client_name,
+          designation: formData.dept_designation,
+          contact: formData.dept_contact,
+          email: formData.dept_email,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not save customer in GEM customers");
+        return null;
+      }
+      if (json.created) {
+        toast.success(`Customer ${json.customerCode} added to GEM customers`);
+      }
+      return json;
+    } catch {
+      toast.error("Could not save customer in GEM customers");
+      return null;
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (step !== 3) return;
 
-    if (!String(formData.customer_id || "").trim()) {
-      toast.error("Enter customer ID");
-      return;
-    }
     if (!String(formData.dept_company || "").trim()) {
       toast.error("Enter company name");
       return;
@@ -368,6 +393,9 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
 
     setIsLoading(true);
     try {
+      // Auto-create / reuse the customer in gem_customers (matched by company + contact).
+      await ensureGemCustomer();
+
       const fd = new FormData();
       fd.append("support_submission_flow", "1");
       Object.entries(formData).forEach(([key, val]) => {
@@ -789,11 +817,8 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
         ) : (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <SectionHeader icon={Building2} title="Department Information" />
-            <p className="mt-3 text-xs text-slate-500">
-              All department fields are required. Enter the details manually.
-            </p>
             <GemBidDepartmentSection
-              manualCustomerOnly
+              gemCustomerSearch
               requireAll
               customerId={formData.customer_id}
               deptCompany={formData.dept_company}
@@ -802,10 +827,20 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               deptEmail={formData.dept_email}
               deptDesignation={formData.dept_designation}
               clientNameLabel="Person Name"
+              selectedGemCustomer={
+                formData.gem_customer_id
+                  ? {
+                      gem_customer_id: formData.gem_customer_id,
+                      customer_code: `GEM-${String(formData.gem_customer_id).padStart(3, "0")}`,
+                      person_name: formData.dept_client_name,
+                    }
+                  : null
+              }
+              onGemCustomerSelect={applyGemCustomer}
+              onGemCustomerClear={clearGemCustomer}
               onCustomerIdChange={(id) =>
                 setFormData((prev) => ({ ...prev, customer_id: id }))
               }
-              onCustomerSelect={applyDepartmentFromCustomer}
               onFieldChange={handleChange}
               inputClassName={`${inputBase} pl-9`}
               iconClassName="text-amber-500"

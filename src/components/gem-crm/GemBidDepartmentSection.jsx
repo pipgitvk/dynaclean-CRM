@@ -1,6 +1,7 @@
 "use client";
 
 import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import {
   IdCard,
   Building2,
@@ -33,6 +34,14 @@ export default function GemBidDepartmentSection({
   manualCustomerOnly = false,
   /** When true, every department field is mandatory (labels show * and inputs get required). */
   requireAll = false,
+  /**
+   * When true, search is powered by the dedicated `gem_customers` table.
+   * The manual Customer ID input is hidden and the picked customer auto-fills fields.
+   */
+  gemCustomerSearch = false,
+  selectedGemCustomer = null,
+  onGemCustomerSelect,
+  onGemCustomerClear,
 }) {
   const requiredMark = requireAll ? (
     <span className="ml-0.5 text-amber-600">*</span>
@@ -76,7 +85,19 @@ export default function GemBidDepartmentSection({
         </>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {!manualCustomerOnly ? (
+        {gemCustomerSearch ? (
+          <div className={themed ? "sm:col-span-2" : "md:col-span-2"}>
+            <GemCustomerSearchSelect
+              label="Search Customer"
+              selected={selectedGemCustomer}
+              onSelect={onGemCustomerSelect}
+              onClear={onGemCustomerClear}
+              inputClassName={inputClassName}
+              labelClassName={labelCls}
+              iconClassName={iconClassName}
+            />
+          </div>
+        ) : !manualCustomerOnly ? (
           <div className={themed ? "sm:col-span-2" : "md:col-span-2"}>
             <CustomerIdSearchField
               label={themed ? "Search Customer" : "Search customer"}
@@ -91,24 +112,26 @@ export default function GemBidDepartmentSection({
             />
           </div>
         ) : null}
-        <div>
-          <label className={labelCls}>
-            {requireAll ? "Customer ID" : "Customer ID (Optional)"}
-            {requiredMark}
-          </label>
-          <div className="relative">
-            <IconWrap icon={IdCard} />
-            <input
-              type="text"
-              name="customer_id"
-              value={customerId}
-              onChange={onFieldChange}
-              placeholder={themed ? "Enter customer ID" : "Type manually if not linked from search"}
-              className={inputCls(themed ? "pl-9" : "")}
-              required={requireAll}
-            />
+        {!gemCustomerSearch ? (
+          <div>
+            <label className={labelCls}>
+              {requireAll ? "Customer ID" : "Customer ID (Optional)"}
+              {requiredMark}
+            </label>
+            <div className="relative">
+              <IconWrap icon={IdCard} />
+              <input
+                type="text"
+                name="customer_id"
+                value={customerId}
+                onChange={onFieldChange}
+                placeholder={themed ? "Enter customer ID" : "Type manually if not linked from search"}
+                className={inputCls(themed ? "pl-9" : "")}
+                required={requireAll}
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
         <div>
           <label className={labelCls}>
             Company Name
