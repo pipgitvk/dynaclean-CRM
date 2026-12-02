@@ -4011,6 +4011,7 @@ export default function ServiceBeforeInstallationDetailClient({
                 loading={openCompletionsKpiLoading}
                 activeBucket={appliedFilters.openCompletionsBucket || "total_registered"}
                 onSelect={handleOpenCompletionsBucketSelect}
+                onRegisterComplaint={(serial) => handleWarrantyRowAction("complaint", serial)}
               />
             ) : segment === "open-installation" ? (
               <div className="flex w-full min-w-0 flex-row items-stretch gap-3">
@@ -4490,7 +4491,14 @@ export default function ServiceBeforeInstallationDetailClient({
         <WarrantyComplaintModal
           serialNumber={warrantyRowModal.serial}
           onClose={() => setWarrantyRowModal(null)}
-          onSuccess={() => setWarrantyRowModal(null)}
+          onSuccess={() => {
+            setWarrantyRowModal(null);
+            if (segment === "open-completions") {
+              void fetchRows();
+              void fetchOpenCompletionsKpis();
+              void fetchOpenCompletionsCount();
+            }
+          }}
         />
       ) : null}
       {warrantyRowModal?.type === "edit" && warrantyRowModal.serial ? (

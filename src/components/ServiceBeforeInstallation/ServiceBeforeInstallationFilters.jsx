@@ -11,10 +11,13 @@ const filterSelectClass =
   "rounded-xl border-slate-200 py-2.5 text-slate-800 focus:border-violet-300 focus:ring-violet-500/20";
 
 const SEARCH_PLACEHOLDER = {
-  serviceRecord: "Search service id, serial, customer, model, engineer…",
-  upcomingOrder: "Search order, service id, company, serial, model, invoice…",
-  warranty: "Search customer, serial, model, invoice, address…",
-  amc: "Search company, serial, model, contact…",
+  serviceRecord:
+    "Search customer ID, service ID, serial, company, model, engineer, status…",
+  upcomingOrder:
+    "Search customer ID, order, service ID, company, serial, model, invoice…",
+  warranty:
+    "Search customer ID, serial, model, invoice, company, contact, order, engineer…",
+  amc: "Search company, serial, model, contact, email…",
 };
 
 /** Common service_records.status values (matches Service Records filters). */

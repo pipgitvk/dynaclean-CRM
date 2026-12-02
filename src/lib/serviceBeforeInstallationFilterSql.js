@@ -21,6 +21,35 @@ import {
 
 const DISPATCH_ON_ORDER_QUOTE = sqlTrimUtf8EqColumns("d.quote_number", "no.quote_number");
 
+/** Exact numeric customer_id — PK lookup, not a table scan. */
+function exactCustomerIdFromSearch(raw) {
+  const s = String(raw || "").trim();
+  return /^\d+$/.test(s) ? s : "";
+}
+
+function customerIdScalarMatchSql(contactExpr, emailExpr, companyExpr) {
+  const parts = [];
+  if (contactExpr) {
+    parts.push(
+      `${contactExpr} = (SELECT TRIM(c.phone) FROM customers c WHERE c.customer_id = ? LIMIT 1)`,
+    );
+  }
+  if (emailExpr) {
+    parts.push(
+      `${emailExpr} = (SELECT TRIM(c.email) FROM customers c WHERE c.customer_id = ? LIMIT 1)`,
+    );
+  }
+  if (companyExpr) {
+    parts.push(
+      `${companyExpr} = (SELECT TRIM(c.company) FROM customers c WHERE c.customer_id = ? LIMIT 1)`,
+    );
+  }
+  return {
+    sql: parts.length ? ` OR ${parts.join(" OR ")}` : "",
+    paramCount: parts.length,
+  };
+}
+
 export function buildWpFilterSql(
   filters,
   {
@@ -35,13 +64,21 @@ export function buildWpFilterSql(
 
   if (f.search) {
     const term = `%${f.search}%`;
+    const customerId = exactCustomerIdFromSearch(f.search);
+    const customerMatch = customerId
+      ? customerIdScalarMatchSql("wp.contact", "wp.email", "wp.customer_name")
+      : { sql: "", paramCount: 0 };
     sql += ` AND (
       wp.serial_number LIKE ? OR wp.customer_name LIKE ? OR wp.model LIKE ?
       OR wp.contact LIKE ? OR wp.invoice_number LIKE ? OR wp.product_name LIKE ?
       OR wp.installed_address LIKE ? OR wp.email LIKE ? OR wp.state LIKE ?
       OR wp.specification LIKE ? OR wp.contact_person LIKE ?
+      OR wp.customer_address LIKE ? OR wp.site_person LIKE ? OR wp.site_contact LIKE ?
+      OR wp.site_email LIKE ? OR wp.created_by LIKE ?
+      ${customerMatch.sql}
     )`;
-    params.push(...Array(11).fill(term));
+    params.push(...Array(16).fill(term));
+    if (customerId) params.push(...Array(customerMatch.paramCount).fill(customerId));
   }
   if (f.model) {
     sql += ` AND wp.model LIKE ?`;
@@ -135,6 +172,10 @@ export function buildUpcomingInstallationListFilterSql(
 
   if (f.search) {
     const term = `%${f.search}%`;
+    const customerId = exactCustomerIdFromSearch(f.search);
+    const customerMatch = customerId
+      ? customerIdScalarMatchSql("u.contact", "", "u.company_name")
+      : { sql: "", paramCount: 0 };
     sql += ` AND (
       u.order_id LIKE ? OR u.quote_number LIKE ? OR u.company_name LIKE ?
       OR u.contact LIKE ? OR u.invoice_number LIKE ? OR u.delivery_address LIKE ?
@@ -142,9 +183,12 @@ export function buildUpcomingInstallationListFilterSql(
       OR u.state LIKE ? OR u.order_sales_person LIKE ? OR u.assigned_by LIKE ?
       OR u.registered_by LIKE ?
       OR u.service_engineer LIKE ? OR u.third_party_engineer LIKE ?
+      OR u.completed_by_service_engineer LIKE ? OR u.installation_report_engineer LIKE ?
       OR CAST(u.service_id AS CHAR) LIKE ?
+      ${customerMatch.sql}
     )`;
-    params.push(...Array(16).fill(term));
+    params.push(...Array(18).fill(term));
+    if (customerId) params.push(...Array(customerMatch.paramCount).fill(customerId));
   }
   if (f.model) {
     sql += ` AND u.model LIKE ?`;
@@ -271,12 +315,22 @@ export function buildServiceRecordFilterSql(filters, { dateExpr = "sr.complaint_
 
   if (f.search) {
     const term = `%${f.search}%`;
+    const customerId = exactCustomerIdFromSearch(f.search);
+    const customerMatch = customerId
+      ? customerIdScalarMatchSql("wp.contact", "wp.email", "wp.customer_name")
+      : { sql: "", paramCount: 0 };
     sql += ` AND (
       sr.serial_number LIKE ? OR sr.service_id LIKE ? OR sr.service_type LIKE ?
-      OR sr.complaint_summary LIKE ? OR sr.status LIKE ? OR wp.customer_name LIKE ?
-      OR wp.model LIKE ? OR wp.serial_number LIKE ? OR sr.assigned_to LIKE ?
+      OR sr.complaint_summary LIKE ? OR sr.status LIKE ? OR sr.status_description LIKE ?
+      OR sr.assigned_to LIKE ? OR sr.completed_by_service_engineer LIKE ?
+      OR sr.engineer_assigned_by LIKE ?
+      OR wp.customer_name LIKE ? OR wp.model LIKE ? OR wp.serial_number LIKE ?
+      OR wp.contact LIKE ? OR wp.state LIKE ? OR wp.installed_address LIKE ?
+      OR wp.contact_person LIKE ? OR wp.email LIKE ?
+      ${customerMatch.sql}
     )`;
-    params.push(...Array(9).fill(term));
+    params.push(...Array(16).fill(term));
+    if (customerId) params.push(...Array(customerMatch.paramCount).fill(customerId));
   }
   if (f.model) {
     sql += ` AND wp.model LIKE ?`;
