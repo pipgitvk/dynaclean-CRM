@@ -426,14 +426,8 @@ export async function POST(req) {
           { status: 400 },
         );
       }
-      if (puStatus === "yes") {
+      if (puStatus === "yes" && files.product_upload_document) {
         product_upload_document = await saveBidDocumentList(files.product_upload_document);
-        if (!product_upload_document || product_upload_document === "[]") {
-          return NextResponse.json(
-            { error: "Product upload file is required when status is Yes.", success: false },
-            { status: 400 },
-          );
-        }
       }
       if (docStatus === "yes") {
         document_prepared_document = await saveBidDocumentList(

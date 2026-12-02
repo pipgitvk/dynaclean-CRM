@@ -156,12 +156,10 @@ const initialForm = {
   item_category: "",
   bid_title: "",
   model_id: "",
-  product_model_no: "",
   total_quantity: "",
   estimated_bid_value: "",
   bid_value: "",
   ra_last_price: "",
-  ra_quantity: "",
   bid_start_date: "",
   bid_end_date: "",
   emd_required: "no",
@@ -183,7 +181,6 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
   const [step, setStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState(initialForm);
-  const [productUploadFiles, setProductUploadFiles] = useState([]);
   const [documentPreparedFiles, setDocumentPreparedFiles] = useState([]);
   const [bidNumberStatus, setBidNumberStatus] = useState(null);
   const [checkingBidNumber, setCheckingBidNumber] = useState(false);
@@ -218,10 +215,6 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
   const validateStep1 = () => {
     if (!formData.product_upload_status) {
       toast.error("Select product upload status");
-      return false;
-    }
-    if (formData.product_upload_status === "yes" && productUploadFiles.length === 0) {
-      toast.error("Upload product file when status is Yes");
       return false;
     }
     if (!formData.document_prepared_status) {
@@ -272,11 +265,8 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       }
     }
     if (formData.ra_availability === "yes") {
-      if (
-        !String(formData.ra_last_price || "").trim() ||
-        !String(formData.ra_quantity || "").trim()
-      ) {
-        toast.error("Enter RA value and RA quantity");
+      if (!String(formData.ra_last_price || "").trim()) {
+        toast.error("Enter RA value");
         return false;
       }
     }
@@ -340,17 +330,12 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       const fd = new FormData();
       fd.append("support_submission_flow", "1");
       Object.entries(formData).forEach(([key, val]) => {
-        if (key === "product_model_no") return;
         if (val !== "" && val != null) fd.append(key, val);
       });
-      if (formData.product_model_no) {
-        fd.append("specification", `Product model no: ${formData.product_model_no}`);
-      }
       fd.append("ra_participated", formData.ra_availability === "yes" ? "yes" : "no");
       fd.append("bid_status", resolveBidStatusForSave("pending", "new"));
       fd.append("bid_submit_status", DEFAULT_BID_SUBMIT_STATUS);
 
-      productUploadFiles.forEach((file) => fd.append("product_upload_document", file));
       documentPreparedFiles.forEach((file) => fd.append("document_prepared_document", file));
 
       const res = await fetch("/api/gem-crm/bids", { method: "POST", body: fd });
@@ -428,17 +413,6 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 onChange={handleChange}
                 required
               />
-              {formData.product_upload_status === "yes" ? (
-                <div>
-                  <FieldLabel required>Product Upload</FieldLabel>
-                  <GemBidDocumentUploadField
-                    bare
-                    compact
-                    pendingFiles={productUploadFiles}
-                    onPendingFilesChange={setProductUploadFiles}
-                  />
-                </div>
-              ) : null}
 
               <YesNoField
                 label="Document Prepared Status"
@@ -570,29 +544,15 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                   onProductPick={(product) => {
                     const name = String(product?.item_name || "").trim();
                     const code = String(product?.item_code || "").trim();
-                    const modelNo = String(product?.product_number || code).trim();
                     setFormData((prev) => ({
                       ...prev,
                       bid_title: name,
                       model_id: code,
-                      product_model_no: modelNo,
                     }));
                   }}
                   labelClassName="mb-1 block text-xs font-semibold text-slate-600"
                   inputClassName={inputBase}
                   hint="Search products_list by code or name (min 2 characters)."
-                />
-              </div>
-
-              <div>
-                <FieldLabel>Product Model No</FieldLabel>
-                <input
-                  type="text"
-                  name="product_model_no"
-                  value={formData.product_model_no || ""}
-                  readOnly
-                  className={`${inputBase} bg-slate-50 text-slate-700`}
-                  placeholder="Auto-filled from product"
                 />
               </div>
 
@@ -635,33 +595,18 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               </div>
 
               {formData.ra_availability === "yes" ? (
-                <>
-                  <div>
-                    <FieldLabel required>RA Value (₹)</FieldLabel>
-                    <input
-                      type="number"
-                      name="ra_last_price"
-                      value={formData.ra_last_price}
-                      onChange={handleChange}
-                      step="0.01"
-                      className={inputBase}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel required>RA Qty</FieldLabel>
-                    <input
-                      type="number"
-                      name="ra_quantity"
-                      value={formData.ra_quantity}
-                      onChange={handleChange}
-                      min="0"
-                      step="any"
-                      className={inputBase}
-                      required
-                    />
-                  </div>
-                </>
+                <div>
+                  <FieldLabel required>RA Value (₹)</FieldLabel>
+                  <input
+                    type="number"
+                    name="ra_last_price"
+                    value={formData.ra_last_price}
+                    onChange={handleChange}
+                    step="0.01"
+                    className={inputBase}
+                    required
+                  />
+                </div>
               ) : null}
 
               <div>
