@@ -460,7 +460,15 @@ export function computeSalaryPayDaysForUser(p) {
     offDayHalfDays * 0.5;
   /** 31-day month and 30 credited → absent 1 → pay days 29. Amount is still ÷ 30. */
   const absentDays = daysInMonth - creditedDays;
-  const payDays = payDaysOnThirtyDaySalary(creditedDays, daysInMonth);
+  const payDaysFullMonth = payDaysOnThirtyDaySalary(creditedDays, daysInMonth);
+  /**
+   * Current month: only count elapsed period (do not treat future calendar days as absent).
+   * Example: 2 days in period, 1.5 attendance credits → pay days 1.5 (not 0.5).
+   * After month ends: use 30 − (calendar days − credited).
+   */
+  const payDays = payrollMonthElapsed
+    ? payDaysFullMonth
+    : Math.max(0, payDaysBase);
 
   /** Every day with a meaningful punch is either `present` (regular) or `late_days` (salary classifier). Sum matches attendance “Present” when ranges align. */
   const total_punched_days = present + late_days;
@@ -478,7 +486,7 @@ export function computeSalaryPayDaysForUser(p) {
     lop,
     paid_leave,
     pay_days: payDays,
-    pay_days_raw: payDays,
+    pay_days_raw: payDaysFullMonth,
     pay_days_base: payDaysBase,
     calendar_days: daysInMonth,
     credited_days: creditedDays,
