@@ -13,34 +13,29 @@ import {
   UserRound,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
+import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
 import SalesExecutiveSelect from "@/components/gem-crm/SalesExecutiveSelect";
-import L1LinkProductsTable, { emptyL1ProductLine } from "@/components/gem-crm/L1LinkProductsTable";
+import L1LinkProductsTable, {
+  emptyL1ProductLine,
+  findPricesBelowLastNegotiation,
+} from "@/components/gem-crm/L1LinkProductsTable";
 import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
-import GemBidSearchField, { gemOrderIdFromBid } from "@/components/gem-crm/GemBidSearchField";
 import { useUser } from "@/context/UserContext";
-
-import { L1_LINK_STATUSES, labelL1Status } from "@/lib/gemSalesL1Links";
-const CALL_STATUSES = ["", "call", "message", "mail", "google_meet"];
 
 export default function NewGemL1LinkPage() {
   const router = useRouter();
   const { user } = useUser();
   const [saving, setSaving] = useState(false);
-  const [gemCustomerId, setGemCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [linkedBidId, setLinkedBidId] = useState("");
-  const [linkedGemBidNo, setLinkedGemBidNo] = useState("");
-  const [gemOrderId, setGemOrderId] = useState("");
   const [form, setForm] = useState({
     created_date: new Date().toISOString().slice(0, 10),
     company_name: "",
+    gem_order_id: "",
     sales_executive: "",
     product_lines: [emptyL1ProductLine()],
     l1_order_value: "",
     l1_link_url: "",
-    status: "pending",
-    call_status: "",
     gem_executive: "",
   });
 
@@ -53,61 +48,21 @@ export default function NewGemL1LinkPage() {
   const applyCustomer = useCallback((customer) => {
     if (!customer) return;
     setSelectedCustomer(customer);
-    setGemCustomerId(String(customer.gem_customer_id ?? ""));
+    setCustomerId(String(customer.customer_id ?? ""));
+    const name =
+      String(customer.customer_name || "").trim() ||
+      `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
+    const company = String(customer.company || "").trim() || name;
     setForm((f) => ({
       ...f,
-      company_name: String(customer.company_name || "").trim(),
+      company_name: company,
     }));
   }, []);
 
   const clearCustomer = useCallback(() => {
     setSelectedCustomer(null);
-    setGemCustomerId("");
+    setCustomerId("");
     setForm((f) => ({ ...f, company_name: "" }));
-  }, []);
-
-  /** Build the product line from the selected bid (code/name/qty/spec + order value ÷ qty). */
-  const applyBidProducts = useCallback(async (bid) => {
-    const code = String(bid?.model_id || "").trim();
-    const name = String(bid?.bid_title || "").trim();
-    if (!code && !name) return;
-
-    const qty = Number(bid?.total_quantity) || 1;
-    const orderValue = parseFloat(bid?.estimated_bid_value) || 0;
-    const unitPrice = qty > 0 && orderValue > 0 ? orderValue / qty : 0;
-
-    const line = {
-      ...emptyL1ProductLine(),
-      productCode: code,
-      name,
-      specification: String(bid?.specification || "").trim(),
-      quantity: qty,
-      price: unitPrice,
-    };
-
-    if (code) {
-      try {
-        const res = await fetch(
-          `/api/get-product-details?code=${encodeURIComponent(code)}&mode=full&source=product`,
-        );
-        const data = await res.json();
-        const item = Array.isArray(data) && data[0] ? data[0] : null;
-        if (item) {
-          line.hsn = item.hsn_sac || "";
-          line.unit = item.unit || "Nos";
-          line.gst = parseFloat(item.gst_rate) || 18;
-          line.imageUrl = item.image_path || "";
-          line.gem_price = parseFloat(item.gem_price) || 0;
-          line.gem_last_negotiation_price = parseFloat(item.gem_last_negotiation_price) || 0;
-          if (!line.name) line.name = String(item.item_name || "").trim();
-          if (!line.specification) line.specification = String(item.specification || "").trim();
-        }
-      } catch {
-        /* keep bid-only values */
-      }
-    }
-
-    setForm((f) => ({ ...f, product_lines: [line] }));
   }, []);
 
   const handleProductTotals = useCallback((totals) => {
@@ -122,12 +77,33 @@ export default function NewGemL1LinkPage() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!gemCustomerId || !/^\d+$/.test(String(gemCustomerId).trim())) {
-      toast.error("Please select a GEM customer");
+    if (!customerId || !selectedCustomer) {
+      toast.error("Please select a CRM customer");
+      return;
+    }
+    if (!form.gem_order_id.trim()) {
+      toast.error("Please enter the GEM Order ID");
+      return;
+    }
+    if (!form.sales_executive.trim()) {
+      toast.error("Please choose a sales executive");
+      return;
+    }
+    if (!form.product_lines.some((line) => String(line.productCode || "").trim())) {
+      toast.error("Please add at least one CRM product");
+      return;
+    }
+    const belowLastNegotiation = findPricesBelowLastNegotiation(form.product_lines);
+    if (belowLastNegotiation.length) {
+      const line = belowLastNegotiation[0];
+      const minPrice = Number(line.gem_last_negotiation_price) || 0;
+      toast.error(
+        `${line.name || line.productCode}: Last negotiation price is ₹${formatPrice(minPrice)}. You cannot enter a lower price.`,
+      );
       return;
     }
     if (!form.company_name.trim()) {
-      toast.error("This GEM customer has no company name — update the customer record first");
+      toast.error("Selected CRM customer has no company name");
       return;
     }
     try {
@@ -137,17 +113,13 @@ export default function NewGemL1LinkPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          gem_customer_id: parseInt(gemCustomerId, 10),
+          customer_id: parseInt(customerId, 10),
           l1_order_value: parseFloat(form.l1_order_value) || 0,
-          call_status: form.call_status || null,
-          bid_id: linkedBidId ? parseInt(linkedBidId, 10) : null,
-          gem_bid_no: linkedGemBidNo || null,
-          gem_order_id: gemOrderId.trim() || null,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Save failed");
-      toast.success("L1 link created for GEM customer");
+      toast.success("Sales L1 link created for CRM customer");
       router.push("/admin-dashboard/gem-crm/l1-links-sales");
     } catch (err) {
       toast.error(err.message || "Failed to save");
@@ -176,7 +148,7 @@ export default function NewGemL1LinkPage() {
             Add New — Sales L1
           </h1>
           <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
-            Pick a bid or GEM customer to start. Matching customer and product details fill automatically.
+            Select a CRM customer, enter the GEM Order ID and add products from the CRM catalog.
           </p>
         </div>
       </header>
@@ -186,67 +158,46 @@ export default function NewGemL1LinkPage() {
           <SectionHeading icon={ClipboardList} title="Order & Customer" />
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-slate-200 p-3">
-              <GemBidSearchField
-                bidId={linkedBidId}
-                gemBidNo={linkedGemBidNo}
-                gemOrderId={gemOrderId}
-                onBidIdChange={setLinkedBidId}
-                onGemOrderIdChange={(v) => setGemOrderId(v || "")}
-                className="w-full max-w-none"
-                labelClassName="mb-1 block text-xs font-bold text-slate-700"
-                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-                suggestionClassName="hover:bg-amber-50"
-                onBidSelect={(bid) => {
-                  if (!bid) {
-                    setLinkedBidId("");
-                    setLinkedGemBidNo("");
-                    setGemOrderId("");
-                    return;
+              <CustomerIdSearchField
+                label="CRM Customer"
+                customerId={customerId}
+                required
+                commitCustomerIdOn="select"
+                placeholder="Search CRM ID, name, company, phone or email…"
+                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                iconClassName="text-amber-500"
+                helperText="Select a customer to auto-fill customer details."
+                onCustomerIdChange={setCustomerId}
+                onQueryChange={(query) => {
+                  if (
+                    selectedCustomer &&
+                    String(query || "").trim() !== String(selectedCustomer.customer_id)
+                  ) {
+                    setSelectedCustomer(null);
+                    setForm((f) => ({ ...f, company_name: "" }));
                   }
-                  setLinkedBidId(String(bid.bid_id));
-                  setLinkedGemBidNo(
-                    String(bid.gem_bid_no || "").trim() ||
-                      String(bid.bid_number || "").trim() ||
-                      "",
-                  );
-                  setGemOrderId(gemOrderIdFromBid(bid) || "");
-                  if (bid.gem_customer_id) {
-                    applyCustomer({
-                      gem_customer_id: bid.gem_customer_id,
-                      customer_code: bid.gem_customer_code,
-                      company_name: bid.gem_company_name,
-                      person_name: bid.gem_person_name,
-                      contact: bid.gem_contact,
-                      email: bid.gem_email,
-                      designation: bid.gem_designation,
-                    });
-                    toast.success("Customer & product details auto-filled from bid");
-                  } else {
-                    toast.error(
-                      "No matching GEM customer for this bid — please select the customer manually",
-                    );
-                  }
-                  applyBidProducts(bid);
                 }}
+                onCustomerSelect={(customer) =>
+                  customer ? applyCustomer(customer) : clearCustomer()
+                }
               />
             </div>
             <div className="rounded-xl border border-slate-200 p-3">
-              <GemCustomerSearchSelect
-                label="GEM Customer"
+              <Field
+                label="GEM Order ID"
+                name="gem_order_id"
+                value={form.gem_order_id}
+                onChange={onChange}
                 required
-                selected={selectedCustomer}
-                labelClassName="mb-1 block text-xs font-bold text-slate-700"
-                inputClassName="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-                iconClassName="text-amber-500"
-                suggestionClassName="hover:bg-amber-50"
-                hint="Search by GEM ID, company or contact, or choose a bid above to auto-fill."
-                onSelect={applyCustomer}
-                onClear={clearCustomer}
+                maxLength={128}
+                placeholder="Enter GEM Order ID"
+                icon={ClipboardList}
               />
             </div>
           </div>
 
           <L1CustomerSummaryCard
+            customerId={selectedCustomer ? customerId : ""}
             customer={selectedCustomer}
             companyName={form.company_name}
             variant="amber"
@@ -267,6 +218,7 @@ export default function NewGemL1LinkPage() {
               <SalesExecutiveSelect
                 value={form.sales_executive}
                 onChange={(v) => setForm((f) => ({ ...f, sales_executive: v }))}
+                required
               />
             </div>
             <div>
@@ -286,6 +238,7 @@ export default function NewGemL1LinkPage() {
           <L1LinkProductsTable
             items={form.product_lines}
             variant="amber"
+            deferMinimumPriceValidation
             setItems={(next) =>
               setForm((f) => ({
                 ...f,
@@ -298,12 +251,13 @@ export default function NewGemL1LinkPage() {
               }))
             }
             onTotalsChange={handleProductTotals}
+            customerId={customerId}
           />
         </section>
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <SectionHeading icon={BadgeIndianRupee} title="L1 Details" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Field
                 label="Order Value (L1 Amount)"
@@ -328,24 +282,6 @@ export default function NewGemL1LinkPage() {
                 icon={Link2}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-3">
-              <FormSelect
-                label="Status"
-                name="status"
-                value={form.status}
-                onChange={onChange}
-                options={L1_LINK_STATUSES}
-                labels={L1_LINK_STATUSES.map((s) => labelL1Status(s))}
-              />
-              <FormSelect
-                label="Call Status"
-                name="call_status"
-                value={form.call_status}
-                onChange={onChange}
-                options={CALL_STATUSES}
-                labels={["—", "Call", "Message", "Mail", "Google Meet"]}
-              />
-            </div>
           </div>
         </section>
 
@@ -365,6 +301,13 @@ export default function NewGemL1LinkPage() {
   );
 }
 
+function formatPrice(value) {
+  return Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function SectionHeading({ icon: Icon, title }) {
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-amber-100 bg-[#fffbea] px-3 py-2.5">
@@ -376,12 +319,13 @@ function SectionHeading({ icon: Icon, title }) {
   );
 }
 
-function Field({ label, readOnly, className = "", icon: Icon, ...props }) {
+function Field({ label, required = false, readOnly, className = "", icon: Icon, ...props }) {
   return (
     <div>
       <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
         {Icon ? <Icon className="h-3.5 w-3.5 text-amber-600" /> : null}
         {label}
+        {required ? " *" : ""}
       </label>
       <input
         readOnly={readOnly}
@@ -392,26 +336,6 @@ function Field({ label, readOnly, className = "", icon: Icon, ...props }) {
             : "bg-white text-slate-900"
         } ${className}`}
       />
-    </div>
-  );
-}
-
-function FormSelect({ label, name, value, onChange, options, labels }) {
-  return (
-    <div>
-      <label className="mb-1.5 block text-xs font-bold text-slate-700">{label}</label>
-      <select
-        name={name}
-        value={value}
-        onChange={onChange}
-        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-      >
-        {options.map((opt, i) => (
-          <option key={opt || "empty"} value={opt}>
-            {labels ? labels[i] : opt}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

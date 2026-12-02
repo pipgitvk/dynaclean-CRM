@@ -48,7 +48,7 @@ export default function L1CustomerSummaryCard({
         {variant === "violet"
           ? "Select a GEM customer to see the ID, name, phone and company."
           : variant === "amber"
-            ? "Select a GEM customer to display their details."
+            ? "Select a CRM customer to display their details."
           : "Select a customer to see ID, name, phone and company."}
       </div>
     );
@@ -57,6 +57,7 @@ export default function L1CustomerSummaryCard({
   const id = isGem ? gemCustomerCode(customer, gemCustomerId) : customer?.customer_id ?? customerId;
   const name = isGem ? String(customer?.person_name || "").trim() : customerDisplayName(customer);
   const phone = String((isGem ? customer?.contact : customer?.phone) || "").trim();
+  const email = String(customer?.email || "").trim();
   const company =
     String(companyName || (isGem ? customer?.company_name : customer?.company) || "").trim() || "—";
 
@@ -64,8 +65,16 @@ export default function L1CustomerSummaryCard({
     { label: isGem ? "GEM Customer ID" : "Customer ID", value: id || "—" },
     { label: "Name", value: name || "—" },
     { label: "Phone", value: phone || "—" },
+    { label: "Email", value: email || "—" },
     { label: "Company", value: company },
   ];
+  if (!isGem) {
+    fields.push(
+      { label: "Address", value: String(customer?.address || "").trim() || "—" },
+      { label: "State", value: String(customer?.state || "").trim() || "—" },
+      { label: "Lead Source", value: String(customer?.lead_source || "").trim() || "—" },
+    );
+  }
 
   const profileId = !isGem ? customer?.customer_id ?? customerId : null;
   const cardTheme =

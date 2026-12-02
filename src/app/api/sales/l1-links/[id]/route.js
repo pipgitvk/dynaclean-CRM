@@ -18,6 +18,10 @@ const CUSTOMER_SELECT = `
   COALESCE(gc.company_name, c.company) AS customer_company,
   COALESCE(gc.contact, c.phone) AS customer_phone,
   COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  COALESCE(gc.email, c.email) AS customer_email,
+  c.address AS customer_address,
+  c.state AS customer_state,
+  c.lead_source AS customer_lead_source,
   CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductModels(row) {

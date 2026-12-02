@@ -146,6 +146,20 @@ export async function POST(req) {
     const product_model = serializeProductLines(
       body.product_lines ?? body.product_models ?? body.product_model,
     );
+    const belowLastNegotiation = parseProductLines(product_model).find((line) => {
+      const minimum = parseFloat(line.gem_last_negotiation_price) || 0;
+      const price = parseFloat(line.price);
+      return minimum > 0 && (!Number.isFinite(price) || price + 0.000001 < minimum);
+    });
+    if (belowLastNegotiation) {
+      const minimum = Number(belowLastNegotiation.gem_last_negotiation_price) || 0;
+      return NextResponse.json(
+        {
+          error: `${belowLastNegotiation.name || belowLastNegotiation.productCode}: Last negotiation price is ₹${minimum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. You cannot enter a lower price.`,
+        },
+        { status: 400 },
+      );
+    }
     const order_value = parseFloat(body.order_value) || 0;
     const l1_link_url = String(body.l1_link_url || "").trim() || null;
     let status = String(body.status || "pending").toLowerCase();

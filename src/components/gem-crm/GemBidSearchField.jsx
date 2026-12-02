@@ -36,6 +36,7 @@ export default function GemBidSearchField({
   onBidSelect,
   onGemOrderIdChange,
   readOnly = false,
+  displayMode = "order",
   placeholder = "Search order ID, bid number, GEM BID-no…",
   className = "sm:max-w-md",
   labelClassName = "mb-1 block text-sm font-medium text-slate-700",
@@ -48,14 +49,18 @@ export default function GemBidSearchField({
   const [query, setQuery] = useState("");
   const debounceRef = useRef(null);
   const wrapRef = useRef(null);
+  const isTypingRef = useRef(false);
 
   useEffect(() => {
+    if (isTypingRef.current) return;
     const display =
-      String(gemOrderId || "").trim() ||
-      String(gemBidNo || "").trim() ||
-      (bidId ? `#${bidId}` : "");
+      displayMode === "bid"
+        ? String(gemBidNo || "").trim() || (bidId ? `#${bidId}` : "")
+        : String(gemOrderId || "").trim() ||
+          String(gemBidNo || "").trim() ||
+          (bidId ? `#${bidId}` : "");
     setQuery(display);
-  }, [gemOrderId, gemBidNo, bidId]);
+  }, [displayMode, gemOrderId, gemBidNo, bidId]);
 
   const fetchSuggestions = useCallback(async (q) => {
     const term = String(q || "").trim();
@@ -81,28 +86,35 @@ export default function GemBidSearchField({
 
   const handleInput = (e) => {
     if (readOnly) return;
+    isTypingRef.current = true;
     const next = e.target.value;
     setQuery(next);
     onBidIdChange?.("");
     onBidSelect?.(null);
-    onGemOrderIdChange?.(next.trim() || null);
+    if (displayMode !== "bid") onGemOrderIdChange?.(next.trim() || null);
     setOpen(true);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => fetchSuggestions(next), 280);
   };
 
   const pick = (bid) => {
+    isTypingRef.current = false;
     const id = bid?.bid_id != null ? String(bid.bid_id) : "";
     const stored = gemOrderIdFromBid(bid);
-    setQuery(stored || suggestionPrimary(bid));
+    setQuery(
+      displayMode === "bid"
+        ? bidGemNo(bid) || `Bid #${id}`
+        : stored || suggestionPrimary(bid),
+    );
     onBidIdChange?.(id);
-    onGemOrderIdChange?.(stored);
+    if (displayMode !== "bid") onGemOrderIdChange?.(stored);
     onBidSelect?.(bid);
     setOpen(false);
     setSuggestions([]);
   };
 
   const clear = () => {
+    isTypingRef.current = false;
     setQuery("");
     onBidIdChange?.("");
     onBidSelect?.(null);
@@ -126,7 +138,9 @@ export default function GemBidSearchField({
   );
 
   if (readOnly) {
-    if (!gemOrderId && !gemBidNo && !bidId) {
+    const readOnlyValue =
+      displayMode === "bid" ? gemBidNo || (bidId ? `#${bidId}` : "") : gemOrderId;
+    if (!readOnlyValue && !gemBidNo && !bidId) {
       return (
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
@@ -137,7 +151,7 @@ export default function GemBidSearchField({
     return (
       <div>
         <label className="mb-1 block text-sm font-medium text-slate-700">{label}</label>
-        <p className="text-sm font-medium text-slate-900">{gemOrderId || "—"}</p>
+        <p className="text-sm font-medium text-slate-900">{readOnlyValue || "—"}</p>
         {bidId ? (
           <Link
             href={`/admin-dashboard/gem-crm/bids/${bidId}`}
@@ -177,7 +191,9 @@ export default function GemBidSearchField({
         ) : null}
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Search by order ID, bid number or GEM BID-no — bid link saves automatically.
+        {displayMode === "bid"
+          ? "Search by bid number or GEM BID-no — selecting it fills customer and product details."
+          : "Search by order ID, bid number or GEM BID-no — bid link saves automatically."}
       </p>
 
       {open && (loading || suggestions.length > 0) && (
@@ -201,12 +217,16 @@ export default function GemBidSearchField({
                     onClick={() => pick(bid)}
                   >
                     <span className="font-semibold text-slate-900">
-                      {orderId ? `Order: ${orderId}` : suggestionPrimary(bid)}
+                      {displayMode === "bid"
+                        ? gemNo || `Bid #${bid.bid_id}`
+                        : orderId
+                          ? `Order: ${orderId}`
+                          : suggestionPrimary(bid)}
                     </span>
-                    {gemNo ? (
+                    {displayMode !== "bid" && gemNo ? (
                       <span className="ml-2 text-xs text-slate-500">GEM BID: {gemNo}</span>
                     ) : null}
-                    {bid.bid_number && gemNo && bid.bid_number !== gemNo ? (
+                    {displayMode !== "bid" && bid.bid_number && gemNo && bid.bid_number !== gemNo ? (
                       <span className="ml-1 text-xs text-slate-400">({bid.bid_number})</span>
                     ) : null}
                     {bid.bid_title ? (

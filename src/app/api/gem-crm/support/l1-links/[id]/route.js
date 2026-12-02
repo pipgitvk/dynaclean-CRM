@@ -21,6 +21,10 @@ const CUSTOMER_SELECT = `
   COALESCE(gc.company_name, c.company) AS customer_company,
   COALESCE(gc.contact, c.phone) AS customer_phone,
   COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  COALESCE(gc.email, c.email) AS customer_email,
+  c.address AS customer_address,
+  c.state AS customer_state,
+  c.lead_source AS customer_lead_source,
   CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 function withProductModels(row) {
@@ -123,12 +127,24 @@ export async function PATCH(req, { params }) {
       body.product_models != null ||
       body.product_model != null
     ) {
-      assign(
-        "product_model",
-        serializeProductLines(
-          body.product_lines ?? body.product_models ?? body.product_model,
-        ),
+      const productModel = serializeProductLines(
+        body.product_lines ?? body.product_models ?? body.product_model,
       );
+      const belowLastNegotiation = parseProductLines(productModel).find((line) => {
+        const minimum = parseFloat(line.gem_last_negotiation_price) || 0;
+        const price = parseFloat(line.price);
+        return minimum > 0 && (!Number.isFinite(price) || price + 0.000001 < minimum);
+      });
+      if (belowLastNegotiation) {
+        const minimum = Number(belowLastNegotiation.gem_last_negotiation_price) || 0;
+        return NextResponse.json(
+          {
+            error: `${belowLastNegotiation.name || belowLastNegotiation.productCode}: Last negotiation price is ₹${minimum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. You cannot enter a lower price.`,
+          },
+          { status: 400 },
+        );
+      }
+      assign("product_model", productModel);
     }
     if (body.l1_order_value != null) assign("l1_order_value", parseFloat(body.l1_order_value) || 0);
     if (body.l1_link_url != null) assign("l1_link_url", String(body.l1_link_url).trim());
@@ -147,6 +163,29 @@ export async function PATCH(req, { params }) {
       assign("gem_customer_id", gem_customer_id);
       assign("customer_id", null);
       assign("company_name", String(custRows[0].company_name || "").trim());
+    }
+    if (body.customer_id !== undefined && body.gem_customer_id == null) {
+      const rawCustomerId = body.customer_id;
+      if (rawCustomerId == null || rawCustomerId === "") {
+        return NextResponse.json({ error: "CRM customer is required" }, { status: 400 });
+      }
+      const customer_id = parseInt(String(rawCustomerId).trim(), 10);
+      if (!customer_id || Number.isNaN(customer_id)) {
+        return NextResponse.json({ error: "Invalid customer_id" }, { status: 400 });
+      }
+      const [custRows] = await conn.execute(
+        `SELECT customer_id, first_name, last_name, company
+         FROM customers WHERE customer_id = ? LIMIT 1`,
+        [customer_id],
+      );
+      if (!custRows.length) {
+        return NextResponse.json({ error: "CRM customer not found" }, { status: 404 });
+      }
+      const customer = custRows[0];
+      const name = `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
+      assign("customer_id", customer_id);
+      assign("gem_customer_id", null);
+      assign("company_name", String(customer.company || "").trim() || name);
     }
 
     if (body.status != null) {

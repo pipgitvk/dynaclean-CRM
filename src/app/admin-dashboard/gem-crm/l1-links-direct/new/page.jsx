@@ -4,7 +4,10 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardList, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
-import L1LinkProductsTable, { emptyL1ProductLine } from "@/components/gem-crm/L1LinkProductsTable";
+import L1LinkProductsTable, {
+  emptyL1ProductLine,
+  findPricesBelowLastNegotiation,
+} from "@/components/gem-crm/L1LinkProductsTable";
 import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import GemBidSearchField, { gemOrderIdFromBid } from "@/components/gem-crm/GemBidSearchField";
 import {
@@ -20,6 +23,12 @@ function clientNameFromCustomer(customer) {
   return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
 }
 
+function formatPrice(value) {
+  return Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
 function Field({ label, name, type = "text", value, onChange, required, readOnly, ...rest }) {
   return (
     <div>
@@ -116,6 +125,15 @@ export default function NewDirectL1LinkPage() {
     e.preventDefault();
     if (!form.dept_company.trim() && !hasProductLine) {
       toast.error("Enter company name or add at least one product line");
+      return;
+    }
+    const belowLastNegotiation = findPricesBelowLastNegotiation(form.product_lines);
+    if (belowLastNegotiation.length) {
+      const line = belowLastNegotiation[0];
+      const minPrice = Number(line.gem_last_negotiation_price) || 0;
+      toast.error(
+        `${line.name || line.productCode}: Last negotiation price is ₹${formatPrice(minPrice)}. You cannot enter a lower price.`,
+      );
       return;
     }
     try {
@@ -244,6 +262,7 @@ export default function NewDirectL1LinkPage() {
           <L1LinkProductsTable
             items={form.product_lines}
             variant="amber"
+            deferMinimumPriceValidation
             setItems={(next) =>
               setForm((f) => ({
                 ...f,

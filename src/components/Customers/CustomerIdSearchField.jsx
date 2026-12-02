@@ -17,6 +17,7 @@ export default function CustomerIdSearchField({
   customerId = "",
   onCustomerIdChange,
   onCustomerSelect,
+  onQueryChange,
   required = false,
   placeholder = "Search by customer ID, name, company, phone…",
   /** When "select", customer ID updates only after picking a row (manual dept fields stay independent while typing). */
@@ -56,6 +57,7 @@ export default function CustomerIdSearchField({
   const handleInput = (e) => {
     const next = e.target.value;
     setQuery(next);
+    onQueryChange?.(next);
     if (commitCustomerIdOn === "always") {
       onCustomerIdChange?.(next.trim());
     } else if (!next.trim()) {

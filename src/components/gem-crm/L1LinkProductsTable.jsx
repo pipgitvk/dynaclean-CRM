@@ -61,10 +61,10 @@ function priceUnitPlaceholder(item) {
   return "Price";
 }
 
-function priceFieldTitle(item) {
+function priceFieldTitle(item, lastNegotiationOnly = false) {
   const gem = parseFloat(item?.gem_price) || 0;
   const lastNeg = parseFloat(item?.gem_last_negotiation_price) || 0;
-  const floor = minL1UnitPrice(item);
+  const floor = lastNegotiationOnly ? lastNeg : minL1UnitPrice(item);
   const parts = ["L1 price per unit"];
   if (gem > 0) parts.push(`GEM: ₹${formatMoney(gem)}`);
   if (lastNeg > 0) parts.push(`Last neg.: ₹${formatMoney(lastNeg)}`);
@@ -140,6 +140,14 @@ function applySetItems(setItems, next) {
   setItems(coerceProductLines(next));
 }
 
+export function findPricesBelowLastNegotiation(items) {
+  return coerceProductLines(items).filter((item) => {
+    const floor = parseFloat(item?.gem_last_negotiation_price) || 0;
+    const price = parseFloat(item?.price);
+    return floor > 0 && (!Number.isFinite(price) || price + 0.000001 < floor);
+  });
+}
+
 export default function L1LinkProductsTable({
   items,
   setItems,
@@ -147,6 +155,7 @@ export default function L1LinkProductsTable({
   onTotalsChange,
   readOnly = false,
   variant = "default",
+  deferMinimumPriceValidation = false,
 }) {
   const lines = coerceProductLines(items);
   const isViolet = variant === "violet";
@@ -187,7 +196,7 @@ export default function L1LinkProductsTable({
       const floor = minL1UnitPrice(updated[index]);
       if (!Number.isFinite(num) || num <= 0) {
         updated[index][field] = 0;
-      } else if (floor > 0 && num < floor) {
+      } else if (!deferMinimumPriceValidation && floor > 0 && num < floor) {
         updated[index][field] = floor;
       } else {
         updated[index][field] = num;
@@ -284,7 +293,9 @@ export default function L1LinkProductsTable({
         <div>
           <p className={`text-sm font-bold ${isAmber ? "text-slate-800" : "text-slate-900"}`}>Products</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            Add products and review quantity, unit price and GST.
+            {isAmber
+              ? "Search the CRM product catalog. Price defaults to GEM price; last negotiation is the minimum."
+              : "Add products and review quantity, unit price and GST."}
           </p>
         </div>
         {readOnly || !isAmber ? null : (
@@ -425,14 +436,14 @@ export default function L1LinkProductsTable({
                     <input
                       type="number"
                       readOnly={readOnly}
-                      min={floor > 0 ? floor : 0}
+                        min={deferMinimumPriceValidation ? 0 : floor > 0 ? floor : 0}
                       step="0.01"
                       value={hasEnteredPrice ? item.price : ""}
                       placeholder={priceUnitPlaceholder(item)}
                       onChange={(e) => handleChange(idx, "price", e.target.value)}
                       onBlur={(e) => handleChange(idx, "price", e.target.value)}
                       className={`${productInputClass} text-right font-medium tabular-nums placeholder:font-normal placeholder:text-slate-400`}
-                      title={priceFieldTitle(item)}
+                      title={priceFieldTitle(item, deferMinimumPriceValidation)}
                     />
                   </td>
                   <td className={tableCellClass}>

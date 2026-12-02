@@ -4,9 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Eye, Loader2, Pencil, Trash2, Upload } from "lucide-react";
+import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
 import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import SalesExecutiveSelect from "@/components/gem-crm/SalesExecutiveSelect";
-import L1LinkProductsTable, { emptyL1ProductLine } from "@/components/gem-crm/L1LinkProductsTable";
+import L1LinkProductsTable, {
+  emptyL1ProductLine,
+  findPricesBelowLastNegotiation,
+} from "@/components/gem-crm/L1LinkProductsTable";
 import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
 import GemBidSearchField, { gemOrderIdFromBid } from "@/components/gem-crm/GemBidSearchField";
 import toast from "react-hot-toast";
@@ -53,7 +57,13 @@ export default function GemL1LinkDetailPage() {
         ...data,
         product_lines: product_lines.length ? product_lines : [emptyL1ProductLine()],
       });
-      setCustomerId(data.gem_customer_id ? String(data.gem_customer_id) : "");
+      setCustomerId(
+        data.gem_customer_id
+          ? String(data.gem_customer_id)
+          : data.customer_id
+            ? String(data.customer_id)
+            : "",
+      );
       setSelectedCustomer(
         data.gem_customer_id
           ? {
@@ -63,7 +73,18 @@ export default function GemL1LinkDetailPage() {
               contact: data.customer_phone,
               company_name: data.customer_company || data.company_name,
             }
-          : null,
+          : data.customer_id
+            ? {
+                customer_id: data.customer_id,
+                customer_name: data.customer_contact_name,
+                company: data.customer_company || data.company_name,
+                phone: data.customer_phone,
+                email: data.customer_email,
+                address: data.customer_address,
+                state: data.customer_state,
+                lead_source: data.customer_lead_source,
+              }
+            : null,
       );
       setDocuments(json.data.documents || []);
     } catch (e) {
@@ -111,6 +132,23 @@ export default function GemL1LinkDetailPage() {
 
   const saveMain = async () => {
     if (!row) return;
+    if (!customerId || !selectedCustomer) {
+      toast.error("Please select a customer");
+      return;
+    }
+    const productLines = (row.product_lines || []).filter((line) =>
+      String(line.productCode || "").trim(),
+    );
+    const belowLastNegotiation = findPricesBelowLastNegotiation(productLines);
+    if (belowLastNegotiation.length) {
+      const line = belowLastNegotiation[0];
+      const minPrice = Number(line.gem_last_negotiation_price) || 0;
+      toast.error(
+        `${line.name || line.productCode}: Last negotiation price is ₹${formatInr(minPrice)}. You cannot enter a lower price.`,
+      );
+      return;
+    }
+    const isGemCustomer = Boolean(row.gem_customer_id);
     try {
       setSaving(true);
       const res = await fetch(`/api/gem-crm/support/l1-links/${id}`, {
@@ -118,11 +156,10 @@ export default function GemL1LinkDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           created_date: row.created_date,
-          gem_customer_id: customerId ? parseInt(customerId, 10) : row.gem_customer_id,
+          customer_id: isGemCustomer ? null : parseInt(customerId, 10),
+          gem_customer_id: isGemCustomer ? parseInt(customerId, 10) : null,
           sales_executive: row.sales_executive,
-          product_lines: (row.product_lines || []).filter((l) =>
-            String(l.productCode || "").trim(),
-          ),
+          product_lines: productLines,
           l1_order_value: row.l1_order_value,
           l1_link_url: row.l1_link_url,
           status: row.status,
@@ -237,7 +274,7 @@ export default function GemL1LinkDetailPage() {
           <p className="mb-4 text-sm text-slate-500">Read-only. Click Edit to change this L1 link.</p>
         ) : null}
         <div className="mb-4 space-y-4">
-          {isViewMode ? null : (
+          {isViewMode ? null : row.gem_customer_id ? (
             <GemCustomerSearchSelect
               label="GEM Customer"
               required
@@ -246,16 +283,55 @@ export default function GemL1LinkDetailPage() {
               onSelect={(c) => {
                 setCustomerId(String(c.gem_customer_id ?? ""));
                 setSelectedCustomer(c);
+                updateField("gem_customer_id", c.gem_customer_id);
+                updateField("customer_id", null);
                 updateField("company_name", String(c.company_name || "").trim());
               }}
               onClear={() => {
                 setCustomerId("");
                 setSelectedCustomer(null);
+                updateField("gem_customer_id", null);
+                updateField("customer_id", null);
                 updateField("company_name", "");
+              }}
+            />
+          ) : isViewMode ? null : (
+            <CustomerIdSearchField
+              label="CRM Customer"
+              customerId={customerId}
+              required
+              commitCustomerIdOn="select"
+              placeholder="Search CRM ID, name, company, phone or email…"
+              onCustomerIdChange={setCustomerId}
+              onQueryChange={(query) => {
+                if (
+                  selectedCustomer &&
+                  String(query || "").trim() !== String(selectedCustomer.customer_id)
+                ) {
+                  setSelectedCustomer(null);
+                }
+              }}
+              onCustomerSelect={(customer) => {
+                if (!customer) {
+                  setCustomerId("");
+                  setSelectedCustomer(null);
+                  updateField("customer_id", null);
+                  updateField("company_name", "");
+                  return;
+                }
+                setCustomerId(String(customer.customer_id));
+                setSelectedCustomer(customer);
+                updateField("customer_id", customer.customer_id);
+                updateField("gem_customer_id", null);
+                const name =
+                  String(customer.customer_name || "").trim() ||
+                  `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
+                updateField("company_name", String(customer.company || "").trim() || name);
               }}
             />
           )}
           <L1CustomerSummaryCard
+            customerId={!row.gem_customer_id && selectedCustomer ? customerId : ""}
             customer={selectedCustomer}
             companyName={row.company_name || row.customer_company}
           />
@@ -441,6 +517,7 @@ function DetailFormGrid({
         <L1LinkProductsTable
           items={row.product_lines || [emptyL1ProductLine()]}
           readOnly={viewOnly}
+          deferMinimumPriceValidation
           setItems={(next) => {
             if (viewOnly) return;
             const prev = Array.isArray(row.product_lines) ? row.product_lines : [];
@@ -454,6 +531,7 @@ function DetailFormGrid({
               updateField("l1_order_value", totals.grandTotal.toFixed(2));
             }
           }}
+          customerId={row.customer_id || ""}
         />
       </div>
       <div>

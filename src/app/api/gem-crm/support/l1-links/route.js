@@ -21,6 +21,10 @@ const CUSTOMER_SELECT = `
   COALESCE(gc.company_name, c.company) AS customer_company,
   COALESCE(gc.contact, c.phone) AS customer_phone,
   COALESCE(gc.person_name, TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,'')))) AS customer_contact_name,
+  COALESCE(gc.email, c.email) AS customer_email,
+  c.address AS customer_address,
+  c.state AS customer_state,
+  c.lead_source AS customer_lead_source,
   CASE WHEN gc.gem_customer_id IS NOT NULL THEN CONCAT('GEM-', LPAD(gc.gem_customer_id, 3, '0')) END AS gem_customer_code`;
 
 
@@ -144,9 +148,27 @@ export async function POST(req) {
       gemCustomerIdRaw != null && String(gemCustomerIdRaw).trim() !== ""
         ? parseInt(String(gemCustomerIdRaw).trim(), 10)
         : null;
+    const customerIdRaw = body.customer_id;
+    const customer_id =
+      customerIdRaw != null && String(customerIdRaw).trim() !== ""
+        ? parseInt(String(customerIdRaw).trim(), 10)
+        : null;
 
-    if (!gem_customer_id || Number.isNaN(gem_customer_id)) {
-      return NextResponse.json({ error: "GEM customer is required" }, { status: 400 });
+    if (
+      (gemCustomerIdRaw != null &&
+        String(gemCustomerIdRaw).trim() !== "" &&
+        (!gem_customer_id || Number.isNaN(gem_customer_id))) ||
+      (customerIdRaw != null &&
+        String(customerIdRaw).trim() !== "" &&
+        (!customer_id || Number.isNaN(customer_id)))
+    ) {
+      return NextResponse.json({ error: "Invalid customer ID" }, { status: 400 });
+    }
+    if ((!gem_customer_id && !customer_id) || (gem_customer_id && customer_id)) {
+      return NextResponse.json(
+        { error: "Select one CRM or GEM customer" },
+        { status: 400 },
+      );
     }
 
     let sales_executive = String(body.sales_executive || "").trim();
@@ -164,6 +186,26 @@ export async function POST(req) {
     if (call_status && !L1_CALL_STATUSES.includes(call_status)) call_status = null;
     const last_followup_note = String(body.last_followup_note || "").trim() || null;
     const gem_executive = String(payload.username || body.gem_executive || "").trim();
+    if (!sales_executive) {
+      return NextResponse.json({ error: "Sales executive is required" }, { status: 400 });
+    }
+    if (!product_model) {
+      return NextResponse.json({ error: "At least one product is required" }, { status: 400 });
+    }
+    const belowLastNegotiation = parseProductLines(product_model).find((line) => {
+      const minimum = parseFloat(line.gem_last_negotiation_price) || 0;
+      const price = parseFloat(line.price);
+      return minimum > 0 && (!Number.isFinite(price) || price + 0.000001 < minimum);
+    });
+    if (belowLastNegotiation) {
+      const minimum = Number(belowLastNegotiation.gem_last_negotiation_price) || 0;
+      return NextResponse.json(
+        {
+          error: `${belowLastNegotiation.name || belowLastNegotiation.productCode}: Last negotiation price is ₹${minimum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. You cannot enter a lower price.`,
+        },
+        { status: 400 },
+      );
+    }
 
     let bid_id = null;
     let gem_bid_no = null;
@@ -174,7 +216,6 @@ export async function POST(req) {
         return NextResponse.json({ error: "Invalid bid_id" }, { status: 400 });
       }
     }
-
     const conn = await getDbConnection();
     await ensureGemSalesL1LinksTables(conn);
     await ensureGemCustomersTable(conn);
@@ -198,19 +239,37 @@ export async function POST(req) {
           String(bid.order_id || "").trim() || gem_bid_no || null;
       }
     }
-
-    const [custRows] = await conn.execute(
-      `SELECT gem_customer_id, company_name
-       FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
-      [gem_customer_id],
-    );
-    if (!custRows.length) {
-      return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
+    if (!gem_order_id) {
+      return NextResponse.json({ error: "GEM Order ID is required" }, { status: 400 });
     }
-    const company_name = String(custRows[0].company_name || "").trim();
+
+    let company_name = "";
+    if (gem_customer_id) {
+      const [custRows] = await conn.execute(
+        `SELECT gem_customer_id, company_name
+         FROM gem_customers WHERE gem_customer_id = ? LIMIT 1`,
+        [gem_customer_id],
+      );
+      if (!custRows.length) {
+        return NextResponse.json({ error: "GEM customer not found" }, { status: 404 });
+      }
+      company_name = String(custRows[0].company_name || "").trim();
+    } else {
+      const [custRows] = await conn.execute(
+        `SELECT customer_id, first_name, last_name, company
+         FROM customers WHERE customer_id = ? LIMIT 1`,
+        [customer_id],
+      );
+      if (!custRows.length) {
+        return NextResponse.json({ error: "CRM customer not found" }, { status: 404 });
+      }
+      const customer = custRows[0];
+      const name = `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
+      company_name = String(customer.company || "").trim() || name;
+    }
     if (!company_name) {
       return NextResponse.json(
-        { error: "Selected GEM customer has no company name" },
+        { error: "Selected customer has no company name" },
         { status: 400 },
       );
     }
@@ -220,8 +279,8 @@ export async function POST(req) {
       `INSERT INTO gem_sales_l1_links (
         l1_link_id, created_date, company_name, sales_executive, product_model,
         l1_order_value, l1_link_url, status, call_status, last_followup_note,
-        gem_executive, gem_customer_id, bid_id, gem_bid_no, gem_order_id, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        gem_executive, customer_id, gem_customer_id, bid_id, gem_bid_no, gem_order_id, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tempCode,
         created_date,
@@ -234,6 +293,7 @@ export async function POST(req) {
         call_status,
         last_followup_note,
         gem_executive || null,
+        customer_id,
         gem_customer_id,
         bid_id,
         gem_bid_no,
