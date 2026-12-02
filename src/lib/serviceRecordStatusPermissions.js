@@ -42,6 +42,55 @@ export function thirdPartyIdFromRecord(record) {
   return tpId != null && tpId !== "" ? String(tpId) : "";
 }
 
+export const SERVICE_ASSIGN_TARGET_NONE = "none";
+export const SERVICE_ASSIGN_TARGET_INTERNAL = "internal";
+export const SERVICE_ASSIGN_TARGET_THIRD_PARTY = "third_party";
+
+/** Which assignee UI to show when opening planned / assign modals. */
+export function serviceAssignTargetFromRecord(record) {
+  const tp = thirdPartyIdFromRecord(record);
+  if (tp) return SERVICE_ASSIGN_TARGET_THIRD_PARTY;
+  const assigned = String(record?.assigned_to || "").trim();
+  if (assigned && assigned.toUpperCase() !== "NOT ASSIGNED") {
+    return SERVICE_ASSIGN_TARGET_INTERNAL;
+  }
+  return SERVICE_ASSIGN_TARGET_NONE;
+}
+
+export function wantsServiceAssign(assignTarget, assignEngineer, thirdPartyId) {
+  if (assignTarget === SERVICE_ASSIGN_TARGET_INTERNAL) {
+    return String(assignEngineer || "").trim().toUpperCase() !== "NOT ASSIGNED";
+  }
+  if (assignTarget === SERVICE_ASSIGN_TARGET_THIRD_PARTY) {
+    return Boolean(String(thirdPartyId || "").trim());
+  }
+  return false;
+}
+
+/** Map UI assign target + dropdowns to assign API body fields. */
+export function resolveServiceAssignFields(
+  assignTarget,
+  assignEngineer,
+  thirdPartyId,
+  thirdPartyEngineers = [],
+) {
+  if (assignTarget === SERVICE_ASSIGN_TARGET_THIRD_PARTY) {
+    const id = String(thirdPartyId || "").trim();
+    const match = thirdPartyEngineers.find(
+      (eng) => String(eng.engineer_id) === id,
+    );
+    const name = String(match?.name || "").trim() || "Third Party";
+    return { assigned_to: name, third_party_engineer_id: id || null };
+  }
+  if (assignTarget === SERVICE_ASSIGN_TARGET_INTERNAL) {
+    return {
+      assigned_to: String(assignEngineer || "NOT ASSIGNED").trim() || "NOT ASSIGNED",
+      third_party_engineer_id: null,
+    };
+  }
+  return { assigned_to: "NOT ASSIGNED", third_party_engineer_id: null };
+}
+
 function firstNonEmpty(...values) {
   for (const value of values) {
     const s = String(value ?? "").trim();

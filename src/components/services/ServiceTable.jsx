@@ -29,6 +29,15 @@ import {
 } from "@/lib/serviceRecordsPendingOver48h";
 import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
+import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
+import {
+  SERVICE_ASSIGN_TARGET_INTERNAL,
+  SERVICE_ASSIGN_TARGET_NONE,
+  SERVICE_ASSIGN_TARGET_THIRD_PARTY,
+  resolveServiceAssignFields,
+  serviceAssignTargetFromRecord,
+  wantsServiceAssign,
+} from "@/lib/serviceRecordStatusPermissions";
 
 /** Installation assign: hide site fields when all four are already on warranty. */
 function installationSiteDetailsSubmitted(record) {
@@ -800,6 +809,7 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
       newStatus: record.status || "",
       description: record.status_description || "",
       plannedDate: plannedDateForInput(record.planned_date),
+      assignTarget: serviceAssignTargetFromRecord(record),
       assignEngineer: record.assigned_to || "NOT ASSIGNED",
       thirdPartyId: thirdPartyIdFromRecord(record),
       plannedNotes: (record.status_description || "").trim(),
@@ -987,6 +997,7 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
         newStatus,
         description: record.status_description || "",
         plannedDate: plannedDateForInput(record.planned_date),
+        assignTarget: serviceAssignTargetFromRecord(record),
         assignEngineer: record.assigned_to || "NOT ASSIGNED",
         thirdPartyId: thirdPartyIdFromRecord(record),
         plannedNotes: (record.status_description || "").trim(),
@@ -1010,6 +1021,7 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
     setPlannedDatePopup({
       serviceId: record.service_id,
       plannedDate: plannedDateForInput(record.planned_date) || "",
+      assignTarget: serviceAssignTargetFromRecord(record),
       assignEngineer: record.assigned_to || "NOT ASSIGNED",
       thirdPartyId: thirdPartyIdFromRecord(record),
       notes: (record.status_description || "").trim(),
@@ -1056,11 +1068,28 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
         planned_date: plannedDate,
       });
       if (canAssignServiceEngineer()) {
-        await assignServiceRecord(
-          plannedDatePopup.serviceId,
-          plannedDatePopup.assignEngineer || "NOT ASSIGNED",
-          plannedDatePopup.thirdPartyId,
-        );
+        const assignTarget =
+          plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE;
+        if (
+          wantsServiceAssign(
+            assignTarget,
+            plannedDatePopup.assignEngineer,
+            plannedDatePopup.thirdPartyId,
+          )
+        ) {
+          const { assigned_to, third_party_engineer_id } =
+            resolveServiceAssignFields(
+              assignTarget,
+              plannedDatePopup.assignEngineer,
+              plannedDatePopup.thirdPartyId,
+              plannedPopupThirdPartyEngineers,
+            );
+          await assignServiceRecord(
+            plannedDatePopup.serviceId,
+            assigned_to,
+            third_party_engineer_id,
+          );
+        }
       }
       setPlannedDatePopup(null);
       setPlannedPopupEngineers([]);
@@ -1149,11 +1178,28 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
         planned_date: isPlanned ? plannedDate : null,
       });
       if (isPlanned && canAssignServiceEngineer()) {
-        await assignServiceRecord(
-          statusForm.service_id,
-          statusForm.assignEngineer || "NOT ASSIGNED",
-          statusForm.thirdPartyId,
-        );
+        const assignTarget =
+          statusForm.assignTarget || SERVICE_ASSIGN_TARGET_NONE;
+        if (
+          wantsServiceAssign(
+            assignTarget,
+            statusForm.assignEngineer,
+            statusForm.thirdPartyId,
+          )
+        ) {
+          const { assigned_to, third_party_engineer_id } =
+            resolveServiceAssignFields(
+              assignTarget,
+              statusForm.assignEngineer,
+              statusForm.thirdPartyId,
+              statusModalThirdPartyEngineers,
+            );
+          await assignServiceRecord(
+            statusForm.service_id,
+            assigned_to,
+            third_party_engineer_id,
+          );
+        }
       }
       setIsStatusModalOpen(false);
     } catch (err) {
@@ -2089,55 +2135,46 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
               className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
             />
             {canAssignServiceEngineer() ? (
-              <>
-                <label className="block text-sm font-medium text-gray-700 mt-4 mb-1">
-                  Assign to service engineer
-                </label>
-                <select
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                  value={plannedDatePopup.assignEngineer || "NOT ASSIGNED"}
-                  onChange={(e) =>
-                    setPlannedDatePopup((p) =>
-                      p ? { ...p, assignEngineer: e.target.value } : p,
-                    )
-                  }
-                >
-                  <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-                  {plannedPopupEngineers.length > 0 ? (
-                    plannedPopupEngineers.map((eng) => (
-                      <option key={eng} value={eng}>
-                        {eng}
-                      </option>
-                    ))
-                  ) : (
-                    <option disabled>Loading…</option>
-                  )}
-                </select>
-                <label className="block text-sm font-medium text-gray-700 mt-4 mb-1">
-                  Third party engineer
-                </label>
-                <select
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                  value={plannedDatePopup.thirdPartyId || ""}
-                  onChange={(e) =>
-                    setPlannedDatePopup((p) =>
-                      p ? { ...p, thirdPartyId: e.target.value } : p,
-                    )
-                  }
-                >
-                  <option value="">— Not assigned —</option>
-                  {plannedPopupThirdPartyEngineers.length > 0 ? (
-                    plannedPopupThirdPartyEngineers.map((eng) => (
-                      <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                        {eng.name}
-                        {eng.state ? ` (${eng.state})` : ""}
-                      </option>
-                    ))
-                  ) : (
-                    <option disabled>No third-party engineers found</option>
-                  )}
-                </select>
-              </>
+              <ServiceRecordAssignEngineerFields
+                assignTarget={
+                  plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE
+                }
+                onAssignTargetChange={(v) =>
+                  setPlannedDatePopup((p) =>
+                    p
+                      ? {
+                          ...p,
+                          assignTarget: v,
+                          ...(v === SERVICE_ASSIGN_TARGET_INTERNAL
+                            ? { thirdPartyId: "" }
+                            : {}),
+                          ...(v === SERVICE_ASSIGN_TARGET_THIRD_PARTY
+                            ? { assignEngineer: "NOT ASSIGNED" }
+                            : {}),
+                          ...(v === SERVICE_ASSIGN_TARGET_NONE
+                            ? {
+                                assignEngineer: "NOT ASSIGNED",
+                                thirdPartyId: "",
+                              }
+                            : {}),
+                        }
+                      : p,
+                  )
+                }
+                assignEngineer={plannedDatePopup.assignEngineer}
+                onAssignEngineerChange={(v) =>
+                  setPlannedDatePopup((p) => (p ? { ...p, assignEngineer: v } : p))
+                }
+                thirdPartyId={plannedDatePopup.thirdPartyId}
+                onThirdPartyIdChange={(v) =>
+                  setPlannedDatePopup((p) => (p ? { ...p, thirdPartyId: v } : p))
+                }
+                internalEngineers={plannedPopupEngineers}
+                thirdPartyEngineers={plannedPopupThirdPartyEngineers}
+                selectClassName="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+                labelClassName="block text-sm font-medium text-gray-700 mt-4 mb-1"
+                loadingInternal
+              />
             ) : null}
             <label className="block text-sm font-medium text-gray-700 mt-4 mb-1">
               Notes
@@ -2230,47 +2267,45 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
                     />
                   </div>
                   {canAssignServiceEngineer() ? (
-                    <>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Assign to service engineer
-                        </label>
-                        <select
-                          className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                          value={statusForm.assignEngineer || "NOT ASSIGNED"}
-                          onChange={(e) =>
-                            handleStatusFieldChange("assignEngineer", e.target.value)
-                          }
-                        >
-                          <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-                          {statusModalEngineers.map((eng) => (
-                            <option key={eng} value={eng}>
-                              {eng}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Third party engineer
-                        </label>
-                        <select
-                          className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                          value={statusForm.thirdPartyId || ""}
-                          onChange={(e) =>
-                            handleStatusFieldChange("thirdPartyId", e.target.value)
-                          }
-                        >
-                          <option value="">— Not assigned —</option>
-                          {statusModalThirdPartyEngineers.map((eng) => (
-                            <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                              {eng.name}
-                              {eng.state ? ` (${eng.state})` : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </>
+                    <ServiceRecordAssignEngineerFields
+                      assignTarget={
+                        statusForm.assignTarget || SERVICE_ASSIGN_TARGET_NONE
+                      }
+                      onAssignTargetChange={(v) =>
+                        setStatusForm((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                assignTarget: v,
+                                ...(v === SERVICE_ASSIGN_TARGET_INTERNAL
+                                  ? { thirdPartyId: "" }
+                                  : {}),
+                                ...(v === SERVICE_ASSIGN_TARGET_THIRD_PARTY
+                                  ? { assignEngineer: "NOT ASSIGNED" }
+                                  : {}),
+                                ...(v === SERVICE_ASSIGN_TARGET_NONE
+                                  ? {
+                                      assignEngineer: "NOT ASSIGNED",
+                                      thirdPartyId: "",
+                                    }
+                                  : {}),
+                              }
+                            : prev,
+                        )
+                      }
+                      assignEngineer={statusForm.assignEngineer}
+                      onAssignEngineerChange={(v) =>
+                        handleStatusFieldChange("assignEngineer", v)
+                      }
+                      thirdPartyId={statusForm.thirdPartyId}
+                      onThirdPartyIdChange={(v) =>
+                        handleStatusFieldChange("thirdPartyId", v)
+                      }
+                      internalEngineers={statusModalEngineers}
+                      thirdPartyEngineers={statusModalThirdPartyEngineers}
+                      selectClassName="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+                      labelClassName="block text-sm font-medium text-gray-700 mb-1"
+                    />
                   ) : null}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">

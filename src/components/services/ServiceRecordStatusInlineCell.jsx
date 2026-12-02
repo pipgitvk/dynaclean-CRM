@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import {
+  SERVICE_ASSIGN_TARGET_INTERNAL,
+  SERVICE_ASSIGN_TARGET_NONE,
+  SERVICE_ASSIGN_TARGET_THIRD_PARTY,
   SERVICE_RECORD_INLINE_STATUS_OPTIONS,
   applyServiceStatusUpdate,
   assignServiceRecordEngineer,
@@ -13,9 +16,13 @@ import {
   installationSiteComplete,
   installationSiteFromRecord,
   plannedDateForInput,
+  resolveServiceAssignFields,
+  serviceAssignTargetFromRecord,
   serviceRecordStatusDisplayLabel,
   thirdPartyIdFromRecord,
+  wantsServiceAssign,
 } from "@/lib/serviceRecordStatusPermissions";
+import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
 
 const PLANNED_NOTES_PLACEHOLDER = "followup planning";
 
@@ -87,6 +94,7 @@ export default function ServiceRecordStatusInlineCell({
     setPlannedDatePopup({
       serviceId: rec.service_id,
       plannedDate: plannedDateForInput(rec.planned_date) || "",
+      assignTarget: serviceAssignTargetFromRecord(rec),
       assignEngineer: rec.assigned_to || "NOT ASSIGNED",
       thirdPartyId: thirdPartyIdFromRecord(rec),
       notes: (rec.status_description || "").trim(),
@@ -166,12 +174,21 @@ export default function ServiceRecordStatusInlineCell({
       return;
     }
     const notes = (plannedDatePopup.notes || "").trim();
-    const assignEngineer = plannedDatePopup.assignEngineer || "NOT ASSIGNED";
-    const thirdPartyId = plannedDatePopup.thirdPartyId;
+    const assignTarget = plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE;
+    const { assigned_to: assignEngineer, third_party_engineer_id: thirdPartyId } =
+      resolveServiceAssignFields(
+        assignTarget,
+        plannedDatePopup.assignEngineer,
+        plannedDatePopup.thirdPartyId,
+        plannedPopupThirdPartyEngineers,
+      );
     const wantsAssign =
       canAssignServiceEngineer(role) &&
-      (String(assignEngineer).trim().toUpperCase() !== "NOT ASSIGNED" ||
-        Boolean(String(thirdPartyId || "").trim()));
+      wantsServiceAssign(
+        assignTarget,
+        plannedDatePopup.assignEngineer,
+        plannedDatePopup.thirdPartyId,
+      );
     const site = {
       installation_address: plannedDatePopup.installation_address || "",
       site_person: plannedDatePopup.site_person || "",
@@ -377,45 +394,43 @@ export default function ServiceRecordStatusInlineCell({
             />
             {canAssignServiceEngineer(role) ? (
               <>
-                <label className="mb-1 mt-4 block text-sm font-medium text-gray-700">
-                  Assign to service engineer
-                </label>
-                <select
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                  value={plannedDatePopup.assignEngineer || "NOT ASSIGNED"}
-                  onChange={(e) =>
+                <ServiceRecordAssignEngineerFields
+                  assignTarget={
+                    plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE
+                  }
+                  onAssignTargetChange={(v) =>
                     setPlannedDatePopup((p) =>
-                      p ? { ...p, assignEngineer: e.target.value } : p,
+                      p
+                        ? {
+                            ...p,
+                            assignTarget: v,
+                            ...(v === SERVICE_ASSIGN_TARGET_INTERNAL
+                              ? { thirdPartyId: "" }
+                              : {}),
+                            ...(v === SERVICE_ASSIGN_TARGET_THIRD_PARTY
+                              ? { assignEngineer: "NOT ASSIGNED" }
+                              : {}),
+                            ...(v === SERVICE_ASSIGN_TARGET_NONE
+                              ? {
+                                  assignEngineer: "NOT ASSIGNED",
+                                  thirdPartyId: "",
+                                }
+                              : {}),
+                          }
+                        : p,
                     )
                   }
-                >
-                  <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-                  {plannedPopupEngineers.map((eng) => (
-                    <option key={eng} value={eng}>
-                      {eng}
-                    </option>
-                  ))}
-                </select>
-                <label className="mb-1 mt-4 block text-sm font-medium text-gray-700">
-                  Third party engineer
-                </label>
-                <select
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                  value={plannedDatePopup.thirdPartyId || ""}
-                  onChange={(e) =>
-                    setPlannedDatePopup((p) =>
-                      p ? { ...p, thirdPartyId: e.target.value } : p,
-                    )
+                  assignEngineer={plannedDatePopup.assignEngineer}
+                  onAssignEngineerChange={(v) =>
+                    setPlannedDatePopup((p) => (p ? { ...p, assignEngineer: v } : p))
                   }
-                >
-                  <option value="">— Not assigned —</option>
-                  {plannedPopupThirdPartyEngineers.map((eng) => (
-                    <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                      {eng.name}
-                      {eng.state ? ` (${eng.state})` : ""}
-                    </option>
-                  ))}
-                </select>
+                  thirdPartyId={plannedDatePopup.thirdPartyId}
+                  onThirdPartyIdChange={(v) =>
+                    setPlannedDatePopup((p) => (p ? { ...p, thirdPartyId: v } : p))
+                  }
+                  internalEngineers={plannedPopupEngineers}
+                  thirdPartyEngineers={plannedPopupThirdPartyEngineers}
+                />
                 {!installationSiteComplete(plannedDatePopup) ? (
                   <div className="mt-4 space-y-3 rounded-md border border-amber-100 bg-amber-50/60 p-3">
                     <p className="text-xs font-semibold text-amber-900">

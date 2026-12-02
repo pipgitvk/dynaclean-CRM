@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
 import {
+  SERVICE_ASSIGN_TARGET_INTERNAL,
+  SERVICE_ASSIGN_TARGET_NONE,
+  SERVICE_ASSIGN_TARGET_THIRD_PARTY,
   assignServiceRecordEngineer,
   fetchActiveEngineerOptions,
+  resolveServiceAssignFields,
+  serviceAssignTargetFromRecord,
   thirdPartyIdFromRecord,
+  wantsServiceAssign,
 } from "@/lib/serviceRecordStatusPermissions";
 
 export default function ServiceRecordAssignEngineerModal({
@@ -14,6 +21,7 @@ export default function ServiceRecordAssignEngineerModal({
   onAssigned,
 }) {
   const serviceId = record?.service_id;
+  const [assignTarget, setAssignTarget] = useState(SERVICE_ASSIGN_TARGET_NONE);
   const [assignEngineer, setAssignEngineer] = useState("NOT ASSIGNED");
   const [assignThirdPartyId, setAssignThirdPartyId] = useState("");
   const [engineers, setEngineers] = useState([]);
@@ -23,6 +31,7 @@ export default function ServiceRecordAssignEngineerModal({
 
   useEffect(() => {
     if (!open || !record) return;
+    setAssignTarget(serviceAssignTargetFromRecord(record));
     setAssignEngineer(record.assigned_to || "NOT ASSIGNED");
     setAssignThirdPartyId(thirdPartyIdFromRecord(record));
     setError("");
@@ -52,22 +61,46 @@ export default function ServiceRecordAssignEngineerModal({
     onClose?.();
   };
 
+  const handleAssignTargetChange = (v) => {
+    setAssignTarget(v);
+    if (v === SERVICE_ASSIGN_TARGET_INTERNAL) {
+      setAssignThirdPartyId("");
+    } else if (v === SERVICE_ASSIGN_TARGET_THIRD_PARTY) {
+      setAssignEngineer("NOT ASSIGNED");
+    } else {
+      setAssignEngineer("NOT ASSIGNED");
+      setAssignThirdPartyId("");
+    }
+  };
+
   const handleSubmit = async () => {
-    if (!serviceId || !assignEngineer) {
+    if (!serviceId) {
+      setError("Missing service record.");
+      return;
+    }
+    if (
+      !wantsServiceAssign(assignTarget, assignEngineer, assignThirdPartyId)
+    ) {
       setError("Please select an engineer.");
       return;
     }
+    const { assigned_to, third_party_engineer_id } = resolveServiceAssignFields(
+      assignTarget,
+      assignEngineer,
+      assignThirdPartyId,
+      thirdPartyEngineers,
+    );
     setSubmitting(true);
     setError("");
     try {
       const data = await assignServiceRecordEngineer(
         serviceId,
-        assignEngineer,
-        assignThirdPartyId,
+        assigned_to,
+        third_party_engineer_id,
       );
-      const tpIdNum = assignThirdPartyId ? Number(assignThirdPartyId) : null;
+      const tpIdNum = third_party_engineer_id ? Number(third_party_engineer_id) : null;
       onAssigned?.({
-        assigned_to: assignEngineer,
+        assigned_to,
         third_party_engineer_id: tpIdNum,
         assigned_to_id: tpIdNum,
         assigned_to_type: tpIdNum ? "third_party" : "internal",
@@ -102,49 +135,19 @@ export default function ServiceRecordAssignEngineerModal({
           Assign Service (ID: {serviceId})
         </h3>
         <div className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Assign To (Internal)
-            </label>
-            <select
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              value={assignEngineer}
-              onChange={(e) => setAssignEngineer(e.target.value)}
-            >
-              <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-              {engineers.length > 0 ? (
-                engineers.map((eng) => (
-                  <option key={eng} value={eng}>
-                    {eng}
-                  </option>
-                ))
-              ) : (
-                <option disabled>Loading…</option>
-              )}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">
-              Third Party Engineer
-            </label>
-            <select
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              value={assignThirdPartyId}
-              onChange={(e) => setAssignThirdPartyId(e.target.value)}
-            >
-              <option value="">— Not assigned —</option>
-              {thirdPartyEngineers.length > 0 ? (
-                thirdPartyEngineers.map((eng) => (
-                  <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                    {eng.name}
-                    {eng.state ? ` (${eng.state})` : ""}
-                  </option>
-                ))
-              ) : (
-                <option disabled>No third-party engineers</option>
-              )}
-            </select>
-          </div>
+          <ServiceRecordAssignEngineerFields
+            assignTarget={assignTarget}
+            onAssignTargetChange={handleAssignTargetChange}
+            assignEngineer={assignEngineer}
+            onAssignEngineerChange={setAssignEngineer}
+            thirdPartyId={assignThirdPartyId}
+            onThirdPartyIdChange={setAssignThirdPartyId}
+            internalEngineers={engineers}
+            thirdPartyEngineers={thirdPartyEngineers}
+            selectClassName="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            labelClassName="mb-1 block text-sm font-medium text-slate-700"
+            loadingInternal
+          />
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <div className="mt-4 flex justify-end gap-2">
             <button

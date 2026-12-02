@@ -60,7 +60,16 @@ function OpenCompletionsCompanyCell({ row }) {
   );
 }
 
+function openCompletionsStatusIsCompleted(status) {
+  return String(status || "").trim().toUpperCase() === "COMPLETED";
+}
+
 function openCompletionsCompletedBy(row) {
+  if (!openCompletionsStatusIsCompleted(row.status)) {
+    return "";
+  }
+  const fromEngineer = String(row.completed_by_service_engineer || "").trim();
+  if (fromEngineer) return fromEngineer;
   const assignedTo = String(row.assigned_to || "").trim();
   if (!assignedTo || ["NOT ASSIGNED", "UNASSIGNED"].includes(assignedTo.toUpperCase())) {
     return "";
