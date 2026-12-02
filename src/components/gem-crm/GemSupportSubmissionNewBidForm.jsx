@@ -631,90 +631,93 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 />
               </div>
 
-              <div>
-                <FieldLabel>EMD</FieldLabel>
-                <select
-                  name="emd_required"
-                  value={formData.emd_required}
-                  onChange={handleChange}
-                  className={`${inputBase} appearance-none`}
-                >
-                  {GEM_SUPPORT_YES_NO.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {formData.emd_required === "yes" ? (
+              <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3">
                 <div>
-                  <FieldLabel required>EMD Amount (₹)</FieldLabel>
-                  <input
-                    type="number"
-                    name="emd_amount"
-                    value={formData.emd_amount}
+                  <FieldLabel>EMD</FieldLabel>
+                  <select
+                    name="emd_required"
+                    value={formData.emd_required}
                     onChange={handleChange}
-                    step="0.01"
-                    className={inputBase}
-                    required
-                  />
+                    className={`${inputBase} appearance-none bg-white`}
+                  >
+                    {GEM_SUPPORT_YES_NO.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : null}
-
-              <div>
-                <FieldLabel>Bank Guarantee</FieldLabel>
-                <select
-                  name="epbg_required"
-                  value={formData.epbg_required}
-                  onChange={handleChange}
-                  className={`${inputBase} appearance-none`}
-                >
-                  {GEM_SUPPORT_YES_NO.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                {formData.emd_required === "yes" ? (
+                  <div>
+                    <FieldLabel required>EMD Amount (₹)</FieldLabel>
+                    <input
+                      type="number"
+                      name="emd_amount"
+                      value={formData.emd_amount}
+                      onChange={handleChange}
+                      step="0.01"
+                      className={`${inputBase} bg-white`}
+                      required
+                    />
+                  </div>
+                ) : null}
               </div>
 
-              {formData.epbg_required === "yes" ? (
-                <>
-                  <div>
-                    <FieldLabel>Percentage (%)</FieldLabel>
-                    <input
-                      type="number"
-                      name="epbg_percentage"
-                      value={formData.epbg_percentage}
-                      onChange={handleChange}
-                      step="0.01"
-                      className={inputBase}
-                    />
+              <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3 sm:col-span-2 lg:col-span-3">
+                <div className="max-w-md">
+                  <FieldLabel>Bank Guarantee</FieldLabel>
+                  <select
+                    name="epbg_required"
+                    value={formData.epbg_required}
+                    onChange={handleChange}
+                    className={`${inputBase} appearance-none bg-white`}
+                  >
+                    {GEM_SUPPORT_YES_NO.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {formData.epbg_required === "yes" ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <FieldLabel>Percentage (%)</FieldLabel>
+                      <input
+                        type="number"
+                        name="epbg_percentage"
+                        value={formData.epbg_percentage}
+                        onChange={handleChange}
+                        step="0.01"
+                        className={`${inputBase} bg-white`}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Amount (₹)</FieldLabel>
+                      <input
+                        type="number"
+                        name="epbg_amount"
+                        value={formData.epbg_amount}
+                        onChange={handleChange}
+                        step="0.01"
+                        className={`${inputBase} bg-white`}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Hold Duration (months)</FieldLabel>
+                      <input
+                        type="number"
+                        name="epbg_duration_months"
+                        value={formData.epbg_duration_months}
+                        onChange={handleChange}
+                        min="0"
+                        className={`${inputBase} bg-white`}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <FieldLabel>Amount (₹)</FieldLabel>
-                    <input
-                      type="number"
-                      name="epbg_amount"
-                      value={formData.epbg_amount}
-                      onChange={handleChange}
-                      step="0.01"
-                      className={inputBase}
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel>Hold Duration (months)</FieldLabel>
-                    <input
-                      type="number"
-                      name="epbg_duration_months"
-                      value={formData.epbg_duration_months}
-                      onChange={handleChange}
-                      min="0"
-                      className={inputBase}
-                    />
-                  </div>
-                </>
-              ) : null}
+                ) : null}
+              </div>
             </div>
 
             <div className="mt-6 flex flex-wrap justify-between gap-3">
@@ -740,9 +743,10 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <SectionHeader icon={Building2} title="Department Information" />
             <p className="mt-3 text-xs text-slate-500">
-              Search customer to auto-fill, or enter department details manually.
+              Enter department details manually. Customer ID is optional.
             </p>
             <GemBidDepartmentSection
+              manualCustomerOnly
               customerId={formData.customer_id}
               deptCompany={formData.dept_company}
               deptClientName={formData.dept_client_name}

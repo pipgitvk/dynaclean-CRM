@@ -29,6 +29,8 @@ export default function GemBidDepartmentSection({
   onFieldChange,
   inputClassName,
   iconClassName = "text-slate-400",
+  /** When true, hide customer search — fill Customer ID and department fields manually. */
+  manualCustomerOnly = false,
 }) {
   const themed = Boolean(inputClassName);
   const wrapperCls = themed
@@ -62,24 +64,28 @@ export default function GemBidDepartmentSection({
             Department (Company name)
           </p>
           <p className="mb-3 text-xs text-slate-500">
-            Search customer to auto-fill, or enter customer ID and department details manually below.
+            {manualCustomerOnly
+              ? "Enter customer ID (optional) and department details manually."
+              : "Search customer to auto-fill, or enter customer ID and department details manually below."}
           </p>
         </>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className={themed ? "sm:col-span-2" : "md:col-span-2"}>
-          <CustomerIdSearchField
-          label={themed ? "Search Customer" : "Search customer"}
-          customerId={customerId}
-          commitCustomerIdOn="select"
-          placeholder="Search by ID, name, company, phone..."
-          helperText=""
-          onCustomerIdChange={onCustomerIdChange}
-          onCustomerSelect={onCustomerSelect}
-          inputClassName={inputClassName}
-          iconClassName={iconClassName}
-        />
-        </div>
+        {!manualCustomerOnly ? (
+          <div className={themed ? "sm:col-span-2" : "md:col-span-2"}>
+            <CustomerIdSearchField
+              label={themed ? "Search Customer" : "Search customer"}
+              customerId={customerId}
+              commitCustomerIdOn="select"
+              placeholder="Search by ID, name, company, phone..."
+              helperText=""
+              onCustomerIdChange={onCustomerIdChange}
+              onCustomerSelect={onCustomerSelect}
+              inputClassName={inputClassName}
+              iconClassName={iconClassName}
+            />
+          </div>
+        ) : null}
         <div>
           <label className={labelCls}>Customer ID (Optional)</label>
           <div className="relative">
