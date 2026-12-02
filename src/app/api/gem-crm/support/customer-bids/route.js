@@ -10,7 +10,9 @@ import {
 import {
   GEM_BID_COMPANY_EXPR,
   GEM_BID_CONTACT_EXPR,
+  GEM_BID_CONTACT_DIGITS_EXPR,
 } from "@/lib/gemBidCustomerGroup";
+import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 
 const TYPE_WHERE = {
   all: "1=1",
@@ -25,6 +27,7 @@ const DEPT_MANUAL_COLUMNS = [
   { name: "dept_client_name", type: "VARCHAR(255) NULL" },
   { name: "dept_contact", type: "VARCHAR(128) NULL" },
   { name: "dept_email", type: "VARCHAR(255) NULL" },
+  { name: "dept_designation", type: "VARCHAR(128) NULL" },
 ];
 
 async function ensureDeptManualColumns(conn) {
@@ -78,6 +81,7 @@ export async function GET(req) {
     await ensureDeptManualColumns(conn);
     await ensureGemBidFollowupsTables(conn);
     await ensureBidSubmitStatusColumns(conn);
+    await ensureGemCustomersTable(conn);
     const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const nextFollowupSelect = hasNextFollowup
       ? "b.next_followup_date"
@@ -93,6 +97,8 @@ export async function GET(req) {
         b.bid_submit_status,
         b.estimated_bid_value,
         b.bid_value,
+        b.ra_last_price,
+        b.total_quantity,
         b.item_category,
         b.model_id,
         b.customer_id,
@@ -100,6 +106,7 @@ export async function GET(req) {
         b.dept_client_name,
         b.dept_contact,
         b.dept_email,
+        b.dept_designation,
         b.bid_open_date,
         b.bid_end_date,
         b.order_id,
@@ -112,7 +119,18 @@ export async function GET(req) {
         DATE(b.created_at) AS created_date,
         DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
         COALESCE(b.bid_value, b.estimated_bid_value) AS total_bid_amount,
-        c.state AS customer_state
+        c.company AS customer_company,
+        c.email AS customer_email,
+        c.phone AS customer_phone,
+        c.state AS customer_state,
+        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
+        (
+          SELECT gc.gem_customer_id
+          FROM gem_customers gc
+          WHERE gc.company_name = ${GEM_BID_COMPANY_EXPR}
+            AND gc.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
+          LIMIT 1
+        ) AS gem_customer_id
       FROM bids b
       LEFT JOIN customers c ON c.customer_id = b.customer_id
       WHERE ${typeWhere}

@@ -1016,6 +1016,9 @@ export default function GemSupportDetailPage() {
                     #
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Customer ID
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Bid Number
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -1025,7 +1028,10 @@ export default function GemSupportDetailPage() {
                     Department (Company Name)
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Product Model / State
+                    Product Model
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Qty
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Bid Value
@@ -1043,8 +1049,6 @@ export default function GemSupportDetailPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row, idx) => {
-                  const totalAmt =
-                    row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
                   const docCount = bidDocumentCount(row);
                   const bidNumber =
                     row.bid_number?.trim() || row.gem_bid_no?.trim() || "#" + row.bid_id;
@@ -1052,6 +1056,15 @@ export default function GemSupportDetailPage() {
                     <tr key={row.bid_id} className="hover:bg-amber-50/30">
                       <td className="px-3 py-3 text-sm font-medium text-slate-500">
                         {idx + 1}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {row.gem_customer_id != null && String(row.gem_customer_id).trim() !== "" ? (
+                          <span className="font-semibold text-amber-700">
+                            GEM-{String(row.gem_customer_id).padStart(3, "0")}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">
                         <div className="flex items-center gap-1.5">
@@ -1064,23 +1077,19 @@ export default function GemSupportDetailPage() {
                           </Link>
                           <CopyButton value={bidNumber} />
                         </div>
-                        {row.gem_customer_id != null && String(row.gem_customer_id).trim() !== "" ? (
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            GEM Customer ID:{" "}
-                            <span className="font-medium text-amber-700">
-                              GEM-{String(row.gem_customer_id).padStart(3, "0")}
-                            </span>
-                          </p>
-                        ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          {formatDate(row.created_date || row.created_at)}
+                          <span>
+                            <span className="text-slate-400">Created: </span>
+                            {formatDate(row.created_date || row.created_at)}
+                          </span>
                         </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatDate(row.submission_date || row.bid_open_date)}
+                        <div className="mt-0.5">
+                          <span className="text-slate-400">Submission: </span>
+                          {formatDate(row.submission_date || row.bid_open_date)}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <DepartmentCell row={row} />
@@ -1089,7 +1098,35 @@ export default function GemSupportDetailPage() {
                         <ModelStateCell row={row} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums font-medium text-slate-900">
-                        {totalAmt != null && totalAmt !== "" ? formatInr(totalAmt) : "—"}
+                        {row.total_quantity != null && row.total_quantity !== ""
+                          ? row.total_quantity
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-left tabular-nums">
+                        <div className="text-xs text-slate-500">
+                          Buyer value:{" "}
+                          <span className="font-semibold text-slate-900">
+                            {row.estimated_bid_value != null && row.estimated_bid_value !== ""
+                              ? formatInr(row.estimated_bid_value)
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          our value:{" "}
+                          <span className="font-semibold text-slate-900">
+                            {row.bid_value != null && row.bid_value !== ""
+                              ? formatInr(row.bid_value)
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          RA Value (₹)*:{" "}
+                          <span className="font-semibold text-slate-900">
+                            {row.ra_last_price != null && row.ra_last_price !== ""
+                              ? formatInr(row.ra_last_price)
+                              : "—"}
+                          </span>
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <BidTagsCell bidStatus={row.bid_status} bidSubmitStatus={row.bid_submit_status} />

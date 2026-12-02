@@ -208,6 +208,8 @@ export async function GET(req) {
             b.bid_submit_status,
             b.estimated_bid_value,
             b.bid_value,
+            b.ra_last_price,
+            b.total_quantity,
             b.item_category,
             b.customer_id,
             b.dept_company,
