@@ -32,6 +32,7 @@ import {
   formatPresentSummaryCount,
   isPayrollHalfDayFromUnapprovedAutoCheckout,
   presentCreditForPresentRow,
+  isUnapprovedAutomaticCheckoutLog,
 } from "@/lib/attendanceLogForPayroll";
 import {
   attendanceDateKey as attendanceDateYmd,
@@ -229,6 +230,8 @@ const AttendancePage = () => {
     
     // Only "present" type logs can be regularized
     if (log.type !== "present") return false;
+    // 9 PM system auto check-out: use admin approval flow, not regularization
+    if (isUnapprovedAutomaticCheckoutLog(log)) return false;
     const checkinOk = getCheckinStatus(log.checkin_time) === "onTime";
     const checkoutOk = getCheckoutStatus(log.checkout_time) === "onTime";
     return !checkinOk || !checkoutOk;

@@ -40,7 +40,7 @@ import ProductModelSearchSelect from "@/components/gem-crm/ProductModelSearchSel
 const SUPPORT_BID_STEPS = [
   { n: 1, label: "Documents" },
   { n: 2, label: "Bid Information" },
-  { n: 3, label: "Department" },
+  { n: 3, label: "Department Information" },
 ];
 
 /** 1 ──── 2 ──── 3 — green up to current step */
@@ -50,7 +50,8 @@ function SupportBidStepProgress({ step }) {
       aria-label="Form progress"
       className="rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-8"
     >
-      <div className="mx-auto flex w-full max-w-2xl items-center justify-center">
+      <div className="mx-auto flex w-full max-w-2xl items-center just
+      ify-center">
         {SUPPORT_BID_STEPS.map((item, index) => {
           const done = step > item.n;
           const active = step === item.n;
@@ -246,8 +247,36 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       toast.error("Bidding platform and bid number are required");
       return false;
     }
+    if (!String(formData.bid_link || "").trim()) {
+      toast.error("Enter bid link");
+      return false;
+    }
+    if (!formData.item_category) {
+      toast.error("Select GEM category");
+      return false;
+    }
     if (!String(formData.bid_title || "").trim() || !String(formData.model_id || "").trim()) {
       toast.error("Select a product from the products list");
+      return false;
+    }
+    if (!String(formData.total_quantity || "").trim()) {
+      toast.error("Enter quantity");
+      return false;
+    }
+    if (!String(formData.estimated_bid_value || "").trim()) {
+      toast.error("Enter bid order value by buyer");
+      return false;
+    }
+    if (!String(formData.bid_value || "").trim()) {
+      toast.error("Enter actual order value of our product");
+      return false;
+    }
+    if (!String(formData.bid_start_date || "").trim()) {
+      toast.error("Select bid publish date");
+      return false;
+    }
+    if (!String(formData.bid_end_date || "").trim()) {
+      toast.error("Select bid end date");
       return false;
     }
     if (formData.emd_required === "yes" && !String(formData.emd_amount || "").trim()) {
@@ -255,12 +284,16 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       return false;
     }
     if (formData.epbg_required === "yes") {
-      if (
-        !formData.epbg_percentage?.trim() &&
-        !formData.epbg_amount?.trim() &&
-        !formData.epbg_duration_months?.trim()
-      ) {
-        toast.error("Fill bank guarantee percentage, amount, or hold duration");
+      if (!String(formData.epbg_percentage || "").trim()) {
+        toast.error("Enter bank guarantee percentage");
+        return false;
+      }
+      if (!String(formData.epbg_amount || "").trim()) {
+        toast.error("Enter bank guarantee amount");
+        return false;
+      }
+      if (!String(formData.epbg_duration_months || "").trim()) {
+        toast.error("Enter bank guarantee hold duration");
         return false;
       }
     }
@@ -302,12 +335,20 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
     e.preventDefault();
     if (step !== 3) return;
 
+    if (!String(formData.customer_id || "").trim()) {
+      toast.error("Enter customer ID");
+      return;
+    }
     if (!String(formData.dept_company || "").trim()) {
       toast.error("Enter company name");
       return;
     }
     if (!String(formData.dept_client_name || "").trim()) {
       toast.error("Enter person name");
+      return;
+    }
+    if (!String(formData.dept_designation || "").trim()) {
+      toast.error("Enter designation");
       return;
     }
     if (!String(formData.dept_contact || "").trim()) {
@@ -501,7 +542,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               </div>
 
               <div className="sm:col-span-2 lg:col-span-1">
-                <FieldLabel>Bid Link</FieldLabel>
+                <FieldLabel required>Bid Link</FieldLabel>
                 <input
                   type="url"
                   name="bid_link"
@@ -509,6 +550,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                   onChange={handleChange}
                   className={inputBase}
                   placeholder="https://"
+                  required
                 />
               </div>
 
@@ -571,7 +613,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               </div>
 
               <div>
-                <FieldLabel>Bid Order Value by Buyer (₹)</FieldLabel>
+                <FieldLabel required>Bid Order Value by Buyer (₹)</FieldLabel>
                 <input
                   type="number"
                   name="estimated_bid_value"
@@ -579,11 +621,12 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                   onChange={handleChange}
                   step="0.01"
                   className={inputBase}
+                  required
                 />
               </div>
 
               <div>
-                <FieldLabel>Actual Order Value of Our Product (₹)</FieldLabel>
+                <FieldLabel required>Actual Order Value of Our Product (₹)</FieldLabel>
                 <input
                   type="number"
                   name="bid_value"
@@ -591,6 +634,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                   onChange={handleChange}
                   step="0.01"
                   className={inputBase}
+                  required
                 />
               </div>
 
@@ -610,7 +654,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               ) : null}
 
               <div>
-                <FieldLabel>Bid Publish Date</FieldLabel>
+                <FieldLabel required>Bid Publish Date</FieldLabel>
                 <TypeableDateFilterInput
                   value={formData.bid_start_date}
                   onChange={(v) =>
@@ -683,7 +727,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 {formData.epbg_required === "yes" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
-                      <FieldLabel>Percentage (%)</FieldLabel>
+                      <FieldLabel required>Percentage (%)</FieldLabel>
                       <input
                         type="number"
                         name="epbg_percentage"
@@ -691,10 +735,11 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                         onChange={handleChange}
                         step="0.01"
                         className={`${inputBase} bg-white`}
+                        required
                       />
                     </div>
                     <div>
-                      <FieldLabel>Amount (₹)</FieldLabel>
+                      <FieldLabel required>Amount (₹)</FieldLabel>
                       <input
                         type="number"
                         name="epbg_amount"
@@ -702,10 +747,11 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                         onChange={handleChange}
                         step="0.01"
                         className={`${inputBase} bg-white`}
+                        required
                       />
                     </div>
                     <div>
-                      <FieldLabel>Hold Duration (months)</FieldLabel>
+                      <FieldLabel required>Hold Duration (months)</FieldLabel>
                       <input
                         type="number"
                         name="epbg_duration_months"
@@ -713,6 +759,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                         onChange={handleChange}
                         min="0"
                         className={`${inputBase} bg-white`}
+                        required
                       />
                     </div>
                   </div>
@@ -743,10 +790,11 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <SectionHeader icon={Building2} title="Department Information" />
             <p className="mt-3 text-xs text-slate-500">
-              Enter department details manually. Customer ID is optional.
+              All department fields are required. Enter the details manually.
             </p>
             <GemBidDepartmentSection
               manualCustomerOnly
+              requireAll
               customerId={formData.customer_id}
               deptCompany={formData.dept_company}
               deptClientName={formData.dept_client_name}
