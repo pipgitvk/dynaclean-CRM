@@ -381,7 +381,7 @@ export function getSalesOrderAmountFieldDisplay(order) {
     return { label: "Payment Amount", value: paymentValue };
   }
   return {
-    label: "Payment Amount",
+    label: "Requested Amount",
     value: formatOrderRequestedAmountInr(order),
   };
 }

@@ -12,6 +12,7 @@ import {
 import { fetchOrderDelhiveryLrs } from "@/lib/fetchOrderDelhiveryLrs";
 import { roleShowsDualOrderAmountFields } from "@/lib/orderPaymentHistory";
 import { ensureQuotationHideGstColumn } from "@/lib/ensureQuotationHideGstColumn";
+import { deriveOrderPaymentStatus } from "@/lib/paymentOrderStatus";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,14 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = false } = {}) {
   await ensureQuotationHideGstColumn(conn);
 
   const [orderRows] = await conn.execute(
-    "SELECT * FROM neworder WHERE order_id = ?",
+    `SELECT no.*,
+            qr.grand_total AS quotation_grand_total,
+            qr.subtotal AS quotation_subtotal,
+            qr.round_off AS quotation_round_off,
+            qr.hide_gst_breakdown AS quotation_hide_gst_breakdown
+     FROM neworder no
+     LEFT JOIN quotations_records qr ON qr.quote_number = no.quote_number
+     WHERE no.order_id = ?`,
     [orderId],
   );
 
@@ -31,6 +39,7 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = false } = {}) {
   let orderDetails = orderRows[0];
   orderDetails = await attachActiveInvoiceFieldsToOrder(conn, orderDetails);
   [orderDetails] = await attachBookingBatchesToOrders(conn, [orderDetails]);
+  orderDetails.payment_status = deriveOrderPaymentStatus(orderDetails);
 
   const [items] = await conn.execute(
     "SELECT * FROM quotation_items WHERE quote_number = ?",

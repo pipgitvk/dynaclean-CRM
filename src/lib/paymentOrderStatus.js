@@ -3,9 +3,12 @@
  */
 
 import {
-  getOrderPaidAmountForDisplay,
   sumOrderPaymentAmounts,
 } from "@/lib/orderPaymentHistory";
+import {
+  orderInvoiceHasPaymentLink,
+  sumStatementLinkedOrderPayments,
+} from "@/lib/orderLinkedPaymentsDisplay";
 import { hasOrderInvoiceReport } from "@/lib/orderDocumentEditRules";
 import { getAdminOrderTotalAmount } from "@/lib/adminOrderAmounts";
 
@@ -42,13 +45,35 @@ export function getOrderTotalForPayment(order) {
   return getAdminOrderTotalAmount(order);
 }
 
+/** Status uses received payment records only; a requested advance is not paid. */
+export function getOrderPaidAmountForStatus(order) {
+  let paid = 0;
+
+  if (orderInvoiceHasPaymentLink(order)) {
+    const rawInvoicePaid = order?.invoice_amount_paid;
+    const invoicePaid = Number(rawInvoicePaid);
+    paid =
+      rawInvoicePaid != null &&
+      String(rawInvoicePaid).trim() !== "" &&
+      Number.isFinite(invoicePaid)
+        ? invoicePaid
+        : sumStatementLinkedOrderPayments(order);
+  } else {
+    paid = sumOrderPaymentAmounts(order);
+  }
+
+  const total = getOrderTotalForPayment(order);
+  if (total > 0) paid = Math.min(paid, total);
+  return Math.max(0, roundInr(paid));
+}
+
 /** Order list payment badge: uses invoice link paid or neworder payment_amount. */
 export function deriveOrderListPaymentStatus(order) {
   return deriveOrderPaymentStatus(order);
 }
 
 /**
- * Order list "Payment Pending" amount (same paid vs total logic as Payment column).
+ * Order list "Payment Pending" amount (same received-vs-total logic as status).
  * Returns null when no invoice report or fully settled.
  */
 export function getOrderListRemainingPayment(order) {
@@ -60,7 +85,7 @@ export function getOrderListRemainingPayment(order) {
     Number.isFinite(invGrand) && invGrand > 0
       ? invGrand
       : getOrderTotalForPayment(order);
-  const paidAmount = getOrderPaidAmountForDisplay(order);
+  const paidAmount = getOrderPaidAmountForStatus(order);
   const { remaining } = computeOrderPaymentRemaining(total, paidAmount, 0);
   const statusKey = (deriveOrderListPaymentStatus(order) || "")
     .toString()
@@ -74,14 +99,14 @@ export function getOrderListRemainingPayment(order) {
   return remaining;
 }
 
-/** Status from paid vs total (uses invoice-link-aware paid when invoice exists). */
+/** Status from received payment vs total (requested advances do not count). */
 export function deriveOrderPaymentStatus(order) {
   const invGrand = Number(order?.invoice_grand_total);
   const total =
     Number.isFinite(invGrand) && invGrand > 0
       ? invGrand
       : getOrderTotalForPayment(order);
-  const paidAmount = getOrderPaidAmountForDisplay(order);
+  const paidAmount = getOrderPaidAmountForStatus(order);
   const stored = (order?.payment_status || "")
     .toString()
     .trim()
@@ -99,7 +124,7 @@ export function deriveOrderPaymentStatus(order) {
   }
 
   if (stored === "overdue") return "over due";
-  return order?.payment_status || "pending";
+  return "pending";
 }
 
 export function parsePaymentAmounts(paymentAmountRaw) {

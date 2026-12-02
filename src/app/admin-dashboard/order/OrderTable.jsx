@@ -479,7 +479,7 @@ const SkeletonLoader = () => (
 
 function isOrderPaid(order) {
   return (
-    (order.payment_status || "")
+    (deriveOrderListPaymentStatus(order) || "")
       .toString()
       .trim()
       .toLowerCase()

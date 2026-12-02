@@ -289,7 +289,7 @@ export default function OrderForm({ quotation, reset }) {
             />
           </div>
           <div>
-            <label className="block font-medium mb-1">Payment Amount *</label>
+            <label className="block font-medium mb-1">Advance Requested Amount *</label>
             <input
               type="number"
               step="0.01"

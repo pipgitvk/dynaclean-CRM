@@ -19,7 +19,6 @@ import {
 } from "@/lib/orderApprovalVisibility";
 import { ensureNeworderBookingPaymentColumns } from "@/lib/ensureNeworderBookingPaymentColumns";
 import { ensureNeworderPunchDateColumn } from "@/lib/ensureNeworderPunchDateColumn";
-import { seedOrderBookingPaymentSnapshot } from "@/lib/seedOrderBookingPaymentSnapshot";
 import {
   orderPoDateToMysqlDateTime,
   parseOrderPoDateInput,
@@ -365,14 +364,14 @@ export async function POST(req) {
       Number(quotationRecord.grand_total) ||
       Number(total_price) ||
       0;
-    const paidAtBooking = Number(paymentAmount) || 0;
+    const requestedAdvance = Number(paymentAmount) || 0;
     const advanceRequested =
-      Number.isFinite(paidAtBooking) && paidAtBooking > 0
-        ? paidAtBooking
+      Number.isFinite(requestedAdvance) && requestedAdvance > 0
+        ? requestedAdvance
         : null;
     const paymentStatusAtBooking = derivePaymentStatus({
       total: orderTotalForPayment,
-      paidAmount: paidAtBooking,
+      paidAmount: 0,
       deductionAmount: 0,
       isOverdue: false,
     });
@@ -439,16 +438,6 @@ export async function POST(req) {
         orderPoDateMysql,
       ],
     );
-
-    try {
-      await seedOrderBookingPaymentSnapshot(conn, orderId, {
-        transactionId,
-        paymentDate,
-        paymentAmount: advanceRequested,
-      });
-    } catch (seedErr) {
-      console.error("⚠️ Booking payment snapshot seed failed:", seedErr);
-    }
 
     // 6. Send Email if pending approval
     if (approvalStatus === "pending") {
