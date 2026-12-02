@@ -1,88 +1,69 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ClipboardList, Loader2 } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeIndianRupee,
+  CalendarDays,
+  ClipboardList,
+  Link2,
+  Loader2,
+  UserRound,
+} from "lucide-react";
 import toast from "react-hot-toast";
+import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
 import L1LinkProductsTable, {
   emptyL1ProductLine,
   findPricesBelowLastNegotiation,
 } from "@/components/gem-crm/L1LinkProductsTable";
-import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
-import GemBidSearchField, { gemOrderIdFromBid } from "@/components/gem-crm/GemBidSearchField";
-import {
-  DIRECT_L1_CALL_STATUSES,
-  DIRECT_L1_STATUSES,
-  labelDirectCallStatus,
-  labelDirectL1Status,
-} from "@/lib/gemDirectL1Links";
+import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
+import { useUser } from "@/context/UserContext";
 
 function clientNameFromCustomer(customer) {
-  const built = String(customer?.person_name || customer?.customer_name || "").trim();
+  const built = String(customer?.customer_name || "").trim();
   if (built) return built;
   return `${customer?.first_name || ""} ${customer?.last_name || ""}`.trim();
 }
 
-function formatPrice(value) {
-  return Number(value || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-function Field({ label, name, type = "text", value, onChange, required, readOnly, ...rest }) {
-  return (
-    <div>
-      <label className="mb-1.5 block text-xs font-bold text-slate-700">
-        {label}
-        {required ? <span className="ml-1 text-orange-600">*</span> : null}
-      </label>
-      <input
-        type={type}
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        readOnly={readOnly}
-        className={`w-full rounded-lg border px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 ${
-          readOnly
-            ? "cursor-default border-slate-200 bg-slate-50 text-slate-800"
-            : "border-slate-200 bg-white text-slate-900"
-        }`}
-        {...rest}
-      />
-    </div>
-  );
-}
-
-function SectionHeading({ title }) {
-  return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-amber-100 bg-[#fffbea] px-3 py-2.5">
-      <span className="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden />
-      <h2 className="text-sm font-bold text-slate-800 sm:text-base">{title}</h2>
-    </div>
-  );
-}
-
 export default function NewDirectL1LinkPage() {
   const router = useRouter();
+  const { user } = useUser();
   const [saving, setSaving] = useState(false);
-  const [gemCustomerId, setGemCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [linkedBidId, setLinkedBidId] = useState("");
-  const [linkedGemBidNo, setLinkedGemBidNo] = useState("");
-  const [gemOrderId, setGemOrderId] = useState("");
   const [form, setForm] = useState({
     l1_creation_date: new Date().toISOString().slice(0, 10),
-    dept_company: "",
-    dept_client_name: "",
-    dept_contact: "",
-    dept_email: "",
+    company_name: "",
+    gem_order_id: "",
     product_lines: [emptyL1ProductLine()],
     order_value: "",
     l1_link_url: "",
-    status: "pending",
-    call_status: "",
+    gem_executive: "",
   });
+
+  useEffect(() => {
+    const creator = String(user?.username || "").trim();
+    if (!creator) return;
+    setForm((f) => (f.gem_executive === creator ? f : { ...f, gem_executive: creator }));
+  }, [user?.username]);
+
+  const applyCustomer = useCallback((customer) => {
+    if (!customer) return;
+    setSelectedCustomer(customer);
+    setCustomerId(String(customer.customer_id ?? ""));
+    const name =
+      String(customer.customer_name || "").trim() ||
+      `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
+    const company = String(customer.company || "").trim() || name;
+    setForm((f) => ({ ...f, company_name: company }));
+  }, []);
+
+  const clearCustomer = useCallback(() => {
+    setSelectedCustomer(null);
+    setCustomerId("");
+    setForm((f) => ({ ...f, company_name: "" }));
+  }, []);
 
   const handleProductTotals = useCallback((totals) => {
     const next = totals.grandTotal > 0 ? totals.grandTotal.toFixed(2) : "";
@@ -94,37 +75,18 @@ export default function NewDirectL1LinkPage() {
     setForm((f) => ({ ...f, [name]: value }));
   };
 
-  const hasProductLine = form.product_lines.some((l) => String(l.productCode || "").trim());
-
-  const applyDepartmentFromCustomer = (customer) => {
-    if (!customer) return;
-    setSelectedCustomer(customer);
-    setGemCustomerId(String(customer.gem_customer_id ?? "").trim());
-    setForm((f) => ({
-      ...f,
-      dept_company: String(customer.company_name || customer.company || "").trim(),
-      dept_client_name: clientNameFromCustomer(customer),
-      dept_contact: String(customer.contact || customer.phone || "").trim(),
-      dept_email: String(customer.email || "").trim(),
-    }));
-  };
-
-  const clearDepartmentCustomer = () => {
-    setSelectedCustomer(null);
-    setGemCustomerId("");
-    setForm((f) => ({
-      ...f,
-      dept_company: "",
-      dept_client_name: "",
-      dept_contact: "",
-      dept_email: "",
-    }));
-  };
-
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!form.dept_company.trim() && !hasProductLine) {
-      toast.error("Enter company name or add at least one product line");
+    if (!customerId || !selectedCustomer) {
+      toast.error("Please select a CRM customer");
+      return;
+    }
+    if (!form.gem_order_id.trim()) {
+      toast.error("Please enter the GEM ID");
+      return;
+    }
+    if (!form.product_lines.some((line) => String(line.productCode || "").trim())) {
+      toast.error("Please add at least one CRM product");
       return;
     }
     const belowLastNegotiation = findPricesBelowLastNegotiation(form.product_lines);
@@ -136,6 +98,10 @@ export default function NewDirectL1LinkPage() {
       );
       return;
     }
+    if (!form.company_name.trim()) {
+      toast.error("Selected CRM customer has no company name");
+      return;
+    }
     try {
       setSaving(true);
       const res = await fetch("/api/gem-crm/support/direct-l1-links", {
@@ -143,13 +109,13 @@ export default function NewDirectL1LinkPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          gem_customer_id: gemCustomerId.trim() || null,
-          product_lines: form.product_lines.filter((l) => String(l.productCode || "").trim()),
+          customer_id: parseInt(customerId, 10),
           order_value: parseFloat(form.order_value) || 0,
-          call_status: form.call_status || null,
-          bid_id: linkedBidId ? parseInt(linkedBidId, 10) : null,
-          gem_bid_no: linkedGemBidNo || null,
-          gem_order_id: gemOrderId.trim() || null,
+          dept_company: form.company_name.trim(),
+          dept_client_name: clientNameFromCustomer(selectedCustomer) || null,
+          dept_contact:
+            String(selectedCustomer.phone || selectedCustomer.contact || "").trim() || null,
+          dept_email: String(selectedCustomer.email || "").trim() || null,
         }),
       });
       const json = await res.json();
@@ -183,78 +149,82 @@ export default function NewDirectL1LinkPage() {
             Add New — Direct L1
           </h1>
           <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
-            Add a direct order, link a bid and capture department details.
+            Select a CRM customer, enter the GEM ID and add products from the catalog.
           </p>
         </div>
       </header>
 
       <form onSubmit={onSubmit} className="space-y-4">
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <SectionHeading title="Bid Information" />
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Field
-              label="L1 Creation Date"
-              name="l1_creation_date"
-              type="date"
-              value={form.l1_creation_date}
-              onChange={onChange}
-              required
-            />
-            <div className="lg:col-span-2">
-              <GemBidSearchField
-                bidId={linkedBidId}
-                gemBidNo={linkedGemBidNo}
-                gemOrderId={gemOrderId}
-                onBidIdChange={setLinkedBidId}
-                onGemOrderIdChange={(v) => setGemOrderId(v || "")}
-                className="w-full max-w-none"
-                labelClassName="mb-1.5 block text-xs font-bold text-slate-700"
-                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-                suggestionClassName="hover:bg-amber-50"
-                onBidSelect={(bid) => {
-                  if (!bid) {
-                    setLinkedBidId("");
-                    setLinkedGemBidNo("");
-                    setGemOrderId("");
-                    return;
+          <SectionHeading icon={ClipboardList} title="Order & Customer" />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 p-3">
+              <CustomerIdSearchField
+                label="CRM Customer"
+                customerId={customerId}
+                required
+                commitCustomerIdOn="select"
+                placeholder="Search CRM ID, name, company, phone or email…"
+                inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+                iconClassName="text-amber-500"
+                helperText="Select a customer to auto-fill customer details."
+                onCustomerIdChange={setCustomerId}
+                onQueryChange={(query) => {
+                  if (
+                    selectedCustomer &&
+                    String(query || "").trim() !== String(selectedCustomer.customer_id)
+                  ) {
+                    setSelectedCustomer(null);
+                    setForm((f) => ({ ...f, company_name: "" }));
                   }
-                  setLinkedBidId(String(bid.bid_id));
-                  setLinkedGemBidNo(
-                    String(bid.gem_bid_no || "").trim() ||
-                      String(bid.bid_number || "").trim() ||
-                      "",
-                  );
-                  setGemOrderId(gemOrderIdFromBid(bid) || "");
                 }}
+                onCustomerSelect={(customer) =>
+                  customer ? applyCustomer(customer) : clearCustomer()
+                }
+              />
+            </div>
+            <div className="rounded-xl border border-slate-200 p-3">
+              <Field
+                label="GEM ID"
+                name="gem_order_id"
+                value={form.gem_order_id}
+                onChange={onChange}
+                required
+                maxLength={128}
+                placeholder="Enter GEM ID"
+                icon={ClipboardList}
               />
             </div>
           </div>
-        </section>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <SectionHeading title="Department Information" />
-          <div className="rounded-xl border border-slate-200 p-3">
-            <GemCustomerSearchSelect
-              label="GEM Customer"
-              selected={selectedCustomer}
-              placeholder="Search GEM ID, company, person or contact…"
-              inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-              iconClassName="text-amber-500"
-              labelClassName="mb-1.5 block text-xs font-bold text-slate-700"
-              suggestionClassName="hover:bg-amber-50"
-              hint={null}
-              onSelect={applyDepartmentFromCustomer}
-              onClear={clearDepartmentCustomer}
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              Selecting a GEM customer fills company, client, contact and mail details.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Company name" name="dept_company" value={form.dept_company} onChange={onChange} />
-            <Field label="Client name" name="dept_client_name" value={form.dept_client_name} onChange={onChange} />
-            <Field label="Contact" name="dept_contact" value={form.dept_contact} onChange={onChange} />
-            <Field label="Mail ID" name="dept_email" type="email" value={form.dept_email} onChange={onChange} />
+          <L1CustomerSummaryCard
+            customerId={selectedCustomer ? customerId : ""}
+            customer={selectedCustomer}
+            companyName={form.company_name}
+            variant="amber"
+          />
+
+          <div className="grid gap-4 border-t border-slate-200 pt-4 lg:grid-cols-2">
+            <div>
+              <Field
+                label="L1 Creation Date"
+                name="l1_creation_date"
+                type="date"
+                value={form.l1_creation_date}
+                readOnly
+                icon={CalendarDays}
+              />
+            </div>
+            <div>
+              <Field
+                label="GEM Executive"
+                name="gem_executive"
+                value={form.gem_executive}
+                readOnly
+                icon={UserRound}
+              />
+              <p className="mt-1.5 text-xs text-slate-500">Set from the signed-in user.</p>
+            </div>
           </div>
         </section>
 
@@ -275,73 +245,91 @@ export default function NewDirectL1LinkPage() {
               }))
             }
             onTotalsChange={handleProductTotals}
+            customerId={customerId}
           />
         </section>
 
         <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <SectionHeading title="Order & Link Details" />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SectionHeading icon={BadgeIndianRupee} title="L1 Details" />
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Field
-                label="Order Value"
+                label="Order Value (L1 Amount)"
                 name="order_value"
                 type="number"
                 step="0.01"
                 value={form.order_value}
                 readOnly
+                icon={BadgeIndianRupee}
               />
-              <p className="mt-1 text-xs text-slate-500">Calculated from product lines, including GST.</p>
+              <p className="mt-1.5 text-xs text-slate-500">
+                Auto-calculated from product totals, including GST.
+              </p>
             </div>
-            <Field label="L1 Link" name="l1_link_url" type="url" value={form.l1_link_url} onChange={onChange} />
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">L1 Link Status</label>
-              <select
-                name="status"
-                value={form.status}
+              <Field
+                label="L1 Link URL"
+                name="l1_link_url"
+                type="url"
+                value={form.l1_link_url}
                 onChange={onChange}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-              >
-                {DIRECT_L1_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {labelDirectL1Status(s)}
-                  </option>
-                ))}
-              </select>
+                icon={Link2}
+              />
             </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">Call Status</label>
-            <select
-              name="call_status"
-              value={form.call_status}
-              onChange={onChange}
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-            >
-              <option value="">—</option>
-              {DIRECT_L1_CALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {labelDirectCallStatus(s)}
-                </option>
-              ))}
-            </select>
-          </div>
           </div>
         </section>
 
-        <div className="flex flex-col-reverse justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="text-xs text-slate-500">
-            After save, use Edit to upload bid submission proof; follow-up when status is Won.
-          </p>
+        <div className="flex justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex min-w-44 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-3 text-sm font-bold text-white shadow-md shadow-amber-200 transition hover:-translate-y-0.5 hover:from-amber-600 hover:to-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-w-44 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3 text-sm font-bold text-white shadow-md shadow-amber-200 transition hover:-translate-y-0.5 hover:from-amber-600 hover:to-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardList className="h-4 w-4" />}
             {saving ? "Saving..." : "Create Direct L1"}
           </button>
         </div>
       </form>
       </div>
+    </div>
+  );
+}
+
+function formatPrice(value) {
+  return Number(value || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function SectionHeading({ icon: Icon, title }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-amber-100 bg-[#fffbea] px-3 py-2.5">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+        <Icon className="h-4 w-4" />
+      </span>
+      <h2 className="text-sm font-bold text-slate-800 sm:text-base">{title}</h2>
+    </div>
+  );
+}
+
+function Field({ label, required = false, readOnly, className = "", icon: Icon, ...props }) {
+  return (
+    <div>
+      <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+        {Icon ? <Icon className="h-3.5 w-3.5 text-amber-600" /> : null}
+        {label}
+        {required ? " *" : ""}
+      </label>
+      <input
+        readOnly={readOnly}
+        {...props}
+        className={`w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 ${
+          readOnly
+            ? "cursor-default bg-white text-slate-700"
+            : "bg-white text-slate-900"
+        } ${className}`}
+      />
     </div>
   );
 }
