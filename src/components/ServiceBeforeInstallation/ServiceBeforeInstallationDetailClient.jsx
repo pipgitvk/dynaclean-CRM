@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Download,
   Eye,
+  FilePlus,
   Loader2,
   MapPin,
   Package,
@@ -78,7 +79,10 @@ import {
   hasActualDeliveryDate,
   getUpcomingInstallationExpectedDateDisplay,
 } from "@/lib/upcomingInstallationDeliveryDisplay";
-import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
+import {
+  engineerAssignedByLabel,
+  isServiceRecordAssigned,
+} from "@/lib/serviceRecordAssignment";
 import UpcomingInstallationReferenceIds from "@/components/installation/UpcomingInstallationReferenceIds";
 import {
   listUpcomingInstallationServiceIds,
@@ -550,11 +554,10 @@ function teamFilterOptionsFromRows(rows) {
     }
     const completedBy = openInstallationCompletedByEngineer(row);
     if (completedBy) instCompletedBys.add(completedBy);
+    const engineerAssignedBy = engineerAssignedByLabel(row);
+    if (engineerAssignedBy) assignedBys.add(engineerAssignedBy);
     const regBy = registeredByLabel(row);
-    if (regBy) {
-      registeredBys.add(regBy);
-      assignedBys.add(regBy);
-    }
+    if (regBy) registeredBys.add(regBy);
   }
   return {
     salesPersons: [...salesPersons],
@@ -704,10 +707,10 @@ function openInstallationCompletedByEngineer(row) {
 }
 
 function assignedByEngineerExport(row) {
-  const registeredBy = registeredByLabel(row);
+  const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openInstallationCompletedByEngineer(row);
   return [
-    registeredBy ? `Assigned By: ${registeredBy}` : "",
+    assignedBy ? `Assigned By: ${assignedBy}` : "",
     completedBy ? `Completed by: ${completedBy}` : "",
   ]
     .filter(Boolean)
@@ -715,17 +718,20 @@ function assignedByEngineerExport(row) {
 }
 
 function OpenInstallationAssignedByEngineerCell({ row }) {
-  const registeredBy = registeredByLabel(row);
+  const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openInstallationCompletedByEngineer(row);
-  if (!registeredBy && !completedBy) {
+  if (!assignedBy && !completedBy) {
     return <span className="text-slate-400">—</span>;
   }
   return (
     <div className="min-w-[8.5rem] max-w-[12rem] space-y-1.5">
-      <div className="text-sm leading-snug text-slate-800">
+      <div
+        className="text-sm leading-snug text-slate-800"
+        title="User who assigned service engineer (engineer_assigned_by)"
+      >
         <span className="text-xs font-semibold text-slate-500">Assigned By</span>
         <span className="mx-1 text-slate-400">–</span>
-        <span className="font-semibold text-slate-900">{registeredBy || "—"}</span>
+        <span className="font-semibold text-slate-900">{assignedBy || "—"}</span>
       </div>
       <div className="text-sm leading-snug text-slate-800">
         <span className="text-xs font-semibold text-slate-500">Completed by</span>
@@ -941,6 +947,7 @@ function exportRowsCsv(rows, segment) {
       "Model",
       "Type",
       "Status",
+      "Assigned By",
       "Service Engineer",
       "Complaint Date",
     ],
@@ -1015,6 +1022,7 @@ function exportRowsCsv(rows, segment) {
         row.model,
         row.service_type,
         row.status,
+        engineerAssignedByLabel(row),
         formatAssignedEngineer(row.assigned_to),
         formatDate(row.planned_date || row.complaint_date),
       ];
@@ -1964,8 +1972,22 @@ function OpenInstallationActionCell({
   hideReportButtons = false,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
+  const primaryServiceId = openInstallationPrimaryServiceId(row);
+  const reportHref =
+    primaryServiceId && dashboardBase
+      ? `/${dashboardBase}/complete-service/${encodeURIComponent(primaryServiceId)}`
+      : "";
   return (
     <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
+      {reportHref ? (
+        <Link
+          href={reportHref}
+          title="Installation Report"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+        >
+          <FilePlus className="h-4 w-4" aria-hidden />
+        </Link>
+      ) : null}
       {followupProduct && ProductFollowupIcons ? (
         <ProductFollowupIcons
           product={followupProduct}

@@ -333,10 +333,6 @@ function appendOpenInstallationNeworderExtraFilters(
       sql += ` AND NOT ${sqlQuoteHasAnyWarrantyRegistration("no.quote_number")}`;
     }
   }
-  if (f.assignedBy) {
-    sql += ` AND ${sqlOpenInstallationQuoteLatestRegisteredByEquals("no.quote_number")}`;
-    params.push(f.assignedBy);
-  }
   if (f.registeredBy) {
     sql += ` AND ${sqlOpenInstallationQuoteLatestRegisteredByEquals("no.quote_number")}`;
     params.push(f.registeredBy);
@@ -1857,13 +1853,6 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
        sr.assigned_to_id,
        sr.third_party_engineer_id,
        sr.engineer_assigned_by,
-       (
-         SELECT TRIM(COALESCE(wp_reg.created_by, ''))
-         FROM warranty_products wp_reg
-         WHERE ${sqlTrimUtf8EqColumns("wp_reg.serial_number", "sr.serial_number")}
-         ORDER BY wp_reg.id DESC
-         LIMIT 1
-       ) AS registered_by,
        sr.completed_date,
        sr.completed_by_service_engineer,
        sr.pre_completion,

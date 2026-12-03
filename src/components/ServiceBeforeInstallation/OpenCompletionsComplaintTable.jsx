@@ -16,6 +16,7 @@ import {
 import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
+import { engineerAssignedByLabel } from "@/lib/serviceRecordAssignment";
 
 const TH =
   "px-3 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500 bg-slate-50/95";
@@ -78,7 +79,7 @@ function openCompletionsCompletedBy(row) {
 }
 
 function OpenCompletionsAssignCell({ row }) {
-  const assignedBy = String(row.registered_by || "").trim();
+  const assignedBy = engineerAssignedByLabel(row);
   const assignedTo = String(row.assigned_to || "").trim();
   const completedBy = openCompletionsCompletedBy(row);
   if (!assignedBy && !assignedTo && !completedBy) {
@@ -86,8 +87,8 @@ function OpenCompletionsAssignCell({ row }) {
   }
   return (
     <div className="min-w-[8.5rem] max-w-[12rem] space-y-1 text-xs">
-      <div>
-        <span className="font-bold text-violet-700">Assign by</span>
+      <div title="User who assigned service engineer (engineer_assigned_by)">
+        <span className="font-bold text-violet-700">Assigned by</span>
         <span className="ml-1 font-bold text-violet-700">{assignedBy || "—"}</span>
       </div>
       <div>
@@ -216,7 +217,7 @@ export function OpenCompletionsComplaintTableHead({
       <th className={TH}>Model</th>
       <th className={TH}>Installation Address</th>
       <th className={TH}>State</th>
-      <th className={TH}>Assign by / to</th>
+      <th className={TH}>Assigned by / to</th>
       <th className={`${TH} min-w-[8rem]`}>Status</th>
       <th className={TH}>Completed Date</th>
       <th className={TH}>Complaint Summary</th>

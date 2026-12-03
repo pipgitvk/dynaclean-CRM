@@ -415,7 +415,7 @@ export function buildUpcomingInstallationListFilterSql(
       params.push(f.instCompletedBy, f.instCompletedBy, f.instCompletedBy, f.instCompletedBy);
     }
     if (f.assignedBy) {
-      sql += ` AND ${sqlUtf8TrimExpr("u.registered_by")} COLLATE ${UTF8_COLLATE} = ${nameEq}`;
+      sql += ` AND ${sqlUtf8TrimExpr("u.assigned_by")} COLLATE ${UTF8_COLLATE} = ${nameEq}`;
       params.push(f.assignedBy);
     }
     if (f.registeredBy) {
@@ -448,7 +448,7 @@ export function buildServiceRecordFilterSql(filters, { dateExpr = "sr.complaint_
       OR wp.contact_person LIKE ? OR wp.email LIKE ?
       ${customerMatch.sql}
     )`;
-    params.push(...Array(16).fill(term));
+    params.push(...Array(17).fill(term));
     if (customerId) params.push(...Array(customerMatch.paramCount).fill(customerId));
   }
   if (f.model) {
@@ -477,6 +477,10 @@ export function buildServiceRecordFilterSql(filters, { dateExpr = "sr.complaint_
   if (f.to) {
     sql += ` AND DATE(${dateExpr}) <= ?`;
     params.push(f.to);
+  }
+  if (f.assignedBy) {
+    sql += ` AND ${sqlUtf8TrimExpr("sr.engineer_assigned_by")} COLLATE ${UTF8_COLLATE} = TRIM(?)`;
+    params.push(f.assignedBy);
   }
 
   return { sql, params };
