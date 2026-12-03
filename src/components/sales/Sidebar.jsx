@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { isGemSupportSidebarContext } from "@/lib/gemSupportSidebarContext";
 import {
   ChevronDown,
   ChevronLeft,
@@ -115,7 +116,7 @@ function normalizePathForMatch(path) {
 }
 
 /** Longest menu path that matches pathname (avoids highlighting dashboard + profile + approvals together). */
-function getActiveMenuPath(pathname, paths) {
+function getActiveMenuPath(pathname, paths, options = {}) {
   const normalized = normalizePathForMatch(pathname);
   let best = null;
   let bestLen = -1;
@@ -123,6 +124,7 @@ function getActiveMenuPath(pathname, paths) {
   for (const path of paths || []) {
     const p = normalizePathForMatch(path);
     if (!p) continue;
+    if (options.supportContext && /\/gem-crm\/bids(\/|$)/.test(p)) continue;
 
     let matches = false;
     if (isDashboardRootPath(p)) {
@@ -140,12 +142,17 @@ function getActiveMenuPath(pathname, paths) {
   return best;
 }
 
-function isPathActive(pathname, path, peerPaths) {
+function isPathActive(pathname, path, peerPaths, options = {}) {
   if (!path) return false;
   const p = normalizePathForMatch(path);
 
+  if (options.supportContext) {
+    if (/\/gem-crm\/bids(\/|$)/.test(p)) return false;
+    if (/\/gem-crm\/support$/.test(p)) return true;
+  }
+
   if (Array.isArray(peerPaths) && peerPaths.length > 0) {
-    return getActiveMenuPath(pathname, peerPaths) === p;
+    return getActiveMenuPath(pathname, peerPaths, options) === p;
   }
 
   if (isDashboardRootPath(p)) {
@@ -165,6 +172,9 @@ export default function SalesSidebar({
   showBackToUserCrm = false,
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const supportContext = isGemSupportSidebarContext(pathname, searchParams);
+  const navOptions = { supportContext };
   const [openMenus, setOpenMenus] = useState({});
   const [username, setUsername] = useState("");
 
@@ -201,7 +211,7 @@ export default function SalesSidebar({
       if (item.children?.length) {
         const childPaths = item.children.map((child) => child.path).filter(Boolean);
         const childActive = childPaths.some((childPath) =>
-          isPathActive(pathname, childPath, childPaths),
+          isPathActive(pathname, childPath, childPaths, navOptions),
         );
         const isSubOpen =
           openMenus[item.name] !== undefined
@@ -248,7 +258,7 @@ export default function SalesSidebar({
         );
       }
 
-      const active = isPathActive(pathname, item.path, peerPaths);
+      const active = isPathActive(pathname, item.path, peerPaths, navOptions);
       const isLightRedNav = item.sidebarVariant === "lightRed";
       const badgeCount =
         typeof item.badgeCount === "number"

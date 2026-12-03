@@ -7,7 +7,7 @@ export function supportBidQueryString(supportType) {
   return `?${qs.toString()}`;
 }
 
-export function getSupportBackHref(searchParams) {
+export function getSupportBackHref(searchParams, gemCrmBase) {
   const params = searchParams;
   const from =
     typeof params?.get === "function"
@@ -18,12 +18,16 @@ export function getSupportBackHref(searchParams) {
     (typeof params?.get === "function"
       ? params.get("supportType")
       : params?.supportType) || "submissions";
-  return `/admin-dashboard/gem-crm/support/${type}`;
+  const base = gemCrmBase || "/admin-dashboard/gem-crm";
+  return `${base}/support/${type}`;
 }
 
 /** Back / cancel destination: support list when `from=support`, else default. */
-export function gemBidBackHref({ searchParams, defaultHref }) {
-  return getSupportBackHref(searchParams) || defaultHref;
+export function gemBidBackHref({ searchParams, defaultHref, gemCrmBase }) {
+  const base =
+    gemCrmBase ||
+    (defaultHref ? String(defaultHref).replace(/\/bids\/?$/, "") : undefined);
+  return getSupportBackHref(searchParams, base) || defaultHref;
 }
 
 /** Keep support return context on in-flow links (e.g. view → edit). */

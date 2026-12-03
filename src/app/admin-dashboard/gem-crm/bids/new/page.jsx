@@ -90,7 +90,11 @@ export default function NewBidPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
-  const backHref = gemBidBackHref({ searchParams, defaultHref: `${gemCrmBase}/bids` });
+  const backHref = gemBidBackHref({
+    searchParams,
+    defaultHref: `${gemCrmBase}/bids`,
+    gemCrmBase,
+  });
   const supportSubmissionsForm = isSupportSubmissionsNewBid(searchParams);
   const [isLoading, setIsLoading] = useState(false);
   const [employees, setEmployees] = useState([]);
