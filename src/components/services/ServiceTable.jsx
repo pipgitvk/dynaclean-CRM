@@ -527,7 +527,7 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
     dashboardPath === "user-dashboard" ||
     dashboardPath === "sales-dashboard";
   const tableColSpan =
-    (role === "ADMIN" ? 12 : 11) +
+    (role === "ADMIN" ? 13 : 12) +
     (showStepVideos ? 1 : 0) +
     (showGoogleFeedbackColumn ? 1 : 0) +
     (showServiceFollowupColumn ? 1 : 0);
@@ -1625,7 +1625,13 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
                   onClick={() => handleSort("assigned_to")}
                   className="px-6 py-3 text-left cursor-pointer"
                 >
-                  Assign To {getSortIndicator("assigned_to")}
+                  Assigned by / to {getSortIndicator("assigned_to")}
+                </th>
+                <th
+                  onClick={() => handleSort("created_by")}
+                  className="px-6 py-3 text-left cursor-pointer"
+                >
+                  Created By {getSortIndicator("created_by")}
                 </th>
                 <th
                   onClick={() => handleSort("service_type")}
@@ -1769,7 +1775,17 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
                           <span className="text-gray-400">—</span>
                         )}
                       </td>
-                      <td className="px-6 py-3">{record.assigned_to}</td>
+                      <td className="px-6 py-3">
+                        <div className="text-sm text-gray-700">
+                          <span className="text-xs text-gray-500">By: </span>
+                          {record.engineer_assigned_by || "—"}
+                        </div>
+                        <div className="mt-0.5 text-sm text-gray-700">
+                          <span className="text-xs text-gray-500">To: </span>
+                          {record.assigned_to || "—"}
+                        </div>
+                      </td>
+                      <td className="px-6 py-3">{record.created_by || "—"}</td>
                       <td className="px-6 py-3">{record.service_type}</td>
                       <td className="px-6 py-3">{renderServiceStatusCell(record)}</td>
                       <td className="px-6 py-3 align-top overflow-hidden">
@@ -1982,9 +1998,21 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
                     </div>
                     <p className="text-gray-500">
                       <span className="font-semibold text-gray-700">
+                        Assigned By:
+                      </span>{" "}
+                      {record.engineer_assigned_by || "—"}
+                    </p>
+                    <p className="text-gray-500">
+                      <span className="font-semibold text-gray-700">
                         Assigned To:
                       </span>{" "}
                       {record.assigned_to}
+                    </p>
+                    <p className="text-gray-500">
+                      <span className="font-semibold text-gray-700">
+                        Created By:
+                      </span>{" "}
+                      {record.created_by || "—"}
                     </p>
                     <p className="text-gray-500">
                       <span className="font-semibold text-gray-700">

@@ -26,6 +26,7 @@ import {
   EXPIRED_AMC_SQL,
 } from "@/lib/activeAmcSql";
 import { ensureServiceReportStepsTable } from "@/lib/ensureServiceReportStepsTable";
+import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
 import {
   dispatchSerialEligibleForInstallation,
   pendingNeworderPredicates,
@@ -1816,6 +1817,7 @@ function normSerialKey(value) {
 
 async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { skipTotal = false } = {}) {
   await ensureServiceReportStepsTable();
+  await ensureServiceRecordsCreatedByColumn(conn);
   const f = openCompletionsListFilters(filters);
   const bucketSql = buildOpenCompletionsBucketWhereSql(f.openCompletionsBucket);
   const srFilter = buildServiceRecordFilterSql(f, {
@@ -1853,6 +1855,7 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
        sr.assigned_to_id,
        sr.third_party_engineer_id,
        sr.engineer_assigned_by,
+       sr.created_by,
        sr.completed_date,
        sr.completed_by_service_engineer,
        sr.pre_completion,

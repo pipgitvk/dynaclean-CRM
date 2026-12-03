@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { getDbConnection } from "@/lib/db";
 import { ensureSpareInstallationRecordsTable } from "@/lib/ensureSpareInstallationRecordsTable";
+import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 
 export async function GET(req) {
@@ -106,11 +107,12 @@ export async function POST(req) {
 
     let serviceRecordId = null;
     if (serial) {
+      await ensureServiceRecordsCreatedByColumn(pool);
       const [srResult] = await pool.execute(
         `INSERT INTO service_records
-         (serial_number, service_type, complaint_date, complaint_summary, status, assigned_to)
-         VALUES (?, 'INSTALLATION', CURDATE(), ?, 'PENDING', ?)`,
-        [serial, "Scheduled for Installation (Spare)", username],
+         (serial_number, service_type, complaint_date, complaint_summary, status, assigned_to, created_by)
+         VALUES (?, 'INSTALLATION', CURDATE(), ?, 'PENDING', ?, ?)`,
+        [serial, "Scheduled for Installation (Spare)", username, sessionUser],
       );
       serviceRecordId = srResult.insertId;
 

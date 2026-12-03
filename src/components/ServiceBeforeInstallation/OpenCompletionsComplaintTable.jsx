@@ -82,7 +82,8 @@ function OpenCompletionsAssignCell({ row }) {
   const assignedBy = engineerAssignedByLabel(row);
   const assignedTo = String(row.assigned_to || "").trim();
   const completedBy = openCompletionsCompletedBy(row);
-  if (!assignedBy && !assignedTo && !completedBy) {
+  const createdBy = String(row.created_by || "").trim();
+  if (!assignedBy && !assignedTo && !completedBy && !createdBy) {
     return <span className="text-slate-400">—</span>;
   }
   return (
@@ -98,6 +99,10 @@ function OpenCompletionsAssignCell({ row }) {
       <div>
         <span className="font-bold text-emerald-600">Completed by</span>
         <span className="ml-1 font-bold text-emerald-600">{completedBy || "—"}</span>
+      </div>
+      <div>
+        <span className="font-semibold text-slate-500">Created by</span>
+        <span className="ml-1 text-slate-800">{createdBy || "—"}</span>
       </div>
     </div>
   );

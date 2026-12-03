@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
 import { sendTemplatedEmail } from "@/lib/template-utils";
+import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
 
 
 export async function POST(req) {
@@ -32,13 +34,17 @@ export async function POST(req) {
 
     // Connect DB
     const conn = await getDbConnection();
+    await ensureServiceRecordsCreatedByColumn(conn);
+
+    const payload = await getSessionPayload();
+    const createdBy = String(payload?.username || payload?.name || "").trim() || null;
 
     // Insert into service_records
     const [result] = await conn.execute(
       `INSERT INTO service_records 
-       (serial_number, service_type, complaint_date, complaint_summary, status, assigned_to)
-       VALUES (?, ?, CURDATE(), ?, ?, ?)`,
-      [serial_number, service_type, "Scheduled for Installation", status, username]
+       (serial_number, service_type, complaint_date, complaint_summary, status, assigned_to, created_by)
+       VALUES (?, ?, CURDATE(), ?, ?, ?, ?)`,
+      [serial_number, service_type, "Scheduled for Installation", status, username, createdBy]
     );
 
     // Update warranty_products
