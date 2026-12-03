@@ -29,6 +29,14 @@ export function openInstallationCompleteServiceHref(dashboardBase, serviceId, re
   return rid ? `${href}?reportId=${encodeURIComponent(rid)}` : href;
 }
 
+/** FilePlus “make report” — same destination as view_service_reports for INSTALLATION. */
+export function openInstallationMakeReportHref(dashboardBase, serviceId) {
+  const id = String(serviceId || "").trim();
+  const base = String(dashboardBase || "").trim();
+  if (!id || !base) return "";
+  return `/${base}/installation-completion-video/${encodeURIComponent(id)}`;
+}
+
 const openInstallationReportBtnClass =
   "inline-flex items-center gap-1 rounded bg-emerald-700 px-2 py-1 text-xs font-medium text-white whitespace-nowrap hover:bg-emerald-800";
 

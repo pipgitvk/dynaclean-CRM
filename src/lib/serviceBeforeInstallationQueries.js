@@ -72,14 +72,18 @@ import {
 import { enrichOpenInstallationRowsWithServices } from "@/lib/openInstallationServiceEnrich";
 import { mergeOpenInstallationParallelEnrichment } from "@/lib/openInstallationListEnrich";
 import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
+import {
+  OVERDUE_DELAYED_INSTALLATION_DAYS,
+  OVERDUE_DELAYED_QUOTE_SCAN_LIMIT,
+  NO_OVERDUE_DELAYED_INSTALLATION_SQL,
+  filterOrdersWithoutPostDeliveryFollowup,
+} from "@/lib/openInstallationOverdueDelayedSql";
 
-function upcomingOverdueDelayedExtraSql() {
-  return ` AND u.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-    AND ${U_NO_TEMP_DISPATCH_SERIAL_SQL}`;
-}
+export { OVERDUE_DELAYED_INSTALLATION_DAYS };
 
-/** Pending installation orders with delivery date older than this many days. */
-export const OVERDUE_DELAYED_INSTALLATION_DAYS = 2;
+const OVERDUE_NO_FOLLOWUP_KEYS_CACHE = new Map();
+const OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT = new Map();
+const OVERDUE_NO_FOLLOWUP_KEYS_TTL_MS = 45_000;
 
 const HUB_COUNTS_CACHE = new Map();
 const HUB_COUNTS_TTL_MS = 45_000;
@@ -87,7 +91,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v17-overdue-no-temp";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v19-overdue-batch-followup";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -250,10 +254,6 @@ function appendOpenInstallationNeworderExtraFilters(
 ) {
   const f = parseSbiFilters(filters);
 
-  if (overdueDelayedOnly) {
-    sql += ` AND no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-      AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
-  }
   if (f.from) {
     sql += ` AND DATE(no.delivery_date) >= ?`;
     params.push(f.from);
@@ -394,12 +394,25 @@ function buildOpenInstallationInnerQuery(
   });
 }
 
+async function withOverdueNoFollowupUpcomingFilter(conn, filters, listFilter, overdueDelayedOnly) {
+  const parsed = parseSbiFilters(filters);
+  if (!overdueDelayedOnly && parsed.openInstallationBucket !== "overdue_delayed") {
+    return listFilter;
+  }
+  const keys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters);
+  return appendUpcomingQuoteKeyInSql(listFilter.sql, listFilter.params, keys);
+}
+
 async function countUpcomingInstallations(conn, filters, { overdueDelayedOnly = false } = {}) {
   const inner = buildOpenInstallationInnerQuery(filters, { forList: false });
-  const listFilter = buildUpcomingInstallationListFilterSql(filters);
-  const extraSql = overdueDelayedOnly ? upcomingOverdueDelayedExtraSql() : "";
+  const listFilter = await withOverdueNoFollowupUpcomingFilter(
+    conn,
+    filters,
+    buildUpcomingInstallationListFilterSql(filters),
+    overdueDelayedOnly,
+  );
   const [[row]] = await conn.execute(
-    `SELECT COUNT(*) AS cnt FROM (${inner}) u WHERE 1=1 ${listFilter.sql}${extraSql}`,
+    `SELECT COUNT(*) AS cnt FROM (${inner}) u WHERE 1=1 ${listFilter.sql}`,
     listFilter.params,
   );
   return Number(row?.cnt || 0);
@@ -417,26 +430,20 @@ async function countUpcomingInstallationHubTotals(conn, filters) {
     const type = resolveUpcomingInstallationType(f.itemType);
     const inner = buildUpcomingInstallationsQuery({ type, registration: null });
     const listFilter = buildUpcomingInstallationListFilterSql(filters);
-    const overdueSql = `u.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-         AND ${U_NO_TEMP_DISPATCH_SERIAL_SQL}`;
     const [[row]] = await conn.execute(
-      `SELECT
-         COUNT(*) AS open_installation,
-         SUM(CASE WHEN ${overdueSql} THEN 1 ELSE 0 END) AS overdue_delayed_installation
+      `SELECT COUNT(*) AS open_installation
        FROM (${inner}) u WHERE 1=1 ${listFilter.sql}`,
       listFilter.params,
     );
     return {
       open_installation: Number(row?.open_installation || 0),
-      overdue_delayed_installation: Number(row?.overdue_delayed_installation || 0),
+      overdue_delayed_installation: 0,
     };
   }
 
   const type = resolveUpcomingInstallationType(f.itemType);
   const typeJoin = dispatchTypeJoin(type === "all" ? null : type);
   const quoteKey = sqlUtf8TrimExpr("d.quote_number");
-  const overdueSql = `no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-       AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
 
   let dateSql = "";
   const params = [];
@@ -450,9 +457,7 @@ async function countUpcomingInstallationHubTotals(conn, filters) {
   }
 
   const [[row]] = await conn.execute(
-    `SELECT
-       COUNT(*) AS open_installation,
-       SUM(CASE WHEN ${overdueSql} THEN 1 ELSE 0 END) AS overdue_delayed_installation
+    `SELECT COUNT(*) AS open_installation
      FROM neworder no
      INNER JOIN (
        SELECT ${quoteKey} AS quote_key
@@ -472,7 +477,7 @@ async function countUpcomingInstallationHubTotals(conn, filters) {
 
   return {
     open_installation: Number(row?.open_installation || 0),
-    overdue_delayed_installation: Number(row?.overdue_delayed_installation || 0),
+    overdue_delayed_installation: 0,
   };
 }
 
@@ -480,10 +485,7 @@ function openInstallationBreakdownAggregateSql(inner, listFilter, extraSql) {
   return `SELECT
     SUM(CASE WHEN COALESCE(u.order_installation_status, 0) = 0 THEN 1 ELSE 0 END) AS total,
     SUM(CASE WHEN ${U_DELIVERED_INSTALLATION_PENDING_SQL} THEN 1 ELSE 0 END) AS delivered_installation_pending,
-    SUM(CASE WHEN COALESCE(u.order_installation_status, 0) = 0
-      AND u.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-      AND ${U_NO_TEMP_DISPATCH_SERIAL_SQL}
-      THEN 1 ELSE 0 END) AS overdue_delayed_installation,
+    0 AS overdue_delayed_installation,
     SUM(CASE WHEN ${U_DELIVERY_PENDING_AFTER_DISPATCH_SQL} THEN 1 ELSE 0 END) AS delivery_pending_after_dispatch,
     SUM(CASE WHEN ${U_INSTALLATION_PLANNED_SQL} THEN 1 ELSE 0 END) AS installation_planned,
     SUM(CASE WHEN ${U_INSTALLATION_COMPLETED_SQL} THEN 1 ELSE 0 END) AS completed_installation,
@@ -582,15 +584,7 @@ async function fetchOpenInstallationBreakdownLite(
            THEN 1 ELSE 0
          END
        ) AS delivered_installation_pending,
-       SUM(
-         CASE
-           WHEN COALESCE(no.installation_status, 0) = 0
-            AND no.delivery_date IS NOT NULL
-            AND no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-            AND ${NO_TEMP_DISPATCH_SERIAL_SQL}
-           THEN 1 ELSE 0
-         END
-       ) AS overdue_delayed_installation,
+       0 AS overdue_delayed_installation,
        SUM(CASE WHEN ${NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL} THEN 1 ELSE 0 END) AS delivery_pending_after_dispatch,
        0 AS installation_planned,
        SUM(CASE WHEN COALESCE(no.installation_status, 0) = 1 THEN 1 ELSE 0 END) AS completed_installation,
@@ -604,6 +598,8 @@ async function fetchOpenInstallationBreakdownLite(
   const row = sumRows?.[0] || null;
 
   const data = parseOpenInstallationBreakdownRow(row);
+  const overdueKeys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, kpiFilters);
+  data.overdue_delayed_installation = overdueKeys.length;
   if (!deferInstallationPlanned) {
     data.installation_planned = await countInstallationPlannedServiceRecords(conn, kpiFilters);
   }
@@ -678,12 +674,14 @@ export async function fetchOpenInstallationBreakdown(
     const listFilter = buildUpcomingInstallationListFilterSql(kpiFilters, {
       omitOpenInstallationBucket: true,
     });
-    const extraSql = overdueDelayedOnly ? upcomingOverdueDelayedExtraSql() : "";
     const [[row]] = await conn.execute(
-      openInstallationBreakdownAggregateSql(inner, listFilter, extraSql),
+      openInstallationBreakdownAggregateSql(inner, listFilter, ""),
       listFilter.params,
     );
     data = parseOpenInstallationBreakdownRow(row);
+    data.overdue_delayed_installation = (
+      await resolveOverdueDelayedNoFollowupQuoteKeys(conn, kpiFilters)
+    ).length;
   }
   if (!deferInstallationPlanned) {
     data.installation_planned = await countInstallationPlannedServiceRecords(conn, kpiFilters);
@@ -843,6 +841,73 @@ function appendNeworderQuoteKeyInSql(whereSql, whereParams, quoteKeys) {
   };
 }
 
+function appendUpcomingQuoteKeyInSql(sql, params, quoteKeys) {
+  if (!quoteKeys?.length) {
+    return { sql: `${sql} AND 1=0`, params };
+  }
+  const placeholders = quoteKeys.map(() => "?").join(",");
+  return {
+    sql: `${sql} AND ${sqlUtf8TrimExpr("u.quote_number")} IN (${placeholders})`,
+    params: [...params, ...quoteKeys],
+  };
+}
+
+/**
+ * Overdue (2+ days) quotes with zero follow-up after delivery.
+ * First-pass is cheap date SQL; follow-up exclusion is batched IN lookups.
+ */
+async function resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters) {
+  const kpiFilters = sbiFiltersForOpenInstallationKpi(
+    withDefaultOpenInstallationItemType(filters),
+  );
+  const cacheKey = `${openInstallationKpiCacheKey(kpiFilters, false)}:nofu`;
+  const cached = OVERDUE_NO_FOLLOWUP_KEYS_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < OVERDUE_NO_FOLLOWUP_KEYS_TTL_MS) {
+    return cached.keys;
+  }
+  const inflight = OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT.get(cacheKey);
+  if (inflight) return inflight;
+
+  const pending = (async () => {
+    const parsed = parseSbiFilters(kpiFilters);
+    const plan = openInstallationNeworderJoinPlan(parsed);
+    const where = buildOpenInstallationNeworderWhereSql(
+      { ...kpiFilters, openInstallationBucket: "" },
+      {
+        overdueDelayedOnly: false,
+        skipItemType: plan.skipItemType,
+        skipDispatchStatus: plan.skipDispatchStatus,
+        skipWarrantyRegistration: plan.skipWarrantyRegistration,
+      },
+    );
+    where.sql += ` AND ${NO_OVERDUE_DELAYED_INSTALLATION_SQL}`;
+    if (plan.extraWhere) where.sql += plan.extraWhere;
+
+    const [rows] = await conn.execute(
+      `SELECT no.quote_number, no.delivered_on, no.delivery_date, no.contact, no.email
+       FROM neworder no
+       ${plan.joinSql}
+       ${where.sql}
+       LIMIT ${OVERDUE_DELAYED_QUOTE_SCAN_LIMIT}`,
+      where.params,
+    );
+
+    const kept = await filterOrdersWithoutPostDeliveryFollowup(conn, rows || []);
+    const keys = [
+      ...new Set(kept.map((r) => String(r.quote_number || "").trim()).filter(Boolean)),
+    ];
+    OVERDUE_NO_FOLLOWUP_KEYS_CACHE.set(cacheKey, { at: Date.now(), keys });
+    return keys;
+  })();
+
+  OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT.set(cacheKey, pending);
+  try {
+    return await pending;
+  } finally {
+    OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT.delete(cacheKey);
+  }
+}
+
 async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
   conn,
   filters,
@@ -867,6 +932,10 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
   }
   if (parsed.openInstallationBucket === "installation_planned") {
     const quoteKeys = await resolveInstallationPlannedQuoteKeys(conn, filters);
+    return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
+  }
+  if (overdueDelayedOnly || parsed.openInstallationBucket === "overdue_delayed") {
+    const quoteKeys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters);
     return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
   }
   return { ...base, quoteKeys: null };
@@ -939,10 +1008,7 @@ function buildOpenInstallationNeworderWhereSql(
   } else if (bucket === "delivered_pending") {
     sql += ` AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL} AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
   } else if (bucket === "overdue_delayed") {
-    sql += ` AND COALESCE(no.installation_status, 0) = 0
-      AND no.delivery_date IS NOT NULL
-      AND no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-      AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
+    // Quote keys from no-follow-up resolver (see buildOpenInstallationNeworderWhereWithQuotePrefilters).
   } else if (bucket === "installation_planned") {
     // Quote keys from PLANNED INSTALLATION service_records (see buildOpenInstallationNeworderWhereWithQuotePrefilters).
   } else if (bucket === "completed") {
@@ -1354,6 +1420,9 @@ async function fetchOpenInstallationBreakdownByBuckets(conn, filters) {
     openInstallationBucket: "",
   });
   data.installation_planned = await countInstallationPlannedServiceRecords(conn, kpiFilters);
+  data.overdue_delayed_installation = (
+    await resolveOverdueDelayedNoFollowupQuoteKeys(conn, kpiFilters)
+  ).length;
 
   const allZero =
     !data.total &&
@@ -1546,6 +1615,10 @@ async function fetchOpenInstallationQuotePageKeys(
   { overdueDelayedOnly = false } = {},
 ) {
   const parsed = parseSbiFilters(filters);
+  if (overdueDelayedOnly || parsed.openInstallationBucket === "overdue_delayed") {
+    const keys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters);
+    return keys.slice(skip, skip + limit);
+  }
   const type = resolveUpcomingInstallationType(parsed.itemType);
   const includeInstalledOrders = openInstallationNeedsInstalledOrders(
     parsed.openInstallationBucket,
@@ -1554,10 +1627,6 @@ async function fetchOpenInstallationQuotePageKeys(
   const typeJoin = dispatchTypeJoin(type === "all" ? null : type);
   const quoteKey = sqlUtf8TrimExpr("d.quote_number");
   const bucketWhere = buildNeworderOpenInstallationBucketWhereSql(parsed.openInstallationBucket);
-  const overdueSql = overdueDelayedOnly
-    ? ` AND no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)
-        AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`
-    : "";
 
   const [rows] = await conn.execute(
     `SELECT no.quote_number
@@ -1575,7 +1644,6 @@ async function fetchOpenInstallationQuotePageKeys(
      ) agg ON ${sqlTrimUtf8EqColumns("agg.quote_key", "no.quote_number")}
      WHERE ${pendingNeworderPredicates("no", orderEligibility)}
        ${bucketWhere}
-       ${overdueSql}
      ORDER BY no.delivery_date ASC
      LIMIT ? OFFSET ?`,
     [limit, skip],
@@ -1636,8 +1704,12 @@ async function fetchUpcomingInstallationsPage(
     return { ...page, openInstallationBreakdown: breakdown };
   }
 
-  const listFilter = buildUpcomingInstallationListFilterSql(filters);
-  const extraSql = overdueDelayedOnly ? upcomingOverdueDelayedExtraSql() : "";
+  const listFilter = await withOverdueNoFollowupUpcomingFilter(
+    conn,
+    filters,
+    buildUpcomingInstallationListFilterSql(filters),
+    overdueDelayedOnly,
+  );
   const baseParams = [...listFilter.params];
   const hasBucket = Boolean(parsed.openInstallationBucket);
   const orderBy = overdueDelayedOnly ? "u.delivery_date ASC" : "u.days_until_installation ASC";
@@ -1659,7 +1731,7 @@ async function fetchUpcomingInstallationsPage(
       });
       const keyParams = upcomingInstallationQuoteKeyParams(quoteKeys);
       const [enriched] = await conn.execute(
-        `SELECT u.* FROM (${listInner}) u WHERE 1=1 ${listFilter.sql}${extraSql}
+        `SELECT u.* FROM (${listInner}) u WHERE 1=1 ${listFilter.sql}
          ORDER BY ${orderBy}`,
         [...keyParams, ...baseParams],
       );
@@ -1668,7 +1740,7 @@ async function fetchUpcomingInstallationsPage(
   } else {
     const listInner = buildOpenInstallationInnerQuery(filters, { forList: true });
     const [fullRows] = await conn.execute(
-      `SELECT u.* FROM (${listInner}) u WHERE 1=1 ${listFilter.sql}${extraSql}
+      `SELECT u.* FROM (${listInner}) u WHERE 1=1 ${listFilter.sql}
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
       [...baseParams, limit, skip],
@@ -1686,7 +1758,7 @@ async function fetchUpcomingInstallationsPage(
       : conn.execute(
           `SELECT COUNT(*) AS cnt FROM (${buildOpenInstallationInnerQuery(filters, {
             forList: false,
-          })}) u WHERE 1=1 ${listFilter.sql}${extraSql}`,
+          })}) u WHERE 1=1 ${listFilter.sql}`,
           baseParams,
         );
 

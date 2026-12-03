@@ -89,7 +89,10 @@ import {
   parseUpcomingInstallationServiceDetails,
 } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
 import OpenInstallationStatusColumn from "@/components/installation/OpenInstallationStatusColumn";
-import { OpenInstallationServiceReportButtons } from "@/components/installation/OpenInstallationReportButton";
+import {
+  OpenInstallationServiceReportButtons,
+  openInstallationMakeReportHref,
+} from "@/components/installation/OpenInstallationReportButton";
 import OpenInstallationServicesModal from "@/components/installation/OpenInstallationServicesModal";
 import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPendingOrderDetailsModal";
 import { parseOpenInstallationDispatchItems } from "@/lib/openInstallationDispatchItems";
@@ -1873,6 +1876,35 @@ function openInstallationPrimaryServiceId(row) {
   );
 }
 
+function openInstallationOrderMarkedDone(row) {
+  return (
+    Number(row?.order_installation_status) === 1 ||
+    Number(row?.installation_completed) === 1
+  );
+}
+
+/** INSTALLATION service still open — hide + Make Report when order or SR is completed. */
+function openInstallationPendingServiceId(row) {
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const pending = items.find(
+    (it) => String(it.status || "").trim().toUpperCase() !== "COMPLETED",
+  );
+  if (pending?.serviceId) return pending.serviceId;
+  if (items.length) return "";
+  const fallback = String(row?.service_id || "").split(",")[0]?.trim() || "";
+  if (!fallback) return "";
+  const status = String(row?.status || row?.service_status || "")
+    .trim()
+    .toUpperCase();
+  if (status === "COMPLETED") return "";
+  return fallback;
+}
+
+function openInstallationShowMakeReportIcon(row) {
+  if (openInstallationOrderMarkedDone(row)) return false;
+  return Boolean(openInstallationPendingServiceId(row));
+}
+
 function OpenInstallationReportButtons({ row, dashboardBase }) {
   const [allOpen, setAllOpen] = useState(false);
   const serviceIds = listUpcomingInstallationServiceIds(row);
@@ -1972,17 +2004,16 @@ function OpenInstallationActionCell({
   hideReportButtons = false,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
-  const primaryServiceId = openInstallationPrimaryServiceId(row);
-  const reportHref =
-    primaryServiceId && dashboardBase
-      ? `/${dashboardBase}/complete-service/${encodeURIComponent(primaryServiceId)}`
-      : "";
+  const makeReportServiceId = openInstallationShowMakeReportIcon(row)
+    ? openInstallationPendingServiceId(row)
+    : "";
+  const reportHref = openInstallationMakeReportHref(dashboardBase, makeReportServiceId);
   return (
     <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
       {reportHref ? (
         <Link
           href={reportHref}
-          title="Installation Report"
+          title="+ Make Report"
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
         >
           <FilePlus className="h-4 w-4" aria-hidden />

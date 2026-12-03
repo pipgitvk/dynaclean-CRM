@@ -84,8 +84,8 @@ export const SBI_SPARK_SEED = {
 };
 
 const COMPACT_TITLES = {
-  "overdue-delayed-installation": "Overdue (Delayed)",
-  "open-installation-overdue-delayed": "Overdue (Delayed)",
+  "overdue-delayed-installation": "Overdue (No Follow-up)",
+  "open-installation-overdue-delayed": "Overdue (No Follow-up)",
   "open-installation-delivery-pending": "On the Way",
   "open-installation-delivered-pending": "Delivered",
   "open-installation-planned": "Installation Planned",

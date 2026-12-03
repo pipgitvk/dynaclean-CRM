@@ -42,8 +42,8 @@ export default function OpenInstallationOverdueDashboardCard({
           <AlertTriangle className="h-5 w-5" strokeWidth={2.25} aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-bold text-slate-900">Overdue (Delayed)</h2>
-          <p className="truncate text-xs font-semibold text-rose-700/90 sm:text-[13px]">
+          <h2 className="truncate text-base font-bold text-slate-900">{card.title}</h2>
+          <p className="line-clamp-2 text-xs font-semibold leading-snug text-rose-700/90 sm:text-[13px]">
             {card.subtitle}
           </p>
           <div className="mt-1.5">

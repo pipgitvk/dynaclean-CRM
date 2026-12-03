@@ -6,9 +6,9 @@
 /** Shown in Installation Management Dashboard header (not in bucket strip). */
 export const OPEN_INSTALLATION_OVERDUE_DASHBOARD_CARD = {
   id: "open-installation-overdue-delayed",
-  title: "Overdue Delayed Installation",
-  subtitle: "Pending from more than 2 days",
-  countCaption: "No. of overdue delayed installations",
+  title: "Overdue (No Follow-up)",
+  subtitle: "Delivered 2+ days ago · no follow-up after delivery",
+  countCaption: "Orders delivered 2+ days with zero post-delivery follow-up",
   countKey: "overdue_delayed_installation",
   accent: "from-rose-500 to-red-600",
   surface:
@@ -149,8 +149,8 @@ export const SERVICE_BEFORE_INSTALLATION_SEGMENTS = [
   },
   {
     id: "overdue-delayed-installation",
-    title: "Overdue Delayed Installation",
-    subtitle: "Pending from more than 2 days",
+    title: "Overdue (No Follow-up)",
+    subtitle: "Delivered 2+ days ago · no follow-up after delivery",
     countKey: "overdue_delayed_installation",
     accent: "from-rose-500 to-red-600",
     surface:

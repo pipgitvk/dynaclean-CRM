@@ -44,11 +44,6 @@ function uploadWithProgress(url, formData, onProgress) {
   });
 }
 
-function hasManualInstallationReport(installationReport) {
-  const v = String(installationReport || "").trim();
-  return Boolean(v && v !== "uploadFO");
-}
-
 function ymdForInput(value) {
   if (!value) return "";
   const s = String(value).trim();
@@ -60,12 +55,6 @@ function ymdForInput(value) {
 
 function todayYmd() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function canOpenReport(data) {
-  if (!data) return false;
-  if (data.steps?.video_completion) return true;
-  return hasManualInstallationReport(data.service?.installation_report);
 }
 
 export default function InstallationCompletionVideoPage() {
@@ -115,15 +104,13 @@ export default function InstallationCompletionVideoPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    let redirected = false;
     try {
       const res = await fetch(`/api/service-report-steps/${serviceId}`, { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message || "Failed to load service");
       if (String(body.service?.service_type || "").trim().toUpperCase() !== "INSTALLATION") {
-        router.replace(reportHref);
-        return;
-      }
-      if (canOpenReport(body)) {
+        redirected = true;
         router.replace(reportHref);
         return;
       }
@@ -156,7 +143,7 @@ export default function InstallationCompletionVideoPage() {
     } catch (err) {
       setError(err.message || "Failed to load service");
     } finally {
-      setLoading(false);
+      if (!redirected) setLoading(false);
     }
   }, [serviceId, router, reportHref]);
 
@@ -443,7 +430,14 @@ export default function InstallationCompletionVideoPage() {
   if (!data) {
     return (
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
-        <p className="text-sm text-red-600">Service not found.</p>
+        <p className="text-sm text-red-600">{error || "Service not found."}</p>
+        <Link
+          href={listHref}
+          className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Service Reports
+        </Link>
       </div>
     );
   }
