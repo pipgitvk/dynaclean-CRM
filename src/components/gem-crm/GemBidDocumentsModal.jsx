@@ -40,10 +40,6 @@ export default function GemBidDocumentsModal({ bid, onClose, onBidUpdated, allow
 
   const docs = useMemo(() => collectBidDocumentsForDisplay(displayBid), [displayBid]);
 
-  if (!bid) return null;
-
-  const title = bid.bid_number?.trim() || bid.gem_bid_no?.trim() || `Bid #${bid.bid_id}`;
-
   const refreshBidDocument = useCallback(async () => {
     const res = await fetch(`/api/gem-crm/bids/${bid.bid_id}`, { credentials: "include" });
     const json = await res.json();
@@ -53,6 +49,10 @@ export default function GemBidDocumentsModal({ bid, onClose, onBidUpdated, allow
     onBidUpdated?.({ ...bid, ...row });
     return row;
   }, [bid, onBidUpdated]);
+
+  if (!bid) return null;
+
+  const title = bid.bid_number?.trim() || bid.gem_bid_no?.trim() || `Bid #${bid.bid_id}`;
 
   const handleUpload = async () => {
     if (!pendingFiles.length) {
