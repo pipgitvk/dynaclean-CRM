@@ -48,13 +48,13 @@ function OpenCompletionsCompanyCell({ row }) {
     <div className="min-w-[9rem] max-w-[14rem] space-y-1 text-sm">
       <div className="font-semibold text-slate-900 break-words">{company}</div>
       {sitePerson ? (
-        <div className="text-xs text-slate-600 break-words">
-          <span className="font-semibold text-slate-500">Site:</span> {sitePerson}
+        <div className="text-xs font-bold text-black break-words">
+          <span className="text-black">Site:</span> {sitePerson}
         </div>
       ) : null}
       {contact ? (
-        <div className="text-xs text-slate-600">
-          <span className="font-semibold text-slate-500">Contact:</span> {contact}
+        <div className="text-xs font-bold text-black">
+          <span className="text-black">Contact:</span> {contact}
         </div>
       ) : null}
     </div>
@@ -80,10 +80,9 @@ function openCompletionsCompletedBy(row) {
 
 function OpenCompletionsAssignCell({ row }) {
   const assignedBy = engineerAssignedByLabel(row);
-  const assignedTo = String(row.assigned_to || "").trim();
   const completedBy = openCompletionsCompletedBy(row);
   const createdBy = String(row.created_by || "").trim();
-  if (!assignedBy && !assignedTo && !completedBy && !createdBy) {
+  if (!assignedBy && !completedBy && !createdBy) {
     return <span className="text-slate-400">—</span>;
   }
   return (
@@ -91,10 +90,6 @@ function OpenCompletionsAssignCell({ row }) {
       <div title="User who assigned service engineer (engineer_assigned_by)">
         <span className="font-bold text-violet-700">Assigned by</span>
         <span className="ml-1 font-bold text-violet-700">{assignedBy || "—"}</span>
-      </div>
-      <div>
-        <span className="font-semibold text-slate-500">Assign to</span>
-        <span className="ml-1 text-slate-800">{assignedTo || "—"}</span>
       </div>
       <div>
         <span className="font-bold text-emerald-600">Completed by</span>
@@ -286,9 +281,17 @@ export function OpenCompletionsComplaintRows({
             <td className="px-3 py-3.5 align-top">
               <OpenCompletionsCompanyCell row={row} />
             </td>
-            <td className="px-3 py-3.5 font-mono text-xs text-slate-800">{row.model || "—"}</td>
-            <td className="max-w-[11rem] px-3 py-3.5 text-xs leading-snug text-slate-700">
-              <span className="line-clamp-4 whitespace-pre-wrap break-words" title={row.installed_address || ""}>
+            <td className="px-3 py-3.5 align-top">
+              {row.model ? (
+                <span className="inline-block rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold leading-tight text-black">
+                  {row.model}
+                </span>
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+            </td>
+            <td className="max-w-[18rem] px-3 py-3.5 text-xs font-bold leading-snug text-black align-top">
+              <span className="whitespace-pre-wrap break-words" title={row.installed_address || ""}>
                 {row.installed_address?.trim() || "—"}
               </span>
             </td>
@@ -341,7 +344,7 @@ export function OpenCompletionsComplaintRows({
                     )}
                     {remark ? (
                       <div
-                        className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs text-slate-500"
+                        className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs font-bold text-black"
                         title={remark}
                       >
                         {remark}
