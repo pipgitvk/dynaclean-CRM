@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
   Award,
@@ -494,6 +495,7 @@ function SupportBidActions({
 
 /* ---------------- Bid card (grid view) ---------------- */
 function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCustomerBids, supportReturnQs }) {
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const totalAmt =
     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
   const docCount = bidDocumentCount(row);
@@ -509,7 +511,7 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCusto
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-amber-600">#{index + 1}</span>
             <Link
-              href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
+              href={`${gemCrmBase}/bids/${row.bid_id}${supportReturnQs}`}
               className="inline-block truncate text-sm font-semibold text-amber-700 hover:underline"
               title={`View bid ${bidNumber}`}
             >
@@ -584,6 +586,7 @@ export default function GemSupportDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const slug = String(params?.type || "");
   const meta = TYPE_META[slug];
   const supportReturnQs = supportBidQueryString(slug);
@@ -671,9 +674,9 @@ export default function GemSupportDetailPage() {
   const closeFollowupModal = useCallback(() => {
     setFollowupBidId(null);
     if (searchParams.get("followupBid")) {
-      router.replace(`/admin-dashboard/gem-crm/support/${slug}`, { scroll: false });
+      router.replace(`${gemCrmBase}/support/${slug}`, { scroll: false });
     }
-  }, [router, searchParams, slug]);
+  }, [router, searchParams, slug, gemCrmBase]);
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
@@ -823,7 +826,7 @@ export default function GemSupportDetailPage() {
       <div className="space-y-4 p-2">
         <p className="text-slate-600">Unknown view.</p>
         <Link
-          href="/admin-dashboard/gem-crm/support"
+          href={`${gemCrmBase}/support`}
           className="text-violet-700 hover:underline"
         >
           Back to GEM Support
@@ -840,7 +843,7 @@ export default function GemSupportDetailPage() {
           <nav className="mb-2 flex items-center gap-1.5 text-sm text-slate-500">
             <button
               type="button"
-              onClick={() => router.push("/admin-dashboard/gem-crm/support")}
+              onClick={() => router.push(`${gemCrmBase}/support`)}
               className="font-medium text-amber-700 hover:text-amber-900"
             >
               GEM Support
@@ -877,7 +880,7 @@ export default function GemSupportDetailPage() {
               active={slug === card.slug}
               onSelect={() => {
                 if (slug !== card.slug) {
-                  router.push(`/admin-dashboard/gem-crm/support/${card.slug}`);
+                  router.push(`${gemCrmBase}/support/${card.slug}`);
                 }
               }}
             />
@@ -943,7 +946,7 @@ export default function GemSupportDetailPage() {
           <button
             type="button"
             onClick={() =>
-              router.push(`/admin-dashboard/gem-crm/bids/new${supportBidQueryString(slug)}`)
+              router.push(`${gemCrmBase}/bids/new${supportBidQueryString(slug)}`)
             }
             className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-amber-200 transition hover:from-amber-600 hover:to-amber-700"
           >
@@ -1069,7 +1072,7 @@ export default function GemSupportDetailPage() {
                       <td className="min-w-[11rem] max-w-md px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <Link
-                            href={`/admin-dashboard/gem-crm/bids/${row.bid_id}${supportReturnQs}`}
+                            href={`${gemCrmBase}/bids/${row.bid_id}${supportReturnQs}`}
                             className="inline-block whitespace-normal break-all leading-snug font-medium text-amber-700 hover:underline"
                             title={`View bid ${bidNumber}`}
                           >

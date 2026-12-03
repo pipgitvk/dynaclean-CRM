@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Loader2, Pencil, Save, Trash2, Upload } from "lucide-react";
 import toast from "react-hot-toast";
@@ -133,7 +134,7 @@ export default function GemDirectL1DetailPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Delete failed");
       toast.success("Deleted");
-      router.replace("/admin-dashboard/gem-crm/l1-links-direct");
+      router.replace(`${gemCrmBase}/l1-links-direct`);
     } catch (e) {
       toast.error(e.message || "Delete failed");
     } finally {
@@ -171,7 +172,7 @@ export default function GemDirectL1DetailPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Update failed");
       toast.success("Saved");
-      router.replace("/admin-dashboard/gem-crm/l1-links-direct");
+      router.replace(`${gemCrmBase}/l1-links-direct`);
     } catch (e) {
       toast.error(e.message || "Save failed");
     } finally {
@@ -217,7 +218,7 @@ export default function GemDirectL1DetailPage() {
         <p className="text-slate-600">Record not found.</p>
         <button
           type="button"
-          onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-direct")}
+          onClick={() => router.push(`${gemCrmBase}/l1-links-direct`)}
           className="mt-2 text-amber-800 underline"
         >
           Back to list
@@ -232,7 +233,7 @@ export default function GemDirectL1DetailPage() {
     <div className="mx-auto max-w-[96rem] space-y-6 p-1 sm:p-2">
       <button
         type="button"
-        onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-direct")}
+        onClick={() => router.push(`${gemCrmBase}/l1-links-direct`)}
         className="inline-flex items-center gap-1 text-sm font-medium text-amber-800"
       >
         <ArrowLeft className="h-4 w-4" /> Direct L1 list
@@ -250,7 +251,7 @@ export default function GemDirectL1DetailPage() {
         {viewOnly ? (
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/admin-dashboard/gem-crm/l1-links-direct/${id}?mode=edit`}
+              href={`${gemCrmBase}/l1-links-direct/${id}?mode=edit`}
               className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
             >
               <Pencil className="h-4 w-4" /> Edit
@@ -517,7 +518,7 @@ export default function GemDirectL1DetailPage() {
             Save changes
           </button>
           <Link
-            href={`/admin-dashboard/gem-crm/l1-links-direct/${id}?mode=view`}
+            href={`${gemCrmBase}/l1-links-direct/${id}?mode=view`}
             className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             View only

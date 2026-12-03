@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
   Building2,
@@ -20,8 +21,6 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
-
-const SUBMISSIONS_HREF = "/admin-dashboard/gem-crm/support/submissions";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -226,6 +225,7 @@ function AddCustomerModal({ onClose, onCreated }) {
 
 export default function GemSupportCustomersPage() {
   const router = useRouter();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -286,7 +286,7 @@ export default function GemSupportCustomersPage() {
         <div className="flex items-start gap-3">
           <button
             type="button"
-            onClick={() => router.push(SUBMISSIONS_HREF)}
+            onClick={() => router.push(`${gemCrmBase}/support/submissions`)}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-amber-200 hover:text-amber-600"
             title="Back"
           >

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
   BadgeIndianRupee,
@@ -24,6 +25,7 @@ import { useUser } from "@/context/UserContext";
 
 export default function NewGemL1LinkPage() {
   const router = useRouter();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const { user } = useUser();
   const [saving, setSaving] = useState(false);
   const [customerId, setCustomerId] = useState("");
@@ -120,7 +122,7 @@ export default function NewGemL1LinkPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Save failed");
       toast.success("Sales L1 link created for CRM customer");
-      router.push("/admin-dashboard/gem-crm/l1-links-sales");
+      router.push(`${gemCrmBase}/l1-links-sales`);
     } catch (err) {
       toast.error(err.message || "Failed to save");
     } finally {
@@ -133,7 +135,7 @@ export default function NewGemL1LinkPage() {
       <div className="mx-auto w-full max-w-[96rem] space-y-4">
       <button
         type="button"
-        onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales")}
+        onClick={() => router.push(`${gemCrmBase}/l1-links-sales`)}
         className="inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-amber-700 transition hover:bg-amber-100/70 hover:text-amber-900"
       >
         <ArrowLeft className="h-4 w-4" /> Back to List

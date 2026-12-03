@@ -58,6 +58,16 @@ function transformMenuItemPaths(item, roleKey) {
     return { ...item, path: "/sales-dashboard/lead-distribution" };
   }
 
+  if (item.moduleKey === "gem-crm-support") {
+    let path = "/admin-dashboard/gem-crm/support";
+    if (roleUpper === "DIRECTOR") {
+      path = "/director-dashboard/gem-crm/support";
+    } else if (roleUpper === "GEM" || roleUpper === "GEM PORTAL") {
+      path = "/gem-dashboard/gem-crm/support";
+    }
+    return { ...item, path };
+  }
+
   if (item.moduleKey === "service-before-installation") {
     const sbiPath =
       dashboardPrefix === "/sales-dashboard" || roleUpper === "SALES CUM BACKOFFICE"
@@ -113,6 +123,7 @@ function transformMenuItemPaths(item, roleKey) {
       "import-quote-submissions": "/director-dashboard/import-crm/quote-submissions",
       "import-award-followups": "/director-dashboard/import-crm/award-followups",
       "import-billing": "/director-dashboard/import-crm/billing",
+      "gem-crm-support": "/director-dashboard/gem-crm/support",
       "gem-crm-bids": "/director-dashboard/gem-crm/bids",
       "gem-crm-reports": "/director-dashboard/gem-crm/reports",
       "hiring-process": "/director-dashboard/hiring",
@@ -1233,6 +1244,13 @@ const allMenuItems = [
     icon: "ListOrdered",
   },
   {
+    path: "/admin-dashboard/gem-crm/support",
+    name: "GEM Support",
+    moduleKey: "gem-crm-support",
+    roles: ["SUPERADMIN", "DIRECTOR", "GEM", "GEM PORTAL"],
+    icon: "Headset",
+  },
+  {
     name: "GEM CRM",
     moduleKey: "gem-crm",
     roles: ["ALL"],
@@ -1374,6 +1392,16 @@ export default async function getSidebarMenuItems() {
     }
     if (/\bACCOUNTANT\b/.test(roleKey) && roleKey !== "ACCOUNTANT" && Array.isArray(allowedModules)) {
       if (!allowedModules.includes("credit-notes")) allowedModules.push("credit-notes");
+    }
+    if (
+      (roleKey === "SUPERADMIN" ||
+        roleKey === "DIRECTOR" ||
+        roleKey === "GEM" ||
+        roleKey === "GEM PORTAL") &&
+      Array.isArray(allowedModules) &&
+      !allowedModules.includes("gem-crm-support")
+    ) {
+      allowedModules.push("gem-crm-support");
     }
 
     const empCrmUserPathAllowed = (path) => {

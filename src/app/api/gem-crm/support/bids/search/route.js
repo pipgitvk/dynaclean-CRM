@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   GEM_BID_COMPANY_EXPR,
@@ -11,11 +11,11 @@ import {
 /** Bid lookup for GEM Order ID search on L1 (order_id, bid number, GEM BID-no). */
 export async function GET(req) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const payload = auth.payload;
 
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim();

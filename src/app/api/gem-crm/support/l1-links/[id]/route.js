@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import { ensureGemPaymentFollowupsTables } from "@/lib/gemPaymentFollowups";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
@@ -51,11 +51,11 @@ async function loadRow(conn, id) {
 /** Single L1 link with follow-up history and documents (SUPERADMIN). */
 export async function GET(_req, { params }) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const payload = auth.payload;
 
     const resolved = await params;
     const id = parseInt(resolved.id, 10);
@@ -94,11 +94,11 @@ export async function GET(_req, { params }) {
 
 export async function PATCH(req, { params }) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const payload = auth.payload;
 
     const resolved = await params;
     const id = parseInt(resolved.id, 10);
@@ -280,11 +280,11 @@ export async function PATCH(req, { params }) {
 /** Delete Sales L1 link and related rows (SUPERADMIN). */
 export async function DELETE(_req, { params }) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const payload = auth.payload;
 
     const resolved = await params;
     const id = parseInt(resolved.id, 10);

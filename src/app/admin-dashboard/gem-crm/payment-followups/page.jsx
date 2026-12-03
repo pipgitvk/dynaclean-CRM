@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -87,6 +88,7 @@ function DepartmentCell({ row }) {
 
 export default function GemPaymentFollowupsPage() {
   const router = useRouter();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -146,7 +148,7 @@ export default function GemPaymentFollowupsPage() {
       <div>
         <button
           type="button"
-          onClick={() => router.push("/admin-dashboard/gem-crm/support")}
+          onClick={() => router.push(`${gemCrmBase}/support`)}
           className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-violet-700 hover:text-violet-900"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -313,7 +315,7 @@ export default function GemPaymentFollowupsPage() {
                             type="button"
                             onClick={() =>
                               router.push(
-                                `/admin-dashboard/gem-crm/payment-followups/${row.source_type}/${row.l1_row_id}#followups`,
+                                `${gemCrmBase}/payment-followups/${row.source_type}/${row.l1_row_id}#followups`,
                               )
                             }
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"

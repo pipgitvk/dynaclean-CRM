@@ -1,132 +1,104 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
-import { getSessionPayload } from "@/lib/auth";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
-import { ensureGemSalesL1LinksTables } from "@/lib/gemSalesL1Links";
-import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 
-/** SUPERADMIN overview for GEM Support. */
+const STATS_TTL_MS = 20_000;
+let statsCache = { at: 0, data: null };
+
+const amountExpr = "COALESCE(bid_value, estimated_bid_value)";
+
+async function loadSupportStats(conn) {
+  const [[bidAgg]] = await conn.execute(`
+    SELECT
+      COUNT(*) AS all_count,
+      COALESCE(SUM(${amountExpr}), 0) AS all_amount,
+      SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'won' THEN 1 ELSE 0 END) AS won_count,
+      COALESCE(SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'won' THEN ${amountExpr} ELSE 0 END), 0) AS won_amount,
+      SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'lost' THEN 1 ELSE 0 END) AS lost_count,
+      COALESCE(SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'lost' THEN ${amountExpr} ELSE 0 END), 0) AS lost_amount,
+      SUM(CASE WHEN LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+      COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled' THEN ${amountExpr} ELSE 0 END), 0) AS cancelled_amount
+    FROM bids
+  `);
+
+  const l1Promise = conn
+    .execute(
+      `SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v FROM gem_sales_l1_links`,
+    )
+    .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
+    .catch(() => ({ c: 0, v: 0 }));
+
+  const directPromise = conn
+    .execute(
+      `SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v FROM gem_direct_l1_links`,
+    )
+    .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
+    .catch(() => ({ c: 0, v: 0 }));
+
+  const paymentPromise = Promise.all([
+    conn
+      .execute(`
+        SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v
+        FROM gem_sales_l1_links WHERE LOWER(TRIM(status)) IN ('won', 'converted')
+      `)
+      .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
+      .catch(() => ({ c: 0, v: 0 })),
+    conn
+      .execute(`
+        SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v
+        FROM gem_direct_l1_links WHERE LOWER(TRIM(status)) = 'won'
+      `)
+      .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
+      .catch(() => ({ c: 0, v: 0 })),
+  ]).then(([salesWon, directWon]) => ({
+    count: (Number(salesWon.c) || 0) + (Number(directWon.c) || 0),
+    value: (parseFloat(salesWon.v) || 0) + (parseFloat(directWon.v) || 0),
+  }));
+
+  const [l1Row, directRow, payment] = await Promise.all([
+    l1Promise,
+    directPromise,
+    paymentPromise,
+  ]);
+
+  return {
+    allBidsCount: Number(bidAgg?.all_count) || 0,
+    allBidsAmount: parseFloat(bidAgg?.all_amount) || 0,
+    totalBidsSubmission: Number(bidAgg?.all_count) || 0,
+    totalBidsSubmissionAmount: parseFloat(bidAgg?.all_amount) || 0,
+    orderWonCount: Number(bidAgg?.won_count) || 0,
+    orderWonAmount: parseFloat(bidAgg?.won_amount) || 0,
+    lostBidCount: Number(bidAgg?.lost_count) || 0,
+    lostBidAmount: parseFloat(bidAgg?.lost_amount) || 0,
+    cancelledBidCount: Number(bidAgg?.cancelled_count) || 0,
+    cancelledBidAmount: parseFloat(bidAgg?.cancelled_amount) || 0,
+    l1LinksCount: Number(l1Row.c) || 0,
+    l1LinksValue: parseFloat(l1Row.v) || 0,
+    directL1LinksCount: Number(directRow.c) || 0,
+    directL1LinksValue: parseFloat(directRow.v) || 0,
+    paymentFollowupCount: payment.count,
+    paymentFollowupValue: payment.value,
+  };
+}
+
+/** GEM Support hub KPIs — cached briefly; no DDL on read path. */
 export async function GET() {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+
+    const now = Date.now();
+    if (statsCache.data && now - statsCache.at < STATS_TTL_MS) {
+      return NextResponse.json({ success: true, data: statsCache.data, cached: true });
     }
 
     const conn = await getDbConnection();
+    const data = await loadSupportStats(conn);
+    statsCache = { at: now, data };
 
-    const amountExpr = "COALESCE(bid_value, estimated_bid_value)";
-
-    const [allRows] = await conn.execute(`
-      SELECT
-        COUNT(*) AS total_count,
-        COALESCE(SUM(${amountExpr}), 0) AS total_amount
-      FROM bids
-    `);
-
-    const [submissionRows] = await conn.execute(`
-      SELECT
-        COUNT(*) AS submission_count,
-        COALESCE(SUM(${amountExpr}), 0) AS submission_amount
-      FROM bids
-    `);
-
-    const [wonRows] = await conn.execute(`
-      SELECT
-        COUNT(*) AS won_count,
-        COALESCE(SUM(${amountExpr}), 0) AS won_amount
-      FROM bids
-      WHERE LOWER(TRIM(bid_status)) = 'won'
-    `);
-
-    const orderWonCount = Number(wonRows[0]?.won_count) || 0;
-    const orderWonAmount = parseFloat(wonRows[0]?.won_amount) || 0;
-
-    const [lostRows] = await conn.execute(`
-      SELECT
-        COUNT(*) AS lost_count,
-        COALESCE(SUM(${amountExpr}), 0) AS lost_amount
-      FROM bids
-      WHERE LOWER(TRIM(bid_status)) = 'lost'
-    `);
-
-    const [cancelledRows] = await conn.execute(`
-      SELECT
-        COUNT(*) AS cancelled_count,
-        COALESCE(SUM(${amountExpr}), 0) AS cancelled_amount
-      FROM bids
-      WHERE LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled'
-    `);
-
-    let l1LinksCount = 0;
-    let l1LinksValue = 0;
-    let directL1LinksCount = 0;
-    let directL1LinksValue = 0;
-    try {
-      await ensureGemSalesL1LinksTables(conn);
-      const [l1Rows] = await conn.execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v FROM gem_sales_l1_links
-      `);
-      l1LinksCount = Number(l1Rows[0]?.c) || 0;
-      l1LinksValue = parseFloat(l1Rows[0]?.v) || 0;
-    } catch (e) {
-      console.warn("[gem-crm/support/stats] L1 links:", e?.message);
-    }
-
-    try {
-      await ensureGemDirectL1LinksTables(conn);
-      const [directRows] = await conn.execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v FROM gem_direct_l1_links
-      `);
-      directL1LinksCount = Number(directRows[0]?.c) || 0;
-      directL1LinksValue = parseFloat(directRows[0]?.v) || 0;
-    } catch (e) {
-      console.warn("[gem-crm/support/stats] direct L1 links:", e?.message);
-    }
-
-    let paymentFollowupCount = 0;
-    let paymentFollowupValue = 0;
-    try {
-      const [salesWon] = await conn.execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v
-        FROM gem_sales_l1_links WHERE LOWER(TRIM(status)) IN ('won', 'converted')
-      `);
-      const [directWon] = await conn.execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v
-        FROM gem_direct_l1_links WHERE LOWER(TRIM(status)) = 'won'
-      `);
-      paymentFollowupCount =
-        (Number(salesWon[0]?.c) || 0) + (Number(directWon[0]?.c) || 0);
-      paymentFollowupValue =
-        (parseFloat(salesWon[0]?.v) || 0) + (parseFloat(directWon[0]?.v) || 0);
-    } catch (e) {
-      console.warn("[gem-crm/support/stats] payment follow-ups:", e?.message);
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        allBidsCount: Number(allRows[0]?.total_count) || 0,
-        allBidsAmount: parseFloat(allRows[0]?.total_amount) || 0,
-        totalBidsSubmission: Number(submissionRows[0]?.submission_count) || 0,
-        totalBidsSubmissionAmount: parseFloat(submissionRows[0]?.submission_amount) || 0,
-        orderWonCount,
-        orderWonAmount,
-        lostBidCount: Number(lostRows[0]?.lost_count) || 0,
-        lostBidAmount: parseFloat(lostRows[0]?.lost_amount) || 0,
-        cancelledBidCount: Number(cancelledRows[0]?.cancelled_count) || 0,
-        cancelledBidAmount: parseFloat(cancelledRows[0]?.cancelled_amount) || 0,
-        l1LinksCount,
-        l1LinksValue,
-        directL1LinksCount,
-        directL1LinksValue,
-        paymentFollowupCount,
-        paymentFollowupValue,
-      },
-    });
+    return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error("[gem-crm/support/stats]", error);
     return NextResponse.json(

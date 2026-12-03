@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Eye, Loader2, Pencil, Trash2, Upload } from "lucide-react";
 import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
@@ -122,7 +123,7 @@ export default function GemL1LinkDetailPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Delete failed");
       toast.success("Deleted");
-      router.replace("/admin-dashboard/gem-crm/l1-links-sales");
+      router.replace(`${gemCrmBase}/l1-links-sales`);
     } catch (e) {
       toast.error(e.message || "Delete failed");
     } finally {
@@ -173,7 +174,7 @@ export default function GemL1LinkDetailPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Update failed");
       toast.success("Saved");
-      router.replace("/admin-dashboard/gem-crm/l1-links-sales");
+      router.replace(`${gemCrmBase}/l1-links-sales`);
     } catch (e) {
       toast.error(e.message || "Save failed");
     } finally {
@@ -219,7 +220,7 @@ export default function GemL1LinkDetailPage() {
         <p className="text-slate-600">L1 link not found.</p>
         <button
           type="button"
-          onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales")}
+          onClick={() => router.push(`${gemCrmBase}/l1-links-sales`)}
           className="mt-2 text-sky-700 underline"
         >
           Back to list
@@ -232,7 +233,7 @@ export default function GemL1LinkDetailPage() {
     <div className="w-full max-w-[96rem] space-y-8 p-1 sm:px-4 sm:py-2">
       <button
         type="button"
-        onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales")}
+        onClick={() => router.push(`${gemCrmBase}/l1-links-sales`)}
         className="inline-flex items-center gap-1 text-sm font-medium text-sky-700"
       >
         <ArrowLeft className="h-4 w-4" /> L1 links list
@@ -243,7 +244,7 @@ export default function GemL1LinkDetailPage() {
         {isViewMode ? (
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/admin-dashboard/gem-crm/l1-links-sales/${id}?mode=edit`}
+              href={`${gemCrmBase}/l1-links-sales/${id}?mode=edit`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
             >
               <Pencil className="h-4 w-4" aria-hidden />
@@ -422,7 +423,7 @@ export default function GemL1LinkDetailPage() {
             Save changes
           </button>
           <Link
-            href={`/admin-dashboard/gem-crm/l1-links-sales/${id}?mode=view`}
+            href={`${gemCrmBase}/l1-links-sales/${id}?mode=view`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Eye className="h-4 w-4" aria-hidden />

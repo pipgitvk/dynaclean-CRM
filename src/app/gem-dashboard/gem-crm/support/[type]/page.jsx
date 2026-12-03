@@ -1,0 +1,1 @@
+export { default } from "@/app/admin-dashboard/gem-crm/support/[type]/page";

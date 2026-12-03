@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import { ensureGemBidFollowupsTables } from "@/lib/gemBidFollowups";
 
 /** Bid summary + follow-up history for GEM Support follow page (SUPERADMIN). */
 export async function GET(_req, { params }) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
+    const payload = auth.payload;
 
     const resolved = await params;
     const bidId = parseInt(resolved.bid_id, 10);

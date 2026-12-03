@@ -1,9 +1,36 @@
 import { dbExecute } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
+import { normalizeRoleKey } from "@/lib/roleKeyUtils";
+
+/** GEM Support pages + `/api/gem-crm/support/*` */
+export function isGemSupportApiRole(role) {
+  const key = normalizeRoleKey(role) || String(role || "").trim().toUpperCase();
+  return (
+    key === "SUPERADMIN" ||
+    key === "DIRECTOR" ||
+    key === "GEM" ||
+    key === "GEM PORTAL"
+  );
+}
+
+export async function assertGemSupportApiAccess() {
+  const payload = await getSessionPayload();
+  if (!payload) {
+    return { ok: false, status: 401, error: "Unauthorized" };
+  }
+  const role = payload.role ?? payload.userRole;
+  if (!isGemSupportApiRole(role)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Forbidden — SUPERADMIN, Director, or GEM only",
+    };
+  }
+  return { ok: true, payload, role };
+}
 
 export function isGemCrmRoleAllowed(role) {
-  return ["SUPERADMIN", "GEM", "DIRECTOR"].includes(
-    String(role || "").trim().toUpperCase()
-  );
+  return isGemSupportApiRole(role);
 }
 
 export function isGemCrmAdmin(role) {

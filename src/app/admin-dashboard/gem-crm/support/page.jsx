@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowRight,
   Calendar,
@@ -9,7 +11,6 @@ import {
   FileInput,
   Headphones,
   Link2,
-  Loader2,
   ShoppingBag,
   TrendingUp,
   Wallet,
@@ -26,22 +27,15 @@ function SupportStatCard({
   amount,
   icon: Icon,
   theme,
-  onViewDetails,
+  href,
+  loading = false,
+  className = "",
 }) {
-  const go = () => onViewDetails?.();
-
   return (
-    <article
-      role="button"
-      tabIndex={0}
-      onClick={go}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          go();
-        }
-      }}
-      className={`relative flex h-full min-h-[11.5rem] cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 active:scale-[0.995] lg:min-h-[13rem] xl:min-h-[14.5rem] ${theme.borderL}`}
+    <Link
+      href={href}
+      prefetch
+      className={`relative flex h-full min-h-[11.5rem] cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 active:scale-[0.995] lg:min-h-[13rem] xl:min-h-[14.5rem] ${theme.borderL} ${className}`.trim()}
     >
       <div
         className={`pointer-events-none absolute -bottom-8 -right-4 h-32 w-48 rounded-full opacity-40 blur-2xl ${theme.glow}`}
@@ -64,12 +58,22 @@ function SupportStatCard({
             <p
               className={`mt-4 text-4xl font-bold tracking-tight tabular-nums lg:mt-5 lg:text-5xl xl:text-5xl 2xl:text-6xl ${theme.value}`}
             >
-              {Number(count || 0).toLocaleString("en-IN")}
+              {loading ? (
+                <span className="inline-block h-10 w-24 animate-pulse rounded-lg bg-slate-200/80 lg:h-12 lg:w-28" />
+              ) : (
+                Number(count || 0).toLocaleString("en-IN")
+              )}
             </p>
             {amount != null ? (
               <p className={`mt-2 flex items-center gap-1 text-sm font-medium ${theme.trend}`}>
                 <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span>{formatInr(amount)} total value</span>
+                <span>
+                  {loading ? (
+                    <span className="inline-block h-4 w-32 animate-pulse rounded bg-slate-200/80" />
+                  ) : (
+                    `${formatInr(amount)} total value`
+                  )}
+                </span>
               </p>
             ) : null}
           </div>
@@ -86,7 +90,7 @@ function SupportStatCard({
           <ArrowRight className="h-4 w-4" aria-hidden />
         </span>
       </div>
-    </article>
+    </Link>
   );
 }
 
@@ -100,9 +104,25 @@ const SUPPORT_PAGE_BG = "/support%20background/GEM1.png";
 
 export default function GemSupportPage() {
   const router = useRouter();
+  const pathname = usePathname();
+  const gemCrmBase = getGemCrmBasePath(pathname);
+  /** GEM / GEM PORTAL hub — submissions card only (for now). */
+  const gemHubLimited = gemCrmBase === "/gem-dashboard/gem-crm";
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState("month");
+
+  useEffect(() => {
+    const paths = gemHubLimited
+      ? [`${gemCrmBase}/support/submissions`]
+      : [
+          `${gemCrmBase}/support/submissions`,
+          `${gemCrmBase}/l1-links-sales`,
+          `${gemCrmBase}/l1-links-direct`,
+          `${gemCrmBase}/payment-followups`,
+        ];
+    paths.forEach((p) => router.prefetch(p));
+  }, [gemCrmBase, gemHubLimited, router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -180,28 +200,31 @@ export default function GemSupportPage() {
           </label>
         </header>
 
-        {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="h-10 w-10 animate-spin text-violet-600" aria-hidden />
-          </div>
-        ) : !stats ? (
-          <p className="py-16 text-center text-slate-500">No data available.</p>
-        ) : (
-          <CardGrid stats={stats} router={router} />
-        )}
+        <CardGrid
+          stats={stats}
+          loading={loading}
+          gemCrmBase={gemCrmBase}
+          gemHubLimited={gemHubLimited}
+        />
+        {!loading && !stats ? (
+          <p className="py-4 text-center text-sm text-slate-500">Counts could not be loaded.</p>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function CardGrid({ stats, router }) {
+function CardGrid({ stats, loading, gemCrmBase, gemHubLimited }) {
   return (
     <div className="grid auto-rows-fr grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-4 xl:gap-7 2xl:gap-8">
       <SupportStatCard
         title="Total bids submission (bid participation)"
-        count={stats.totalBidsSubmission}
-        amount={stats.totalBidsSubmissionAmount}
+        href={`${gemCrmBase}/support/submissions`}
+        loading={loading}
+        count={stats?.totalBidsSubmission}
+        amount={stats?.totalBidsSubmissionAmount}
         icon={FileInput}
+        className={gemHubLimited ? "h-full w-full justify-self-start" : undefined}
         theme={{
           borderL: "border-l-4 border-l-violet-500",
           titleBar: "bg-violet-500",
@@ -213,12 +236,15 @@ function CardGrid({ stats, router }) {
           icon: "text-violet-600",
           button: "bg-violet-50 text-violet-800 hover:bg-violet-100",
         }}
-        onViewDetails={() => router.push("/admin-dashboard/gem-crm/support/submissions")}
       />
+      {gemHubLimited ? null : (
+      <>
       <SupportStatCard
         title="L1 links created (Sales)"
-        count={stats.l1LinksCount}
-        amount={stats.l1LinksValue}
+        href={`${gemCrmBase}/l1-links-sales`}
+        loading={loading}
+        count={stats?.l1LinksCount}
+        amount={stats?.l1LinksValue}
         icon={Link2}
         theme={{
           borderL: "border-l-4 border-l-sky-500",
@@ -231,12 +257,13 @@ function CardGrid({ stats, router }) {
           icon: "text-sky-600",
           button: "bg-sky-50 text-sky-800 hover:bg-sky-100",
         }}
-        onViewDetails={() => router.push("/admin-dashboard/gem-crm/l1-links-sales")}
       />
       <SupportStatCard
         title="L1 links — direct order (own)"
-        count={stats.directL1LinksCount}
-        amount={stats.directL1LinksValue}
+        href={`${gemCrmBase}/l1-links-direct`}
+        loading={loading}
+        count={stats?.directL1LinksCount}
+        amount={stats?.directL1LinksValue}
         icon={ShoppingBag}
         theme={{
           borderL: "border-l-4 border-l-amber-400",
@@ -249,12 +276,13 @@ function CardGrid({ stats, router }) {
           icon: "text-amber-600",
           button: "bg-amber-50 text-amber-900 hover:bg-amber-100",
         }}
-        onViewDetails={() => router.push("/admin-dashboard/gem-crm/l1-links-direct")}
       />
       <SupportStatCard
         title="GEM payment follow-up"
-        count={stats.paymentFollowupCount ?? 0}
-        amount={stats.paymentFollowupValue ?? 0}
+        href={`${gemCrmBase}/payment-followups`}
+        loading={loading}
+        count={stats?.paymentFollowupCount ?? 0}
+        amount={stats?.paymentFollowupValue ?? 0}
         icon={Wallet}
         theme={{
           borderL: "border-l-4 border-l-emerald-500",
@@ -267,8 +295,9 @@ function CardGrid({ stats, router }) {
           icon: "text-emerald-600",
           button: "bg-emerald-50 text-emerald-900 hover:bg-emerald-100",
         }}
-        onViewDetails={() => router.push("/admin-dashboard/gem-crm/payment-followups")}
       />
+      </>
+      )}
     </div>
   );
 }

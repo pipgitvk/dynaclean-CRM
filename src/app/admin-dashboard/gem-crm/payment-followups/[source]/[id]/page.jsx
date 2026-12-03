@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import { ArrowLeft, ExternalLink, Loader2, Save, Upload } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -169,7 +170,7 @@ export default function GemPaymentFollowupDetailPage() {
         <div>
           <button
             type="button"
-            onClick={() => router.push("/admin-dashboard/gem-crm/payment-followups")}
+            onClick={() => router.push(`${gemCrmBase}/payment-followups`)}
             className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-violet-700 hover:text-violet-900"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />

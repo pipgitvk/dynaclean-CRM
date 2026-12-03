@@ -215,7 +215,7 @@ export const MODULE_TREE = [
     ],
   },
   {
-    key: "gem-crm-support",
+    key: "gem-crm-support-hub",
     label: "GEM Support",
     children: [{ key: "gem-crm-support", label: "GEM Support" }],
   },

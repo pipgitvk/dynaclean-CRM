@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 
 function bidGemNo(bid) {
   const gem = String(bid?.gem_bid_no || "").trim();
@@ -43,6 +45,7 @@ export default function GemBidSearchField({
   inputClassName = "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500",
   suggestionClassName = "hover:bg-sky-50",
 }) {
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
@@ -154,7 +157,7 @@ export default function GemBidSearchField({
         <p className="text-sm font-medium text-slate-900">{readOnlyValue || "—"}</p>
         {bidId ? (
           <Link
-            href={`/admin-dashboard/gem-crm/bids/${bidId}`}
+            href={`${gemCrmBase}/bids/${bidId}`}
             className="mt-1 inline-block text-xs font-medium text-sky-700 underline"
           >
             Open bid #{bidId}

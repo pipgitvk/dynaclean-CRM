@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import { Loader2 } from "lucide-react";
 
 /** Legacy URL — opens follow-up on support list via query (modal there). */
@@ -9,14 +10,15 @@ export default function GemBidFollowupRedirectPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const bidId = params?.bid_id;
   const supportType = searchParams.get("supportType") || "submissions";
 
   useEffect(() => {
     if (!bidId) return;
     const qs = new URLSearchParams({ followupBid: String(bidId) });
-    router.replace(`/admin-dashboard/gem-crm/support/${supportType}?${qs.toString()}`);
-  }, [bidId, router, supportType]);
+    router.replace(`${gemCrmBase}/support/${supportType}?${qs.toString()}`);
+  }, [bidId, router, supportType, gemCrmBase]);
 
   return (
     <div className="flex justify-center py-20">

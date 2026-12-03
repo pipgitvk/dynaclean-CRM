@@ -1,0 +1,1 @@
+export { default } from "@/app/admin-dashboard/gem-crm/l1-links-sales/[id]/page";

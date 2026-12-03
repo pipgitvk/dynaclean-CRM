@@ -121,6 +121,7 @@ import {
   TrendingUp,
   FileSpreadsheet,
   Wrench,
+  Headset,
 } from "lucide-react";
 
 // Icon map
@@ -164,6 +165,7 @@ const iconMap = {
   TrendingUp,
   FileSpreadsheet,
   Wrench,
+  Headset,
 };
 
 function isPathActive(pathname, path) {

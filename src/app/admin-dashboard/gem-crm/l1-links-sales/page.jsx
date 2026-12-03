@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   Award,
   ChevronLeft,
@@ -39,6 +40,7 @@ const STATUS_COLORS = {
 
 export default function GemL1LinksListPage() {
   const router = useRouter();
+  const gemCrmBase = getGemCrmBasePath(usePathname());
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -108,7 +110,7 @@ export default function GemL1LinksListPage() {
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <button
             type="button"
-            onClick={() => router.push("/admin-dashboard/gem-crm/support")}
+            onClick={() => router.push(`${gemCrmBase}/support`)}
             className="text-amber-700 transition hover:text-amber-900"
           >
             GEM Support
@@ -133,7 +135,7 @@ export default function GemL1LinksListPage() {
           </div>
           <button
             type="button"
-            onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales/new")}
+            onClick={() => router.push(`${gemCrmBase}/l1-links-sales/new`)}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-amber-200 transition hover:-translate-y-0.5 hover:from-amber-600 hover:to-orange-600 sm:w-auto"
           >
             <Plus className="h-4 w-4" aria-hidden />
@@ -224,7 +226,7 @@ export default function GemL1LinksListPage() {
               </p>
               <button
                 type="button"
-                onClick={() => router.push("/admin-dashboard/gem-crm/l1-links-sales/new")}
+                onClick={() => router.push(`${gemCrmBase}/l1-links-sales/new`)}
                 className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-600"
               >
                 <Plus className="h-4 w-4" aria-hidden />
@@ -257,7 +259,7 @@ export default function GemL1LinksListPage() {
                     <tr key={row.id} className="transition-colors hover:bg-amber-50/40">
                       <td className="whitespace-nowrap px-3 py-3 font-semibold text-amber-800">
                         <Link
-                          href={`/admin-dashboard/gem-crm/l1-links-sales/${row.id}?mode=view`}
+                          href={`${gemCrmBase}/l1-links-sales/${row.id}?mode=view`}
                           className="hover:underline"
                         >
                           {row.l1_link_id}
@@ -351,7 +353,7 @@ export default function GemL1LinksListPage() {
                       <td className="sticky right-0 bg-white px-3 py-3">
                         <div className="flex items-center justify-center gap-1.5">
                           <Link
-                            href={`/admin-dashboard/gem-crm/l1-links-sales/${row.id}?mode=view`}
+                            href={`${gemCrmBase}/l1-links-sales/${row.id}?mode=view`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
                             title="View L1 link"
                             aria-label="View L1 link"

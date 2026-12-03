@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import {
   ensureBidNextFollowupDateColumn,
   ensureBidSubmitStatusColumns,
@@ -64,13 +64,11 @@ async function bidHasCallStatusColumn(conn) {
 /** Paginated bid rows for GEM Support detail views (SUPERADMIN). */
 export async function GET(req) {
   try {
-    const payload = await getSessionPayload();
-    if (!payload) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    if (!isSuperAdminRole(payload.role)) {
-      return NextResponse.json({ error: "Forbidden — SUPERADMIN only" }, { status: 403 });
-    }
+    const payload = auth.payload;
 
     const { searchParams } = new URL(req.url);
     const type = (searchParams.get("type") || "").toLowerCase();
