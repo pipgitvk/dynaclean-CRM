@@ -29,6 +29,9 @@ export default function AttendanceDualSourceTimeCell({
   const logVal = field === "checkin" ? logs.checkin : logs.checkout;
   const macVal = field === "checkin" ? machine.checkin : machine.checkout;
 
+  const mergedVal =
+    field === "checkin" ? log.checkin_time : log.checkout_time;
+
   if (!showDual) {
     const content =
       mergedFallback ??
@@ -43,9 +46,20 @@ export default function AttendanceDualSourceTimeCell({
     );
   }
 
+  const usedLine =
+    field === "checkout" && checkoutExtra
+      ? checkoutExtra(formatPunch(mergedVal), log)
+      : formatPunch(mergedVal);
+
   return (
     <span className="inline-flex items-start gap-1">
       <span className="flex flex-col leading-snug">
+        <span className="whitespace-nowrap font-medium text-gray-900">
+          <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-600">
+            Used
+          </span>
+          {usedLine}
+        </span>
         <span className="whitespace-nowrap">
           <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
             Log

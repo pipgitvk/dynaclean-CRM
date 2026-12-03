@@ -272,6 +272,24 @@ export function pickEarlierCheckin(crmVal, machineVal) {
   return { value: null, source: null };
 }
 
+/**
+ * Earliest check-in for merged row: CRM app, machine, and attendance_logs
+ * aggregate (Log line) — pehle wala time wins.
+ */
+export function pickEarliestCheckinForMerge(crmVal, machineVal, logsTableVal) {
+  const base = pickEarlierCheckin(crmVal, machineVal);
+  if (!isMeaningfulAttendancePunch(logsTableVal)) {
+    return base;
+  }
+  if (!isMeaningfulAttendancePunch(base.value)) {
+    return { value: logsTableVal, source: "log" };
+  }
+  if (compareInstants(logsTableVal, base.value) < 0) {
+    return { value: logsTableVal, source: "log" };
+  }
+  return base;
+}
+
 /** Display rule: latest check-out wins (CRM vs machine). */
 export function pickLaterCheckout(crmVal, machineVal) {
   const hasCrm = isMeaningfulAttendancePunch(crmVal);
@@ -350,23 +368,37 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
 
   const machineOnlyCheckin = isMachineOnlyCheckinAttendanceDay(crmRow, machineDay);
   const dateYmdForRow = attendanceDateKey(crmRow?.date) || machineDay?.punch_date || "";
+  const hasRealMachineOut = isMeaningfulAttendancePunch(macOut);
   let crmOutForMerge = crmOut;
-  if (
-    isAutomaticCheckoutAddress(crmRow?.checkout_address) &&
-    (machineOnlyCheckin ||
-      machineCheckoutIsBeforeNinePm(macOut, dateYmdForRow))
-  ) {
-    crmOutForMerge = null;
+  if (isAutomaticCheckoutAddress(crmRow?.checkout_address)) {
+    if (
+      hasRealMachineOut ||
+      machineOnlyCheckin ||
+      machineCheckoutIsBeforeNinePm(macOut, dateYmdForRow)
+    ) {
+      crmOutForMerge = null;
+    }
   }
 
   const logsTableTimes =
     crmRow?.logs_table_times ?? snapshotLogsTableTimes(crmRow);
+  let logsOutForMerge = logsTableTimes.checkout;
+  if (
+    isAutomaticCheckoutAddress(crmRow?.checkout_address) &&
+    hasRealMachineOut
+  ) {
+    logsOutForMerge = null;
+  }
 
-  const checkinPick = pickEarlierCheckin(crmIn, macIn);
+  const checkinPick = pickEarliestCheckinForMerge(
+    crmIn,
+    macIn,
+    logsTableTimes.checkin,
+  );
   const checkoutPick = pickLatestCheckoutForMerge(
     crmOutForMerge,
     macOut,
-    logsTableTimes.checkout,
+    logsOutForMerge,
   );
   const machinePunchTimes = {
     checkin: isMeaningfulAttendancePunch(macIn) ? macIn : null,
@@ -405,10 +437,27 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
   };
 
   if (
-    !isMeaningfulAttendancePunch(crmOut) &&
-    (checkoutPick.source === "machine" ||
-      (checkoutPick.source === "log" &&
-        isMachineAttendanceAddressValue(crmRow?.checkout_address)))
+    checkoutPick.source === "machine" &&
+    hasRealMachineOut &&
+    (!isMeaningfulAttendancePunch(crmOut) ||
+      isAutomaticCheckoutAddress(crmRow?.checkout_address) ||
+      isMachineAttendanceAddressValue(crmRow?.checkout_address))
+  ) {
+    merged.checkout_address = MACHINE_ATTENDANCE_ADDRESS;
+    merged.checkout_latitude = null;
+    merged.checkout_longitude = null;
+    merged.auto_checkout_approval_status = null;
+    if (merged.logs_table_times) {
+      merged.logs_table_times = {
+        ...merged.logs_table_times,
+        checkout: isAutomaticCheckoutAddress(crmRow?.checkout_address)
+          ? null
+          : merged.logs_table_times.checkout,
+      };
+    }
+  } else if (
+    checkoutPick.source === "log" &&
+    isMachineAttendanceAddressValue(crmRow?.checkout_address)
   ) {
     merged.checkout_address = MACHINE_ATTENDANCE_ADDRESS;
     merged.checkout_latitude = null;
@@ -423,7 +472,7 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
     machineOnlyCheckin &&
     isAutomaticCheckoutAddress(merged.checkout_address)
   ) {
-    merged.checkout_address = isMeaningfulAttendancePunch(macOut)
+    merged.checkout_address = hasRealMachineOut
       ? MACHINE_ATTENDANCE_ADDRESS
       : null;
     merged.checkout_latitude = null;
@@ -435,7 +484,7 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
     isAutomaticCheckoutAddress(merged.checkout_address) &&
     machineCheckoutIsBeforeNinePm(macOut, dateYmdForRow)
   ) {
-    merged.checkout_address = isMeaningfulAttendancePunch(macOut)
+    merged.checkout_address = hasRealMachineOut
       ? MACHINE_ATTENDANCE_ADDRESS
       : null;
     merged.checkout_latitude = null;
@@ -493,15 +542,51 @@ function machinePunchesSameInstant(a, b) {
   return d1.getTime() === d2.getTime();
 }
 
-/** Checkout from machine punches only when 2+ real (non-AUTO) punches that day. */
+/**
+ * Machine check-out from daily SQL aggregates.
+ * - 2+ human punches: last non-AUTO punch (if after noon and ≠ first punch).
+ * - 1 human punch after noon: treat as check-out only (CRM often has check-in).
+ */
 export function machineCheckoutFromDailyAggregates(row) {
   const humanCount = Number(row?.human_punch_count ?? 0);
-  const out = row?.machine_checkout ?? null;
-  if (humanCount <= 1 || !isMeaningfulAttendancePunch(out)) return null;
   const inn = row?.machine_checkin ?? null;
+  const out = row?.machine_checkout ?? null;
+
+  if (humanCount === 1 && isMeaningfulAttendancePunch(inn)) {
+    if (machinePunchIsEligibleAsCheckout(inn)) {
+      return inn;
+    }
+    return null;
+  }
+
+  if (humanCount <= 1 || !isMeaningfulAttendancePunch(out)) return null;
   if (machinePunchesSameInstant(inn, out)) return null;
   if (!machinePunchIsEligibleAsCheckout(out)) return null;
   return out;
+}
+
+/** Sole afternoon/evening punch is out-only — not machine check-in. */
+export function normalizeMachineDayInOut(machineDay) {
+  if (!machineDay) return machineDay;
+  const humanCount = Number(machineDay.human_punch_count ?? 0);
+  if (humanCount !== 1) return machineDay;
+
+  let machine_checkin = machineDay.machine_checkin ?? null;
+  let machine_checkout = machineDay.machine_checkout ?? null;
+
+  if (
+    isMeaningfulAttendancePunch(machine_checkin) &&
+    machinePunchIsEligibleAsCheckout(machine_checkin)
+  ) {
+    machine_checkout = machine_checkin;
+    machine_checkin = null;
+  }
+
+  return {
+    ...machineDay,
+    machine_checkin,
+    machine_checkout,
+  };
 }
 
 export async function removeAutoNinePmMachinePunch(conn, empCode, dateYmd) {
@@ -753,14 +838,17 @@ export async function loadMachineDailyByUsername(conn, machineCodeToUsername, op
     const dateYmd = attendanceDateKey(row.punch_date);
     if (!dateYmd) continue;
     const machine_checkout = machineCheckoutFromDailyAggregates(row);
-    byUserDate.set(`${username}|${dateYmd}`, {
-      emp_code: empCode,
-      punch_date: dateYmd,
-      machine_checkin: row.machine_checkin,
-      machine_checkout,
-      punch_count: Number(row.punch_count ?? 0),
-      human_punch_count: Number(row.human_punch_count ?? 0),
-    });
+    byUserDate.set(
+      `${username}|${dateYmd}`,
+      normalizeMachineDayInOut({
+        emp_code: empCode,
+        punch_date: dateYmd,
+        machine_checkin: row.machine_checkin,
+        machine_checkout,
+        punch_count: Number(row.punch_count ?? 0),
+        human_punch_count: Number(row.human_punch_count ?? 0),
+      }),
+    );
   }
   return byUserDate;
 }
