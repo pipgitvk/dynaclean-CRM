@@ -196,6 +196,7 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
                 hideActionButtons
                 scheduledNextFollowup={row.next_followup_date}
                 initialBidSubmitStatus={row.bid_submit_status}
+                initialFinancialBid={row}
                 onCallStatusSaved={(cs) => setRow((r) => (r ? { ...r, call_status: cs } : r))}
                 onBidSubmitStatusSaved={(status) =>
                   setRow((r) => (r ? { ...r, bid_submit_status: status } : r))

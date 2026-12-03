@@ -25,6 +25,13 @@ import {
   labelBidSubmitStatus,
   normalizeBidSubmitStatus,
 } from "@/lib/gemBidSubmitStatus";
+import {
+  financialRankingFromBidRow,
+  financialRankingToFormInput,
+  hasCompleteFinancialRanking,
+  validateFinancialRankingForm,
+} from "@/lib/gemBidFinancialRanking";
+import GemBidFinancialRankingModal from "@/components/gem-crm/GemBidFinancialRankingModal";
 
 const MAX_NOTE = 500;
 
@@ -49,6 +56,7 @@ function GemBidFollowupSection(
     onNextFollowupSaved,
     onBidSubmitStatusSaved,
     initialBidSubmitStatus = "",
+    initialFinancialBid = null,
     onSaved,
     embedded = false,
     hideActionButtons = false,
@@ -65,6 +73,19 @@ function GemBidFollowupSection(
   );
   const [nextFollowupDate, setNextFollowupDate] = useState("");
   const [followedDate, setFollowedDate] = useState(() => nowDatetimeLocal());
+  const [financialRanking, setFinancialRanking] = useState(null);
+  const [financialModalOpen, setFinancialModalOpen] = useState(false);
+  const [statusBeforeFinancial, setStatusBeforeFinancial] = useState("");
+
+  useEffect(() => {
+    const form = financialRankingFromBidRow(initialFinancialBid);
+    if (hasCompleteFinancialRanking(form)) {
+      const checked = validateFinancialRankingForm(form);
+      if (checked.ok) setFinancialRanking(checked.data);
+    } else {
+      setFinancialRanking(null);
+    }
+  }, [initialFinancialBid, bidId]);
 
   const load = useCallback(async () => {
     if (!bidId || embedded) return;
@@ -126,10 +147,31 @@ function GemBidFollowupSection(
   }, [bidSubmitStatusOptions, bidSubmitStatus, initialBidSubmitStatus]);
 
   const handleBidSubmitStatusChange = (value) => {
+    if (value === "financial_completed") {
+      setStatusBeforeFinancial(bidSubmitStatus);
+      setBidSubmitStatus(value);
+      setFinancialModalOpen(true);
+      return;
+    }
     setBidSubmitStatus(value);
     if (closesBidSubmitPipeline(value)) {
       setNextFollowupDate("");
     }
+  };
+
+  const closeFinancialModal = () => {
+    setFinancialModalOpen(false);
+    if (!financialRanking) {
+      setBidSubmitStatus(
+        statusBeforeFinancial || normalizeBidSubmitStatus(initialBidSubmitStatus) || "",
+      );
+    }
+  };
+
+  const confirmFinancialModal = (data) => {
+    setFinancialRanking(data);
+    setFinancialModalOpen(false);
+    toast.success("Financial ranking saved — continue with follow-up note");
   };
 
   const handleNextFollowupChange = (value) => {
@@ -158,6 +200,11 @@ function GemBidFollowupSection(
       toast.error("Next follow-up cannot be earlier than followed date");
       return;
     }
+    if (bidSubmitStatus === "financial_completed" && !financialRanking) {
+      setFinancialModalOpen(true);
+      toast.error("Complete our position and top 3 companies (L1–L3)");
+      return;
+    }
     try {
       setSaving(true);
       const res = await fetch(`/api/gem-crm/support/bids/${bidId}/followups`, {
@@ -174,6 +221,9 @@ function GemBidFollowupSection(
             : nextFollowupDate
               ? { next_followup_date: nextFollowupDate }
               : {}),
+          ...(bidSubmitStatus === "financial_completed" && financialRanking
+            ? { financial_ranking: financialRanking }
+            : {}),
         }),
       });
       const json = await res.json();
@@ -206,6 +256,7 @@ function GemBidFollowupSection(
     onNextFollowupSaved,
     onSaved,
     initialBidSubmitStatus,
+    financialRanking,
   ]);
 
   useImperativeHandle(ref, () => ({ save: saveFollowup, saving }), [saveFollowup, saving]);
@@ -446,6 +497,17 @@ function GemBidFollowupSection(
           )}
         </div>
       ) : null}
+
+      <GemBidFinancialRankingModal
+        open={financialModalOpen}
+        initialValues={
+          financialRanking
+            ? financialRankingToFormInput(financialRanking)
+            : financialRankingFromBidRow(initialFinancialBid)
+        }
+        onClose={closeFinancialModal}
+        onConfirm={confirmFinancialModal}
+      />
     </section>
   );
 }

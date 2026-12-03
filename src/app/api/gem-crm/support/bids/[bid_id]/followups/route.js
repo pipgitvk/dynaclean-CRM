@@ -12,6 +12,7 @@ import {
   closesBidSubmitPipeline,
   normalizeBidSubmitStatus,
 } from "@/lib/gemBidSubmitStatus";
+import { validateFinancialRankingForm } from "@/lib/gemBidFinancialRanking";
 
 async function bidExists(conn, bidId) {
   const [rows] = await conn.execute(`SELECT bid_id FROM bids WHERE bid_id = ? LIMIT 1`, [bidId]);
@@ -83,6 +84,15 @@ export async function POST(req, { params }) {
 
     let hasNextFollowupKey = Object.hasOwn(body, "next_followup_date");
     let next_followup_date = null;
+    let financialRankingJson = null;
+    if (bid_submit_status === "financial_completed") {
+      const checked = validateFinancialRankingForm(body.financial_ranking || {});
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 });
+      }
+      financialRankingJson = JSON.stringify(checked.data);
+    }
+
     if (bid_submit_status && closesBidSubmitPipeline(bid_submit_status)) {
       hasNextFollowupKey = true;
       next_followup_date = null;
@@ -115,18 +125,38 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Bid not found" }, { status: 404 });
     }
 
-    await conn.execute(
-      `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        bidId,
-        note,
-        call_status,
-        bid_submit_status,
-        next_followup_date,
-        followed_date,
-        payload.username || null,
-      ],
-    );
+  const insertSql = financialRankingJson
+      ? `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by, financial_ranking_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      : `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`;
+    const insertParams = financialRankingJson
+      ? [
+          bidId,
+          note,
+          call_status,
+          bid_submit_status,
+          next_followup_date,
+          followed_date,
+          payload.username || null,
+          financialRankingJson,
+        ]
+      : [
+          bidId,
+          note,
+          call_status,
+          bid_submit_status,
+          next_followup_date,
+          followed_date,
+          payload.username || null,
+        ];
+    try {
+      await conn.execute(insertSql, insertParams);
+    } catch (e) {
+      if (!financialRankingJson) throw e;
+      await conn.execute(
+        `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        insertParams.slice(0, 7),
+      );
+    }
 
     const bidUpdates = [];
     const bidParams = [];
@@ -148,6 +178,31 @@ export async function POST(req, { params }) {
         bidParams.push(bid_submit_status);
       } else {
         bidUpdates.push("bid_submit_status = NULL");
+      }
+    }
+    if (financialRankingJson) {
+      try {
+        const fin = JSON.parse(financialRankingJson);
+        bidUpdates.push(
+          "financial_our_position = ?",
+          "financial_l1_name = ?",
+          "financial_l1_price = ?",
+          "financial_l2_name = ?",
+          "financial_l2_price = ?",
+          "financial_l3_name = ?",
+          "financial_l3_price = ?",
+        );
+        bidParams.push(
+          fin.our_position,
+          fin.l1.name,
+          fin.l1.price,
+          fin.l2.name,
+          fin.l2.price,
+          fin.l3.name,
+          fin.l3.price,
+        );
+      } catch {
+        /* ignore */
       }
     }
     if (bidUpdates.length) {

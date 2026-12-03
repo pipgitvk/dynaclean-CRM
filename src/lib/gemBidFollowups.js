@@ -1,4 +1,5 @@
 import { L1_CALL_STATUSES, labelCallStatus } from "@/lib/gemSalesL1Links";
+import { ensureBidFinancialRankingColumns } from "@/lib/gemBidFinancialRanking";
 
 export const BID_FOLLOWUP_CALL_STATUSES = L1_CALL_STATUSES;
 
@@ -99,6 +100,7 @@ export async function ensureGemBidFollowupsTables(conn) {
 
   await ensureBidNextFollowupDateColumn(conn);
   await ensureBidSubmitStatusColumns(conn);
+  await ensureBidFinancialRankingColumns(conn);
 }
 
 /** Current bid submit status on bid row; history on each follow-up row. */
