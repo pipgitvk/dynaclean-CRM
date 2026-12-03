@@ -1,8 +1,10 @@
 // app/api/complaints/route.js
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 import { uploadComplaintAttachmentsToCloudinary } from "@/lib/uploadComplaintAttachments";
+import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
 
 export async function POST(req) {
   try {
@@ -55,10 +57,14 @@ export async function POST(req) {
 
     const attachmentsString = attachments.join(",");
 
+    await ensureServiceRecordsCreatedByColumn(conn);
+    const payload = await getSessionPayload();
+    const createdBy = String(payload?.username || payload?.name || "").trim() || null;
+
     // Insert data into service_records table
     const [result] = await conn.execute(
-      `INSERT INTO service_records (serial_number, service_type, complaint_date, complaint_summary, status, attachments, assigned_to)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO service_records (serial_number, service_type, complaint_date, complaint_summary, status, attachments, assigned_to, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         serial_number,
         service_type,
@@ -67,6 +73,7 @@ export async function POST(req) {
         status,
         attachmentsString,
         assigned_to,
+        createdBy,
       ],
     );
 
