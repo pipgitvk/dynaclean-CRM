@@ -188,6 +188,14 @@ function isPaidLeaveRow(log) {
   );
 }
 
+function isUnpaidLeaveRow(log) {
+  return (
+    log.type === "unpaidleave" ||
+    String(log.leaveType || "").toLowerCase() === "unpaid" ||
+    String(log.leave_type || "").toLowerCase() === "unpaid"
+  );
+}
+
 function logShowsAttendancePunchDetails(log) {
   if (log.type === "present") return true;
   if (log.has_punch_on_leave == 1) return true;
@@ -1012,10 +1020,14 @@ const AttendancePage = () => {
             } else {
               acc.absents += 0.5;
             }
+          } else if (isUnpaidLeaveRow(log)) {
+            acc.absents += 0.5;
           } else {
             acc.halfDays++;
             halfDayKeys.add(timelineLogKey(log));
           }
+        } else if (isUnpaidLeaveRow(log)) {
+          acc.absents += 1;
         } else {
           acc.leaves += 1;
         }
