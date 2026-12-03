@@ -219,7 +219,10 @@ export async function POST(request) {
 
         // Get old values BEFORE update for logging
         const [oldProduct] = await db.execute(
-          'SELECT item_name, product_number, min_qty, price_per_unit, purchase_price, gst_rate, hsn_sac, specification FROM products_list WHERE item_code = ?',
+          `SELECT item_name, product_number, min_qty, price_per_unit, purchase_price,
+                  gem_price, gem_last_negotiation_price, dealer_price, dp_no_warranty, dp,
+                  last_negotiation_price, gst_rate, hsn_sac, specification, product_image
+           FROM products_list WHERE item_code = ?`,
           [item_code]
         );
         const oldData = oldProduct[0] || {};
@@ -240,37 +243,60 @@ export async function POST(request) {
 
           const productName = item_name || oldData.item_name;
           const changes = [];
+          const numChanged = (oldVal, newVal) => Number(oldVal) !== Number(newVal);
+          const strChanged = (oldVal, newVal) => String(oldVal ?? '') !== String(newVal);
 
           // Track what actually changed
-          if (product_number !== null && product_number !== undefined && String(oldData.product_number) !== String(product_number)) {
-            changes.push(`Product No: ${oldData.product_number} → ${product_number}`);
+          if (item_name !== null && item_name !== undefined && strChanged(oldData.item_name, item_name)) {
+            changes.push(`Name: ${oldData.item_name ?? ''} → ${item_name}`);
           }
-          if (min_qty !== null && min_qty !== undefined && Number(oldData.min_qty) !== Number(min_qty)) {
-            changes.push(`Min Qty: ${oldData.min_qty} → ${min_qty}`);
+          if (product_number !== null && product_number !== undefined && strChanged(oldData.product_number, product_number)) {
+            changes.push(`Product No: ${oldData.product_number ?? ''} → ${product_number}`);
           }
-          if (price_per_unit !== null && price_per_unit !== undefined && Number(oldData.price_per_unit) !== Number(price_per_unit)) {
-            changes.push(`Price: ${oldData.price_per_unit} → ${price_per_unit}`);
+          if (min_qty !== null && min_qty !== undefined && numChanged(oldData.min_qty, min_qty)) {
+            changes.push(`Min Qty: ${oldData.min_qty ?? ''} → ${min_qty}`);
           }
-          if (purchase_price !== null && purchase_price !== undefined && Number(oldData.purchase_price) !== Number(purchase_price)) {
+          if (price_per_unit !== null && price_per_unit !== undefined && numChanged(oldData.price_per_unit, price_per_unit)) {
+            changes.push(`Price: ${oldData.price_per_unit ?? ''} → ${price_per_unit}`);
+          }
+          if (purchase_price !== null && purchase_price !== undefined && numChanged(oldData.purchase_price, purchase_price)) {
             changes.push(`Purchase Price: ${oldData.purchase_price ?? ''} → ${purchase_price}`);
           }
-          if (gst_rate !== null && gst_rate !== undefined && Number(oldData.gst_rate) !== Number(gst_rate)) {
-            changes.push(`GST Rate: ${oldData.gst_rate} → ${gst_rate}`);
+          if (gem_price !== null && gem_price !== undefined && numChanged(oldData.gem_price, gem_price)) {
+            changes.push(`GEM Price: ${oldData.gem_price ?? ''} → ${gem_price}`);
           }
-          if (hsn_sac !== null && hsn_sac !== undefined && String(oldData.hsn_sac ?? '') !== String(hsn_sac)) {
+          if (gem_last_negotiation_price !== null && gem_last_negotiation_price !== undefined && numChanged(oldData.gem_last_negotiation_price, gem_last_negotiation_price)) {
+            changes.push(`GEM Last Neg.: ${oldData.gem_last_negotiation_price ?? ''} → ${gem_last_negotiation_price}`);
+          }
+          if (dealer_price !== null && dealer_price !== undefined && numChanged(oldData.dealer_price, dealer_price)) {
+            changes.push(`Dealer Price: ${oldData.dealer_price ?? ''} → ${dealer_price}`);
+          }
+          if (dp_no_warranty !== null && dp_no_warranty !== undefined && numChanged(oldData.dp_no_warranty, dp_no_warranty)) {
+            changes.push(`DP No-Warranty: ${oldData.dp_no_warranty ?? ''} → ${dp_no_warranty}`);
+          }
+          if (dp !== null && dp !== undefined && numChanged(oldData.dp, dp)) {
+            changes.push(`DP: ${oldData.dp ?? ''} → ${dp}`);
+          }
+          if (last_negotiation_price !== null && last_negotiation_price !== undefined && numChanged(oldData.last_negotiation_price, last_negotiation_price)) {
+            changes.push(`Last Neg. Price: ${oldData.last_negotiation_price ?? ''} → ${last_negotiation_price}`);
+          }
+          if (gst_rate !== null && gst_rate !== undefined && numChanged(oldData.gst_rate, gst_rate)) {
+            changes.push(`GST Rate: ${oldData.gst_rate ?? ''} → ${gst_rate}`);
+          }
+          if (hsn_sac !== null && hsn_sac !== undefined && strChanged(oldData.hsn_sac, hsn_sac)) {
             changes.push(`HSN: ${oldData.hsn_sac ?? ''} → ${hsn_sac}`);
           }
-          if (specification !== null && specification !== undefined && String(oldData.specification) !== String(specification)) {
-            changes.push(`Specification changed`);
+          if (specification !== null && specification !== undefined && strChanged(oldData.specification, specification)) {
+            changes.push(`Specification: changed`);
           }
-          if (item_name !== null && item_name !== undefined && String(oldData.item_name) !== String(item_name)) {
-            changes.push(`Item Name: ${oldData.item_name} → ${item_name}`);
+          if (imagePath && String(oldData.product_image ?? '') !== String(imagePath)) {
+            changes.push(`Image: changed`);
           }
 
           // Only log if there are actual changes
           if (changes.length > 0) {
             const changeDesc = changes.join('; ');
-            
+
             await db.execute(
               `INSERT INTO product_stock_edit_history 
                 (product_code, item_name, edited_by, change_description, edited_at)

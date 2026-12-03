@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
+import { logProductStockEdit } from "@/lib/productStockEditHistory";
 
 export async function POST(req) {
   try {
@@ -18,6 +19,25 @@ export async function POST(req) {
     const conn = await getDbConnection();
 
     if (type === "product") {
+      let itemName = null;
+      let oldLocation = null;
+      try {
+        const [[prod]] = await conn.execute(
+          `SELECT item_name FROM products_list WHERE item_code = ? LIMIT 1`,
+          [code]
+        );
+        itemName = prod?.item_name || null;
+        const [[stock]] = await conn.execute(
+          `SELECT location FROM product_stock
+           WHERE product_code = ? AND stock_status = 'IN'
+           ORDER BY updated_at DESC LIMIT 1`,
+          [code]
+        );
+        oldLocation = stock?.location ?? null;
+      } catch (readErr) {
+        console.warn("Failed to read current location for history:", readErr.message);
+      }
+
       await conn.execute(
         `UPDATE product_stock
          SET location = ?
@@ -32,6 +52,18 @@ export async function POST(req) {
          )`,
         [location, code]
       );
+
+      const oldStr = oldLocation === null || oldLocation === undefined || oldLocation === ""
+        ? "-"
+        : String(oldLocation);
+      if (oldStr !== String(location)) {
+        await logProductStockEdit(conn, {
+          productCode: code,
+          itemName,
+          editedBy: payload.username || "Unknown",
+          description: `Location: ${oldStr} → ${location || "-"}`,
+        });
+      }
     } else if (type === "spare") {
       await conn.execute(
         `UPDATE stock_list

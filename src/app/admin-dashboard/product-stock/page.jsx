@@ -3077,7 +3077,7 @@ export default function ProductStockForm() {
                                 : "--"
                               }
                             </td>
-                            <td className="p-3 max-w-xs truncate">{record.change_description || "--"}</td>
+                            <td className="p-3 min-w-[220px] whitespace-normal break-words">{record.change_description || "--"}</td>
                           </tr>
                         ))}
                       </tbody>

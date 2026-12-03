@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDbConnection } from '@/lib/db';
 import { jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
+import { logProductStockEdit } from '@/lib/productStockEditHistory';
 
 const secret = new TextEncoder().encode(process.env.JWT_SECRET);
 
@@ -15,14 +16,14 @@ export async function POST(request) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        let role = null;
+        let payload = null;
         try {
-            const { payload } = await jwtVerify(token, secret);
-            role = payload.role;
+            ({ payload } = await jwtVerify(token, secret));
         } catch (err) {
             return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
         }
 
+        const role = payload?.role;
         if (!['SUPERADMIN', 'DIRECTOR'].includes(String(role).toUpperCase())) {
             return NextResponse.json({ error: 'Forbidden: access denied' }, { status: 403 });
         }
@@ -49,21 +50,51 @@ export async function POST(request) {
 
         const db = await getDbConnection();
 
+        let itemName = null;
+        let oldValue = null;
+
         if (type === 'product') {
             // Products use `item_code`
-            // Validate schema has `price_per_unit`
+            const [rows] = await db.execute(
+                `SELECT item_name, ${targetColumn} AS current_value FROM products_list WHERE item_code = ? LIMIT 1`,
+                [code]
+            );
+            if (rows.length > 0) {
+                itemName = rows[0].item_name || null;
+                oldValue = rows[0].current_value;
+            }
             await db.execute(
                 `UPDATE products_list SET ${targetColumn} = ? WHERE item_code = ?`,
                 [price, code]
             );
         } else if (type === 'spare') {
             // Spares use `id`
+            const [rows] = await db.execute(
+                `SELECT item_name, ${targetColumn} AS current_value FROM spare_list WHERE id = ? LIMIT 1`,
+                [code]
+            );
+            if (rows.length > 0) {
+                itemName = rows[0].item_name || null;
+                oldValue = rows[0].current_value;
+            }
             await db.execute(
                 `UPDATE spare_list SET ${targetColumn} = ? WHERE id = ?`,
                 [price, code]
             );
         } else {
             return NextResponse.json({ error: 'Invalid type' }, { status: 400 });
+        }
+
+        // Log to edit history when the value actually changes
+        const label = field === 'price' ? 'Price' : 'Last Negotiation Price';
+        const oldStr = oldValue === null || oldValue === undefined ? '-' : String(oldValue);
+        if (oldStr !== String(price)) {
+            await logProductStockEdit(db, {
+                productCode: code,
+                itemName,
+                editedBy: payload?.username || 'Unknown',
+                description: `${label}: ${oldStr} → ${price}`,
+            });
         }
 
         return NextResponse.json({ success: true });
