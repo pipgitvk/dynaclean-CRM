@@ -983,11 +983,26 @@ const AttendancePage = () => {
 
   const dateRangedTimeline = fullTimeline.filter(inSelectedDateRange);
 
-  const { summary, halfDayKeys } = (() => {
+  const {
+    summary,
+    halfDayKeys,
+    presentKeys,
+    absentKeys,
+    leaveKeys,
+    sundayKeys,
+    holidayKeys,
+    lateDayKeys,
+  } = (() => {
     const sorted = [...dateRangedTimeline].sort(
       (a, b) => new Date(a.date) - new Date(b.date),
     );
     const halfDayKeys = new Set();
+    const presentKeys = new Set();
+    const absentKeys = new Set();
+    const leaveKeys = new Set();
+    const sundayKeys = new Set();
+    const holidayKeys = new Set();
+    const lateDayKeys = new Set();
     const acc = {
       present: 0,
       absents: 0,
@@ -1000,7 +1015,11 @@ const AttendancePage = () => {
     const graceCounters = {};
 
     for (const log of sorted) {
-      if (log.type === "absent") acc.absents++;
+      const rowKey = timelineLogKey(log);
+      if (log.type === "absent") {
+        acc.absents++;
+        absentKeys.add(rowKey);
+      }
       if (
         log.type === "leave" ||
         log.type === "paidleave" ||
@@ -1009,38 +1028,55 @@ const AttendancePage = () => {
         if (log.is_half_day == 1) {
           if (isPaidLeaveRow(log)) {
             acc.leaves += 0.5;
+            leaveKeys.add(rowKey);
             if (log.has_punch_on_leave == 1) {
               acc.present += 0.5;
+              presentKeys.add(rowKey);
               if (
                 logShowsAttendancePunchDetails(log) &&
                 isLateDaySummary(log, rulesFor(log.username))
               ) {
                 acc.lateDays++;
+                lateDayKeys.add(rowKey);
               }
             } else {
               acc.absents += 0.5;
+              absentKeys.add(rowKey);
             }
           } else if (isUnpaidLeaveRow(log)) {
             acc.absents += 0.5;
+            absentKeys.add(rowKey);
           } else {
             acc.halfDays++;
-            halfDayKeys.add(timelineLogKey(log));
+            halfDayKeys.add(rowKey);
           }
         } else if (isUnpaidLeaveRow(log)) {
           acc.absents += 1;
+          absentKeys.add(rowKey);
         } else {
           acc.leaves += 1;
+          leaveKeys.add(rowKey);
         }
       }
-      if (log.type === "holiday") acc.holidays++;
+      if (log.type === "holiday") {
+        acc.holidays++;
+        holidayKeys.add(rowKey);
+      }
       // Leave rows on Sunday count under Leaves only — not Sundays (same as salary).
       const isLeaveRow =
         log.type === "leave" ||
         log.type === "paidleave" ||
         log.type === "unpaidleave";
-      if (!isLeaveRow && (log.type === "sunday" || log.isSunday)) acc.sundays++;
+      if (!isLeaveRow && (log.type === "sunday" || log.isSunday)) {
+        acc.sundays++;
+        sundayKeys.add(rowKey);
+      }
       if (log.type === "present") {
-        acc.present += presentCreditForPresentRow(log);
+        const presentCredit = presentCreditForPresentRow(log);
+        if (presentCredit > 0) {
+          acc.present += presentCredit;
+          presentKeys.add(rowKey);
+        }
         const username = log.username;
         if (!graceCounters[username]) {
           graceCounters[username] = 0;
@@ -1059,26 +1095,50 @@ const AttendancePage = () => {
         }
         if (countsHalfDayInSummaryForPresent(log, halfDayFlag ? "halfDay" : "regular")) {
           acc.halfDays++;
-          halfDayKeys.add(timelineLogKey(log));
+          halfDayKeys.add(rowKey);
         }
         if (isLateDaySummary(log, rulesFor(log.username))) {
           acc.lateDays++;
+          lateDayKeys.add(rowKey);
         }
       }
     }
 
-    return { summary: acc, halfDayKeys };
+    return {
+      summary: acc,
+      halfDayKeys,
+      presentKeys,
+      absentKeys,
+      leaveKeys,
+      sundayKeys,
+      holidayKeys,
+      lateDayKeys,
+    };
   })();
 
+  const toggleSummaryCardFilter = (kind) => {
+    setFilterStatus((prev) => (prev === kind ? "all" : kind));
+  };
+
+  const summaryCardClass = (kind) => {
+    const active = filterStatus === kind;
+    return [
+      "p-4 rounded-lg shadow-sm text-center transition-colors duration-200 cursor-pointer select-none",
+      active
+        ? "bg-white ring-2 ring-indigo-500 shadow-md"
+        : "bg-gray-50 hover:bg-gray-100",
+    ].join(" ");
+  };
+
   const filteredLogs = dateRangedTimeline.filter((log) => {
-    if (filterStatus === "late") {
-      const checkinStatus = getCheckinStatus(log.checkin_time, log.username);
-      const checkoutStatus = getCheckoutStatus(log.checkout_time, log.username);
-      return (
-        logShowsAttendancePunchDetails(log) &&
-        (checkinStatus === "late" || checkoutStatus === "late")
-      );
-    }
+    const key = timelineLogKey(log);
+    if (filterStatus === "present") return presentKeys.has(key);
+    if (filterStatus === "absent") return absentKeys.has(key);
+    if (filterStatus === "leave") return leaveKeys.has(key);
+    if (filterStatus === "sunday") return sundayKeys.has(key);
+    if (filterStatus === "holiday") return holidayKeys.has(key);
+    if (filterStatus === "halfDay") return halfDayKeys.has(key);
+    if (filterStatus === "late") return lateDayKeys.has(key);
     if (filterStatus === "onTime") {
       const checkinStatus = getCheckinStatus(log.checkin_time, log.username);
       const checkoutStatus = getCheckoutStatus(log.checkout_time, log.username);
@@ -1089,9 +1149,6 @@ const AttendancePage = () => {
         checkoutStatus !== "late" &&
         checkoutStatus !== "halfDay"
       );
-    }
-    if (filterStatus === "halfDay") {
-      return halfDayKeys.has(timelineLogKey(log));
     }
     return true;
   });
@@ -1244,7 +1301,12 @@ const AttendancePage = () => {
           ) : (
             <>
           <div className="grid grid-cols-2 md:grid-cols-7 gap-4 mb-8 text-center">
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("present")}
+              className={summaryCardClass("present")}
+              title="Filter list to present days"
+            >
               <p className="text-2xl font-bold text-green-600">
                 {formatLeaveSummaryDays(summary.present)}
               </p>
@@ -1252,12 +1314,22 @@ const AttendancePage = () => {
               <p className="text-[11px] text-gray-400 mt-0.5">
                 Full day = 1; unapproved auto check-out = 0.5
               </p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("absent")}
+              className={summaryCardClass("absent")}
+              title="Filter list to absent days"
+            >
               <p className="text-2xl font-bold text-orange-600">{summary.absents}</p>
               <p className="text-sm text-gray-500">Absent</p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("leave")}
+              className={summaryCardClass("leave")}
+              title="Filter list to leave days"
+            >
               <p className="text-2xl font-bold text-blue-600">
                 {formatLeaveSummaryDays(summary.leaves)}
               </p>
@@ -1265,31 +1337,51 @@ const AttendancePage = () => {
               <p className="text-[11px] text-gray-400 mt-0.5">
                 Full day = 1, paid half-day = 0.5
               </p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("sunday")}
+              className={summaryCardClass("sunday")}
+              title="Filter list to Sundays"
+            >
               <p className="text-2xl font-bold text-purple-600">
                 {summary.sundays}
               </p>
               <p className="text-sm text-gray-500">Sundays</p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("holiday")}
+              className={summaryCardClass("holiday")}
+              title="Filter list to holidays"
+            >
               <p className="text-2xl font-bold text-indigo-600">
                 {summary.holidays}
               </p>
               <p className="text-sm text-gray-500">Holidays</p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("halfDay")}
+              className={summaryCardClass("halfDay")}
+              title="Filter list to half-days"
+            >
               <p className="text-2xl font-bold text-yellow-500">
                 {summary.halfDays}
               </p>
               <p className="text-sm text-gray-500">Half-Days</p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg shadow-sm">
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSummaryCardFilter("late")}
+              className={summaryCardClass("late")}
+              title="Filter list to late days"
+            >
               <p className="text-2xl font-bold text-red-600">
                 {summary.lateDays}
               </p>
               <p className="text-sm text-gray-500">Late Days</p>
-            </div>
+            </button>
           </div>
 
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
@@ -1361,7 +1453,8 @@ const AttendancePage = () => {
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
               <button
-                onClick={() => setFilterStatus("late")}
+                type="button"
+                onClick={() => toggleSummaryCardFilter("late")}
                 className={`px-4 py-2 rounded-md font-medium text-sm transition-colors duration-200 ${filterStatus === "late"
                   ? "bg-red-500 text-white shadow-md"
                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
@@ -1370,7 +1463,8 @@ const AttendancePage = () => {
                 Show Late
               </button>
               <button
-                onClick={() => setFilterStatus("halfDay")}
+                type="button"
+                onClick={() => toggleSummaryCardFilter("halfDay")}
                 className={`px-4 py-2 rounded-md font-medium text-sm transition-colors duration-200 ${filterStatus === "halfDay"
                   ? "bg-yellow-400 text-white shadow-md"
                   : "bg-gray-200 text-gray-700 hover:bg-gray-300"
