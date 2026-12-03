@@ -1,10 +1,11 @@
 "use client";
 
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
-
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+
+const PAGE_SIZE = 50;
 
 export default function EmployeeLeadsTable() {
   const [leads, setLeads] = useState([]);
@@ -16,6 +17,8 @@ export default function EmployeeLeadsTable() {
   const [filterCampaign, setFilterCampaign] = useState("all");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [page, setPage] = useState(1);
+
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -23,6 +26,11 @@ export default function EmployeeLeadsTable() {
     const campaign = searchParams.get("campaign");
     fetchLeads(campaign);
   }, [searchParams]);
+
+  // Reset to page 1 on any filter change
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, filterStage, filterCampaign, filterCreatedBy, startDate, endDate]);
 
   const fetchLeads = async (campaign) => {
     try {
@@ -32,7 +40,6 @@ export default function EmployeeLeadsTable() {
         : "/api/employee-leads";
       const response = await fetch(url);
       const result = await response.json();
-      // console.log("fetch result from meta :", result);
 
       if (result.success) {
         setLeads(result.data);
@@ -47,8 +54,6 @@ export default function EmployeeLeadsTable() {
     }
   };
 
-  console.log("Leads data:", leads);
-
   const getStageColor = (stage) => {
     const colors = {
       "Customer Created": "bg-blue-100 text-blue-800",
@@ -59,94 +64,84 @@ export default function EmployeeLeadsTable() {
     return colors[stage] || "bg-gray-100 text-gray-800";
   };
 
-  // Get unique values for filters
-  const uniqueCampaigns = [
-    ...new Set(leads.map((lead) => lead.lead_campaign).filter(Boolean)),
-  ];
-  const uniqueCreators = [
-    ...new Set(leads.map((lead) => lead.created_by).filter(Boolean)),
-  ];
+  // Unique filter options — computed once per leads load
+  const uniqueCampaigns = useMemo(
+    () => [...new Set(leads.map((l) => l.lead_campaign).filter(Boolean))],
+    [leads],
+  );
+  const uniqueCreators = useMemo(
+    () => [...new Set(leads.map((l) => l.created_by).filter(Boolean))],
+    [leads],
+  );
 
-  const filteredLeads = leads.filter((lead) => {
-    const matchesSearch =
-      lead.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.company?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.phone?.includes(searchTerm);
+  // All filtered rows (no slicing — needed for KPIs)
+  const filteredLeads = useMemo(() => {
+    const term = searchTerm.toLowerCase();
+    return leads.filter((lead) => {
+      if (term) {
+        const hit =
+          lead.first_name?.toLowerCase().includes(term) ||
+          lead.last_name?.toLowerCase().includes(term) ||
+          lead.company?.toLowerCase().includes(term) ||
+          lead.email?.toLowerCase().includes(term) ||
+          lead.phone?.includes(searchTerm);
+        if (!hit) return false;
+      }
 
-    let matchesStage = false;
-    if (filterStage === "all") {
-      matchesStage = true;
-    } else if (filterStage === "Quotation Created") {
-      matchesStage =
-        lead.current_stage === "Quotation Created" ||
-        lead.current_stage === "Order Created" ||
-        lead.current_stage === "Order Processed";
-    } else if (filterStage === "Order Created") {
-      matchesStage =
-        lead.current_stage === "Order Created" ||
-        lead.current_stage === "Order Processed";
-    } else {
-      matchesStage = lead.current_stage === filterStage;
-    }
-
-    const matchesCampaign =
-      filterCampaign === "all" || lead.lead_campaign === filterCampaign;
-    const matchesCreatedBy =
-      filterCreatedBy === "all" || lead.created_by === filterCreatedBy;
-
-    let matchesDate = true;
-    if (startDate || endDate) {
-      const leadDate = lead.date_created ? new Date(lead.date_created) : null;
-      if (!leadDate) {
-        matchesDate = false;
-      } else {
-        const startDateObj = startDate ? new Date(startDate) : null;
-        const endDateObj = endDate
-          ? new Date(new Date(endDate).getTime() + 24 * 60 * 60 * 1000)
-          : null; // endDate inclusive
-
-        if (startDateObj && leadDate < startDateObj) {
-          matchesDate = false;
-        }
-        if (endDateObj && leadDate >= endDateObj) {
-          matchesDate = false;
+      if (filterStage !== "all") {
+        if (filterStage === "Quotation Created") {
+          if (!["Quotation Created", "Order Created", "Order Processed"].includes(lead.current_stage)) return false;
+        } else if (filterStage === "Order Created") {
+          if (!["Order Created", "Order Processed"].includes(lead.current_stage)) return false;
+        } else {
+          if (lead.current_stage !== filterStage) return false;
         }
       }
-    }
 
-    return (
-      matchesSearch &&
-      matchesStage &&
-      matchesCampaign &&
-      matchesCreatedBy &&
-      matchesDate
-    );
-  });
+      if (filterCampaign !== "all" && lead.lead_campaign !== filterCampaign) return false;
+      if (filterCreatedBy !== "all" && lead.created_by !== filterCreatedBy) return false;
 
-  // Calculate KPIs based on filtered leads (respecting date range & other filters)
-  const uniqueCustomers = [
-    ...new Set(filteredLeads.map((lead) => lead.customer_id)),
-  ];
-  const totalLeads = uniqueCustomers.length;
-  const quotationsCreated = filteredLeads.filter(
-    (lead) => lead.quote_number,
-  ).length;
-  const ordersCreated = filteredLeads.filter(
-    (lead) => lead.order_id && lead.account_status === 1,
-  ).length;
-  const ordersProcessed = filteredLeads.filter(
-    (lead) =>
-      lead.order_id && lead.account_status === 1 && lead.dispatch_status === 1,
-  ).length;
-  const conversionRatio =
-    totalLeads > 0 ? (ordersCreated / totalLeads) * 100 : 0;
+      if (startDate || endDate) {
+        const leadDate = lead.date_created ? new Date(lead.date_created) : null;
+        if (!leadDate) return false;
+        if (startDate && leadDate < new Date(startDate)) return false;
+        if (endDate && leadDate >= new Date(new Date(endDate).getTime() + 86400000)) return false;
+      }
+
+      return true;
+    });
+  }, [leads, searchTerm, filterStage, filterCampaign, filterCreatedBy, startDate, endDate]);
+
+  // KPIs over all filtered rows
+  const totalLeads = useMemo(
+    () => new Set(filteredLeads.map((l) => l.customer_id)).size,
+    [filteredLeads],
+  );
+  const quotationsCreated = useMemo(
+    () => filteredLeads.filter((l) => l.quote_number).length,
+    [filteredLeads],
+  );
+  const ordersCreated = useMemo(
+    () => filteredLeads.filter((l) => l.order_id && l.account_status === 1).length,
+    [filteredLeads],
+  );
+  const ordersProcessed = useMemo(
+    () => filteredLeads.filter((l) => l.order_id && l.account_status === 1 && l.dispatch_status === 1).length,
+    [filteredLeads],
+  );
+  const conversionRatio = totalLeads > 0 ? (ordersCreated / totalLeads) * 100 : 0;
+
+  // Only the current page's rows go to the DOM
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / PAGE_SIZE));
+  const pagedLeads = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredLeads.slice(start, start + PAGE_SIZE);
+  }, [filteredLeads, page]);
 
   if (loading) {
     return (
       <div className="flex justify-center items-center py-12">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500" />
       </div>
     );
   }
@@ -215,8 +210,16 @@ export default function EmployeeLeadsTable() {
           </select>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
-          <TypeableDateFilterInput value={startDate} onChange={setStartDate} className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"/>
-          <TypeableDateFilterInput value={endDate} onChange={setEndDate} className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"/>
+          <TypeableDateFilterInput
+            value={startDate}
+            onChange={setStartDate}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
+          <TypeableDateFilterInput
+            value={endDate}
+            onChange={setEndDate}
+            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          />
         </div>
       </div>
 
@@ -234,9 +237,7 @@ export default function EmployeeLeadsTable() {
           onClick={() => setFilterStage("Quotation Created")}
         >
           <p className="text-sm text-gray-600">Quotations Created</p>
-          <p className="text-2xl font-bold text-yellow-700">
-            {quotationsCreated}
-          </p>
+          <p className="text-2xl font-bold text-yellow-700">{quotationsCreated}</p>
         </button>
         <button
           className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-left"
@@ -257,31 +258,34 @@ export default function EmployeeLeadsTable() {
         </button>
       </div>
 
-      {/* Results count */}
-      <div className="text-sm text-gray-600 mb-2">
-        Showing {filteredLeads.length} of {leads.length} leads
+      {/* Results count + top pagination */}
+      <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+        <span>
+          Showing {filteredLeads.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
+          {Math.min(page * PAGE_SIZE, filteredLeads.length)} of {filteredLeads.length} leads
+        </span>
+        {totalPages > 1 && (
+          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+        )}
       </div>
 
       {/* Table: mobile cards + desktop table */}
       <div className="space-y-4">
-        {/* Mobile / small screens: card layout */}
+        {/* Mobile cards */}
         <div className="md:hidden space-y-3">
-          {filteredLeads.length === 0 ? (
+          {pagedLeads.length === 0 ? (
             <div className="px-4 py-8 text-center text-gray-500 bg-white rounded-lg border">
               No leads found
             </div>
           ) : (
-            filteredLeads.map((lead) => {
+            pagedLeads.map((lead) => {
               const isOrderProcessed = lead.order_processed === 1;
-
               return (
                 <div
                   key={`${lead.customer_id}-${lead.quote_number || "no-quote"}`}
                   className="bg-white border rounded-lg p-4 shadow-sm cursor-pointer"
                   onClick={() =>
-                    router.push(
-                      `/admin-dashboard/view-customer/${lead.customer_id}`,
-                    )
+                    router.push(`/admin-dashboard/view-customer/${lead.customer_id}`)
                   }
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -289,56 +293,36 @@ export default function EmployeeLeadsTable() {
                       <div className="font-semibold text-gray-900">
                         {lead.first_name} {lead.last_name}
                       </div>
-                      <div className="text-xs text-gray-500 break-all">
-                        {lead.email}
-                      </div>
+                      <div className="text-xs text-gray-500 break-all">{lead.email}</div>
                     </div>
-                    <span
-                      className={`px-2 py-1 rounded-full text-[10px] font-semibold ${getStageColor(
-                        lead.current_stage,
-                      )}`}
-                    >
+                    <span className={`px-2 py-1 rounded-full text-[10px] font-semibold ${getStageColor(lead.current_stage)}`}>
                       {lead.current_stage}
                     </span>
                   </div>
-
                   <div className="mt-2 text-xs text-gray-700 space-y-1">
                     <div className="flex justify-between">
                       <span className="font-medium">Company:</span>
-                      <span className="ml-2 text-right">
-                        {lead.company || "-"}
-                      </span>
+                      <span className="ml-2 text-right">{lead.company || "-"}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-medium">Phone:</span>
-                      <span className="ml-2 text-right">
-                        {lead.phone || "-"}
-                      </span>
+                      <span className="ml-2 text-right">{lead.phone || "-"}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-medium">Campaign:</span>
-                      <span className="ml-2 text-right">
-                        {lead.lead_campaign || "-"}
-                      </span>
+                      <span className="ml-2 text-right">{lead.lead_campaign || "-"}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-medium">Created By:</span>
-                      <span className="ml-2 text-right">
-                        {lead.created_by || "-"}
-                      </span>
+                      <span className="ml-2 text-right">{lead.created_by || "-"}</span>
                     </div>
                   </div>
-
                   <div className="mt-3 border-t pt-2 text-xs text-gray-700 space-y-1">
                     <div className="flex justify-between">
                       <span className="font-medium">Quotation:</span>
                       <span className="ml-2 text-right">
                         {lead.quote_number
-                          ? `${lead.quote_number} (${
-                              lead.quote_date
-                                ? formatCrmDateOnly(lead.quote_date)
-                                : "-"
-                            })`
+                          ? `${lead.quote_number} (${lead.quote_date ? formatCrmDateOnly(lead.quote_date) : "-"})`
                           : "-"}
                       </span>
                     </div>
@@ -346,11 +330,7 @@ export default function EmployeeLeadsTable() {
                       <span className="font-medium">Order:</span>
                       <span className="ml-2 text-right">
                         {lead.order_id
-                          ? `${lead.invoice_number || lead.order_id} (${
-                              lead.invoice_date
-                                ? formatCrmDateOnly(lead.invoice_date,)
-                                : "-"
-                            })`
+                          ? `${lead.invoice_number || lead.order_id} (${lead.invoice_date ? formatCrmDateOnly(lead.invoice_date) : "-"})`
                           : "-"}
                       </span>
                     </div>
@@ -358,22 +338,16 @@ export default function EmployeeLeadsTable() {
                       <span className="font-medium">Processed:</span>
                       <span className="ml-2">
                         {isOrderProcessed ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-green-100 text-green-800">
-                            ✓ Yes
-                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-green-100 text-green-800">✓ Yes</span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600">
-                            ✗ No
-                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600">✗ No</span>
                         )}
                       </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-medium">Date Created:</span>
                       <span className="ml-2 text-right">
-                        {lead.date_created
-                          ? formatCrmDateOnly(lead.date_created)
-                          : "-"}
+                        {lead.date_created ? formatCrmDateOnly(lead.date_created) : "-"}
                       </span>
                     </div>
                   </div>
@@ -383,76 +357,46 @@ export default function EmployeeLeadsTable() {
           )}
         </div>
 
-        {/* Desktop / larger screens: table layout */}
+        {/* Desktop table */}
         <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full bg-white border border-gray-200 rounded-lg">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Customer Name
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Company
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Contact
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Campaign
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Current Stage
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Quotation
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Order
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Order Processed
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Created By
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Date Created
-                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Company</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Contact</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Campaign</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Current Stage</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quotation</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order Processed</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created By</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date Created</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredLeads.length === 0 ? (
+              {pagedLeads.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan="10"
-                    className="px-4 py-8 text-center text-gray-500"
-                  >
+                  <td colSpan="10" className="px-4 py-8 text-center text-gray-500">
                     No leads found
                   </td>
                 </tr>
               ) : (
-                filteredLeads.map((lead) => {
+                pagedLeads.map((lead) => {
                   const isOrderProcessed = lead.order_processed === 1;
-
                   return (
                     <tr
-                      key={`${lead.customer_id}-${
-                        lead.quote_number || "no-quote"
-                      }`}
+                      key={`${lead.customer_id}-${lead.quote_number || "no-quote"}`}
                       className="hover:bg-gray-50 cursor-pointer"
                       onClick={() =>
-                        router.push(
-                          `/admin-dashboard/view-customer/${lead.customer_id}`,
-                        )
+                        router.push(`/admin-dashboard/view-customer/${lead.customer_id}`)
                       }
                     >
                       <td className="px-4 py-3 text-sm max-w-xs">
                         <div className="font-medium text-gray-900 wrap-break-words">
                           {lead.first_name} {lead.last_name}
                         </div>
-                        <div className="text-gray-500 text-xs break-all">
-                          {lead.email}
-                        </div>
+                        <div className="text-gray-500 text-xs break-all">{lead.email}</div>
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900 max-w-xs wrap-break-words">
                         {lead.company || "-"}
@@ -464,24 +408,16 @@ export default function EmployeeLeadsTable() {
                         {lead.lead_campaign || "-"}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-semibold ${getStageColor(
-                            lead.current_stage,
-                          )}`}
-                        >
+                        <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getStageColor(lead.current_stage)}`}>
                           {lead.current_stage}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm">
                         {lead.quote_number ? (
                           <div>
-                            <div className="font-medium text-gray-900">
-                              {lead.quote_number}
-                            </div>
+                            <div className="font-medium text-gray-900">{lead.quote_number}</div>
                             <div className="text-gray-500 text-xs">
-                              {lead.quote_date
-                                ? formatCrmDateOnly(lead.quote_date)
-                                : "-"}
+                              {lead.quote_date ? formatCrmDateOnly(lead.quote_date) : "-"}
                             </div>
                             <div className="text-gray-600 text-xs">
                               ₹{lead.quotation_amount?.toLocaleString() || "0"}
@@ -498,9 +434,7 @@ export default function EmployeeLeadsTable() {
                               {lead.invoice_number || lead.order_id}
                             </div>
                             <div className="text-gray-500 text-xs">
-                              {lead.invoice_date
-                                ? formatCrmDateOnly(lead.invoice_date,)
-                                : "-"}
+                              {lead.invoice_date ? formatCrmDateOnly(lead.invoice_date) : "-"}
                             </div>
                             <div className="text-gray-600 text-xs">
                               ₹{lead.order_amount?.toLocaleString() || "0"}
@@ -525,9 +459,7 @@ export default function EmployeeLeadsTable() {
                         {lead.created_by || "-"}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-500">
-                        {lead.date_created
-                          ? formatCrmDateOnly(lead.date_created)
-                          : "-"}
+                        {lead.date_created ? formatCrmDateOnly(lead.date_created) : "-"}
                       </td>
                     </tr>
                   );
@@ -537,6 +469,68 @@ export default function EmployeeLeadsTable() {
           </table>
         </div>
       </div>
+
+      {/* Bottom pagination */}
+      {totalPages > 1 && (
+        <div className="flex justify-center pt-2">
+          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pagination component
+// ---------------------------------------------------------------------------
+function Pagination({ page, totalPages, onPageChange }) {
+  const delta = 2;
+  const pages = [];
+
+  pages.push(1);
+
+  const rangeStart = Math.max(2, page - delta);
+  const rangeEnd = Math.min(totalPages - 1, page + delta);
+
+  if (rangeStart > 2) pages.push("...");
+  for (let i = rangeStart; i <= rangeEnd; i++) pages.push(i);
+  if (rangeEnd < totalPages - 1) pages.push("...");
+
+  if (totalPages > 1) pages.push(totalPages);
+
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        onClick={() => onPageChange(page - 1)}
+        disabled={page === 1}
+        className="px-2 py-1 text-sm rounded border border-gray-300 disabled:opacity-40 hover:bg-gray-100"
+      >
+        ‹
+      </button>
+      {pages.map((p, i) =>
+        p === "..." ? (
+          <span key={`ellipsis-${i}`} className="px-2 py-1 text-sm text-gray-400">…</span>
+        ) : (
+          <button
+            key={p}
+            onClick={() => onPageChange(p)}
+            className={`px-2.5 py-1 text-sm rounded border ${
+              p === page
+                ? "bg-blue-600 text-white border-blue-600"
+                : "border-gray-300 hover:bg-gray-100"
+            }`}
+          >
+            {p}
+          </button>
+        ),
+      )}
+      <button
+        onClick={() => onPageChange(page + 1)}
+        disabled={page === totalPages}
+        className="px-2 py-1 text-sm rounded border border-gray-300 disabled:opacity-40 hover:bg-gray-100"
+      >
+        ›
+      </button>
     </div>
   );
 }
