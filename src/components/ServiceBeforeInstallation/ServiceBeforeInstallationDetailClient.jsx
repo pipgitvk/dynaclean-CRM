@@ -55,8 +55,9 @@ import { activeWarrantyBucketRecordCount } from "@/lib/activeWarrantyKpiSql";
 import {
   defaultSbiSelectFilters,
   normalizeAmcBucket,
-  normalizeOpenCompletionsBucket, 
+  normalizeOpenCompletionsBucket,
   normalizeOpenInstallationBucket,
+  normalizeTotalRegisteredFilters,
   normalizeWarrantyBucket,
 } from "@/lib/serviceBeforeInstallationFilters";
 import ServiceBeforeInstallationFilters from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationFilters";
@@ -4012,6 +4013,7 @@ export default function ServiceBeforeInstallationDetailClient({
                 activeBucket={appliedFilters.openCompletionsBucket || "total_registered"}
                 onSelect={handleOpenCompletionsBucketSelect}
                 onRegisterComplaint={(serial) => handleWarrantyRowAction("complaint", serial)}
+                dashboardBase={dashboardBase}
               />
             ) : segment === "open-installation" ? (
               <div className="flex w-full min-w-0 flex-row items-stretch gap-3">
@@ -4234,6 +4236,10 @@ export default function ServiceBeforeInstallationDetailClient({
                 ...draftFilters,
                 amcBucket: keptBucket,
               });
+            } else if (segment === "total-registered") {
+              const next = normalizeTotalRegisteredFilters(draftFilters);
+              setDraftFilters(next);
+              setAppliedFilters(next);
             } else {
               setAppliedFilters(draftFilters);
             }

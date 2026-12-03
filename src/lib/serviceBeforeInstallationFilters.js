@@ -4,6 +4,8 @@ export const SBI_RANGE_SELECT = { id: "select", label: "Select" };
 
 export const EMPTY_SBI_FILTERS = {
   search: "",
+  /** total-registered: exact customers.customer_id (numeric) */
+  customerId: "",
   model: "",
   state: "",
   serial: "",
@@ -87,8 +89,12 @@ export function defaultSbiMonthFilters() {
 
 export function parseSbiFilters(input) {
   const src = input || {};
+  const customerIdRaw = String(src.customerId ?? src.customer_id ?? "").trim();
+  const customerId = /^\d+$/.test(customerIdRaw) ? customerIdRaw : "";
+
   return {
     search: String(src.search ?? src.q ?? "").trim(),
+    customerId,
     model: String(src.model ?? "").trim(),
     state: String(src.state ?? "").trim(),
     serial: String(src.serial ?? "").trim(),
@@ -131,6 +137,7 @@ export function parseSbiFiltersFromSearchParams(searchParams) {
   return parseSbiFilters({
     search: searchParams.get("search"),
     q: searchParams.get("q"),
+    customerId: searchParams.get("customerId") ?? searchParams.get("customer_id"),
     model: searchParams.get("model"),
     state: searchParams.get("state"),
     serial: searchParams.get("serial"),
@@ -284,4 +291,32 @@ export function sbiFiltersToQueryString(filters) {
   }
   const s = p.toString();
   return s ? `?${s}` : "";
+}
+
+/** Active Customer ID filter for total-registered list (field or numeric search). */
+export function effectiveTotalRegisteredCustomerId(filters) {
+  const f = parseSbiFilters(filters);
+  if (f.customerId) return f.customerId;
+  const search = String(filters?.search ?? "").trim();
+  if (/^\d+$/.test(search)) return search;
+  return "";
+}
+
+/** Total Registered: numeric search belongs in Customer ID (exact match only). */
+export function normalizeTotalRegisteredFilters(draft) {
+  if (!draft) return draft;
+  const f = parseSbiFilters(draft);
+  const search = String(draft.search ?? "").trim();
+  if (f.customerId) {
+    const searchIsOnlyCustomerId = /^\d+$/.test(search) && search === f.customerId;
+    return {
+      ...draft,
+      customerId: f.customerId,
+      search: searchIsOnlyCustomerId ? "" : search,
+    };
+  }
+  if (/^\d+$/.test(search)) {
+    return { ...draft, customerId: search, search: "" };
+  }
+  return draft;
 }

@@ -27,6 +27,110 @@ function exactCustomerIdFromSearch(raw) {
   return /^\d+$/.test(s) ? s : "";
 }
 
+function inPlaceholders(n) {
+  return Array(n).fill("?").join(", ");
+}
+
+/** Cheap PK lookup + that customer's order serials/invoices — never a per-row dispatch scan. */
+export async function resolveCustomerIdWpMatchKeys(conn, customerId) {
+  const id = exactCustomerIdFromSearch(customerId);
+  if (!id) return { phones: [], emails: [], serials: [], invoices: [] };
+
+  const [[custRows], [quoteRows]] = await Promise.all([
+    conn.execute(
+      `SELECT TRIM(c.phone) AS phone, TRIM(c.email) AS email
+       FROM customers c WHERE c.customer_id = ? LIMIT 1`,
+      [id],
+    ),
+    conn.execute(
+      `SELECT quote_number FROM neworder WHERE CAST(customer_id AS CHAR) = ?
+       UNION
+       SELECT quote_number FROM quotations_records WHERE CAST(customer_id AS CHAR) = ?
+       LIMIT 500`,
+      [id, id],
+    ),
+  ]);
+
+  const cust = custRows?.[0];
+  const phones = String(cust?.phone || "").trim() ? [String(cust.phone).trim()] : [];
+  const emails = String(cust?.email || "").trim() ? [String(cust.email).trim()] : [];
+  const quotes = [
+    ...new Set(
+      (quoteRows || [])
+        .map((r) => String(r.quote_number || "").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  let serials = [];
+  let invoices = [];
+  if (quotes.length) {
+    const ph = inPlaceholders(quotes.length);
+    const [[dispRows], [invRows]] = await Promise.all([
+      conn.execute(
+        `SELECT serial_no FROM dispatch WHERE quote_number IN (${ph}) LIMIT 2000`,
+        quotes,
+      ),
+      conn.execute(
+        `SELECT invoice_number FROM neworder
+         WHERE quote_number IN (${ph}) OR CAST(customer_id AS CHAR) = ?
+         LIMIT 2000`,
+        [...quotes, id],
+      ),
+    ]);
+    serials = [
+      ...new Set((dispRows || []).map((r) => String(r.serial_no || "").trim()).filter(Boolean)),
+    ];
+    invoices = [
+      ...new Set((invRows || []).map((r) => String(r.invoice_number || "").trim()).filter(Boolean)),
+    ];
+  }
+
+  return { phones, emails, serials, invoices };
+}
+
+function wpCustomerIdKeysFilterSql(keys) {
+  const parts = [];
+  const params = [];
+  if (keys.phones?.length) {
+    parts.push(`wp.contact IN (${inPlaceholders(keys.phones.length)})`);
+    params.push(...keys.phones);
+  }
+  if (keys.emails?.length) {
+    parts.push(`wp.email IN (${inPlaceholders(keys.emails.length)})`);
+    params.push(...keys.emails);
+  }
+  if (keys.serials?.length) {
+    parts.push(`wp.serial_number IN (${inPlaceholders(keys.serials.length)})`);
+    params.push(...keys.serials);
+  }
+  if (keys.invoices?.length) {
+    parts.push(`wp.invoice_number IN (${inPlaceholders(keys.invoices.length)})`);
+    params.push(...keys.invoices);
+  }
+  if (!parts.length) return { sql: " AND 0=1", params: [] };
+  return { sql: ` AND (${parts.join(" OR ")})`, params };
+}
+
+/** Fast fallback: customers PK only (no dispatch/neworder scan). Skip empty phone/email. */
+function wpCustomerIdFastFilterSql(customerId) {
+  const id = exactCustomerIdFromSearch(customerId);
+  if (!id) return { sql: "", params: [] };
+  return {
+    sql: ` AND (
+      (
+        TRIM(COALESCE((SELECT TRIM(c.phone) FROM customers c WHERE c.customer_id = ? LIMIT 1), '')) <> ''
+        AND wp.contact = (SELECT TRIM(c.phone) FROM customers c WHERE c.customer_id = ? LIMIT 1)
+      )
+      OR (
+        TRIM(COALESCE((SELECT TRIM(c.email) FROM customers c WHERE c.customer_id = ? LIMIT 1), '')) <> ''
+        AND wp.email = (SELECT TRIM(c.email) FROM customers c WHERE c.customer_id = ? LIMIT 1)
+      )
+    )`,
+    params: [id, id, id, id],
+  };
+}
+
 function customerIdScalarMatchSql(contactExpr, emailExpr, companyExpr) {
   const parts = [];
   if (contactExpr) {
@@ -56,15 +160,21 @@ export function buildWpFilterSql(
     dateExpr = "COALESCE(wp.installation_date, wp.invoice_date)",
     omitTeamFilters = false,
     omitRegisteredInstallation = false,
+    totalRegisteredList = false,
+    customerIdMatchKeys = null,
   } = {},
 ) {
   const f = parseSbiFilters(filters);
   let sql = "";
   const params = [];
 
-  if (f.search) {
+  const searchIsCustomerIdOnly =
+    totalRegisteredList && f.search && exactCustomerIdFromSearch(f.search);
+  const effectiveCustomerId = f.customerId || (searchIsCustomerIdOnly ? f.search : "");
+
+  if (f.search && !searchIsCustomerIdOnly) {
     const term = `%${f.search}%`;
-    const customerId = exactCustomerIdFromSearch(f.search);
+    const customerId = totalRegisteredList ? "" : exactCustomerIdFromSearch(f.search);
     const customerMatch = customerId
       ? customerIdScalarMatchSql("wp.contact", "wp.email", "wp.customer_name")
       : { sql: "", paramCount: 0 };
@@ -91,6 +201,15 @@ export function buildWpFilterSql(
   if (f.serial) {
     sql += ` AND wp.serial_number LIKE ?`;
     params.push(`%${f.serial}%`);
+  }
+  if (customerIdMatchKeys) {
+    const customerFilter = wpCustomerIdKeysFilterSql(customerIdMatchKeys);
+    sql += customerFilter.sql;
+    params.push(...customerFilter.params);
+  } else if (effectiveCustomerId) {
+    const customerFilter = wpCustomerIdFastFilterSql(effectiveCustomerId);
+    sql += customerFilter.sql;
+    params.push(...customerFilter.params);
   }
   if (f.from) {
     sql += ` AND DATE(${dateExpr}) >= ?`;

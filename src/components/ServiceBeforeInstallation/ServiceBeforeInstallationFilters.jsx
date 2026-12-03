@@ -426,9 +426,18 @@ export default function ServiceBeforeInstallationFilters({
     onChange?.({ ...draft, [key]: val });
   };
 
-  const row1Field = "col-span-full sm:col-span-2 xl:col-span-6";
+  const row1Field =
+    segment === "total-registered"
+      ? "col-span-full sm:col-span-2 xl:col-span-4"
+      : "col-span-full sm:col-span-2 xl:col-span-6";
+  const row1CustomerId = "col-span-full sm:col-span-1 xl:col-span-2";
   const row1Date = "col-span-full sm:col-span-1 xl:col-span-3";
   const row2Field = "xl:col-span-3";
+
+  const searchPlaceholder =
+    segment === "total-registered"
+      ? "Search serial, model, invoice, company, contact, order, engineer…"
+      : SEARCH_PLACEHOLDER[kind] || SEARCH_PLACEHOLDER.warranty;
 
   return (
     <div
@@ -447,10 +456,20 @@ export default function ServiceBeforeInstallationFilters({
             onKeyDown={(e) => {
               if (e.key === "Enter") onApply?.();
             }}
-            placeholder={SEARCH_PLACEHOLDER[kind] || SEARCH_PLACEHOLDER.warranty}
+            placeholder={searchPlaceholder}
             className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
           />
         </label>
+
+        {segment === "total-registered" ? (
+          <FilterInput
+            label="Customer ID"
+            placeholder="Customer ID…"
+            value={draft.customerId}
+            onChange={setField("customerId")}
+            className={row1CustomerId}
+          />
+        ) : null}
 
         <label className={`block min-w-0 ${row1Date}`}>
           <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">

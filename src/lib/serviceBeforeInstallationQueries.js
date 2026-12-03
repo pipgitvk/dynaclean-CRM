@@ -32,6 +32,7 @@ import {
 } from "@/lib/upcomingInstallationOrderEligibility";
 import { isServiceBeforeInstallationSegment } from "@/lib/serviceBeforeInstallationHub";
 import {
+  effectiveTotalRegisteredCustomerId,
   forceOpenInstallationProductsOnly,
   normalizeOpenCompletionsBucket,
   parseSbiFilters,
@@ -42,6 +43,7 @@ import {
   buildServiceRecordFilterSql,
   buildUpcomingInstallationListFilterSql,
   buildWpFilterSql,
+  resolveCustomerIdWpMatchKeys,
 } from "@/lib/serviceBeforeInstallationFilterSql";
 import {
   enrichTotalRegisteredRows,
@@ -2218,10 +2220,25 @@ export async function fetchServiceBeforeInstallationSegmentPage(segment, options
   }
   else if (segment === "due-warranty-expiry") filterSql = DUE_WARRANTY_EXPIRY_SQL;
 
-  const wpFilter = buildWpFilterSql(filters);
+  let customerIdMatchKeys = null;
+  if (segment === "total-registered") {
+    const customerId = effectiveTotalRegisteredCustomerId(filters);
+    if (customerId) {
+      customerIdMatchKeys = await resolveCustomerIdWpMatchKeys(conn, customerId);
+    }
+  }
+  const wpListOpts =
+    segment === "total-registered"
+      ? { totalRegisteredList: true, customerIdMatchKeys }
+      : undefined;
+  const wpFilter = buildWpFilterSql(filters, wpListOpts);
   const breakdownWpFilter =
     segment === "total-registered"
-      ? buildWpFilterSql(filters, { omitRegisteredInstallation: true })
+      ? buildWpFilterSql(filters, {
+          omitRegisteredInstallation: true,
+          totalRegisteredList: true,
+          customerIdMatchKeys,
+        })
       : wpFilter;
   const where = `WHERE ${filterSql} ${wpFilter.sql}`;
   const breakdownWhere = `WHERE ${filterSql} ${breakdownWpFilter.sql}`;
@@ -2313,7 +2330,17 @@ export async function countWarrantyProductsSegment(conn, segment, filters = {}) 
   } else if (segment === "due-warranty-expiry") filterSql = DUE_WARRANTY_EXPIRY_SQL;
   else if (segment !== "total-registered") return 0;
 
-  const wpFilter = buildWpFilterSql(filters);
+  let customerIdMatchKeys = null;
+  if (segment === "total-registered") {
+    const customerId = effectiveTotalRegisteredCustomerId(filters);
+    if (customerId) {
+      customerIdMatchKeys = await resolveCustomerIdWpMatchKeys(conn, customerId);
+    }
+  }
+  const wpFilter = buildWpFilterSql(filters, {
+    totalRegisteredList: segment === "total-registered",
+    customerIdMatchKeys,
+  });
   const where = `WHERE ${filterSql} ${wpFilter.sql}`;
   const [[row]] = await conn.execute(wpTotalRegisteredAggregateSql(where), [...wpFilter.params]);
   return parseTotalRegisteredAggregateRow(row).total;
