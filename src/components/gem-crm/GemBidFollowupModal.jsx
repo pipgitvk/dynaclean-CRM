@@ -194,6 +194,8 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
                 bidId={bidId}
                 embedded
                 hideActionButtons
+                showHistoryWhenEmbedded
+                bidFinancialRow={row}
                 scheduledNextFollowup={row.next_followup_date}
                 initialBidSubmitStatus={row.bid_submit_status}
                 initialFinancialBid={row}

@@ -91,6 +91,17 @@ export default function GemBidFinancialRankingModal({
                 </option>
               ))}
             </select>
+            <label className="mb-0.5 mt-3 block text-xs font-medium text-gray-600">
+              Our price (without GST) ₹
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Amount without GST"
+              value={form.our_price}
+              onChange={(e) => setForm((p) => ({ ...p, our_price: e.target.value }))}
+              className={inputCls}
+            />
           </div>
 
           <div className="space-y-3">
@@ -110,10 +121,13 @@ export default function GemBidFinancialRankingModal({
                   onChange={(e) => setTier(rank, "name", e.target.value)}
                   className={inputCls}
                 />
+                <label className="mb-0.5 block text-xs font-medium text-gray-600">
+                  Price (without GST) ₹
+                </label>
                 <input
                   type="text"
                   inputMode="decimal"
-                  placeholder="Price (₹)"
+                  placeholder="Amount without GST"
                   value={form[rank].price}
                   onChange={(e) => setTier(rank, "price", e.target.value)}
                   className={inputCls}

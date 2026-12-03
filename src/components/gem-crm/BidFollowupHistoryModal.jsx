@@ -8,6 +8,8 @@ import {
   labelBidFollowupCallStatus,
 } from "@/lib/gemBidFollowups";
 import { labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+import { financialRankingForFollowupRow } from "@/lib/gemBidFinancialRanking";
+import FinancialRankingHistoryBlock from "@/components/gem-crm/FinancialRankingHistoryBlock";
 
 function GoldenWave() {
   return (
@@ -72,6 +74,9 @@ function MetaItem({ icon: Icon, label, value, badge = false }) {
 export default function BidFollowupHistoryModal({ row, onClose }) {
   const [list, setList] = useState(() => row?.followups || []);
   const [loading, setLoading] = useState(false);
+  const [bidFinancialRow, setBidFinancialRow] = useState(
+    row?.financial_our_position != null ? row : null,
+  );
 
   const loadFollowups = useCallback(async () => {
     if (!row?.bid_id) {
@@ -88,6 +93,7 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
       const json = await res.json();
       if (res.ok && json.success) {
         setList(json.data || []);
+        if (json.bid_financial) setBidFinancialRow(json.bid_financial);
       }
     } catch {
       setList(row.followups || []);
@@ -155,6 +161,7 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
                   const callLabel = labelBidFollowupCallStatus(f.call_status);
                   const submitLabel = labelBidSubmitStatus(f.bid_submit_status);
                   const by = f.created_by || "—";
+                  const financialRanking = financialRankingForFollowupRow(f, bidFinancialRow || row);
                   return (
                     <li key={f.followup_id} className="relative flex gap-4">
                       {/* timeline icon */}
@@ -202,6 +209,7 @@ export default function BidFollowupHistoryModal({ row, onClose }) {
                             </div>
                           </div>
                         </div>
+                        <FinancialRankingHistoryBlock ranking={financialRanking} />
                       </div>
                     </li>
                   );

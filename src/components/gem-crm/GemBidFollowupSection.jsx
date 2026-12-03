@@ -32,6 +32,8 @@ import {
   validateFinancialRankingForm,
 } from "@/lib/gemBidFinancialRanking";
 import GemBidFinancialRankingModal from "@/components/gem-crm/GemBidFinancialRankingModal";
+import FinancialRankingHistoryBlock from "@/components/gem-crm/FinancialRankingHistoryBlock";
+import { financialRankingForFollowupRow } from "@/lib/gemBidFinancialRanking";
 
 const MAX_NOTE = 500;
 
@@ -57,9 +59,11 @@ function GemBidFollowupSection(
     onBidSubmitStatusSaved,
     initialBidSubmitStatus = "",
     initialFinancialBid = null,
+    bidFinancialRow = null,
     onSaved,
     embedded = false,
     hideActionButtons = false,
+    showHistoryWhenEmbedded = false,
   },
   ref,
 ) {
@@ -88,7 +92,8 @@ function GemBidFollowupSection(
   }, [initialFinancialBid, bidId]);
 
   const load = useCallback(async () => {
-    if (!bidId || embedded) return;
+    if (!bidId) return;
+    if (embedded && !showHistoryWhenEmbedded) return;
     try {
       setLoading(true);
       const res = await fetch(`/api/gem-crm/support/bids/${bidId}/followups`, {
@@ -103,15 +108,15 @@ function GemBidFollowupSection(
     } finally {
       setLoading(false);
     }
-  }, [bidId, embedded]);
+  }, [bidId, embedded, showHistoryWhenEmbedded]);
 
   useEffect(() => {
-    if (embedded) {
+    if (embedded && !showHistoryWhenEmbedded) {
       setLoading(false);
       return;
     }
     load();
-  }, [load, embedded]);
+  }, [load, embedded, showHistoryWhenEmbedded]);
 
   useEffect(() => {
     const tick = () => setFollowedDate(nowDatetimeLocal());
@@ -238,6 +243,9 @@ function GemBidFollowupSection(
       if (json.next_followup_date !== undefined) {
         onNextFollowupSaved?.(json.next_followup_date);
       }
+      if (embedded && showHistoryWhenEmbedded) {
+        await load();
+      }
       toast.success("Follow-up saved");
       onSaved?.();
     } catch (e) {
@@ -257,6 +265,9 @@ function GemBidFollowupSection(
     onSaved,
     initialBidSubmitStatus,
     financialRanking,
+    embedded,
+    showHistoryWhenEmbedded,
+    load,
   ]);
 
   useImperativeHandle(ref, () => ({ save: saveFollowup, saving }), [saveFollowup, saving]);
@@ -405,8 +416,8 @@ function GemBidFollowupSection(
         ) : null}
       </div>
 
-      {/* History (standalone only) */}
-      {!embedded ? (
+      {/* History */}
+      {!embedded || showHistoryWhenEmbedded ? (
         <div className="px-4 pb-4">
           <h3 className="mb-4 mt-2 text-base font-semibold text-gray-900">Follow-up history</h3>
           {loading ? (
@@ -427,6 +438,10 @@ function GemBidFollowupSection(
                   const callLabel = labelBidFollowupCallStatus(f.call_status);
                   const submitLabel = labelBidSubmitStatus(f.bid_submit_status);
                   const by = f.created_by || "—";
+                  const financialRanking = financialRankingForFollowupRow(
+                    f,
+                    bidFinancialRow || initialFinancialBid,
+                  );
                   return (
                     <li key={f.followup_id} className="relative flex gap-4">
                       <span className="relative z-10 flex items-center justify-center w-11 h-11 rounded-full bg-amber-400 text-white shadow-md border-4 border-white shrink-0">
@@ -488,6 +503,7 @@ function GemBidFollowupSection(
                             </p>
                           </div>
                         </div>
+                        <FinancialRankingHistoryBlock ranking={financialRanking} />
                       </div>
                     </li>
                   );

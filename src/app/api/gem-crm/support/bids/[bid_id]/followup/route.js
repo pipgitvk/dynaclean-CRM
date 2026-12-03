@@ -40,6 +40,7 @@ export async function GET(_req, { params }) {
         b.dept_email,
         b.model_id,
         b.financial_our_position,
+        b.financial_our_price,
         b.financial_l1_name,
         b.financial_l1_price,
         b.financial_l2_name,

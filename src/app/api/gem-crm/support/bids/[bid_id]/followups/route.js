@@ -42,7 +42,27 @@ export async function GET(_req, { params }) {
       [bidId],
     );
 
-    return NextResponse.json({ success: true, data: followups });
+    let bid_financial = null;
+    try {
+      const [bidRows] = await conn.execute(
+        `SELECT
+          financial_our_position,
+          financial_our_price,
+          financial_l1_name,
+          financial_l1_price,
+          financial_l2_name,
+          financial_l2_price,
+          financial_l3_name,
+          financial_l3_price
+         FROM bids WHERE bid_id = ? LIMIT 1`,
+        [bidId],
+      );
+      bid_financial = bidRows[0] || null;
+    } catch {
+      bid_financial = null;
+    }
+
+    return NextResponse.json({ success: true, data: followups, bid_financial });
   } catch (error) {
     console.error("[gem-crm/support/bids followups GET]", error);
     return NextResponse.json(
@@ -185,6 +205,7 @@ export async function POST(req, { params }) {
         const fin = JSON.parse(financialRankingJson);
         bidUpdates.push(
           "financial_our_position = ?",
+          "financial_our_price = ?",
           "financial_l1_name = ?",
           "financial_l1_price = ?",
           "financial_l2_name = ?",
@@ -194,6 +215,7 @@ export async function POST(req, { params }) {
         );
         bidParams.push(
           fin.our_position,
+          fin.our_price,
           fin.l1.name,
           fin.l1.price,
           fin.l2.name,
