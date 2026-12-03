@@ -5,7 +5,7 @@ import { loadGlobalAttendanceRulesRow } from "@/lib/ensureAttendanceRulesTable";
 import { ensureEmployeeAttendanceScheduleTable } from "@/lib/ensureEmployeeAttendanceScheduleTable";
 import {
   rowToAttendanceRulesShape,
-  mergeGlobalRulesWithEmployeeSchedule,
+  attendanceRulesForUser,
 } from "@/lib/attendanceRulesDb";
 import { computeSalaryPayDaysForUser } from "@/lib/salaryPayDaysFromAttendance";
 import { isServiceEngineerRole } from "@/lib/serviceEngineerSundayPayroll";
@@ -26,25 +26,34 @@ import {
   buildEmployeeProfileByUsername,
   buildAttendanceSheetEmployeeList,
   collectUsernamesWithAttendanceSheetActivity,
-  collectPayrollLogsForUsers,
   dedupeEmployeesForPayrollSheet,
   filterEmployeesForPayrollSheet,
 } from "@/lib/payrollActiveEmployees";
+import {
+  PAYROLL_ATTENDANCE_LOG_FROM,
+  PAYROLL_ATTENDANCE_LOG_SELECT,
+  buildMergedPayrollLogsForEmployee,
+  loadPayrollMachineByUserDate,
+} from "@/lib/payrollMergedAttendanceLogs";
 
-const ATT_SELECT = `
-      a.username, a.date, a.checkin_time, a.checkout_time,
-      a.checkin_latitude, a.checkin_longitude, a.checkin_address,
-      a.checkout_latitude, a.checkout_longitude, a.checkout_address,
-      a.break_morning_start, a.break_morning_end,
-      a.break_lunch_start, a.break_lunch_end,
-      a.break_evening_start, a.break_evening_end
-`;
+function payrollLogsForEmployee({
+  logsByUser,
+  machineByUserDate,
+  relatedUsernames,
+  from,
+  to,
+}) {
+  return buildMergedPayrollLogsForEmployee({
+    logsByUser,
+    machineByUserDate,
+    relatedUsernames,
+    from,
+    to,
+  });
+}
 
 function mapOneEmployeeSummary(emp, logs, holidays, leaves, globalRules, scheduleByUser) {
-  const rules = mergeGlobalRulesWithEmployeeSchedule(
-    globalRules,
-    scheduleByUser.get(normalizeUserKey(emp.username)) || null
-  );
+  const rules = attendanceRulesForUser(globalRules, scheduleByUser, emp.username);
   const stats = computeSalaryPayDaysForUser({
     monthStr: emp._monthStr,
     logs,
@@ -205,10 +214,16 @@ export async function GET(request) {
     const profileRows = await loadEmployeeProfilesRows(db);
     const profileByUser = buildEmployeeProfileByUsername(profileRows);
 
+    const machineByUserDate = await loadPayrollMachineByUserDate(
+      db,
+      logRange.from,
+      logRange.to,
+    );
+
     const [attendance] = await db.query(
       `
-      SELECT ${ATT_SELECT}
-      FROM attendance_logs a
+      SELECT ${PAYROLL_ATTENDANCE_LOG_SELECT}
+      ${PAYROLL_ATTENDANCE_LOG_FROM}
       WHERE a.date >= ? AND a.date <= ?
     `,
       [logRange.from, logRange.to]
@@ -250,19 +265,31 @@ export async function GET(request) {
         work_location: profile.work_location ?? null,
       };
 
-      const [userAttendance] = await db.query(
-        `
-        SELECT ${ATT_SELECT}
-        FROM attendance_logs a
-        WHERE LOWER(TRIM(a.username)) = LOWER(TRIM(?))
-          AND a.date >= ? AND a.date <= ?
-      `,
-        [emp.username, logRange.from, logRange.to]
+      const { relatedUsernamesByWinner } = dedupeEmployeesForPayrollSheet(
+        [emp],
+        profileRows,
       );
+      const related =
+        relatedUsernamesByWinner.get(emp.username) || [emp.username];
+      const relatedKeys = new Set(related.map((u) => normalizeUserKey(u)));
+      const logsByUserSingle = {};
+      for (const row of attendance || []) {
+        const uk = normalizeUserKey(row.username);
+        if (!relatedKeys.has(uk)) continue;
+        if (!logsByUserSingle[uk]) logsByUserSingle[uk] = [];
+        logsByUserSingle[uk].push(row);
+      }
+      const mergedLogs = payrollLogsForEmployee({
+        logsByUser: logsByUserSingle,
+        machineByUserDate,
+        relatedUsernames: related,
+        from: logRange.from,
+        to: meta.to,
+      });
 
       const summary = mapOneEmployeeSummary(
         emp,
-        userAttendance,
+        mergedLogs,
         holidays,
         leaves,
         globalRules,
@@ -328,11 +355,14 @@ export async function GET(request) {
     const employeeSummary = payrollEmployees
       .filter((emp) => {
       const related = relatedUsernamesByWinner.get(emp.username) || [emp.username];
-      const logs = collectPayrollLogsForUsers(logsByUser, related);
-      const rules = mergeGlobalRulesWithEmployeeSchedule(
-        globalRules,
-        scheduleByUser.get(normalizeUserKey(emp.username)) || null,
-      );
+      const logs = payrollLogsForEmployee({
+        logsByUser,
+        machineByUserDate,
+        relatedUsernames: related,
+        from: logRange.from,
+        to: meta.to,
+      });
+      const rules = attendanceRulesForUser(globalRules, scheduleByUser, emp.username);
       return attendanceSummaryIncludeUserForMonth({
         monthStr: month,
         username: emp.username,
@@ -347,7 +377,13 @@ export async function GET(request) {
       const uk = normalizeUserKey(emp.username);
       const profile = profileByUser.get(uk) || {};
       const related = relatedUsernamesByWinner.get(emp.username) || [emp.username];
-      const logs = collectPayrollLogsForUsers(logsByUser, related);
+      const logs = payrollLogsForEmployee({
+        logsByUser,
+        machineByUserDate,
+        relatedUsernames: related,
+        from: logRange.from,
+        to: meta.to,
+      });
       return mapOneEmployeeSummary(
         {
           ...emp,

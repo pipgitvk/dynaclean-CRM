@@ -6,6 +6,7 @@ import { ensureMachineAttendancePunchesTable } from "@/lib/ensureMachineAttendan
 import {
   loadRepListCanonicalUsernameMaps,
   resolveCanonicalUsername,
+  normalizeUsernameKey,
 } from "@/lib/attendanceCanonicalUsername";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
 import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAttendanceCheckoutGpsTriggers";
@@ -762,6 +763,98 @@ export async function loadMachineDailyByUsername(conn, machineCodeToUsername, op
     });
   }
   return byUserDate;
+}
+
+function pickCrmShellForMerge(a, b) {
+  if (a._syntheticMachineOnly && !b._syntheticMachineOnly) return b;
+  if (b._syntheticMachineOnly && !a._syntheticMachineOnly) return a;
+  const score = (row) => {
+    if (!row || row._syntheticMachineOnly) return 0;
+    const crm = extractCrmPunchesFromAttendanceLogRow(row);
+    let s = 0;
+    if (isMeaningfulAttendancePunch(crm.checkin)) s += 2;
+    if (isMeaningfulAttendancePunch(crm.checkout)) s += 2;
+    if (
+      row.checkin_address &&
+      !String(row.checkin_address).toLowerCase().includes("machine")
+    ) {
+      s += 1;
+    }
+    if (row.has_checkin_photo) s += 1;
+    return s;
+  };
+  return score(a) >= score(b) ? a : b;
+}
+
+function combineMachineDays(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  const pickEarlier = (x, y) => {
+    if (!isMeaningfulAttendancePunch(x)) return y || null;
+    if (!isMeaningfulAttendancePunch(y)) return x;
+    const dx = parseAttendanceDateTime(x);
+    const dy = parseAttendanceDateTime(y);
+    if (!dx) return y;
+    if (!dy) return x;
+    return dx.getTime() <= dy.getTime() ? x : y;
+  };
+  const pickLater = (x, y) => {
+    if (!isMeaningfulAttendancePunch(x)) return y || null;
+    if (!isMeaningfulAttendancePunch(y)) return x;
+    const dx = parseAttendanceDateTime(x);
+    const dy = parseAttendanceDateTime(y);
+    if (!dx) return y;
+    if (!dy) return x;
+    return dx.getTime() >= dy.getTime() ? x : y;
+  };
+  return {
+    emp_code: a.emp_code || b.emp_code,
+    punch_date: a.punch_date || b.punch_date,
+    machine_checkin: pickEarlier(a.machine_checkin, b.machine_checkin),
+    machine_checkout: pickLater(a.machine_checkout, b.machine_checkout),
+  };
+}
+
+/** Collapse duplicate username+date rows after machine merge (same as attendance fetch-all). */
+export function dedupeMergedAttendanceRows(mergedRows) {
+  const byKey = new Map();
+  for (const row of mergedRows || []) {
+    const dk = attendanceDateKey(row.date);
+    const key = `${normalizeUsernameKey(row.username)}|${dk}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, row);
+      continue;
+    }
+
+    const machineDay = combineMachineDays(prev.machine_day, row.machine_day);
+    const logsTableTimes = combineLogsTableTimes(
+      prev.logs_table_times,
+      row.logs_table_times,
+    );
+    const aCrm = extractCrmPunchesFromAttendanceLogRow(prev);
+    const bCrm = extractCrmPunchesFromAttendanceLogRow(row);
+    const crmIn = pickEarlierCheckin(aCrm.checkin, bCrm.checkin).value;
+    const crmOut = pickLaterCheckout(aCrm.checkout, bCrm.checkout).value;
+    const shell = pickCrmShellForMerge(prev, row);
+    const hasCrmShell = Boolean(shell && !shell._syntheticMachineOnly);
+    const cleanCrm = {
+      ...buildCrmBaseRowForRematch(shell),
+      checkin_time: crmIn,
+      checkout_time: crmOut,
+      crm_checkin_time: crmIn,
+      crm_checkout_time: crmOut,
+      logs_table_times: logsTableTimes,
+      _syntheticMachineOnly: !hasCrmShell,
+      auto_checkout_approval_status:
+        shell?.auto_checkout_approval_status ??
+        prev.auto_checkout_approval_status ??
+        row.auto_checkout_approval_status,
+    };
+
+    byKey.set(key, mergeCrmAndMachineDay(cleanCrm, machineDay));
+  }
+  return [...byKey.values()];
 }
 
 /**

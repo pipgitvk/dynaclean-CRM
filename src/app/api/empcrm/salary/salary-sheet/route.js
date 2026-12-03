@@ -248,7 +248,7 @@ export async function GET(request) {
         logsByUser,
         machineByUserDate,
         relatedUsernames: related,
-        from: meta.from,
+        from: logRange.from,
         to: meta.to,
       });
       // Only this employee's (and alias accounts') leaves for the month —

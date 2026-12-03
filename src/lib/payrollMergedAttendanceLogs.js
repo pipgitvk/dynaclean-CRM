@@ -1,10 +1,11 @@
 import { normalizeUserKey } from "@/lib/employeeProfileLookup";
 import { dateToYmdKey } from "@/lib/salaryPayDaysFromAttendance";
+import { mergeSameDayAttendanceLogs } from "@/lib/attendanceLogPunchMerge";
 import {
   loadMachineCodeMaps,
   loadMachineDailyByUsername,
   mergeAttendanceListWithMachine,
-  mergeCrmAndMachineDay,
+  dedupeMergedAttendanceRows,
 } from "@/lib/attendanceMachineMerge";
 
 /** Log columns needed for salary / attendance cards (incl. auto check-out approval). */
@@ -44,36 +45,6 @@ export function machineMapForUsersAndMonth(
   return filtered;
 }
 
-/** One log per calendar day when multiple related usernames / merged rows exist. */
-export function collapseMergedAttendanceByDate(mergedList) {
-  const byDate = new Map();
-  for (const row of mergedList) {
-    const dk = dateToYmdKey(row.date);
-    if (!dk) continue;
-    const prev = byDate.get(dk);
-    if (!prev) {
-      byDate.set(dk, { ...row, date: dk });
-      continue;
-    }
-    byDate.set(
-      dk,
-      mergeCrmAndMachineDay(
-        {
-          ...prev,
-          checkin_time: prev.checkin_time,
-          checkout_time: prev.checkout_time,
-        },
-        {
-          machine_checkin: row.checkin_time,
-          machine_checkout: row.checkout_time,
-          emp_code: row.machine_day?.emp_code ?? prev.machine_day?.emp_code,
-        },
-      ),
-    );
-  }
-  return Array.from(byDate.values());
-}
-
 export async function loadPayrollMachineByUserDate(db, fromYmd, toYmd) {
   const { machineCodeToUsername } = await loadMachineCodeMaps(db);
   return loadMachineDailyByUsername(db, machineCodeToUsername, {
@@ -83,7 +54,7 @@ export async function loadPayrollMachineByUserDate(db, fromYmd, toYmd) {
 }
 
 /**
- * CRM + machine punches for payroll (same merge as attendance sheet / fetch-all).
+ * CRM + machine punches for payroll (same merge + dedupe as attendance fetch-all).
  */
 export function buildMergedPayrollLogsForEmployee({
   logsByUser,
@@ -92,23 +63,24 @@ export function buildMergedPayrollLogsForEmployee({
   from,
   to,
 }) {
-  const crmLogs = [];
-  const logDates = new Set();
+  const crmRows = [];
   for (const uname of relatedUsernames || []) {
-    for (const log of logsByUser[normalizeUserKey(uname)] || []) {
-      const dk = dateToYmdKey(log.date);
-      if (dk && logDates.has(dk)) continue;
-      if (dk) logDates.add(dk);
-      crmLogs.push(log);
-    }
+    crmRows.push(...(logsByUser[normalizeUserKey(uname)] || []));
   }
+  const crmLogs = mergeSameDayAttendanceLogs(crmRows);
   const machineSlice = machineMapForUsersAndMonth(
     machineByUserDate,
     relatedUsernames || [],
     from,
     to,
   );
-  return collapseMergedAttendanceByDate(
+  const merged = dedupeMergedAttendanceRows(
     mergeAttendanceListWithMachine(crmLogs, machineSlice),
   );
+  // `from` may be before calendar month (see getPayrollAttendanceLogDateRange) so
+  // Mon–Sat before the 1st Sunday still land in dateMap for weeklyOffSundayCountsAsPaid.
+  return merged.filter((row) => {
+    const dk = dateToYmdKey(row.date);
+    return dk && dk >= from && dk <= to;
+  });
 }

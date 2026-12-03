@@ -1,4 +1,5 @@
 import { DEFAULT_ATTENDANCE_RULES } from "@/lib/attendanceRulesEngine";
+import { normalizeUserKey } from "@/lib/employeeProfileLookup";
 
 const TABLE = "attendance_rules";
 
@@ -105,5 +106,26 @@ export function mergeGlobalRulesWithEmployeeSchedule(globalRules, emp) {
     out.breakGracePeriodMinutes = Number(emp.break_grace_period_minutes);
   }
   return out;
+}
+
+export function findEmployeeAttendanceSchedule(scheduleByUser, username) {
+  if (!scheduleByUser || username == null) return null;
+  const norm = normalizeUserKey(username);
+  if (!norm) return null;
+  if (scheduleByUser instanceof Map) {
+    const direct = scheduleByUser.get(norm);
+    if (direct) return direct;
+    for (const [key, row] of scheduleByUser) {
+      if (normalizeUserKey(key) === norm) return row;
+    }
+  }
+  return null;
+}
+
+export function attendanceRulesForUser(globalRules, scheduleByUser, username) {
+  return mergeGlobalRulesWithEmployeeSchedule(
+    globalRules,
+    findEmployeeAttendanceSchedule(scheduleByUser, username),
+  );
 }
 

@@ -1382,7 +1382,17 @@ const GenerateSalaryPage = () => {
                                                 </dd>
                                             </div>
                                             <div className="flex justify-between gap-2 py-1.5 border-b border-slate-100">
-                                                <dt className="text-slate-600">Absent</dt>
+                                                <dt className="text-slate-600">
+                                                    Absent
+                                                    {Array.isArray(c.absent_dates) &&
+                                                        c.absent_dates.length > 0 && (
+                                                        <span className="block text-[11px] text-slate-400 leading-snug">
+                                                            {c.absent_dates
+                                                                .map((d) => formatDate(d))
+                                                                .join(", ")}
+                                                        </span>
+                                                    )}
+                                                </dt>
                                                 <dd className="font-semibold text-orange-600 tabular-nums">
                                                     {z(c.absents)}
                                                 </dd>

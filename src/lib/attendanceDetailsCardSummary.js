@@ -30,8 +30,9 @@ function startOfDay(d) {
 /** Match admin page: exact username on leaves (see attendance page leave filter). */
 function buildLeaveMapForUser(leaves, username) {
   const map = new Map();
+  const u = String(username ?? "").trim().toLowerCase();
   (leaves || [])
-    .filter((leave) => leave.username === username)
+    .filter((leave) => String(leave.username ?? "").trim().toLowerCase() === u)
     .forEach((leave) => {
       const fromKey = dateToYmdKey(leave.from_date);
       const toKey = dateToYmdKey(leave.to_date);
@@ -77,8 +78,9 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
 
   // All paid leaves (incl. half-day) — same priority as attendance timeline
   const paidLeaveMap = new Map();
+  const leaveUser = String(username ?? "").trim().toLowerCase();
   for (const leave of leavesAll || []) {
-    if (String(leave.username ?? "").trim().toLowerCase() !== String(username ?? "").trim().toLowerCase()) continue;
+    if (String(leave.username ?? "").trim().toLowerCase() !== leaveUser) continue;
     if (leave.leave_type !== "paid") continue;
     const fromKey = dateToYmdKey(leave.from_date);
     const toKey = dateToYmdKey(leave.to_date);
@@ -102,6 +104,7 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
   /** Dates that count toward the Leaves card (same month loop as `leaves` total). */
   const leave_dates = [];
 
+  const absent_dates = [];
   const summary = {
     present: 0,
     absents: 0,
@@ -111,6 +114,7 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
     halfDays: 0,
     lateDays: 0,
     leave_dates,
+    absent_dates,
   };
   /** Grace counter for half-day calculation (first 3 grace period days not counted as half-days) */
   let halfDayGraceUsed = 0;
@@ -146,6 +150,7 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
           }
         } else {
           summary.absents += 0.5;
+          absent_dates.push(dateString);
         }
       } else {
         summary.leaves += 1;
@@ -172,6 +177,7 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
       const leave = leaveMap.get(dateString);
       if (leave?.leave_type === "unpaid") {
         summary.absents++;
+        absent_dates.push(dateString);
       } else {
         const leaveIsHalfDay =
           leave?.is_half_day == 1 || leave?.leave_type === "half-day";
@@ -195,9 +201,11 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
         summary.sundays++;
       } else {
         summary.absents++;
+        absent_dates.push(dateString);
       }
     } else {
       summary.absents++;
+      absent_dates.push(dateString);
     }
   }
 
