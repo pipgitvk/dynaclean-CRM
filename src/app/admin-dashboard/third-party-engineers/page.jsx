@@ -188,11 +188,11 @@ export default function ThirdPartyEngineersPage() {
                 <table className="w-full">
                   <thead className="bg-slate-100 border-b border-slate-200">
                     <tr>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Name</th>
+                      <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Username</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Mobile</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Email</th>
+                      <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Username</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">State</th>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Geo Location</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Status</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Created By</th>
                       <th className="px-6 py-3 text-left text-sm font-semibold text-slate-700">Actions</th>
@@ -206,13 +206,11 @@ export default function ThirdPartyEngineersPage() {
                           idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'
                         } hover:bg-slate-100 transition`}
                       >
-                        <td className="px-6 py-4 text-sm font-semibold text-slate-900">{engineer.name}</td>
+                        <td className="px-6 py-4 text-sm font-semibold text-slate-900">{engineer.username || engineer.name}</td>
                         <td className="px-6 py-4 text-sm text-slate-700">{engineer.mobile}</td>
                         <td className="px-6 py-4 text-sm text-slate-700">{engineer.email}</td>
+                        <td className="px-6 py-4 text-sm text-slate-700">{engineer.username || 'N/A'}</td>
                         <td className="px-6 py-4 text-sm text-slate-700">{engineer.state || 'N/A'}</td>
-                        <td className="px-6 py-4 text-sm text-slate-700">
-                          {engineer.geo_location || 'N/A'}
-                        </td>
                         <td className="px-6 py-4 text-sm">
                           <span
                             className={`px-3 py-1 rounded-full text-xs font-semibold ${

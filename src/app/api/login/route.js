@@ -114,11 +114,11 @@ export async function POST(request) {
 
     if (!user) {
       const [tpeRows] = await conn.execute(
-        `SELECT engineer_id, email, password, status
+        `SELECT engineer_id, email, username, password, status
          FROM third_party_service_engineers
-         WHERE LOWER(email) = LOWER(?)
+         WHERE LOWER(email) = LOWER(?) OR (username IS NOT NULL AND LOWER(username) = LOWER(?))
          LIMIT 1`,
-        [username.trim()]
+        [username.trim(), username.trim()]
       );
 
       if (tpeRows.length > 0) {

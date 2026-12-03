@@ -17,14 +17,13 @@ export default function EditThirdPartyEngineerPage() {
   const [engineer, setEngineer] = useState(null);
   const [newFileInputs, setNewFileInputs] = useState([{ name: '', file: null }]);
   const [formData, setFormData] = useState({
-    name: '',
     mobile: '',
     email: '',
+    username: '',
     password: '',
     confirmPassword: '',
     address: '',
     state: '',
-    geo_location: '',
     remark: '',
     status: 'active',
   });
@@ -53,14 +52,13 @@ export default function EditThirdPartyEngineerPage() {
       const data = await response.json();
       setEngineer(data);
       setFormData({
-        name: data.name,
         mobile: data.mobile,
-        email: data.email,
+        email: data.email || '',
+        username: data.username || '',
         password: '',
         confirmPassword: '',
         address: data.address || '',
         state: data.state || '',
-        geo_location: data.geo_location || '',
         remark: data.remark || '',
         status: data.status,
       });
@@ -128,16 +126,12 @@ export default function EditThirdPartyEngineerPage() {
     e.preventDefault();
 
     // Validation
-    if (!formData.name.trim()) {
-      toast.error('Name is required');
+    if (!formData.username.trim()) {
+      toast.error('Username is required');
       return;
     }
     if (!formData.mobile.trim()) {
       toast.error('Mobile is required');
-      return;
-    }
-    if (!formData.email.trim()) {
-      toast.error('Email is required');
       return;
     }
 
@@ -151,12 +145,11 @@ export default function EditThirdPartyEngineerPage() {
 
       // Update engineer
       const updateData = {
-        name: formData.name.trim(),
         mobile: formData.mobile.trim(),
         email: formData.email.trim(),
+        username: formData.username.trim(),
         address: formData.address.trim(),
         state: formData.state.trim(),
-        geo_location: formData.geo_location.trim(),
         remark: formData.remark.trim(),
         status: formData.status,
       };
@@ -270,18 +263,6 @@ export default function EditThirdPartyEngineerPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">Name *</label>
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleInputChange}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  required
-                />
-              </div>
-
-              <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">Mobile *</label>
                 <input
                   type="tel"
@@ -294,12 +275,24 @@ export default function EditThirdPartyEngineerPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-2">Email *</label>
+                <label className="block text-sm font-semibold text-slate-700 mb-2">Email</label>
                 <input
                   type="email"
                   name="email"
                   value={formData.email}
                   onChange={handleInputChange}
+                  className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-2">Username *</label>
+                <input
+                  type="text"
+                  name="username"
+                  value={formData.username}
+                  onChange={handleInputChange}
+                  placeholder="Unique login username"
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
                 />
@@ -370,17 +363,6 @@ export default function EditThirdPartyEngineerPage() {
                     type="text"
                     name="state"
                     value={formData.state}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-2">Geo Location</label>
-                  <input
-                    type="text"
-                    name="geo_location"
-                    value={formData.geo_location}
                     onChange={handleInputChange}
                     className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />

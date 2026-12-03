@@ -57,6 +57,7 @@ export async function GET(req, context) {
           mobile VARCHAR(50) NOT NULL,
           email VARCHAR(255) NOT NULL UNIQUE,
           password VARCHAR(255) NOT NULL,
+          username VARCHAR(255) NULL,
           address TEXT NULL,
           state VARCHAR(255) NULL,
           geo_location VARCHAR(255) NULL,
@@ -85,7 +86,7 @@ export async function GET(req, context) {
     const payload = await getSessionPayload();
     // Fetch engineer details
     const [engineers] = await conn.execute(
-      `SELECT engineer_id, name, mobile, secondary_contact_number, email, address, state, geo_location, remark, service_charge, attachments, status, created_by, created_at, updated_at
+      `SELECT engineer_id, name, mobile, secondary_contact_number, email, username, address, state, geo_location, remark, service_charge, attachments, status, created_by, created_at, updated_at
        FROM third_party_service_engineers
        WHERE engineer_id = ?`,
       [engineer_id]
@@ -157,6 +158,7 @@ export async function PUT(req, context) {
       mobile,
       secondary_contact_number,
       email,
+      username: engineerUsername,
       password,
       address,
       state,
@@ -200,10 +202,11 @@ export async function PUT(req, context) {
     }
 
     // If email is being changed, check for duplicates
-    if (email) {
+    const trimmedEmail = email === undefined ? undefined : String(email || "").trim();
+    if (trimmedEmail) {
       const [emailCheck] = await conn.execute(
         "SELECT engineer_id FROM third_party_service_engineers WHERE email = ? AND engineer_id != ?",
-        [email, engineer_id]
+        [trimmedEmail, engineer_id]
       );
 
       if (emailCheck.length > 0) {
@@ -211,6 +214,23 @@ export async function PUT(req, context) {
           { error: "Email already exists" },
           { status: 400 }
         );
+      }
+    }
+
+    // If username is being changed, check for duplicates
+    const trimmedUsername = String(engineerUsername || "").trim();
+    if (engineerUsername !== undefined) {
+      if (trimmedUsername) {
+        const [userCheck] = await conn.execute(
+          "SELECT engineer_id FROM third_party_service_engineers WHERE LOWER(username) = LOWER(?) AND engineer_id != ?",
+          [trimmedUsername, engineer_id]
+        );
+        if (userCheck.length > 0) {
+          return NextResponse.json(
+            { error: "Username already exists" },
+            { status: 400 }
+          );
+        }
       }
     }
 
@@ -227,7 +247,13 @@ export async function PUT(req, context) {
     }
     if (email !== undefined) {
       updateFields.push("email = ?");
-      values.push(email);
+      values.push(trimmedEmail || null);
+    }
+    if (engineerUsername !== undefined) {
+      updateFields.push("name = ?");
+      values.push(trimmedUsername || null);
+      updateFields.push("username = ?");
+      values.push(trimmedUsername || null);
     }
     if (password !== undefined) {
       updateFields.push("password = ?");
@@ -323,6 +349,7 @@ export async function DELETE(req, context) {
           mobile VARCHAR(50) NOT NULL,
           email VARCHAR(255) NOT NULL UNIQUE,
           password VARCHAR(255) NOT NULL,
+          username VARCHAR(255) NULL,
           address TEXT NULL,
           state VARCHAR(255) NULL,
           geo_location VARCHAR(255) NULL,

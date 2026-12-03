@@ -59,6 +59,7 @@ export async function GET(req) {
           mobile VARCHAR(50) NOT NULL,
           email VARCHAR(255) NOT NULL UNIQUE,
           password VARCHAR(255) NOT NULL,
+          username VARCHAR(255) NULL,
           address TEXT NULL,
           state VARCHAR(255) NULL,
           geo_location VARCHAR(255) NULL,
@@ -128,6 +129,7 @@ export async function GET(req) {
         e.mobile,
         e.secondary_contact_number,
         e.email,
+        e.username,
         e.address,
         e.state,
         e.geo_location,
@@ -188,10 +190,10 @@ export async function POST(req) {
     await ensureThirdPartyEngineerColumns(conn);
 
     const {
-      name,
       mobile,
       secondary_contact_number,
       email,
+      username: engineerUsername,
       password,
       address,
       state,
@@ -201,22 +203,39 @@ export async function POST(req) {
     } = body;
 
     // Validation
-    if (!name || !mobile || !email || !password) {
+    const trimmedUsername = String(engineerUsername || "").trim();
+    if (!trimmedUsername || !mobile || !password) {
       return NextResponse.json(
-        { error: "Missing required fields: name, mobile, email, password" },
+        { error: "Missing required fields: username, mobile, password" },
         { status: 400 }
       );
     }
 
-    // Check if email already exists
-    const [existing] = await conn.execute(
-      "SELECT engineer_id FROM third_party_service_engineers WHERE email = ?",
-      [email]
-    );
+    const trimmedEmail = String(email || "").trim();
 
-    if (existing.length > 0) {
+    // Check if email already exists (only when provided)
+    if (trimmedEmail) {
+      const [existing] = await conn.execute(
+        "SELECT engineer_id FROM third_party_service_engineers WHERE email = ?",
+        [trimmedEmail]
+      );
+
+      if (existing.length > 0) {
+        return NextResponse.json(
+          { error: "Email already exists" },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Check if username already exists
+    const [existingUser] = await conn.execute(
+      "SELECT engineer_id FROM third_party_service_engineers WHERE LOWER(username) = LOWER(?)",
+      [trimmedUsername]
+    );
+    if (existingUser.length > 0) {
       return NextResponse.json(
-        { error: "Email already exists" },
+        { error: "Username already exists" },
         { status: 400 }
       );
     }
@@ -225,8 +244,8 @@ export async function POST(req) {
 
     const sql = `
       INSERT INTO third_party_service_engineers 
-      (name, mobile, secondary_contact_number, email, password, address, state, geo_location, remark, service_charge, status, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (name, mobile, secondary_contact_number, email, username, password, address, state, geo_location, remark, service_charge, status, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const parsedCharge =
@@ -235,10 +254,11 @@ export async function POST(req) {
         : Number(service_charge);
 
     const values = [
-      name,
+      trimmedUsername,
       mobile,
       secondary_contact_number || null,
-      email,
+      trimmedEmail || null,
+      trimmedUsername || null,
       hashedPassword,
       address || null,
       state || null,

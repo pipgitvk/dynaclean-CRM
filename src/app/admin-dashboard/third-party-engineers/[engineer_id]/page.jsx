@@ -135,6 +135,11 @@ export default function ViewThirdPartyEngineerPage() {
                 {engineer.email}
               </a>
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 uppercase mb-2">Username</label>
+              <p className="text-lg font-semibold text-slate-700">{engineer.username || 'N/A'}</p>
+            </div>
           </div>
 
           <div className="mt-8 pt-8 border-t border-slate-200">
@@ -151,11 +156,6 @@ export default function ViewThirdPartyEngineerPage() {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase mb-2">State</label>
                 <p className="text-slate-700">{engineer.state || 'N/A'}</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-2">Geo Location</label>
-                <p className="text-slate-700">{engineer.geo_location || 'N/A'}</p>
               </div>
             </div>
           </div>

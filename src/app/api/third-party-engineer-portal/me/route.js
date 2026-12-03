@@ -14,7 +14,7 @@ export async function GET() {
     await ensureThirdPartyEngineerColumns(conn);
 
     const [rows] = await conn.execute(
-      `SELECT engineer_id, name, mobile, secondary_contact_number, email, address, state,
+      `SELECT engineer_id, name, mobile, secondary_contact_number, email, username, address, state,
               geo_location, remark, service_charge, status, created_at, updated_at
        FROM third_party_service_engineers
        WHERE engineer_id = ? AND status = 'active'
