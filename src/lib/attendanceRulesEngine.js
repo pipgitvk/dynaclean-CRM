@@ -9,6 +9,20 @@ function isMissingCheckoutTime(log) {
   return parseAttendanceClockMinutes(t) == null;
 }
 
+/** True when there is no usable clock-in time (null, empty, or unparsable). */
+function isMissingCheckinTime(log) {
+  if (log == null) return true;
+  const t = log.checkin_time;
+  if (t == null) return true;
+  if (String(t).trim() === "") return true;
+  return parseAttendanceClockMinutes(t) == null;
+}
+
+/** Check-out recorded but no check-in — half day (mirror of check-in without check-out). */
+function isCheckoutOnlyAttendanceDay(log) {
+  return isMissingCheckinTime(log) && !isMissingCheckoutTime(log);
+}
+
 /**
  * Shared attendance rule evaluation (matches previous hardcoded behaviour, driven by API rules).
  * @typedef {Object} AttendanceRulesShape
@@ -140,6 +154,9 @@ export function getBreakStatus(startTime, endTime, breakType, rules) {
 export function classifyAttendanceDay(log, rules, graceHalfDaysUsed) {
   const r = rules || DEFAULT_ATTENDANCE_RULES;
   const used = Number(graceHalfDaysUsed) || 0;
+  if (isCheckoutOnlyAttendanceDay(log)) {
+    return { kind: "halfDay", graceHalfDaysUsed: used };
+  }
   const inStatus = getCheckinStatus(log?.checkin_time, r);
   const outStatus = getCheckoutStatus(log?.checkout_time, r);
 
@@ -170,6 +187,9 @@ export function classifyAttendanceDay(log, rules, graceHalfDaysUsed) {
 export function classifyAttendanceDayForSalary(log, rules, freeGraceUsed) {
   const r = rules || DEFAULT_ATTENDANCE_RULES;
   const used = Number(freeGraceUsed) || 0;
+  if (isCheckoutOnlyAttendanceDay(log)) {
+    return { kind: "halfDay", freeGraceUsed: used };
+  }
   const inStatus = getCheckinStatus(log?.checkin_time, r);
   const outStatus = getCheckoutStatus(log?.checkout_time, r);
 
@@ -195,6 +215,7 @@ export function classifyAttendanceDayForSalary(log, rules, freeGraceUsed) {
 
 export function isHalfDayByRules(log, rules) {
   const r = rules || DEFAULT_ATTENDANCE_RULES;
+  if (isCheckoutOnlyAttendanceDay(log)) return true;
   if (!log?.checkin_time) return false;
   const inM = parseAttendanceClockMinutes(log.checkin_time);
   if (inM == null) return false;
@@ -232,6 +253,9 @@ export function isLateDaySummary(log, rules) {
  */
 export function isHalfDayWithGrace(log, rules, graceUsed = 0) {
   const r = rules || DEFAULT_ATTENDANCE_RULES;
+  if (isCheckoutOnlyAttendanceDay(log)) {
+    return { isHalfDay: true, graceUsed };
+  }
   if (!log?.checkin_time) return { isHalfDay: false, graceUsed };
   const inM = parseAttendanceClockMinutes(log.checkin_time);
   if (inM == null) return { isHalfDay: false, graceUsed };
