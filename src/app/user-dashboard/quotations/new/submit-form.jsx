@@ -19,6 +19,8 @@ import {
   QuotationBankDetailsBlock,
   QuotationSignatoryBlock,
 } from "@/components/Quotation/QuotationBankSignatoryFooter";
+import { useUser } from "@/context/UserContext";
+import { isGemRole } from "@/lib/isGemRole";
 
 // Remove local generation - will fetch from API
 
@@ -26,6 +28,8 @@ export default function QuotationForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const customerIdFromUrl = searchParams.get("customerId");
+  const { user } = useUser();
+  const isGemQuotation = isGemRole(user?.userRole);
 
   // console.log("customer id from url:", customerIdFromUrl);
 
@@ -876,6 +880,7 @@ Thanks for doing business with us!`,
           sgstRate={sgstRate}
           igstRate={igstRate}
           hideTaxColumns={hideGstBreakdown}
+          isGemQuotation={isGemQuotation}
         />
         <TaxAndSummary
           items={items}

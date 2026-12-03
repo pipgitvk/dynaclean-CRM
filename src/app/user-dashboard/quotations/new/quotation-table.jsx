@@ -33,11 +33,25 @@ async function resolvePriceWithSpecial(customerId, productCode, basePrice, itemT
   return { finalPrice: basePrice, specialPrice: null };
 }
 
+function gemDefaultUnitPrice(gemPrice, gemLastNeg) {
+  const gem = parseFloat(gemPrice) || 0;
+  const lastNeg = parseFloat(gemLastNeg) || 0;
+  if (gem > 0) return gem;
+  if (lastNeg > 0) return lastNeg;
+  return 0;
+}
+
+function formatInr(value) {
+  const n = parseFloat(value) || 0;
+  return `₹ ${n.toFixed(2)}`;
+}
+
 export default function QuotationTable({
   items,
   setItems,
   customerId,
   hideTaxColumns = false,
+  isGemQuotation = false,
 }) {
   const [productSuggestions, setProductSuggestions] = useState([]);
   const [activeRowIndex, setActiveRowIndex] = useState(null);
@@ -64,10 +78,15 @@ export default function QuotationTable({
       const updated = [...prev];
       if (field === "price") {
         const newValue = parseFloat(value) || 0;
-        const lastNegPrice = updated[index].last_negotiation_price || 0;
-        if (newValue < lastNegPrice) {
-          alert(`Price cannot be lower than the Last Negotiation Price: ₹${lastNegPrice}`);
-          updated[index][field] = lastNegPrice;
+        const floor = isGemQuotation
+          ? parseFloat(updated[index].gem_last_negotiation_price) || 0
+          : parseFloat(updated[index].last_negotiation_price) || 0;
+        if (floor > 0 && newValue < floor) {
+          const label = isGemQuotation
+            ? "GEM Last Negotiation Price"
+            : "Last Negotiation Price";
+          alert(`Price cannot be lower than the ${label}: ₹${floor}`);
+          updated[index][field] = floor;
         }
       }
       return updated;
@@ -99,11 +118,13 @@ export default function QuotationTable({
       const item = data[0];
       const resolvedCode = item.item_code || code;
       const resolvedType = itemType || item.item_type || item.source || "product";
+      const gemPrice = parseFloat(item.gem_price) || 0;
+      const gemLastNeg = parseFloat(item.gem_last_negotiation_price) || 0;
       const basePrice = parseFloat(item.price_per_unit) || 0;
 
       // Live price from special_price table (product + spare)
       let specialPrice = null;
-      if (customerId) {
+      if (!isGemQuotation && customerId) {
         const resolved = await resolvePriceWithSpecial(
           customerId,
           resolvedCode,
@@ -111,15 +132,20 @@ export default function QuotationTable({
           resolvedType
         );
         specialPrice = resolved.specialPrice;
-      } else if (item.special_price != null) {
+      } else if (!isGemQuotation && item.special_price != null) {
         const parsed = parseFloat(item.special_price);
         if (Number.isFinite(parsed)) specialPrice = parsed;
       }
 
-      const finalPrice =
-        specialPrice != null && Number.isFinite(specialPrice)
-          ? specialPrice
-          : basePrice;
+      let finalPrice;
+      if (isGemQuotation) {
+        finalPrice = gemDefaultUnitPrice(gemPrice, gemLastNeg) || basePrice;
+      } else {
+        finalPrice =
+          specialPrice != null && Number.isFinite(specialPrice)
+            ? specialPrice
+            : basePrice;
+      }
 
       const imageUrl = item.image_path || "";
 
@@ -140,6 +166,8 @@ export default function QuotationTable({
             0,
           special_price: specialPrice,
           last_negotiation_price: parseFloat(item.last_negotiation_price) || 0,
+          gem_price: gemPrice,
+          gem_last_negotiation_price: gemLastNeg,
           gst: parseFloat(item.gst_rate) || 18,
           imageUrl,
         };
@@ -152,7 +180,7 @@ export default function QuotationTable({
   };
 
   const reapplySpecialPrices = useCallback(async () => {
-    if (!customerId) return;
+    if (!customerId || isGemQuotation) return;
 
     const prev = itemsRef.current;
     if (!prev.some((i) => String(i.productCode ?? "").trim())) return;
@@ -175,7 +203,7 @@ export default function QuotationTable({
     );
 
     setItems(next);
-  }, [customerId, setItems]);
+  }, [customerId, isGemQuotation, setItems]);
 
   useEffect(() => {
     reapplySpecialPrices();
@@ -218,7 +246,7 @@ export default function QuotationTable({
 
   return (
     <div className="overflow-x-auto border mt-4 rounded">
-      <table className="min-w-[900px] w-full text-sm text-left border">
+      <table className={`${isGemQuotation ? "min-w-[1100px]" : "min-w-[900px]"} w-full text-sm text-left border`}>
         <thead className="bg-gray-100 text-xs font-semibold text-gray-700">
           <tr>
             <th className="border px-2 py-2">#</th>
@@ -229,6 +257,12 @@ export default function QuotationTable({
             <th className="border px-2 py-2">Specification</th>
             <th className="border px-2 py-2">Qty</th>
             <th className="border px-2 py-2">Unit</th>
+            {isGemQuotation ? (
+              <>
+                <th className="border px-2 py-2">GEM Price</th>
+                <th className="border px-2 py-2">GEM Last Neg.</th>
+              </>
+            ) : null}
             <th className="border px-2 py-2">Price/Unit</th>
             {!hideTaxColumns ? (
               <>
@@ -334,6 +368,16 @@ export default function QuotationTable({
                   />
                 </td>
                 <td className="border px-2 py-2">{item.unit || "-"}</td>
+                {isGemQuotation ? (
+                  <>
+                    <td className="border px-2 py-2 text-slate-700 whitespace-nowrap">
+                      {formatInr(item.gem_price)}
+                    </td>
+                    <td className="border px-2 py-2 text-slate-700 whitespace-nowrap">
+                      {formatInr(item.gem_last_negotiation_price)}
+                    </td>
+                  </>
+                ) : null}
                 <td className="border px-2 py-2">
                   <input
                     type="number"
@@ -377,6 +421,12 @@ export default function QuotationTable({
             <td className="border px-2 py-2 text-center" colSpan={6}>Total</td>
             <td className="border px-2 py-2">{totals.totalQty}</td>
             <td className="border px-2 py-2"></td>
+            {isGemQuotation ? (
+              <>
+                <td className="border px-2 py-2"></td>
+                <td className="border px-2 py-2"></td>
+              </>
+            ) : null}
             <td className="border px-2 py-2"></td>
             {!hideTaxColumns ? (
               <>
