@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
 import { Toaster } from "react-hot-toast";
 import {
@@ -1413,6 +1414,164 @@ function RegisteredProductServiceHistoryModal({
   );
 }
 
+function RegisteredProductRelocationHistoryCell({ row }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const relocationHistory = Array.isArray(row.relocation_history) ? row.relocation_history : [];
+  const currentAddress = String(row.relocate_address || "").trim();
+  const originalAddress = String(row.original_installed_address || "").trim();
+  const historyEntries = relocationHistory.length
+    ? relocationHistory
+    : currentAddress
+      ? [{ relocate_address: currentAddress }]
+      : [];
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <td className="min-w-[10rem] max-w-[18rem] px-4 py-3.5 text-sm text-slate-700">
+      <div className="flex items-start gap-2">
+        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" aria-hidden />
+        <div className="min-w-0 whitespace-pre-wrap">
+          <div className="text-xs text-slate-600">
+            <strong>Original:</strong>{" "}
+            {originalAddress || row.installed_address?.trim() || "—"}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            className="mt-1 text-left text-xs font-semibold text-violet-700 underline decoration-dotted underline-offset-2 hover:text-violet-900"
+            aria-label={`View relocation address history for ${row.serial_number || "product"}`}
+          >
+            Relocation history ({historyEntries.length})
+          </button>
+        </div>
+      </div>
+
+      {isOpen && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[10050] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+              onClick={() => setIsOpen(false)}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="relocation-history-title"
+                className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+                  <div>
+                    <h2 id="relocation-history-title" className="text-lg font-bold text-slate-900">
+                      Relocation Address History
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Serial number: {row.serial_number || "—"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsOpen(false)}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    aria-label="Close relocation history"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </header>
+
+                <div className="space-y-4 overflow-y-auto px-5 py-4">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Original installation address
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
+                      {originalAddress || row.installed_address?.trim() || "—"}
+                    </p>
+                  </div>
+
+                  {currentAddress ? (
+                    <div className="rounded-xl border border-violet-200 bg-violet-50 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wide text-violet-700">
+                        Current relocation address
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
+                        {currentAddress}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <h3 className="mb-2 text-sm font-bold text-slate-800">
+                      Saved relocation addresses
+                    </h3>
+                    {historyEntries.length ? (
+                      <ol className="space-y-2">
+                        {historyEntries.map((item, index) => (
+                          <li
+                            key={`${item.relocated_at || item.relocate_address}-${index}`}
+                            className="rounded-xl border border-slate-200 p-4"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                                Relocation {index + 1}
+                              </p>
+                              {item.relocated_at ? (
+                                <time className="shrink-0 text-xs text-slate-500">
+                                  {formatCrmDatetimeForISTDisplay(item.relocated_at)}
+                                </time>
+                              ) : null}
+                            </div>
+                            {item.previous_address ? (
+                              <p className="mt-2 whitespace-pre-wrap text-xs text-slate-500">
+                                From: {item.previous_address}
+                              </p>
+                            ) : null}
+                            <p className="mt-1 whitespace-pre-wrap text-sm font-medium text-slate-800">
+                              To: {item.relocate_address}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
+                        No relocation addresses saved.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <footer className="flex justify-end border-t border-slate-200 px-5 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsOpen(false)}
+                    className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+                  >
+                    Close
+                  </button>
+                </footer>
+              </section>
+            </div>,
+            document.body,
+          )
+        : null}
+    </td>
+  );
+}
+
 function RegisteredProductActionCell({
   row,
   onMachineHistory,
@@ -1431,7 +1590,7 @@ function RegisteredProductActionCell({
       onMachineHistory?.(registeredProductHistoryPayload(row));
       return;
     }
-    onWarrantyAction?.(type, serial);
+    onWarrantyAction?.(type, serial, row);
   };
 
   return (
@@ -1621,12 +1780,7 @@ function WarrantyProductRows({
         <td className="px-4 py-3.5 align-top">
           <InstallationWarrantyBlock row={row} />
         </td>
-        <td className="min-w-[10rem] max-w-[18rem] px-4 py-3.5 text-sm text-slate-700">
-          <span className="inline-flex items-start gap-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" aria-hidden />
-            <span className="whitespace-pre-wrap">{row.installed_address?.trim() || "—"}</span>
-          </span>
-        </td>
+        <RegisteredProductRelocationHistoryCell row={row} />
         <td className="px-4 py-3.5 align-top">
           <InvoiceDetailBlock row={row} userRole={userRole} />
         </td>
@@ -2445,7 +2599,7 @@ function colSpanForSegment(segment, openCompletionsBucket = "") {
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
   if (segment === "open-completions") {
-    return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 15 : 14;
+    return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
   }
   if (segment === "open-installation" || segment === "overdue-delayed-installation") return 11;
   if (segment === "active-amc" || segment === "due-amc-expiring") return 8;
@@ -2458,8 +2612,8 @@ function tableMinWidthClass(segment, openCompletionsBucket = "") {
   }
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
-      ? "min-w-[1620px]"
-      : "min-w-[1500px]";
+      ? "min-w-[1580px]"
+      : "min-w-[1480px]";
   }
   if (segment === "total-registered" || segment === "active-warranty") return "min-w-[1180px]";
   return "min-w-full";
@@ -2557,10 +2711,11 @@ export default function ServiceBeforeInstallationDetailClient({
   const [warrantyRowModal, setWarrantyRowModal] = useState(null);
   const [serviceHistorySerial, setServiceHistorySerial] = useState(null);
 
-  const handleWarrantyRowAction = useCallback((type, serial) => {
+  const handleWarrantyRowAction = useCallback((type, serial, row) => {
     setWarrantyRowModal({
       type: String(type || "").trim(),
       serial: String(serial || "").trim(),
+      installationAddress: String(row?.installed_address || "").trim(),
     });
   }, []);
 
@@ -4404,7 +4559,13 @@ export default function ServiceBeforeInstallationDetailClient({
                   openInstallationBucket={openInstallationBucket}
                 />
               </thead>
-              <tbody className="divide-y divide-slate-100/90">
+              <tbody
+                className={
+                  segment === "open-completions"
+                    ? "divide-y divide-white"
+                    : "divide-y divide-slate-100/90"
+                }
+              >
                 {loading && rows.length === 0 ? (
                   <tr>
                     <td colSpan={colSpan} className="px-4 py-20 text-center">
@@ -4469,24 +4630,34 @@ export default function ServiceBeforeInstallationDetailClient({
           </SbiRecordsTableScroll>
 
           <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <label className="inline-flex items-center gap-2 text-sm text-slate-600">
-              Show
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(0);
-                }}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-800"
-              >
-                {PAGE_SIZE_OPTIONS.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              per page
-            </label>
+            {segment === "open-completions" ? (
+              <p className="text-sm font-semibold text-slate-700">
+                {rows.length === 0
+                  ? "Showing 0 complaints"
+                  : pagination.total > 0
+                    ? `Showing ${page * pageSize + 1}–${page * pageSize + rows.length} of ${formatNum(pagination.total)} complaints`
+                    : `Showing ${page * pageSize + 1}–${page * pageSize + rows.length}${pagination.hasMore ? "+" : ""} complaints`}
+              </p>
+            ) : (
+              <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                Show
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(0);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium text-slate-800"
+                >
+                  {PAGE_SIZE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+                per page
+              </label>
+            )}
 
             <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-end">
               <button
@@ -4550,10 +4721,17 @@ export default function ServiceBeforeInstallationDetailClient({
       {warrantyRowModal?.type === "complaint" && warrantyRowModal.serial ? (
         <WarrantyComplaintModal
           serialNumber={warrantyRowModal.serial}
+          hideAssignToUser={segment === "total-registered"}
+          hideAttachments={segment === "total-registered"}
+          showInstallationAddress={segment === "total-registered"}
+          installationAddress={warrantyRowModal.installationAddress}
+          showRelocateAddress={segment === "total-registered"}
           onClose={() => setWarrantyRowModal(null)}
           onSuccess={() => {
             setWarrantyRowModal(null);
-            if (segment === "open-completions") {
+            if (segment === "total-registered") {
+              void fetchRows();
+            } else if (segment === "open-completions") {
               void fetchRows();
               void fetchOpenCompletionsKpis();
               void fetchOpenCompletionsCount();

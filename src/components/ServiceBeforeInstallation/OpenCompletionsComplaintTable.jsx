@@ -2,8 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ClipboardList, ExternalLink, Eye, FilePlus, History, UserPlus } from "lucide-react";
-import ServiceCompletionDateCell from "@/components/services/ServiceCompletionDateCell";
+import {
+  ClipboardList,
+  ExternalLink,
+  Eye,
+  FilePlus,
+  History,
+  UserPlus,
+  Video,
+  X,
+} from "lucide-react";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
@@ -19,8 +27,13 @@ import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermis
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 
 const TH =
-  "px-3 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500 bg-slate-50/95";
-
+  "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
+const STATE_BADGE_TINTS = [
+  "border-pink-300 bg-pink-100 text-pink-900",
+  "border-violet-300 bg-violet-100 text-violet-900",
+  "border-cyan-300 bg-cyan-100 text-cyan-900",
+  "border-amber-300 bg-amber-100 text-amber-900",
+];
 const STEP_VIDEOS = [
   { key: "video_360", label: "360°" },
   { key: "video_problem", label: "Problem" },
@@ -29,7 +42,7 @@ const STEP_VIDEOS = [
 ];
 
 function actionBtn(colorClass) {
-  return `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white shadow-sm transition ${colorClass}`;
+  return `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 ${colorClass}`;
 }
 
 export function formatOpenCompletionsStatusLabel(status) {
@@ -61,67 +74,31 @@ function OpenCompletionsCompanyCell({ row }) {
   );
 }
 
-function openCompletionsStatusIsCompleted(status) {
-  return String(status || "").trim().toUpperCase() === "COMPLETED";
-}
-
-function openCompletionsCompletedBy(row) {
-  if (!openCompletionsStatusIsCompleted(row.status)) {
-    return "";
-  }
-  const fromEngineer = String(row.completed_by_service_engineer || "").trim();
-  if (fromEngineer) return fromEngineer;
-  const assignedTo = String(row.assigned_to || "").trim();
-  if (!assignedTo || ["NOT ASSIGNED", "UNASSIGNED"].includes(assignedTo.toUpperCase())) {
-    return "";
-  }
-  return assignedTo;
-}
-
 function OpenCompletionsAssignCell({ row }) {
   const assignedBy = engineerAssignedByLabel(row);
-  const completedBy = openCompletionsCompletedBy(row);
   const assignedToRaw = String(row.assigned_to || "").trim();
-  const assignedTo = isServiceRecordAssigned(assignedToRaw) ? assignedToRaw : "Not assigned";
-  if (!assignedBy && !completedBy && !assignedToRaw) {
+  const assignedTo = isServiceRecordAssigned(assignedToRaw) ? assignedToRaw : "";
+  if (!assignedBy && !assignedTo) {
     return <span className="text-slate-400">—</span>;
   }
+  const assignedByInitial = assignedBy.charAt(0).toUpperCase();
   return (
-    <div className="min-w-[8.5rem] max-w-[12rem] space-y-1 text-xs">
-      <div title="User who assigned service engineer (engineer_assigned_by)">
-        <span className="font-bold text-violet-700">Assigned by</span>
-        <span className="ml-1 font-bold text-violet-700">{assignedBy || "—"}</span>
+    <div
+      className="min-w-[7.5rem] space-y-2"
+      title={row.completed_by_service_engineer ? `Completed by ${row.completed_by_service_engineer}` : ""}
+    >
+      {assignedBy ? (
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-200 text-[10px] font-extrabold text-orange-900">
+            {assignedByInitial}
+          </span>
+          <span className="break-words text-xs font-extrabold text-slate-900">{assignedBy}</span>
+        </div>
+      ) : null}
+      <div className="text-[11px] leading-snug">
+        <span className="text-slate-500">Assigned to </span>
+        <span className="font-bold text-slate-800">{assignedTo || "—"}</span>
       </div>
-      <div>
-        <span className="font-bold text-emerald-600">Completed by</span>
-        <span className="ml-1 font-bold text-emerald-600">{completedBy || "—"}</span>
-      </div>
-      <div title="Service engineer assigned (assigned_to)">
-        <span className="font-semibold text-indigo-600">Assigned to</span>
-        <span className="ml-1 font-bold text-indigo-700">{assignedTo}</span>
-      </div>
-    </div>
-  );
-}
-
-function OpenCompletionsStepVideos({ row }) {
-  const type = String(row.service_type || "").trim().toUpperCase();
-  if (type !== "COMPLAINT") return <span className="text-slate-400">—</span>;
-  const videos = STEP_VIDEOS.filter((step) => row[step.key]);
-  if (!videos.length) return <span className="text-slate-400 text-xs">No videos</span>;
-  return (
-    <div className="flex min-w-[5.5rem] flex-col gap-0.5 text-xs">
-      {videos.map((step) => (
-        <a
-          key={step.key}
-          href={row[step.key]}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-violet-700 hover:underline"
-        >
-          {step.label}
-        </a>
-      ))}
     </div>
   );
 }
@@ -129,11 +106,11 @@ function OpenCompletionsStepVideos({ row }) {
 function OpenCompletionsActionsCell({
   row,
   dashboardBase,
-  ProductFollowupIcons,
   onMachineFollowUp,
   onMachineHistory,
   onOpenMachine,
   onAssignEngineer,
+  onOpenStepVideos,
 }) {
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
@@ -148,13 +125,14 @@ function OpenCompletionsActionsCell({
   };
   const followTarget = toFollowupTarget(product);
   const hasSerial = Boolean(String(row.serial_number || "").trim());
+  const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
 
   return (
-    <div className="inline-grid grid-cols-3 gap-x-2.5 gap-y-2 py-0.5">
+    <div className="inline-grid grid-cols-4 gap-2 py-0.5">
       <button
         type="button"
         title="Follow up"
-        className={actionBtn("bg-green-600 hover:bg-green-700")}
+        className={actionBtn("bg-green-300 hover:bg-green-400")}
         onClick={() => onMachineFollowUp?.(followTarget)}
       >
         <ClipboardList className="h-4 w-4" />
@@ -162,7 +140,7 @@ function OpenCompletionsActionsCell({
       <button
         type="button"
         title="Follow-up history"
-        className={actionBtn("bg-purple-600 hover:bg-purple-700")}
+        className={actionBtn("bg-purple-300 hover:bg-purple-400")}
         onClick={() => onMachineHistory?.(product)}
       >
         <History className="h-4 w-4" />
@@ -170,7 +148,7 @@ function OpenCompletionsActionsCell({
       <button
         type="button"
         title="Assign engineer"
-        className={actionBtn("bg-indigo-500 hover:bg-indigo-600")}
+        className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
         onClick={() => onAssignEngineer?.(row)}
       >
         <UserPlus className="h-4 w-4" />
@@ -178,14 +156,14 @@ function OpenCompletionsActionsCell({
       <Link
         href={makeReportHref}
         title="Make report"
-        className={actionBtn("bg-violet-500 hover:bg-violet-600")}
+        className={actionBtn("bg-pink-300 hover:bg-pink-400")}
       >
         <FilePlus className="h-4 w-4" />
       </Link>
       <Link
         href={reportHref}
         title="View service details"
-        className={actionBtn("bg-slate-600 hover:bg-slate-700")}
+        className={actionBtn("bg-sky-300 hover:bg-sky-400")}
       >
         <Eye className="h-4 w-4" />
       </Link>
@@ -195,13 +173,97 @@ function OpenCompletionsActionsCell({
         disabled={!hasSerial}
         className={actionBtn(
           hasSerial
-            ? "bg-emerald-600 hover:bg-emerald-700"
+            ? "bg-amber-300 hover:bg-amber-400"
             : "cursor-not-allowed bg-slate-300",
         )}
         onClick={() => hasSerial && onOpenMachine?.(row.serial_number)}
       >
         <ExternalLink className="h-4 w-4" />
       </button>
+      <button
+        type="button"
+        title={hasStepVideos ? "View step videos" : "No step videos"}
+        disabled={!hasStepVideos}
+        className={actionBtn(
+          hasStepVideos
+            ? "bg-red-300 hover:bg-red-400"
+            : "cursor-not-allowed bg-slate-200 text-slate-400 shadow-none",
+        )}
+        onClick={() => hasStepVideos && onOpenStepVideos?.(row)}
+      >
+        <Video className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function OpenCompletionsStepVideosModal({ row, onClose }) {
+  if (!row) return null;
+  const videos = STEP_VIDEOS.filter((step) => row[step.key]);
+  if (!videos.length) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      role="presentation"
+      onClick={onClose}
+    >
+      <section
+        className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/70 bg-white p-5 shadow-2xl sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="open-completions-videos-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <h2
+              id="open-completions-videos-title"
+              className="text-lg font-extrabold text-slate-900"
+            >
+              Step Videos
+            </h2>
+            <p className="mt-1 text-sm font-medium text-slate-500">
+              Service ID: {row.service_id}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
+            aria-label="Close step videos"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {videos.map((step) => (
+            <div
+              key={step.key}
+              className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+            >
+              <h3 className="mb-2 text-sm font-bold text-slate-800">{step.label}</h3>
+              <video
+                src={row[step.key]}
+                controls
+                playsInline
+                preload="metadata"
+                className="aspect-video w-full rounded-lg bg-slate-950"
+              >
+                Your browser does not support embedded video.
+              </video>
+              <a
+                href={row[step.key]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-block text-xs font-semibold text-violet-700 hover:underline"
+              >
+                Open video in new tab
+              </a>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -209,25 +271,26 @@ function OpenCompletionsActionsCell({
 export function OpenCompletionsComplaintTableHead({
   showGoogleFeedbackColumn = false,
 } = {}) {
+  const headers = [
+    ["Complaint Details", "bg-pink-200"],
+    ["Company", "bg-violet-200"],
+    ["Model", "bg-sky-200"],
+    ["Installation Address", "bg-emerald-200"],
+    ["State", "bg-amber-200"],
+    ["Assigned", "bg-rose-200"],
+    ["Status", "bg-indigo-200"],
+    ["Last Summary", "bg-green-200"],
+    ["Last Followed", "bg-orange-200"],
+    ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
+    ["Actions", "bg-fuchsia-200"],
+  ];
   return (
     <tr>
-      <th className={TH}>#</th>
-      <th className={TH}>Complaint Date</th>
-      <th className={TH}>Service ID · Serial</th>
-      <th className={TH}>Company</th>
-      <th className={TH}>Model</th>
-      <th className={TH}>Installation Address</th>
-      <th className={TH}>State</th>
-      <th className={TH}>Assigned by / to</th>
-      <th className={`${TH} min-w-[8rem]`}>Status</th>
-      <th className={TH}>Completed Date</th>
-      <th className={TH}>Complaint Summary</th>
-      <th className={TH}>Step Video</th>
-      {showGoogleFeedbackColumn ? (
-        <th className={`${TH} min-w-[5.5rem]`}>Google Feedback</th>
-      ) : null}
-      <th className={TH}>Last Followed</th>
-      <th className={`${TH} min-w-[19rem]`}>Actions</th>
+      {headers.map(([label, color]) => (
+        <th key={label} className={`${TH} ${label === "Actions" ? "min-w-[11rem]" : ""}`}>
+          <div className={`min-h-9 rounded-xl px-2.5 py-2.5 ${color}`}>{label}</div>
+        </th>
+      ))}
     </tr>
   );
 }
@@ -238,8 +301,6 @@ export function OpenCompletionsComplaintRows({
   page,
   pageSize,
   userRole,
-  formatDate,
-  ProductFollowupIcons,
   onMachineFollowUp,
   onMachineHistory,
   onRowUpdated,
@@ -247,23 +308,28 @@ export function OpenCompletionsComplaintRows({
 }) {
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
+  const [videoRecord, setVideoRecord] = useState(null);
 
   return (
     <>
       {rows.map((row, idx) => {
-        const rowNum = page * pageSize + idx + 1;
-        const zebra = idx % 2 === 0 ? "bg-white" : "bg-violet-50/35";
+        const rowTints = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
+        const tintIndex = (page * pageSize + idx) % rowTints.length;
+        const rowTint = rowTints[tintIndex];
+        const stateBadgeTint = STATE_BADGE_TINTS[tintIndex];
         const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
         return (
-          <tr key={row.service_id} className={`${zebra} hover:bg-violet-50/55`}>
-            <td className="px-3 py-3.5 text-sm text-slate-500">{rowNum}</td>
-            <td className="whitespace-nowrap px-3 py-3.5 text-sm text-slate-800">
-              {displayComplaintDateForServiceRecord(row)}
-            </td>
-            <td className="px-3 py-3.5">
+          <tr
+            key={row.service_id}
+            className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
+          >
+            <td className="min-w-[7rem] px-3 py-4 align-top">
+              <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
+                {displayComplaintDateForServiceRecord(row)}
+              </div>
               <Link
                 href={reportHref}
-                className="font-mono text-sm font-semibold text-violet-700 hover:underline"
+                className="mt-1 block font-mono text-sm font-extrabold text-orange-700 hover:underline"
               >
                 {row.service_id}
               </Link>
@@ -271,7 +337,7 @@ export function OpenCompletionsComplaintRows({
                 <button
                   type="button"
                   onClick={() => setMachineSerial(row.serial_number)}
-                  className="mt-0.5 block max-w-[11rem] break-all text-left text-xs font-medium text-emerald-700 underline decoration-dotted hover:text-emerald-900"
+                  className="mt-1 block max-w-[8rem] break-all text-left text-xs font-bold text-teal-700 underline decoration-dotted hover:text-teal-900"
                 >
                   {row.serial_number}
                 </button>
@@ -279,56 +345,49 @@ export function OpenCompletionsComplaintRows({
                 <span className="mt-0.5 block text-xs text-slate-400">—</span>
               )}
             </td>
-            <td className="px-3 py-3.5 align-top">
+            <td className="min-w-[8rem] px-3 py-4 align-top">
               <OpenCompletionsCompanyCell row={row} />
             </td>
-            <td className="px-3 py-3.5 align-top">
+            <td className="min-w-[5rem] px-3 py-4 align-top">
               {row.model ? (
-                <span className="inline-block rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold leading-tight text-black">
+                <span className="inline-block rounded-lg border border-blue-300 bg-blue-100 px-2.5 py-1.5 font-mono text-xs font-extrabold leading-tight text-blue-900">
                   {row.model}
                 </span>
               ) : (
                 <span className="text-slate-400">—</span>
               )}
             </td>
-            <td className="max-w-[18rem] px-3 py-3.5 text-xs font-bold leading-snug text-black align-top">
+            <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 text-xs font-semibold leading-snug text-slate-800 align-top">
               <span className="whitespace-pre-wrap break-words" title={row.installed_address || ""}>
                 {row.installed_address?.trim() || "—"}
               </span>
             </td>
-            <td className="px-3 py-3.5 text-sm text-slate-800">{row.state?.trim() || "—"}</td>
-            <td className="px-3 py-3.5 align-top">
+            <td className="min-w-[5rem] px-3 py-4 align-top">
+              {row.state?.trim() ? (
+                <span className={`inline-block rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold ${stateBadgeTint}`}>
+                  {row.state.trim()}
+                </span>
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+            </td>
+            <td className="min-w-[7rem] px-3 py-4 align-top">
               <OpenCompletionsAssignCell row={row} />
             </td>
-            <td className="px-3 py-3.5 align-top">
+            <td className="min-w-[7rem] px-3 py-4 align-top">
               <ServiceRecordStatusInlineCell
                 record={row}
                 role={userRole}
                 onRecordUpdated={(patch) => onRowUpdated?.(row.service_id, patch)}
+                compactStatusPill
               />
             </td>
-            <td className="px-3 py-3.5 align-top">
-              <ServiceCompletionDateCell
-                completedDate={row.completed_date}
-                preCompletion={row.pre_completion}
-                afterCompletion={row.after_completion}
-                formatDate={formatDate}
-              />
-            </td>
-            <td className="max-w-[14rem] px-3 py-3.5 text-xs leading-snug text-slate-700">
-              <span className="line-clamp-4 whitespace-pre-wrap break-words">
+            <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 align-top text-xs leading-snug text-slate-800">
+              <span className="line-clamp-4 whitespace-pre-wrap break-words font-medium">
                 {row.complaint_summary?.trim() || "—"}
               </span>
             </td>
-            <td className="px-3 py-3.5 align-top">
-              <OpenCompletionsStepVideos row={row} />
-            </td>
-            {showGoogleFeedbackColumn ? (
-              <td className="px-3 py-3.5 align-top">
-                <GoogleFeedbackProofCell record={row} showNullState />
-              </td>
-            ) : null}
-            <td className="min-w-[10.5rem] max-w-[14rem] px-3 py-3.5 text-sm align-top">
+            <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 text-xs align-top">
               {(() => {
                 const at = formatFollowedAtDisplay(row.last_followup_at);
                 const remark = String(row.last_followup_notes ?? "").trim();
@@ -337,15 +396,14 @@ export function OpenCompletionsComplaintRows({
                   <>
                     {at ? (
                       <div className="whitespace-nowrap">
-                        <span className="text-slate-500">Last Followed:</span>{" "}
-                        <span className="font-medium tabular-nums text-slate-800">{at}</span>
+                        <span className="font-bold tabular-nums text-amber-700">{at}</span>
                       </div>
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}
                     {remark ? (
                       <div
-                        className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs font-bold text-black"
+                        className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-xs font-semibold text-slate-800"
                         title={remark}
                       >
                         {remark}
@@ -355,15 +413,20 @@ export function OpenCompletionsComplaintRows({
                 );
               })()}
             </td>
-            <td className="px-3 py-3.5 align-top">
+            {showGoogleFeedbackColumn ? (
+              <td className="min-w-[6rem] px-3 py-4 align-top">
+                <GoogleFeedbackProofCell record={row} showNullState />
+              </td>
+            ) : null}
+            <td className="min-w-[11rem] px-3 py-4 align-top">
               <OpenCompletionsActionsCell
                 row={row}
                 dashboardBase={dashboardBase}
-                ProductFollowupIcons={ProductFollowupIcons}
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onOpenMachine={setMachineSerial}
                 onAssignEngineer={setAssignRecord}
+                onOpenStepVideos={setVideoRecord}
               />
             </td>
           </tr>
@@ -384,6 +447,10 @@ export function OpenCompletionsComplaintRows({
             onRowUpdated?.(assignRecord.service_id, patch);
           }
         }}
+      />
+      <OpenCompletionsStepVideosModal
+        row={videoRecord}
+        onClose={() => setVideoRecord(null)}
       />
     </>
   );
