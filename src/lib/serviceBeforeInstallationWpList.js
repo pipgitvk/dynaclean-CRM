@@ -23,7 +23,9 @@ export const WP_LIST_COLUMNS = `
        wp.invoice_file,
        wp.installation_date,
        wp.warranty_period,
-       wp.installed_address,
+       wp.installed_address AS original_installed_address,
+       wp.relocate_address,
+       COALESCE(NULLIF(wp.relocate_address, ''), wp.installed_address) AS installed_address,
        wp.created_by AS registered_by,
        wp.created_at AS registered_at`;
 
@@ -58,6 +60,30 @@ export async function fetchTotalRegisteredBasePage(conn, where, baseParams, limi
     ORDER BY wp.id DESC`,
     [...baseParams, limit, skip],
   );
+
+  const serials = [
+    ...new Set(rows.map((row) => String(row.serial_number || "").trim()).filter(Boolean)),
+  ];
+  if (!serials.length) return rows;
+
+  const [relocationRows] = await conn.execute(
+    `SELECT serial_number, previous_address, relocate_address, relocated_at
+     FROM warranty_product_relocation_history
+     WHERE serial_number IN (${inClausePlaceholders(serials.length)})
+     ORDER BY relocated_at ASC, id ASC`,
+    serials,
+  );
+  const historyBySerial = new Map();
+  for (const relocation of relocationRows) {
+    const serial = String(relocation.serial_number || "").trim();
+    if (!historyBySerial.has(serial)) historyBySerial.set(serial, []);
+    historyBySerial.get(serial).push(relocation);
+  }
+  for (const row of rows) {
+    row.relocation_history =
+      historyBySerial.get(String(row.serial_number || "").trim()) || [];
+  }
+
   return rows;
 }
 

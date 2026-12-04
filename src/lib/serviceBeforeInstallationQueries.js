@@ -27,6 +27,7 @@ import {
 } from "@/lib/activeAmcSql";
 import { ensureServiceReportStepsTable } from "@/lib/ensureServiceReportStepsTable";
 import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
+import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
 import {
   dispatchSerialEligibleForInstallation,
   pendingNeworderPredicates,
@@ -2278,6 +2279,7 @@ export async function fetchServiceBeforeInstallationSegmentPage(segment, options
   }
 
   let filterSql = "1=1";
+  await ensureWarrantyProductRelocateAddressColumn(conn);
   if (segment === "total-registered") filterSql = "1=1";
   else if (segment === "active-warranty") {
     filterSql = activeWarrantyBucketBaseSql(parseSbiFilters(filters).warrantyBucket);

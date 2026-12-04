@@ -1,6 +1,6 @@
 export const GEM_SUPPORT_GEM_CATEGORIES = [
   "Scrubber",
-  "Sweeper Truck",
+  "Sweeper",
   "Jet Pressure Washer",
   "Vacuum Cleaner",
   "Escalator Cleaner",

@@ -5,6 +5,14 @@ import { getSessionPayload } from "@/lib/auth";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 import { uploadComplaintAttachmentsToCloudinary } from "@/lib/uploadComplaintAttachments";
 import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
+import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
+
+function normalizeAddressForComparison(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
 
 export async function POST(req) {
   try {
@@ -16,6 +24,10 @@ export async function POST(req) {
     const complaint_summary = formData.get("complaint_summary");
     const status = formData.get("status");
     const assigned_to = formData.get("assigned_to");
+    const relocation_choice = String(formData.get("relocation_choice") || "SAME")
+      .trim()
+      .toUpperCase();
+    const relocated_address = String(formData.get("relocated_address") || "").trim();
 
     console.log("serial_number:", serial_number);
     console.log("service_type:", service_type);
@@ -38,7 +50,18 @@ export async function POST(req) {
       );
     }
 
+    if (
+      !["SAME", "DIFFERENT"].includes(relocation_choice) ||
+      (relocation_choice === "DIFFERENT" && !relocated_address)
+    ) {
+      return NextResponse.json(
+        { error: "Select a valid relocation option and enter the new address." },
+        { status: 400 },
+      );
+    }
+
     const conn = await getDbConnection();
+    await ensureWarrantyProductRelocateAddressColumn(conn);
 
     const files = formData.getAll("attachments").filter((f) => f?.size > 0);
     const preUploaded = String(formData.get("attachment_urls") || "")
@@ -62,26 +85,74 @@ export async function POST(req) {
     const createdBy = String(payload?.username || payload?.name || "").trim() || null;
 
     // Insert data into service_records table
-    const [result] = await conn.execute(
-      `INSERT INTO service_records (serial_number, service_type, complaint_date, complaint_summary, status, attachments, assigned_to, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        serial_number,
-        service_type,
-        complaint_date,
-        complaint_summary,
-        status,
-        attachmentsString,
-        assigned_to,
-        createdBy,
-      ],
-    );
+    let serviceId;
+    const dbConnection = await conn.getConnection();
+    try {
+      await dbConnection.beginTransaction();
 
-    const serviceId = result.insertId;
+      if (relocation_choice === "DIFFERENT") {
+        const [productRows] = await dbConnection.execute(
+          `SELECT installed_address, relocate_address
+           FROM warranty_products
+           WHERE serial_number = ?
+           FOR UPDATE`,
+          [serial_number],
+        );
+        if (productRows.length === 0) {
+          throw new Error("Warranty product not found for relocated address.");
+        }
+
+        const currentProduct = productRows[0];
+        const previousAddress = String(
+          currentProduct.relocate_address || currentProduct.installed_address || "",
+        ).trim();
+        if (
+          normalizeAddressForComparison(previousAddress) !==
+          normalizeAddressForComparison(relocated_address)
+        ) {
+          await dbConnection.execute(
+            `INSERT INTO warranty_product_relocation_history
+              (serial_number, previous_address, relocate_address, relocated_by)
+             VALUES (?, ?, ?, ?)`,
+            [serial_number, previousAddress || null, relocated_address, createdBy],
+          );
+          await dbConnection.execute(
+            `UPDATE warranty_products SET relocate_address = ? WHERE serial_number = ?`,
+            [relocated_address, serial_number],
+          );
+        }
+      }
+
+      const [result] = await dbConnection.execute(
+        `INSERT INTO service_records (serial_number, service_type, complaint_date, complaint_summary, status, attachments, assigned_to, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          serial_number,
+          service_type,
+          complaint_date,
+          complaint_summary,
+          status,
+          attachmentsString,
+          assigned_to,
+          createdBy,
+        ],
+      );
+      serviceId = result.insertId;
+
+      await dbConnection.commit();
+    } catch (error) {
+      await dbConnection.rollback();
+      throw error;
+    } finally {
+      dbConnection.release();
+    }
 
     // Fetch installed_address and email from warranty_products
     const [warrantyRows] = await conn.execute(
-      `SELECT installed_address, email, site_email FROM warranty_products WHERE serial_number = ?`,
+      `SELECT COALESCE(NULLIF(relocate_address, ''), installed_address) AS installed_address,
+              email, site_email
+       FROM warranty_products
+       WHERE serial_number = ?`,
       [serial_number],
     );
 

@@ -206,7 +206,16 @@ function WarrantyModalField({ label, children }) {
   );
 }
 
-export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
+export function WarrantyComplaintModal({
+  serialNumber,
+  onClose,
+  onSuccess,
+  hideAssignToUser = false,
+  hideAttachments = false,
+  showInstallationAddress = false,
+  installationAddress = "",
+  showRelocateAddress = false,
+}) {
   const {
     register,
     handleSubmit,
@@ -229,15 +238,24 @@ export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [attachmentFiles, setAttachmentFiles] = useState([]);
   const [attachmentPreviews, setAttachmentPreviews] = useState([]);
+  const [relocationChoice, setRelocationChoice] = useState("SAME");
+  const [relocatedAddress, setRelocatedAddress] = useState(
+    String(installationAddress || "").trim(),
+  );
 
   useEffect(() => {
     setValue("serial_number", serialNumber);
+    if (hideAssignToUser) {
+      setLoadingUsers(false);
+      return;
+    }
+    setLoadingUsers(true);
     fetch("/api/complaints")
       .then((r) => r.json())
       .then((d) => setUsers(d))
       .catch(() => toast.error("Failed to load users"))
       .finally(() => setLoadingUsers(false));
-  }, [serialNumber, setValue]);
+  }, [serialNumber, setValue, hideAssignToUser]);
 
   useEffect(() => {
     const previews = attachmentFiles.map((file) => ({
@@ -265,11 +283,23 @@ export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
 
   const onSubmit = async (data) => {
     if (isSubmitting) return;
+    const nextAddress = String(relocatedAddress || "").trim();
+    if (showRelocateAddress && relocationChoice === "DIFFERENT" && !nextAddress) {
+      toast.error("Please enter the relocated address.");
+      return;
+    }
+
     setIsSubmitting(true);
     const formData = new FormData();
     for (const key in data) {
       if (key === "attachments") continue;
       formData.append(key, data[key]);
+    }
+    if (showRelocateAddress) {
+      formData.append("relocation_choice", relocationChoice);
+      if (relocationChoice === "DIFFERENT") {
+        formData.append("relocated_address", nextAddress);
+      }
     }
     for (const file of attachmentFiles) {
       formData.append("attachments", file);
@@ -297,6 +327,7 @@ export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <input type="hidden" {...register("serial_number")} />
         <input type="hidden" {...register("status")} />
+        {hideAssignToUser ? <input type="hidden" {...register("assigned_to")} /> : null}
         <WarrantyModalField label="Serial number">
           <input
             type="text"
@@ -305,6 +336,56 @@ export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
             className="w-full rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-mono text-gray-800"
           />
         </WarrantyModalField>
+        {showInstallationAddress ? (
+          <WarrantyModalField label="Installation Address">
+            <textarea
+              rows={2}
+              readOnly
+              value={String(installationAddress || "").trim() || "Address not available"}
+              className="w-full resize-none rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+            />
+          </WarrantyModalField>
+        ) : null}
+        {showRelocateAddress ? (
+          <WarrantyModalField label="Relocate Address">
+            <textarea
+              rows={2}
+              readOnly={relocationChoice === "SAME"}
+              value={relocatedAddress}
+              onChange={(event) => setRelocatedAddress(event.target.value)}
+              placeholder="Enter the new installation address"
+              className="w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm read-only:bg-gray-50 read-only:text-gray-600"
+            />
+            <div className="mt-2 flex gap-5 text-sm text-gray-700">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={relocationChoice === "SAME"}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      setRelocationChoice("SAME");
+                      setRelocatedAddress(String(installationAddress || "").trim());
+                    }
+                  }}
+                />
+                Same
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={relocationChoice === "DIFFERENT"}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      setRelocationChoice("DIFFERENT");
+                      setRelocatedAddress("");
+                    }
+                  }}
+                />
+                Different
+              </label>
+            </div>
+          </WarrantyModalField>
+        ) : null}
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700">Service Type</label>
           <select {...register("service_type")} className="w-full rounded border border-gray-300 px-3 py-2">
@@ -335,66 +416,73 @@ export function WarrantyComplaintModal({ serialNumber, onClose, onSuccess }) {
             <p className="mt-1 text-sm text-red-600">{errors.complaint_summary.message}</p>
           ) : null}
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700">Assign to User</label>
-          <select
-            {...register("assigned_to")}
-            className="w-full rounded border border-gray-300 px-3 py-2"
-            disabled={loadingUsers}
-          >
-            {loadingUsers ? (
-              <option>Loading users...</option>
-            ) : (
-              <>
-                <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-                {users.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </>
-            )}
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-sm font-medium text-gray-700">
-            Attach files (optional, multiple)
-          </label>
-          <input
-            type="file"
-            multiple
-            accept="image/*,video/*,application/pdf"
-            onChange={handleAttachmentsChange}
-            className="w-full text-sm text-gray-500 file:mr-4 file:rounded-full file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
-          />
-          {attachmentPreviews.length > 0 ? (
-            <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto rounded border border-gray-200 bg-gray-50 p-2">
-              {attachmentPreviews.map((item, idx) => (
-                <li key={`${item.name}-${idx}`} className="flex items-center gap-2 text-sm text-gray-800">
-                  {item.url ? (
-                    <img
-                      src={item.url}
-                      alt=""
-                      className="h-10 w-10 rounded border border-gray-200 object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-10 w-10 items-center justify-center rounded border border-gray-200 bg-white text-[10px] text-gray-500">
-                      FILE
-                    </span>
-                  )}
-                  <span className="flex-1 truncate">{item.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeAttachmentAt(idx)}
-                    className="text-xs font-semibold text-red-600 hover:text-red-800"
+        {!hideAssignToUser ? (
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Assign to User</label>
+            <select
+              {...register("assigned_to")}
+              className="w-full rounded border border-gray-300 px-3 py-2"
+              disabled={loadingUsers}
+            >
+              {loadingUsers ? (
+                <option>Loading users...</option>
+              ) : (
+                <>
+                  <option value="NOT ASSIGNED">NOT ASSIGNED</option>
+                  {users.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+          </div>
+        ) : null}
+        {!hideAttachments ? (
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Attach files (optional, multiple)
+            </label>
+            <input
+              type="file"
+              multiple
+              accept="image/*,video/*,application/pdf"
+              onChange={handleAttachmentsChange}
+              className="w-full text-sm text-gray-500 file:mr-4 file:rounded-full file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100"
+            />
+            {attachmentPreviews.length > 0 ? (
+              <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto rounded border border-gray-200 bg-gray-50 p-2">
+                {attachmentPreviews.map((item, idx) => (
+                  <li
+                    key={`${item.name}-${idx}`}
+                    className="flex items-center gap-2 text-sm text-gray-800"
                   >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+                    {item.url ? (
+                      <img
+                        src={item.url}
+                        alt=""
+                        className="h-10 w-10 rounded border border-gray-200 object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-10 w-10 items-center justify-center rounded border border-gray-200 bg-white text-[10px] text-gray-500">
+                        FILE
+                      </span>
+                    )}
+                    <span className="flex-1 truncate">{item.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachmentAt(idx)}
+                      className="text-xs font-semibold text-red-600 hover:text-red-800"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         <button
           type="submit"
           disabled={isSubmitting}
