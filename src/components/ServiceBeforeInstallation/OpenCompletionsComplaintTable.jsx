@@ -16,7 +16,7 @@ import {
 import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
-import { engineerAssignedByLabel } from "@/lib/serviceRecordAssignment";
+import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 
 const TH =
   "px-3 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500 bg-slate-50/95";
@@ -81,8 +81,9 @@ function openCompletionsCompletedBy(row) {
 function OpenCompletionsAssignCell({ row }) {
   const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openCompletionsCompletedBy(row);
-  const createdBy = String(row.created_by || "").trim();
-  if (!assignedBy && !completedBy && !createdBy) {
+  const assignedToRaw = String(row.assigned_to || "").trim();
+  const assignedTo = isServiceRecordAssigned(assignedToRaw) ? assignedToRaw : "Not assigned";
+  if (!assignedBy && !completedBy && !assignedToRaw) {
     return <span className="text-slate-400">—</span>;
   }
   return (
@@ -95,9 +96,9 @@ function OpenCompletionsAssignCell({ row }) {
         <span className="font-bold text-emerald-600">Completed by</span>
         <span className="ml-1 font-bold text-emerald-600">{completedBy || "—"}</span>
       </div>
-      <div>
-        <span className="font-semibold text-slate-500">Created by</span>
-        <span className="ml-1 text-slate-800">{createdBy || "—"}</span>
+      <div title="Service engineer assigned (assigned_to)">
+        <span className="font-semibold text-indigo-600">Assigned to</span>
+        <span className="ml-1 font-bold text-indigo-700">{assignedTo}</span>
       </div>
     </div>
   );
