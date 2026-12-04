@@ -92,6 +92,12 @@ export async function GET(req) {
     const params = [];
 
     if (search) {
+      // Prod DB connection collation (utf8mb4_unicode_ci) alag ho sakti hai, jisse
+      // `CAST(...) AS CHAR LIKE ?` par "Illegal mix of collations" error aata hai.
+      // Isliye har LIKE operand par explicit collation force kar rahe hain.
+      const likeExpr = (expr) =>
+        `CONVERT(${expr} USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ?`;
+
       // Free-text search across every column shown in the support table.
       const searchColumns = [
         "b.bid_number",
@@ -115,21 +121,21 @@ export async function GET(req) {
         "c.state",
         "CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))",
       ];
-      const searchParts = searchColumns.map((col) => `${col} LIKE ?`);
+      const searchParts = searchColumns.map(likeExpr);
       // GEM customer id (matched by company + contact, like the table column).
       searchParts.push(`EXISTS (
         SELECT 1 FROM gem_customers gc2
         WHERE gc2.company_name = ${GEM_BID_COMPANY_EXPR}
           AND gc2.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
           AND (
-            CAST(gc2.gem_customer_id AS CHAR) LIKE ?
-            OR CONCAT('GEM-', LPAD(gc2.gem_customer_id, 3, '0')) LIKE ?
+            ${likeExpr("CAST(gc2.gem_customer_id AS CHAR)")}
+            OR ${likeExpr("CONCAT('GEM-', LPAD(gc2.gem_customer_id, 3, '0'))")}
           )
       )`);
       // Latest / any follow-up note (shown in the Remark column).
       searchParts.push(`EXISTS (
         SELECT 1 FROM gem_bid_followups f2
-        WHERE f2.bid_id = b.bid_id AND f2.note LIKE ?
+        WHERE f2.bid_id = b.bid_id AND ${likeExpr("f2.note")}
       )`);
 
       const clause = `(${searchParts.join(" OR ")})`;
