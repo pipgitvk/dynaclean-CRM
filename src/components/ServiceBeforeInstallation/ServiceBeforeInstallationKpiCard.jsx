@@ -263,7 +263,7 @@ export default function ServiceBeforeInstallationKpiCard({
       : "";
   const shell = isHub
     ? `min-h-[12.5rem] border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${card.surface}`
-    : `min-h-[9.25rem] border border-slate-200/75 bg-white/95 shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.75rem]${compactHover}`;
+    : `min-h-[9.25rem] border shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.75rem] ${card.surface}${compactHover}`;
 
   const activeRing =
     card.id === "registered-installation-pending" ||
@@ -284,7 +284,7 @@ export default function ServiceBeforeInstallationKpiCard({
             : card.id === "aw-expired" || card.id === "aa-expired"
               ? "ring-2 ring-red-500/75 ring-offset-2 ring-offset-red-50/60"
               : "ring-2 ring-violet-500/75 ring-offset-2 ring-offset-violet-50/60";
-  const className = `group relative block overflow-hidden rounded-2xl ${shell} ${active ? activeRing : ""} ${outerClassName}`;
+  const className = `group relative block overflow-hidden rounded-lg ${shell} ${active ? activeRing : ""} ${outerClassName}`;
 
   const inner = (
     <>
@@ -358,13 +358,13 @@ export default function ServiceBeforeInstallationKpiCard({
               >
                 <Icon className="h-[1.15rem] w-[1.15rem] sm:h-5 sm:w-5" strokeWidth={2.25} aria-hidden />
               </div>
-              <h2 className="line-clamp-2 text-sm font-bold leading-snug text-slate-900">
+              <h2 className="line-clamp-2 text-sm font-extrabold leading-snug text-slate-900">
                 {title}
               </h2>
             </div>
             <div className="mt-2 min-w-0">
               <div className="flex flex-wrap items-end gap-2">
-                <span className="text-[1.75rem] font-bold leading-none tabular-nums tracking-tight text-slate-900 sm:text-[2.125rem]">
+                <span className="text-[1.75rem] font-extrabold leading-none tabular-nums tracking-tight text-slate-900 sm:text-[2.125rem]">
                   {waiting ? "…" : formatSbiNum(displayTotal)}
                 </span>
                 {!waiting && showTrend ? (
@@ -377,7 +377,7 @@ export default function ServiceBeforeInstallationKpiCard({
                 ) : null}
               </div>
               {card.countCaption ? (
-                <p className="mt-1.5 line-clamp-2 text-xs font-medium leading-snug text-slate-500">
+                <p className="mt-1.5 line-clamp-2 text-xs font-semibold leading-snug text-slate-700">
                   <CountCaptionText text={card.countCaption} />
                 </p>
               ) : null}

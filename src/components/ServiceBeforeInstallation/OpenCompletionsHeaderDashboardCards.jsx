@@ -12,10 +12,10 @@ function ThirdPartyEngineersHeaderCard({ dashboardBase = "admin-dashboard" }) {
   return (
     <Link
       href={`/${dashboardBase}/third-party-engineers`}
-      className="relative flex min-h-[6.5rem] min-w-0 flex-1 basis-0 items-stretch overflow-hidden rounded-2xl border border-violet-200/60 bg-white/90 text-left shadow-sm transition-all duration-200 hover:-translate-y-px hover:bg-violet-50/80 hover:shadow-md sm:max-w-[19rem] sm:flex-none sm:basis-auto sm:min-w-[14rem]"
+      className="relative flex min-h-[6.5rem] min-w-0 flex-1 basis-0 items-stretch overflow-hidden rounded-2xl border border-violet-200/60 bg-gradient-to-br from-violet-100 via-violet-50 to-white text-left shadow-sm transition-all duration-200 hover:-translate-y-px hover:from-violet-200 hover:shadow-md sm:max-w-[19rem] sm:flex-none sm:basis-auto sm:min-w-[14rem]"
     >
       <div
-        className="absolute -left-8 -top-8 h-20 w-20 rounded-full bg-violet-400/20 opacity-80 blur-2xl"
+        className="absolute -left-8 -top-8 h-20 w-20 rounded-full bg-violet-400/25 opacity-80 blur-2xl"
         aria-hidden
       />
       <div className="relative z-10 flex w-full items-center gap-3 px-4 py-4">
@@ -27,7 +27,7 @@ function ThirdPartyEngineersHeaderCard({ dashboardBase = "admin-dashboard" }) {
             Third Party Engineers
           </h2>
           <p className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-snug text-violet-800/80 sm:text-xs">
-            View & manage engineers
+            View &amp; manage engineers
           </p>
         </div>
       </div>
@@ -39,10 +39,10 @@ function OpenCompletionsRegisterComplaintCard({ dashboardBase = "admin-dashboard
   return (
     <Link
       href={`/${dashboardBase}/service-before-installation/total-registered`}
-      className="relative flex min-h-[6.5rem] min-w-0 flex-1 basis-0 items-stretch overflow-hidden rounded-2xl border border-red-200/50 bg-white/90 text-left shadow-sm transition-all duration-200 hover:-translate-y-px hover:bg-red-50/80 hover:shadow-md sm:max-w-[19rem] sm:flex-none sm:basis-auto sm:min-w-[14rem]"
+      className="relative flex min-h-[6.5rem] min-w-0 flex-1 basis-0 items-stretch overflow-hidden rounded-2xl border border-red-200/50 bg-gradient-to-br from-red-100 via-rose-50 to-white text-left shadow-sm transition-all duration-200 hover:-translate-y-px hover:from-red-200 hover:shadow-md sm:max-w-[19rem] sm:flex-none sm:basis-auto sm:min-w-[14rem]"
     >
       <div
-        className="absolute -left-8 -top-8 h-20 w-20 rounded-full bg-red-400/20 opacity-80 blur-2xl"
+        className="absolute -left-8 -top-8 h-20 w-20 rounded-full bg-red-400/25 opacity-80 blur-2xl"
         aria-hidden
       />
       <div className="relative z-10 flex w-full items-center gap-3 px-4 py-4">
@@ -110,6 +110,7 @@ function OpenCompletionsHeaderMiniCard({
         className={`absolute -left-8 -top-8 h-20 w-20 rounded-full opacity-80 blur-2xl ${card.glow}`}
         aria-hidden
       />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/40 via-transparent to-white/20" aria-hidden />
       <div className="relative z-10 flex w-full items-center gap-3 px-4 py-4">
         <div
           className={`shrink-0 rounded-xl p-2.5 text-white shadow-lg shadow-black/10 ${card.iconSurface}`}

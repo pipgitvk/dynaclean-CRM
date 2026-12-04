@@ -64,7 +64,7 @@ function TableDistinctNameFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <SearchableSelect
@@ -127,7 +127,7 @@ function ServiceEngineerFilterSelect({ value, onChange, className = "xl:col-span
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         Service engineer
       </span>
       <SearchableSelect
@@ -180,7 +180,7 @@ function InstCompletedByFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         Inst completed by
       </span>
       <SearchableSelect
@@ -235,7 +235,7 @@ function ServiceStatusFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <SearchableSelect
@@ -291,7 +291,7 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
 
   return (
     <label className={`relative block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         State
       </span>
       <div ref={boxRef} className="relative">
@@ -348,7 +348,7 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
 function FilterInput({ label, placeholder, value, onChange, className = "xl:col-span-3" }) {
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <input
@@ -370,7 +370,7 @@ function WarrantyRegistrationFilterSelect({ value, onChange, className = "xl:col
   ];
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         Reg status
       </span>
       <SearchableSelect
@@ -393,7 +393,7 @@ function ItemTypeFilterSelect({ value, onChange, className = "xl:col-span-3" }) 
   ];
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
         Item type
       </span>
       <SearchableSelect
@@ -445,7 +445,7 @@ export default function ServiceBeforeInstallationFilters({
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
         <label className={`relative block min-w-0 ${row1Field}`}>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
             Search
           </span>
           <Search className="pointer-events-none absolute left-3 top-[2.15rem] h-4 w-4 text-slate-400" />
@@ -472,7 +472,7 @@ export default function ServiceBeforeInstallationFilters({
         ) : null}
 
         <label className={`block min-w-0 ${row1Date}`}>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
             From
           </span>
           <TypeableDateFilterInput
@@ -484,7 +484,7 @@ export default function ServiceBeforeInstallationFilters({
         </label>
 
         <label className={`block min-w-0 ${row1Date}`}>
-          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
             To
           </span>
           <TypeableDateFilterInput
@@ -697,7 +697,7 @@ export default function ServiceBeforeInstallationFilters({
           type="button"
           disabled={loading}
           onClick={() => onApply?.()}
-          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-violet-700 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-400 to-sky-400 px-4 py-2.5 text-sm font-extrabold text-violet-950 shadow-sm hover:from-violet-500 hover:to-sky-500 disabled:opacity-60"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -712,7 +712,7 @@ export default function ServiceBeforeInstallationFilters({
           onClick={() => {
             onClear?.();
           }}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
         >
           <RotateCcw className="h-4 w-4" aria-hidden />
           Clear
