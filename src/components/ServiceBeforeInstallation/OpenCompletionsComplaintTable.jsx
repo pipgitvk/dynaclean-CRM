@@ -53,6 +53,13 @@ export function openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) 
   return normalizeOpenCompletionsBucket(openCompletionsBucket) === "google_feedback";
 }
 
+function openCompletionsShowMakeReportIcon(row) {
+  const status = String(row?.status || "")
+    .trim()
+    .toUpperCase();
+  return status !== "COMPLETED" && status !== "CANCELLED";
+}
+
 function OpenCompletionsCompanyCell({ row }) {
   const company = String(row.customer_name || "").trim() || "—";
   const sitePerson = String(row.site_person || row.contact_person || "").trim();
@@ -129,6 +136,7 @@ function OpenCompletionsActionsCell({
   const followTarget = toFollowupTarget(product);
   const hasSerial = Boolean(String(row.serial_number || "").trim());
   const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
+  const showMakeReport = openCompletionsShowMakeReportIcon(row);
 
   return (
     <div className="inline-grid grid-cols-4 gap-2 py-0.5">
@@ -156,13 +164,15 @@ function OpenCompletionsActionsCell({
       >
         <UserPlus className="h-4 w-4" />
       </button>
-      <Link
-        href={makeReportHref}
-        title="Make report"
-        className={actionBtn("bg-pink-300 hover:bg-pink-400")}
-      >
-        <FilePlus className="h-4 w-4" />
-      </Link>
+      {showMakeReport ? (
+        <Link
+          href={makeReportHref}
+          title="Make report"
+          className={actionBtn("bg-pink-300 hover:bg-pink-400")}
+        >
+          <FilePlus className="h-4 w-4" />
+        </Link>
+      ) : null}
       <Link
         href={serialReportsHref}
         title="View all reports for this serial"
