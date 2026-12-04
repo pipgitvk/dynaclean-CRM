@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
+import AddThirdPartyEngineerModal from "@/components/thirdParty/AddThirdPartyEngineerModal";
 import {
   SERVICE_ASSIGN_TARGET_INTERNAL,
   SERVICE_ASSIGN_TARGET_NONE,
@@ -28,6 +29,7 @@ export default function ServiceRecordAssignEngineerModal({
   const [thirdPartyEngineers, setThirdPartyEngineers] = useState([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [addThirdPartyOpen, setAddThirdPartyOpen] = useState(false);
 
   useEffect(() => {
     if (!open || !record) return;
@@ -61,6 +63,18 @@ export default function ServiceRecordAssignEngineerModal({
     onClose?.();
   };
 
+  const reloadThirdPartyEngineers = async () => {
+    if (!record) return [];
+    try {
+      const { thirdPartyEngineers: tp } = await fetchActiveEngineerOptions(record);
+      setThirdPartyEngineers(tp);
+      return tp;
+    } catch {
+      setThirdPartyEngineers([]);
+      return [];
+    }
+  };
+
   const handleAssignTargetChange = (v) => {
     setAssignTarget(v);
     if (v === SERVICE_ASSIGN_TARGET_INTERNAL) {
@@ -71,6 +85,21 @@ export default function ServiceRecordAssignEngineerModal({
       setAssignEngineer("NOT ASSIGNED");
       setAssignThirdPartyId("");
     }
+  };
+
+  const handleThirdPartyCreated = async ({ engineer_id, name, state }) => {
+    setAddThirdPartyOpen(false);
+    setAssignTarget(SERVICE_ASSIGN_TARGET_THIRD_PARTY);
+    const tp = await reloadThirdPartyEngineers();
+    const idStr = String(engineer_id);
+    const inList = tp.some((e) => String(e.engineer_id) === idStr);
+    if (!inList && engineer_id) {
+      setThirdPartyEngineers((prev) => [
+        ...prev,
+        { engineer_id, name: name || `Engineer #${engineer_id}`, state: state || "" },
+      ]);
+    }
+    setAssignThirdPartyId(idStr);
   };
 
   const handleSubmit = async () => {
@@ -147,6 +176,7 @@ export default function ServiceRecordAssignEngineerModal({
             selectClassName="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
             labelClassName="mb-1 block text-sm font-medium text-slate-700"
             loadingInternal
+            onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
           />
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <div className="mt-4 flex justify-end gap-2">
@@ -169,6 +199,11 @@ export default function ServiceRecordAssignEngineerModal({
           </div>
         </div>
       </div>
+      <AddThirdPartyEngineerModal
+        open={addThirdPartyOpen}
+        onClose={() => setAddThirdPartyOpen(false)}
+        onCreated={handleThirdPartyCreated}
+      />
     </div>
   );
 }

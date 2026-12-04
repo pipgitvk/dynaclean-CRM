@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import {
   SERVICE_ASSIGN_TARGET_INTERNAL,
   SERVICE_ASSIGN_TARGET_NONE,
@@ -24,6 +25,7 @@ export default function ServiceRecordAssignEngineerFields({
   selectClassName = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm",
   labelClassName = "mb-1 mt-4 block text-sm font-medium text-gray-700",
   loadingInternal = false,
+  onAddThirdPartyClick,
 }) {
   return (
     <>
@@ -63,23 +65,35 @@ export default function ServiceRecordAssignEngineerFields({
       {assignTarget === SERVICE_ASSIGN_TARGET_THIRD_PARTY ? (
         <>
           <label className={labelClassName}>Third party engineer</label>
-          <select
-            className={selectClassName}
-            value={thirdPartyId || ""}
-            onChange={(e) => onThirdPartyIdChange?.(e.target.value)}
-          >
-            <option value="">— Select engineer —</option>
-            {thirdPartyEngineers.length > 0 ? (
-              thirdPartyEngineers.map((eng) => (
-                <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                  {eng.name}
-                  {eng.state ? ` (${eng.state})` : ""}
-                </option>
-              ))
-            ) : (
-              <option disabled>No third-party engineers</option>
-            )}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              className={`${selectClassName} min-w-0 flex-1`}
+              value={thirdPartyId || ""}
+              onChange={(e) => onThirdPartyIdChange?.(e.target.value)}
+            >
+              <option value="">— Select engineer —</option>
+              {thirdPartyEngineers.length > 0 ? (
+                thirdPartyEngineers.map((eng) => (
+                  <option key={eng.engineer_id} value={String(eng.engineer_id)}>
+                    {eng.name}
+                    {eng.state ? ` (${eng.state})` : ""}
+                  </option>
+                ))
+              ) : (
+                <option disabled>No third-party engineers</option>
+              )}
+            </select>
+            {onAddThirdPartyClick ? (
+              <button
+                type="button"
+                title="Add third party engineer"
+                onClick={onAddThirdPartyClick}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-indigo-300 bg-indigo-50 text-indigo-700 shadow-sm transition hover:bg-indigo-100"
+              >
+                <Plus className="h-5 w-5" aria-hidden />
+              </button>
+            ) : null}
+          </div>
         </>
       ) : null}
     </>
