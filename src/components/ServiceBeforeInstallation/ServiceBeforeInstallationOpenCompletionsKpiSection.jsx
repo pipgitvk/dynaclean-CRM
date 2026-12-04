@@ -150,11 +150,17 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
                     verticalAlign="middle"
                     iconType="square"
                     iconSize={12}
-                    formatter={(value, entry) => (
-                      <span className="font-semibold text-slate-800">
-                        {value} · {Number(entry.value).toLocaleString("en-IN")}
-                      </span>
-                    )}
+                    formatter={(label, entry) => {
+                      const count = Number(entry?.payload?.value);
+                      const display = Number.isFinite(count)
+                        ? count.toLocaleString("en-IN")
+                        : "0";
+                      return (
+                        <span className="font-semibold text-slate-800">
+                          {label} · {display}
+                        </span>
+                      );
+                    }}
                     wrapperStyle={{
                       fontSize: "13px",
                       lineHeight: "1.9rem",
