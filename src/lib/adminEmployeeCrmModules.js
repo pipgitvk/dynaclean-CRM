@@ -25,7 +25,7 @@ export const HR_ADMIN_EMPLOYEE_CRM_MODULE_KEYS = ADMIN_EMPLOYEE_CRM_MODULES.map(
 export const HR_ONLY_MODULE_KEYS = [...HR_ADMIN_EMPLOYEE_CRM_MODULE_KEYS];
 
 /** Non-HR roles (e.g. ACCOUNTANT) may receive these via Global Module Access on /admin-dashboard/employees */
-export const ACCOUNTANT_GRANTABLE_EMP_MODULE_KEYS = new Set(["salary-slips"]);
+export const ACCOUNTANT_GRANTABLE_EMP_MODULE_KEYS = new Set(["salary-slips", "admin-crm-profile"]);
 
 export function isAccountantGrantableEmpModuleKey(moduleKey, roleKey) {
   const r = String(roleKey || "")
@@ -42,6 +42,7 @@ export const HR_OPERATIONS_KEYS_IN_ADMIN_EMPLOYEE_CRM = new Set([
   "salary-sheet",
   "salary-slips",
   "attendance-sheet",
+  "admin-crm-profile",
 ]);
 
 export function isHrOperationsKeyDuplicatedInAdminEmployeeCrm(moduleKey) {

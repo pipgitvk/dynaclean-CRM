@@ -192,6 +192,7 @@ function transformMenuItemPaths(item, roleKey) {
       "party-payments": "/accounts-dashboard/party-payments",
       "credit-notes": "/accounts-dashboard/credit-notes",
       "orders-process": "/accounts-dashboard/order",
+      "admin-crm-profile": "/accounts-dashboard/profile",
     };
     if (item.moduleKey && accountantModulePaths[item.moduleKey]) {
       return { ...item, path: accountantModulePaths[item.moduleKey] };
@@ -1029,6 +1030,13 @@ const allMenuItems = [
         icon: "Users",
       },
       {
+        path: "/empcrm/admin-dashboard/profile",
+        name: "Profile Management",
+        moduleKey: "admin-crm-profile",
+        roles: ["ALL"],
+        icon: "UserCircle",
+      },
+      {
         path: "/empcrm/admin-dashboard/profile/approvals-admin",
         name: "Final Profile Approval",
         moduleKey: "final-profile-approval",
@@ -1378,6 +1386,7 @@ export default async function getSidebarMenuItems() {
         "payment-deductions",
         "credit-notes",
         "upcoming-installations",
+        "admin-crm-profile",
       ]) {
         if (!allowedModules.includes(key)) allowedModules.push(key);
       }
