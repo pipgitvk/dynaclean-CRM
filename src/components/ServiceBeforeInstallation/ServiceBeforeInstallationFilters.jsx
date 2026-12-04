@@ -64,7 +64,7 @@ function TableDistinctNameFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <SearchableSelect
@@ -127,7 +127,7 @@ function ServiceEngineerFilterSelect({ value, onChange, className = "xl:col-span
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         Service engineer
       </span>
       <SearchableSelect
@@ -180,7 +180,7 @@ function InstCompletedByFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         Inst completed by
       </span>
       <SearchableSelect
@@ -235,7 +235,7 @@ function ServiceStatusFilterSelect({
 
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <SearchableSelect
@@ -291,7 +291,7 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
 
   return (
     <label className={`relative block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         State
       </span>
       <div ref={boxRef} className="relative">
@@ -320,7 +320,7 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
           }}
           placeholder="Customer state…"
           autoComplete="off"
-          className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+          className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
         />
         {showList ? (
           <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -348,7 +348,7 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
 function FilterInput({ label, placeholder, value, onChange, className = "xl:col-span-3" }) {
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         {label}
       </span>
       <input
@@ -356,7 +356,7 @@ function FilterInput({ label, placeholder, value, onChange, className = "xl:col-
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+        className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
       />
     </label>
   );
@@ -370,7 +370,7 @@ function WarrantyRegistrationFilterSelect({ value, onChange, className = "xl:col
   ];
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         Reg status
       </span>
       <SearchableSelect
@@ -393,7 +393,7 @@ function ItemTypeFilterSelect({ value, onChange, className = "xl:col-span-3" }) 
   ];
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
         Item type
       </span>
       <SearchableSelect
@@ -445,7 +445,7 @@ export default function ServiceBeforeInstallationFilters({
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
         <label className={`relative block min-w-0 ${row1Field}`}>
-          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+          <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
             Search
           </span>
           <Search className="pointer-events-none absolute left-3 top-[2.15rem] h-4 w-4 text-slate-400" />
@@ -457,7 +457,7 @@ export default function ServiceBeforeInstallationFilters({
               if (e.key === "Enter") onApply?.();
             }}
             placeholder={searchPlaceholder}
-            className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
           />
         </label>
 
@@ -472,7 +472,7 @@ export default function ServiceBeforeInstallationFilters({
         ) : null}
 
         <label className={`block min-w-0 ${row1Date}`}>
-          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+          <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
             From
           </span>
           <TypeableDateFilterInput
@@ -484,7 +484,7 @@ export default function ServiceBeforeInstallationFilters({
         </label>
 
         <label className={`block min-w-0 ${row1Date}`}>
-          <span className="mb-1 block text-xs font-extrabold uppercase tracking-wide text-slate-800">
+          <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
             To
           </span>
           <TypeableDateFilterInput

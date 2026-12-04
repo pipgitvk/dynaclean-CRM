@@ -17,11 +17,11 @@ import {
 import ServiceBeforeInstallationKpiCard from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
 
 const PIE_SEGMENTS = [
-  { field: "pending_complaint", name: "Pending", color: "#eab308" },
-  { field: "planned_complaint", name: "Planned", color: "#8b5cf6" },
-  { field: "pending_for_spares", name: "PENDING BY US", color: "#f97316" },
-  { field: "pending_by_customer", name: "Pending by Customer", color: "#f43f5e" },
-  { field: "pending_over_48h_no_plan", name: "No follow-up > 48h", color: "#dc2626" },
+  { field: "pending_over_48h_no_plan", name: "No follow-up > 48h", color: "#f87171" },
+  { field: "pending_for_spares", name: "Pending by us", color: "#f97316" },
+  { field: "pending_complaint", name: "Pending", color: "#facc15" },
+  { field: "pending_by_customer", name: "Pending by customer", color: "#f472b6" },
+  { field: "planned_complaint", name: "Planned", color: "#a78bfa" },
 ];
 
 function cardHasSettledCount(value) {
@@ -97,8 +97,8 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
 
         <div className="flex min-h-[10.5rem] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm sm:p-4 lg:min-h-0">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
-            <h4 className="text-sm font-semibold text-slate-800">Complaints overview</h4>
-            <p className="text-[10px] text-slate-500 sm:text-xs">
+            <h4 className="text-base font-extrabold text-slate-900">Complaints overview</h4>
+            <p className="text-sm font-semibold text-slate-500">
               {pieTotal > 0
                 ? `${pieTotal.toLocaleString("en-IN")} in chart`
                 : "No data"}
@@ -122,16 +122,17 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
                     nameKey="name"
                     cx="42%"
                     cy="50%"
-                    innerRadius={40}
-                    outerRadius={62}
-                    paddingAngle={2}
+                    innerRadius={44}
+                    outerRadius={70}
+                    paddingAngle={0}
+                    stroke="transparent"
                   >
                     {pieData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.fill} stroke="transparent" />
+                      <Cell key={entry.name} fill={entry.fill} />
                     ))}
                   </Pie>
                   <Tooltip
-                    formatter={(value) => [Number(value).toLocaleString("en-IN"), "Count"]}
+                    formatter={(value, name) => [Number(value).toLocaleString("en-IN"), name]}
                     contentStyle={{
                       borderRadius: "12px",
                       border: "1px solid #e2e8f0",
@@ -142,8 +143,18 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
                     layout="vertical"
                     align="right"
                     verticalAlign="middle"
-                    iconSize={8}
-                    wrapperStyle={{ fontSize: "10px", lineHeight: "1.25rem", paddingLeft: "4px" }}
+                    iconType="square"
+                    iconSize={12}
+                    formatter={(value, entry) => (
+                      <span className="font-semibold text-slate-800">
+                        {value} · {Number(entry.value).toLocaleString("en-IN")}
+                      </span>
+                    )}
+                    wrapperStyle={{
+                      fontSize: "13px",
+                      lineHeight: "1.9rem",
+                      paddingLeft: "8px",
+                    }}
                   />
                 </PieChart>
               </ResponsiveContainer>
