@@ -214,6 +214,8 @@ export function WarrantyComplaintModal({
   hideAttachments = false,
   showInstallationAddress = false,
   installationAddress = "",
+  sitePerson = "",
+  siteContact = "",
   showRelocateAddress = false,
 }) {
   const {
@@ -242,6 +244,8 @@ export function WarrantyComplaintModal({
   const [relocatedAddress, setRelocatedAddress] = useState(
     String(installationAddress || "").trim(),
   );
+  const [relocatedSitePerson, setRelocatedSitePerson] = useState("");
+  const [relocatedSiteContact, setRelocatedSiteContact] = useState("");
 
   useEffect(() => {
     setValue("serial_number", serialNumber);
@@ -284,9 +288,21 @@ export function WarrantyComplaintModal({
   const onSubmit = async (data) => {
     if (isSubmitting) return;
     const nextAddress = String(relocatedAddress || "").trim();
-    if (showRelocateAddress && relocationChoice === "DIFFERENT" && !nextAddress) {
-      toast.error("Please enter the relocated address.");
-      return;
+    const nextSitePerson = String(relocatedSitePerson || "").trim();
+    const nextSiteContact = String(relocatedSiteContact || "").trim();
+    if (showRelocateAddress && relocationChoice === "DIFFERENT") {
+      if (!nextAddress) {
+        toast.error("Please enter the relocated address.");
+        return;
+      }
+      if (!nextSitePerson) {
+        toast.error("Please enter the site person name.");
+        return;
+      }
+      if (!nextSiteContact) {
+        toast.error("Please enter the site person contact.");
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -299,6 +315,8 @@ export function WarrantyComplaintModal({
       formData.append("relocation_choice", relocationChoice);
       if (relocationChoice === "DIFFERENT") {
         formData.append("relocated_address", nextAddress);
+        formData.append("relocated_site_person", nextSitePerson);
+        formData.append("relocated_site_contact", nextSiteContact);
       }
     }
     for (const file of attachmentFiles) {
@@ -337,26 +355,36 @@ export function WarrantyComplaintModal({
           />
         </WarrantyModalField>
         {showInstallationAddress ? (
-          <WarrantyModalField label="Installation Address">
-            <textarea
-              rows={2}
-              readOnly
-              value={String(installationAddress || "").trim() || "Address not available"}
-              className="w-full resize-none rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
-            />
-          </WarrantyModalField>
+          <>
+            <WarrantyModalField label="Installation Address">
+              <textarea
+                rows={2}
+                readOnly
+                value={String(installationAddress || "").trim() || "Address not available"}
+                className="w-full resize-none rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+              />
+            </WarrantyModalField>
+            <WarrantyModalField label="Site Person">
+              <input
+                type="text"
+                readOnly
+                value={String(sitePerson || "").trim() || "—"}
+                className="w-full rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+              />
+            </WarrantyModalField>
+            <WarrantyModalField label="Site Person Contact">
+              <input
+                type="text"
+                readOnly
+                value={String(siteContact || "").trim() || "—"}
+                className="w-full rounded border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700"
+              />
+            </WarrantyModalField>
+          </>
         ) : null}
         {showRelocateAddress ? (
-          <WarrantyModalField label="Relocate Address">
-            <textarea
-              rows={2}
-              readOnly={relocationChoice === "SAME"}
-              value={relocatedAddress}
-              onChange={(event) => setRelocatedAddress(event.target.value)}
-              placeholder="Enter the new installation address"
-              className="w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm read-only:bg-gray-50 read-only:text-gray-600"
-            />
-            <div className="mt-2 flex gap-5 text-sm text-gray-700">
+          <div className="space-y-3">
+            <div className="flex gap-5 text-sm text-gray-700">
               <label className="inline-flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -365,6 +393,8 @@ export function WarrantyComplaintModal({
                     if (event.target.checked) {
                       setRelocationChoice("SAME");
                       setRelocatedAddress(String(installationAddress || "").trim());
+                      setRelocatedSitePerson("");
+                      setRelocatedSiteContact("");
                     }
                   }}
                 />
@@ -378,13 +408,46 @@ export function WarrantyComplaintModal({
                     if (event.target.checked) {
                       setRelocationChoice("DIFFERENT");
                       setRelocatedAddress("");
+                      setRelocatedSitePerson("");
+                      setRelocatedSiteContact("");
                     }
                   }}
                 />
                 Different
               </label>
             </div>
-          </WarrantyModalField>
+            {relocationChoice === "DIFFERENT" ? (
+              <>
+                <WarrantyModalField label="Relocate Address">
+                  <textarea
+                    rows={2}
+                    value={relocatedAddress}
+                    onChange={(event) => setRelocatedAddress(event.target.value)}
+                    placeholder="Enter the new installation address"
+                    className="w-full resize-y rounded border border-gray-300 px-3 py-2 text-sm"
+                  />
+                </WarrantyModalField>
+                <WarrantyModalField label="Site Person Name">
+                  <input
+                    type="text"
+                    value={relocatedSitePerson}
+                    onChange={(event) => setRelocatedSitePerson(event.target.value)}
+                    placeholder="Enter the new site person name"
+                    className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+                  />
+                </WarrantyModalField>
+                <WarrantyModalField label="Site Person Contact">
+                  <input
+                    type="tel"
+                    value={relocatedSiteContact}
+                    onChange={(event) => setRelocatedSiteContact(event.target.value)}
+                    placeholder="Enter the new site person contact"
+                    className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+                  />
+                </WarrantyModalField>
+              </>
+            ) : null}
+          </div>
         ) : null}
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700">Service Type</label>

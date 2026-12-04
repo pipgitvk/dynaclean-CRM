@@ -67,7 +67,7 @@ export async function fetchTotalRegisteredBasePage(conn, where, baseParams, limi
   if (!serials.length) return rows;
 
   const [relocationRows] = await conn.execute(
-    `SELECT serial_number, previous_address, relocate_address, relocated_at
+    `SELECT serial_number, previous_address, relocate_address, site_person, site_contact, relocated_at
      FROM warranty_product_relocation_history
      WHERE serial_number IN (${inClausePlaceholders(serials.length)})
      ORDER BY relocated_at ASC, id ASC`,

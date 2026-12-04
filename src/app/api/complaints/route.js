@@ -28,6 +28,8 @@ export async function POST(req) {
       .trim()
       .toUpperCase();
     const relocated_address = String(formData.get("relocated_address") || "").trim();
+    const relocated_site_person = String(formData.get("relocated_site_person") || "").trim();
+    const relocated_site_contact = String(formData.get("relocated_site_contact") || "").trim();
 
     console.log("serial_number:", serial_number);
     console.log("service_type:", service_type);
@@ -92,7 +94,7 @@ export async function POST(req) {
 
       if (relocation_choice === "DIFFERENT") {
         const [productRows] = await dbConnection.execute(
-          `SELECT installed_address, relocate_address
+          `SELECT installed_address, relocate_address, site_person, site_contact
            FROM warranty_products
            WHERE serial_number = ?
            FOR UPDATE`,
@@ -106,19 +108,43 @@ export async function POST(req) {
         const previousAddress = String(
           currentProduct.relocate_address || currentProduct.installed_address || "",
         ).trim();
-        if (
+        const currentSitePerson = String(currentProduct.site_person || "").trim();
+        const currentSiteContact = String(currentProduct.site_contact || "").trim();
+        const nextSitePerson = relocated_site_person || currentSitePerson;
+        const nextSiteContact = relocated_site_contact || currentSiteContact;
+
+        const addressChanged =
           normalizeAddressForComparison(previousAddress) !==
-          normalizeAddressForComparison(relocated_address)
-        ) {
+          normalizeAddressForComparison(relocated_address);
+        const personChanged = nextSitePerson !== currentSitePerson;
+        const contactChanged = nextSiteContact !== currentSiteContact;
+
+        // Append-only: har change par nayi history row add hoti hai, purani rows
+        // kabhi update/replace nahi hoti.
+        if (addressChanged || personChanged || contactChanged) {
           await dbConnection.execute(
             `INSERT INTO warranty_product_relocation_history
-              (serial_number, previous_address, relocate_address, relocated_by)
-             VALUES (?, ?, ?, ?)`,
-            [serial_number, previousAddress || null, relocated_address, createdBy],
+              (serial_number, previous_address, relocate_address, site_person, site_contact, relocated_by)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+              serial_number,
+              previousAddress || null,
+              relocated_address,
+              nextSitePerson || null,
+              nextSiteContact || null,
+              createdBy,
+            ],
           );
           await dbConnection.execute(
-            `UPDATE warranty_products SET relocate_address = ? WHERE serial_number = ?`,
-            [relocated_address, serial_number],
+            `UPDATE warranty_products
+                SET relocate_address = ?, site_person = ?, site_contact = ?
+              WHERE serial_number = ?`,
+            [
+              relocated_address,
+              nextSitePerson || null,
+              nextSiteContact || null,
+              serial_number,
+            ],
           );
         }
       }

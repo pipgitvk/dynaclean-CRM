@@ -1546,6 +1546,16 @@ function RegisteredProductRelocationHistoryCell({ row }) {
                             <p className="mt-1 whitespace-pre-wrap text-sm font-medium text-slate-800">
                               To: {item.relocate_address}
                             </p>
+                            {item.site_person ? (
+                              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">
+                                Site person: {item.site_person}
+                              </p>
+                            ) : null}
+                            {item.site_contact ? (
+                              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">
+                                Site contact: {item.site_contact}
+                              </p>
+                            ) : null}
                           </li>
                         ))}
                       </ol>
@@ -2719,6 +2729,8 @@ export default function ServiceBeforeInstallationDetailClient({
       type: String(type || "").trim(),
       serial: String(serial || "").trim(),
       installationAddress: String(row?.installed_address || "").trim(),
+      sitePerson: String(row?.site_person || "").trim(),
+      siteContact: String(row?.site_contact || "").trim(),
     });
   }, []);
 
@@ -4728,6 +4740,8 @@ export default function ServiceBeforeInstallationDetailClient({
           hideAttachments={segment === "total-registered"}
           showInstallationAddress={segment === "total-registered"}
           installationAddress={warrantyRowModal.installationAddress}
+          sitePerson={warrantyRowModal.sitePerson}
+          siteContact={warrantyRowModal.siteContact}
           showRelocateAddress={segment === "total-registered"}
           onClose={() => setWarrantyRowModal(null)}
           onSuccess={() => {
