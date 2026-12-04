@@ -1,14 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  Legend,
-  Tooltip,
-} from "recharts";
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import {
   getOpenCompletionsComplaintKpiCards,
   openCompletionsBucketFromKpiCardId,
@@ -66,6 +59,9 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
   );
 
   const pieTotal = pieData.reduce((s, d) => s + d.value, 0);
+  const totalComplaintsCount = cardHasSettledCount(totals.total_complaints_registered)
+    ? Number(totals.total_complaints_registered)
+    : null;
 
   const renderCard = (card) => {
     const value = totals[card.field];
@@ -118,57 +114,71 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
               No data to chart
             </p>
           ) : (
-            <div className="h-44 w-full min-h-[11rem] flex-1 sm:h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="42%"
-                    cy="50%"
-                    innerRadius={44}
-                    outerRadius={70}
-                    paddingAngle={0}
-                    stroke="transparent"
+            <div className="flex min-h-[17rem] flex-1 flex-col sm:min-h-[18.5rem]">
+              <div className="flex min-h-[11.5rem] flex-1 items-center justify-center sm:min-h-[13rem]">
+                <div className="relative aspect-square h-full max-h-[13.5rem] w-full max-w-[13.5rem]">
+                  <div
+                    className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center text-center"
+                    aria-hidden
                   >
-                    {pieData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value, name) => [Number(value).toLocaleString("en-IN"), name]}
-                    contentStyle={{
-                      borderRadius: "12px",
-                      border: "1px solid #e2e8f0",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend
-                    layout="vertical"
-                    align="right"
-                    verticalAlign="middle"
-                    iconType="square"
-                    iconSize={12}
-                    formatter={(label, entry) => {
-                      const count = Number(entry?.payload?.value);
-                      const display = Number.isFinite(count)
-                        ? count.toLocaleString("en-IN")
-                        : "0";
-                      return (
-                        <span className="font-semibold text-slate-800">
-                          {label} · {display}
-                        </span>
-                      );
-                    }}
-                    wrapperStyle={{
-                      fontSize: "13px",
-                      lineHeight: "1.9rem",
-                      paddingLeft: "8px",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+                    <span className="text-2xl font-extrabold tabular-nums text-slate-900 sm:text-3xl">
+                      {totalComplaintsCount != null
+                        ? totalComplaintsCount.toLocaleString("en-IN")
+                        : "—"}
+                    </span>
+                    <span className="mt-0.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Total
+                    </span>
+                  </div>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={pieData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="52%"
+                        outerRadius="78%"
+                        paddingAngle={0}
+                        stroke="transparent"
+                      >
+                      {pieData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value, name) => [
+                        Number(value).toLocaleString("en-IN"),
+                        name,
+                      ]}
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "1px solid #e2e8f0",
+                        fontSize: "12px",
+                      }}
+                    />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <ul className="mt-auto flex shrink-0 flex-col gap-1.5 border-t border-slate-100 pt-3 pr-1">
+                {pieData.map((entry) => (
+                  <li
+                    key={entry.name}
+                    className="flex items-center gap-2 text-[13px] font-semibold leading-snug text-slate-800"
+                  >
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-sm"
+                      style={{ backgroundColor: entry.fill }}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1">
+                      {entry.name} · {entry.value.toLocaleString("en-IN")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
       </div>
