@@ -24,6 +24,16 @@ const PIE_SEGMENTS = [
   { field: "planned_complaint", name: "Planned", color: "#a78bfa" },
 ];
 
+/** 2×3 grid (row-major): col1 total / completed / pending-by-customer; col2 pending / planned / pending-by-us. */
+const OPEN_COMPLETIONS_KPI_LAYOUT_ORDER = [
+  "oc-total-registered",
+  "oc-pending",
+  "oc-completed",
+  "oc-planned",
+  "oc-pending-customer",
+  "oc-pending-spares",
+];
+
 function cardHasSettledCount(value) {
   if (value == null || value === "") return false;
   return Number.isFinite(Number(value));
@@ -35,13 +45,14 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
   loading = false,
   onCardSelect,
 }) {
-  const cards = useMemo(
-    () =>
-      getOpenCompletionsComplaintKpiCards().filter(
-        (c) => c.id !== "oc-pending-48h" && c.id !== "oc-google-feedback",
-      ),
-    [],
-  );
+  const cards = useMemo(() => {
+    const byId = new Map(
+      getOpenCompletionsComplaintKpiCards()
+        .filter((c) => c.id !== "oc-pending-48h" && c.id !== "oc-google-feedback")
+        .map((c) => [c.id, c]),
+    );
+    return OPEN_COMPLETIONS_KPI_LAYOUT_ORDER.map((id) => byId.get(id)).filter(Boolean);
+  }, []);
   const activeCardId = openCompletionsKpiCardIdFromFilter(openCompletionsBucket);
 
   const pieData = useMemo(
@@ -55,8 +66,6 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
   );
 
   const pieTotal = pieData.reduce((s, d) => s + d.value, 0);
-
-  const cardRows = useMemo(() => [cards.slice(0, 4), cards.slice(4)], [cards]);
 
   const renderCard = (card) => {
     const value = totals[card.field];
@@ -86,16 +95,12 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
   };
 
   return (
-    <div className="mb-5 space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {cardRows[0].map(renderCard)}
+    <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_minmax(17.5rem,26rem)] lg:items-stretch xl:grid-cols-[1fr_minmax(20rem,30rem)]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:grid-rows-3">
+        {cards.map(renderCard)}
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_minmax(17.5rem,26rem)] lg:items-stretch xl:grid-cols-[1fr_minmax(20rem,30rem)]">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {cardRows[1].map(renderCard)}
-        </div>
 
-        <div className="flex min-h-[10.5rem] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm sm:p-4 lg:min-h-0">
+      <div className="flex min-h-[10.5rem] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm sm:p-4 lg:min-h-full">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1">
             <h4 className="text-base font-extrabold text-slate-900">Complaints overview</h4>
             <p className="text-sm font-semibold text-slate-500">
@@ -160,7 +165,6 @@ export default function ServiceBeforeInstallationOpenCompletionsKpiSection({
               </ResponsiveContainer>
             </div>
           )}
-        </div>
       </div>
     </div>
   );
