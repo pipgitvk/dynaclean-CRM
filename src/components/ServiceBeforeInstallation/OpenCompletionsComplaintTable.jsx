@@ -114,6 +114,9 @@ function OpenCompletionsActionsCell({
 }) {
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
+  const serialReportsHref = row.serial_number
+    ? `/${dashboardBase}/service-before-installation/serial-reports/${encodeURIComponent(row.serial_number)}`
+    : reportHref;
   const product = {
     machine_id: row.machine_id,
     service_id: row.service_id,
@@ -161,8 +164,8 @@ function OpenCompletionsActionsCell({
         <FilePlus className="h-4 w-4" />
       </Link>
       <Link
-        href={reportHref}
-        title="View service details"
+        href={serialReportsHref}
+        title="View all reports for this serial"
         className={actionBtn("bg-sky-300 hover:bg-sky-400")}
       >
         <Eye className="h-4 w-4" />
