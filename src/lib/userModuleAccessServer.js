@@ -61,12 +61,13 @@ export async function getEffectiveAllowedModuleKeys(username, role) {
 
   let next = applySuperadminOnlyModuleRestrictions(allowedRaw, roleKey) ?? [];
   next = applyRoleDenyModuleRestrictions(next, roleKey) ?? [];
-  if (roleKey === "ACCOUNTANT") {
+  if (roleKey === "ACCOUNTANT" || /\bACCOUNTANT\b/.test(roleKey)) {
     next = uniqueStrings([
       ...(next || []),
       "salary-management",
       "salary-sheet",
       "attendance-sheet",
+      "admin-crm-profile",
     ]);
   }
   return uniqueStrings(next);

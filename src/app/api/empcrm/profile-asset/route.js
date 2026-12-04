@@ -4,6 +4,9 @@ import { join } from "path";
 import { existsSync } from "fs";
 import { getSessionPayload } from "@/lib/auth";
 import { getDbConnection } from "@/lib/db";
+import { isHrEmployeeCrmRole } from "@/lib/hrEmployeeCrmAccess";
+import { isJwtAccountingRole, normalizeRoleKey } from "@/lib/roleKeyUtils";
+import { userHasModuleKey } from "@/lib/userModuleAccessServer";
 
 function isEmpcrmProfileViewer(session) {
   if (!session?.role) return false;
@@ -100,9 +103,23 @@ async function resolveOwnedProfileUsername(session) {
   return null;
 }
 
-async function canAccess(session, segments) {
+/** HR / accountants with Profile Management (or Employee Documents) may view any employee asset. */
+async function canViewAnyEmployeeProfileAssets(session) {
   if (!session) return false;
   if (isEmpcrmProfileViewer(session)) return true;
+  if (isHrEmployeeCrmRole(session.role)) return true;
+  const roleKey = normalizeRoleKey(session.role);
+  if (roleKey === "ADMIN" || roleKey === "DIRECTOR") return true;
+  if (isJwtAccountingRole(session.role)) return true;
+  return (
+    (await userHasModuleKey(session.username, session.role, "admin-crm-profile")) ||
+    (await userHasModuleKey(session.username, session.role, "admin-crm-documents"))
+  );
+}
+
+async function canAccess(session, segments) {
+  if (!session) return false;
+  if (await canViewAnyEmployeeProfileAssets(session)) return true;
   const ownerSeg = segments[1];
   if (!ownerSeg) return false;
   const owner = decodeURIComponent(ownerSeg).trim().toLowerCase();
