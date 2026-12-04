@@ -60,6 +60,13 @@ function openCompletionsShowMakeReportIcon(row) {
   return status !== "COMPLETED" && status !== "CANCELLED";
 }
 
+/** Eye: serial has prior complaints (2+). Hidden for a lone pending-only history. */
+function openCompletionsShowSerialReportsIcon(row) {
+  const serial = String(row?.serial_number || "").trim();
+  if (!serial) return false;
+  return Number(row?.serial_complaint_count ?? 0) > 1;
+}
+
 function OpenCompletionsCompanyCell({ row }) {
   const company = String(row.customer_name || "").trim() || "—";
   const sitePerson = String(row.site_person || row.contact_person || "").trim();
@@ -137,6 +144,7 @@ function OpenCompletionsActionsCell({
   const hasSerial = Boolean(String(row.serial_number || "").trim());
   const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
   const showMakeReport = openCompletionsShowMakeReportIcon(row);
+  const showSerialReports = openCompletionsShowSerialReportsIcon(row);
 
   return (
     <div className="inline-grid grid-cols-4 gap-2 py-0.5">
@@ -173,13 +181,15 @@ function OpenCompletionsActionsCell({
           <FilePlus className="h-4 w-4" />
         </Link>
       ) : null}
-      <Link
-        href={serialReportsHref}
-        title="View all reports for this serial"
-        className={actionBtn("bg-sky-300 hover:bg-sky-400")}
-      >
-        <Eye className="h-4 w-4" />
-      </Link>
+      {showSerialReports ? (
+        <Link
+          href={serialReportsHref}
+          title="View all complaints for this serial"
+          className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+        >
+          <Eye className="h-4 w-4" />
+        </Link>
+      ) : null}
       <button
         type="button"
         title={hasSerial ? "View machine registration" : "No serial on record"}

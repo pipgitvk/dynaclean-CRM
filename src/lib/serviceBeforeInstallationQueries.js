@@ -1953,7 +1953,15 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
        srs.video_360,
        srs.video_problem,
        srs.video_damaged,
-       srs.video_completion
+       srs.video_completion,
+       (
+         SELECT COUNT(*)
+         FROM service_records sr_sc
+         WHERE UPPER(TRIM(COALESCE(sr_sc.service_type, ''))) = 'COMPLAINT'
+           AND CHAR_LENGTH(TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))) > 0
+           AND TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))
+             = TRIM(CONVERT(sr.serial_number USING utf8mb4))
+       ) AS serial_complaint_count
      ${join}
      ${where}
      ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
