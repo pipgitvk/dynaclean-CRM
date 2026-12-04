@@ -1,7 +1,5 @@
-"use client";
-
-import SerialReportsListPage from "@/components/ServiceBeforeInstallation/SerialReportsListPage";
+import SerialReportsRoutePage from "@/components/ServiceBeforeInstallation/SerialReportsRoutePage";
 
 export default function Page() {
-  return <SerialReportsListPage dashboardBase="admin-dashboard" />;
+  return <SerialReportsRoutePage dashboardBase="admin-dashboard" />;
 }

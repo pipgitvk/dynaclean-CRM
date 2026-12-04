@@ -25,6 +25,7 @@ import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplai
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
+import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
@@ -125,6 +126,7 @@ function OpenCompletionsActionsCell({
   onOpenMachine,
   onAssignEngineer,
   onOpenStepVideos,
+  hideSerialReportsLink = false,
 }) {
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
@@ -144,7 +146,8 @@ function OpenCompletionsActionsCell({
   const hasSerial = Boolean(String(row.serial_number || "").trim());
   const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
   const showMakeReport = openCompletionsShowMakeReportIcon(row);
-  const showSerialReports = openCompletionsShowSerialReportsIcon(row);
+  const showSerialReports =
+    !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
 
   return (
     <div className="inline-grid grid-cols-4 gap-2 py-0.5">
@@ -298,7 +301,7 @@ export function OpenCompletionsComplaintTableHead({
     ["Complaint Details", "bg-pink-200"],
     ["Company", "bg-violet-200"],
     ["Model", "bg-sky-200"],
-    ["Installation Address", "bg-emerald-200"],
+    ["Delivery Address", "bg-emerald-200"],
     ["State", "bg-amber-200"],
     ["Assigned", "bg-rose-200"],
     ["Status", "bg-indigo-200"],
@@ -328,6 +331,7 @@ export function OpenCompletionsComplaintRows({
   onMachineHistory,
   onRowUpdated,
   showGoogleFeedbackColumn = false,
+  hideSerialReportsLink = false,
 }) {
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
@@ -380,10 +384,8 @@ export function OpenCompletionsComplaintRows({
                 <span className="text-slate-400">—</span>
               )}
             </td>
-            <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 text-xs font-semibold leading-snug text-slate-800 align-top">
-              <span className="whitespace-pre-wrap break-words" title={row.installed_address || ""}>
-                {row.installed_address?.trim() || "—"}
-              </span>
+            <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 text-xs font-semibold leading-snug align-top">
+              <SbiInstallationAddressCell row={row} showRelocationHistoryIcon={false} />
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
               {row.state?.trim() ? (
@@ -450,6 +452,7 @@ export function OpenCompletionsComplaintRows({
                 onOpenMachine={setMachineSerial}
                 onAssignEngineer={setAssignRecord}
                 onOpenStepVideos={setVideoRecord}
+                hideSerialReportsLink={hideSerialReportsLink}
               />
             </td>
           </tr>

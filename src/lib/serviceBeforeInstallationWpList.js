@@ -43,6 +43,23 @@ function normKey(value) {
     .toLowerCase();
 }
 
+/** Complaint modal: relocate site when set, else order delivery (Installation Address field). */
+export function sbiComplaintInstallationAddressText(row) {
+  const relocate = String(row?.relocate_address ?? "").trim();
+  if (relocate) return relocate;
+  return String(row?.delivery_address ?? "").trim();
+}
+
+/** Plain-text export / modal: delivery and relocate lines when present. */
+export function sbiInstallationAddressText(row) {
+  const delivery = String(row?.delivery_address ?? "").trim();
+  const relocate = String(row?.relocate_address ?? "").trim();
+  const lines = [];
+  if (delivery) lines.push(`Delivery: ${delivery}`);
+  if (relocate) lines.push(`Relocate: ${relocate}`);
+  return lines.join("\n");
+}
+
 /** Fast page fetch — base columns only; call enrichTotalRegisteredRows after. */
 export async function fetchTotalRegisteredBasePage(conn, where, baseParams, limit, skip) {
   const [rows] = await conn.execute(
@@ -61,6 +78,13 @@ export async function fetchTotalRegisteredBasePage(conn, where, baseParams, limi
     [...baseParams, limit, skip],
   );
 
+  await enrichWarrantyRowsRelocationHistory(conn, rows);
+  return rows;
+}
+
+/** Attach warranty_product_relocation_history per serial (current page rows only). */
+export async function enrichWarrantyRowsRelocationHistory(conn, rows) {
+  if (!rows?.length) return rows;
   const serials = [
     ...new Set(rows.map((row) => String(row.serial_number || "").trim()).filter(Boolean)),
   ];
@@ -83,8 +107,13 @@ export async function fetchTotalRegisteredBasePage(conn, where, baseParams, limi
     row.relocation_history =
       historyBySerial.get(String(row.serial_number || "").trim()) || [];
   }
-
   return rows;
+}
+
+export function rowHasRelocationDetails(row) {
+  const relocate = String(row?.relocate_address ?? "").trim();
+  const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
+  return Boolean(relocate) || history.length > 0;
 }
 
 export async function fetchSimpleWarrantyProductPage(conn, where, baseParams, limit, skip) {
@@ -117,6 +146,7 @@ export async function enrichTotalRegisteredRows(conn, rows, options = {}) {
     }
     if (row.service_engineer === undefined) row.service_engineer = null;
     if (row.third_party_engineer === undefined) row.third_party_engineer = null;
+    if (row.delivery_address === undefined) row.delivery_address = null;
   }
 
   try {
@@ -245,7 +275,8 @@ async function enrichSalesByDispatchSerial(conn, serials, rowsBySerial) {
     `SELECT
        ${sqlUtf8TrimExpr("d.serial_no")} AS serial_key,
        no.created_by,
-       no.order_id
+       no.order_id,
+       no.delivery_location AS delivery_address
      FROM dispatch d
      INNER JOIN neworder no ON ${sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")}
      WHERE ${sqlUtf8TrimExpr("d.serial_no")} IN (${inClausePlaceholders(trimmedSerials.length)})
@@ -262,10 +293,12 @@ async function enrichSalesByDispatchSerial(conn, serials, rowsBySerial) {
     if (!targets) continue;
     const name = String(r.created_by || "").trim();
     const orderId = String(r.order_id ?? "").trim();
-    if (!name && !orderId) continue;
+    const deliveryAddress = String(r.delivery_address || "").trim();
+    if (!name && !orderId && !deliveryAddress) continue;
     for (const row of targets) {
       if (name) row.order_sales_person = name;
       if (orderId) row.order_id = orderId;
+      if (deliveryAddress) row.delivery_address = deliveryAddress;
     }
   }
 }
@@ -280,7 +313,8 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
     `SELECT
        ${sqlUtf8TrimExpr("no.invoice_number")} AS invoice_key,
        no.created_by,
-       no.order_id
+       no.order_id,
+       no.delivery_location AS delivery_address
      FROM neworder no
      WHERE ${sqlUtf8TrimExpr("no.invoice_number")} IN (${inClausePlaceholders(trimmedInvoices.length)})
      ORDER BY no.id DESC`,
@@ -294,6 +328,7 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
     byInvoice.set(key, {
       name: String(r.created_by || "").trim(),
       order_id: String(r.order_id ?? "").trim(),
+      delivery_address: String(r.delivery_address || "").trim(),
     });
   }
 
@@ -305,6 +340,9 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
     }
     if (!String(row.order_id || "").trim() && hit.order_id) {
       row.order_id = hit.order_id;
+    }
+    if (!String(row.delivery_address || "").trim() && hit.delivery_address) {
+      row.delivery_address = hit.delivery_address;
     }
   }
 }
@@ -343,4 +381,35 @@ async function enrichCustomerIds(conn, phones, emails, rows) {
     row.customer_id =
       byPhone.get(normKey(row.contact)) ?? byEmail.get(normKey(row.email)) ?? null;
   }
+}
+
+/** Fills delivery_address from dispatch serial / invoice for list rows (e.g. open complaints). */
+export async function enrichOrderDeliveryAddress(conn, rows) {
+  if (!rows?.length) return rows;
+  for (const row of rows) {
+    if (row.delivery_address === undefined) row.delivery_address = null;
+  }
+  const serials = [
+    ...new Set(rows.map((r) => String(r.serial_number ?? "").trim()).filter(Boolean)),
+  ];
+  const invoices = [
+    ...new Set(rows.map((r) => String(r.invoice_number ?? "").trim()).filter(Boolean)),
+  ];
+  if (!serials.length && !invoices.length) return rows;
+
+  const rowsBySerial = new Map();
+  for (const row of rows) {
+    const key = normKey(row.serial_number);
+    if (!key) continue;
+    if (!rowsBySerial.has(key)) rowsBySerial.set(key, []);
+    rowsBySerial.get(key).push(row);
+  }
+
+  try {
+    if (serials.length) await enrichSalesByDispatchSerial(conn, serials, rowsBySerial);
+    if (invoices.length) await enrichSalesByInvoice(conn, invoices, rows);
+  } catch (err) {
+    console.warn("[sbi delivery address] enrich skipped:", err?.message || err);
+  }
+  return rows;
 }

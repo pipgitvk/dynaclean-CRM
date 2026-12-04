@@ -24,9 +24,23 @@ export async function POST(req) {
     const complaint_summary = formData.get("complaint_summary");
     const status = formData.get("status");
     const assigned_to = formData.get("assigned_to");
-    const relocation_choice = String(formData.get("relocation_choice") || "SAME")
+    const legacy_relocation_choice = String(formData.get("relocation_choice") || "SAME")
       .trim()
       .toUpperCase();
+    let address_relocation_choice = String(
+      formData.get("address_relocation_choice") || "",
+    )
+      .trim()
+      .toUpperCase();
+    let site_relocation_choice = String(formData.get("site_relocation_choice") || "")
+      .trim()
+      .toUpperCase();
+    if (!address_relocation_choice) {
+      address_relocation_choice = legacy_relocation_choice;
+    }
+    if (!site_relocation_choice) {
+      site_relocation_choice = legacy_relocation_choice;
+    }
     const relocated_address = String(formData.get("relocated_address") || "").trim();
     const relocated_site_person = String(formData.get("relocated_site_person") || "").trim();
     const relocated_site_contact = String(formData.get("relocated_site_contact") || "").trim();
@@ -53,11 +67,26 @@ export async function POST(req) {
     }
 
     if (
-      !["SAME", "DIFFERENT"].includes(relocation_choice) ||
-      (relocation_choice === "DIFFERENT" && !relocated_address)
+      !["SAME", "DIFFERENT"].includes(address_relocation_choice) ||
+      !["SAME", "DIFFERENT"].includes(site_relocation_choice)
     ) {
       return NextResponse.json(
-        { error: "Select a valid relocation option and enter the new address." },
+        { error: "Select a valid same/different option for address and site contact." },
+        { status: 400 },
+      );
+    }
+    if (address_relocation_choice === "DIFFERENT" && !relocated_address) {
+      return NextResponse.json(
+        { error: "Enter the new delivery address." },
+        { status: 400 },
+      );
+    }
+    if (
+      site_relocation_choice === "DIFFERENT" &&
+      (!relocated_site_person || !relocated_site_contact)
+    ) {
+      return NextResponse.json(
+        { error: "Enter site person name and contact for the different site." },
         { status: 400 },
       );
     }
@@ -92,7 +121,10 @@ export async function POST(req) {
     try {
       await dbConnection.beginTransaction();
 
-      if (relocation_choice === "DIFFERENT") {
+      if (
+        address_relocation_choice === "DIFFERENT" ||
+        site_relocation_choice === "DIFFERENT"
+      ) {
         const [productRows] = await dbConnection.execute(
           `SELECT installed_address, relocate_address, site_person, site_contact
            FROM warranty_products
@@ -110,14 +142,34 @@ export async function POST(req) {
         ).trim();
         const currentSitePerson = String(currentProduct.site_person || "").trim();
         const currentSiteContact = String(currentProduct.site_contact || "").trim();
-        const nextSitePerson = relocated_site_person || currentSitePerson;
-        const nextSiteContact = relocated_site_contact || currentSiteContact;
+        const currentRelocateColumn = String(currentProduct.relocate_address || "").trim();
+
+        const nextSitePerson =
+          site_relocation_choice === "DIFFERENT"
+            ? relocated_site_person
+            : currentSitePerson;
+        const nextSiteContact =
+          site_relocation_choice === "DIFFERENT"
+            ? relocated_site_contact
+            : currentSiteContact;
+        const nextRelocateColumn =
+          address_relocation_choice === "DIFFERENT"
+            ? relocated_address
+            : currentRelocateColumn || null;
+
+        const historyRelocateAddress =
+          address_relocation_choice === "DIFFERENT"
+            ? relocated_address
+            : previousAddress;
 
         const addressChanged =
+          address_relocation_choice === "DIFFERENT" &&
           normalizeAddressForComparison(previousAddress) !==
-          normalizeAddressForComparison(relocated_address);
-        const personChanged = nextSitePerson !== currentSitePerson;
-        const contactChanged = nextSiteContact !== currentSiteContact;
+            normalizeAddressForComparison(relocated_address);
+        const personChanged =
+          site_relocation_choice === "DIFFERENT" && nextSitePerson !== currentSitePerson;
+        const contactChanged =
+          site_relocation_choice === "DIFFERENT" && nextSiteContact !== currentSiteContact;
 
         // Append-only: har change par nayi history row add hoti hai, purani rows
         // kabhi update/replace nahi hoti.
@@ -129,7 +181,7 @@ export async function POST(req) {
             [
               serial_number,
               previousAddress || null,
-              relocated_address,
+              historyRelocateAddress,
               nextSitePerson || null,
               nextSiteContact || null,
               createdBy,
@@ -140,7 +192,7 @@ export async function POST(req) {
                 SET relocate_address = ?, site_person = ?, site_contact = ?
               WHERE serial_number = ?`,
             [
-              relocated_address,
+              nextRelocateColumn,
               nextSitePerson || null,
               nextSiteContact || null,
               serial_number,

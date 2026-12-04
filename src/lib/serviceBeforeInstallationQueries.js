@@ -4,6 +4,7 @@ import {
   limitExpenseRowsToServiceEngineers,
 } from "@/lib/fetchExpenseDashboardRows";
 import {
+  sqlTrimUtf8Eq,
   sqlTrimUtf8EqColumns,
   sqlUtf8HasText,
   sqlUtf8TrimExpr,
@@ -48,6 +49,8 @@ import {
   resolveCustomerIdWpMatchKeys,
 } from "@/lib/serviceBeforeInstallationFilterSql";
 import {
+  enrichOrderDeliveryAddress,
+  enrichWarrantyRowsRelocationHistory,
   enrichTotalRegisteredRows,
   fetchSimpleWarrantyProductPage,
   fetchTotalRegisteredBasePage,
@@ -1891,6 +1894,7 @@ function normSerialKey(value) {
 async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { skipTotal = false } = {}) {
   await ensureServiceReportStepsTable();
   await ensureServiceRecordsCreatedByColumn(conn);
+  await ensureWarrantyProductRelocateAddressColumn(conn);
   const f = openCompletionsListFilters(filters);
   const bucketSql = buildOpenCompletionsBucketWhereSql(f.openCompletionsBucket);
   const srFilter = buildServiceRecordFilterSql(f, {
@@ -1946,7 +1950,9 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
        wp.contact,
        wp.email,
        wp.state,
-       wp.installed_address,
+       wp.invoice_number,
+       wp.relocate_address,
+       wp.installed_address AS original_installed_address,
        wp.site_person,
        wp.contact_person,
        wp.product_name,
@@ -1975,11 +1981,148 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
     console.warn("[sbi open-completions] last followup enrich skipped:", err?.message || err);
   }
 
+  try {
+    await enrichOrderDeliveryAddress(conn, rows);
+  } catch (err) {
+    console.warn("[sbi open-completions] delivery address enrich skipped:", err?.message || err);
+  }
+
+  try {
+    await enrichWarrantyRowsRelocationHistory(conn, rows);
+  } catch (err) {
+    console.warn("[sbi open-completions] relocation history enrich skipped:", err?.message || err);
+  }
+
   return {
     total,
     data: rows,
     hasMore: rows.length >= limit,
   };
+}
+
+const SERIAL_COMPLAINTS_EXCLUDE_PENDING_SQL = `AND UPPER(TRIM(COALESCE(sr.status, ''))) <> 'PENDING'`;
+
+/** All non-pending complaints for one serial (serial-reports page). */
+export async function fetchSerialComplaintsHistory(serialNumber) {
+  const serial = String(serialNumber || "").trim();
+  if (!serial) {
+    return { meta: { serial_number: "", model: null, customer_name: null, product_name: null }, data: [] };
+  }
+
+  const conn = await getDbConnection();
+  await ensureServiceReportStepsTable();
+  await ensureServiceRecordsCreatedByColumn(conn);
+  await ensureWarrantyProductRelocateAddressColumn(conn);
+
+  const join = `FROM service_records sr
+    LEFT JOIN warranty_products wp
+      ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
+    LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
+  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${SERIAL_COMPLAINTS_EXCLUDE_PENDING_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
+  const baseParams = [serial];
+  const limit = 200;
+
+  const [rows] = await conn.execute(
+    `SELECT
+       sr.service_id,
+       sr.serial_number,
+       sr.service_type,
+       sr.status,
+       sr.status_description,
+       sr.complaint_date,
+       sr.reg_date,
+       sr.planned_date,
+       sr.complaint_summary,
+       sr.assigned_to,
+       sr.assigned_to_type,
+       sr.assigned_to_id,
+       sr.third_party_engineer_id,
+       sr.engineer_assigned_by,
+       sr.created_by,
+       sr.completed_date,
+       sr.completed_by_service_engineer,
+       sr.pre_completion,
+       sr.after_completion,
+       sr.mail_sent,
+       sr.service_rating,
+       sr.final_feedback_on_call,
+       sr.service_followup_at,
+       sr.google_feedback_collected,
+       sr.google_feedback_collection,
+       sr.google_feedback_proof,
+       wp.id AS machine_id,
+       wp.customer_name,
+       wp.model,
+       wp.contact,
+       wp.email,
+       wp.state,
+       wp.invoice_number,
+       wp.relocate_address,
+       wp.installed_address AS original_installed_address,
+       wp.site_person,
+       wp.contact_person,
+       wp.product_name,
+       srs.video_360,
+       srs.video_problem,
+       srs.video_damaged,
+       srs.video_completion,
+       0 AS serial_complaint_count
+     ${join}
+     ${where}
+     ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+     LIMIT ?`,
+    [...baseParams, limit],
+  );
+
+  try {
+    await enrichRowsWithLastMachineFollowup(conn, rows);
+  } catch (err) {
+    console.warn("[sbi serial-complaints] last followup enrich skipped:", err?.message || err);
+  }
+  try {
+    await enrichOrderDeliveryAddress(conn, rows);
+  } catch (err) {
+    console.warn("[sbi serial-complaints] delivery address enrich skipped:", err?.message || err);
+  }
+  try {
+    await enrichWarrantyRowsRelocationHistory(conn, rows);
+  } catch (err) {
+    console.warn("[sbi serial-complaints] relocation history enrich skipped:", err?.message || err);
+  }
+
+  let meta = {
+    serial_number: serial,
+    model: null,
+    customer_name: null,
+    product_name: null,
+  };
+  const first = rows[0];
+  if (first) {
+    meta = {
+      serial_number: serial,
+      model: first.model ?? null,
+      customer_name: first.customer_name ?? null,
+      product_name: first.product_name ?? null,
+    };
+  } else {
+    const [wpRows] = await conn.execute(
+      `SELECT customer_name, model, product_name
+       FROM warranty_products wp
+       WHERE ${sqlTrimUtf8Eq("wp.serial_number")}
+       LIMIT 1`,
+      [serial],
+    );
+    if (wpRows[0]) {
+      meta = {
+        serial_number: serial,
+        model: wpRows[0].model ?? null,
+        customer_name: wpRows[0].customer_name ?? null,
+        product_name: wpRows[0].product_name ?? null,
+      };
+    }
+  }
+
+  return { meta, data: rows };
 }
 
 /** Fast total for one open-completions KPI card table. */
