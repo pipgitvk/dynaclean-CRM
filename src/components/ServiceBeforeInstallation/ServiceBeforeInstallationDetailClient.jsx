@@ -1450,14 +1450,17 @@ function RegisteredProductRelocationHistoryCell({ row }) {
             <strong>Original:</strong>{" "}
             {originalAddress || row.installed_address?.trim() || "—"}
           </div>
-          <button
-            type="button"
-            onClick={() => setIsOpen(true)}
-            className="mt-1 text-left text-xs font-semibold text-violet-700 underline decoration-dotted underline-offset-2 hover:text-violet-900"
-            aria-label={`View relocation address history for ${row.serial_number || "product"}`}
-          >
-            Relocation history ({historyEntries.length})
-          </button>
+          {historyEntries.length ? (
+            <button
+              type="button"
+              onClick={() => setIsOpen(true)}
+              className="mt-1 inline-flex items-center gap-1 rounded-md p-1 text-violet-700 transition-colors hover:bg-violet-50 hover:text-violet-900"
+              aria-label={`View relocation address history for ${row.serial_number || "product"}`}
+              title="Relocation history"
+            >
+              <History className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
         </div>
       </div>
 
