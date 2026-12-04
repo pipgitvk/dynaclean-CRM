@@ -12,6 +12,7 @@ import {
   resolveSalesLeadSourceUsername,
   salesLeadSourcesDiffer,
 } from "@/lib/salesLeadSourceOptions";
+import { customerPhoneLast10Sql } from "@/lib/metaLeadCustomerPhoneMatch";
 
 export async function GET(request, { params }) {
   const { customerId } = await params;
@@ -89,7 +90,8 @@ export async function PATCH(request, { params }) {
     }
 
     let selectQuery = `SELECT customer_id, first_name, last_name, phone, email, company, address, date_created,
-      lead_source, sales_representative, assigned_to, service_lead_source`;
+      lead_source, sales_representative, assigned_to, service_lead_source,
+      ${customerPhoneLast10Sql("customers")} AS phone_last10`;
     if (gemLeadSourceColumn) selectQuery += `, gem_lead_source`;
     selectQuery += ` FROM customers WHERE customer_id = ?`;
     const [currentRows] = await conn.execute(selectQuery, [customerId]);
@@ -98,118 +100,133 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: "Customer not found." }, { status: 404 });
     }
 
-    let anyChange = false;
+    // Same-phone duplicate customer IDs (last 10 digits) ko bhi wahi assignment mile,
+    // taaki ek customer ke multiple generated IDs ek hi assignee par rahein.
+    const primaryPhone10 = String(prev.phone_last10 || "").trim();
+    let duplicateCustomers = [];
+    if (primaryPhone10.length === 10) {
+      const [duplicateRows] = await conn.execute(
+        `SELECT customer_id, first_name, last_name, phone, email, company, address, date_created,
+          lead_source, sales_representative, assigned_to, service_lead_source${
+            gemLeadSourceColumn ? ", gem_lead_source" : ""
+          }
+         FROM customers
+         WHERE customer_id <> ?
+           AND ${customerPhoneLast10Sql("customers")} = ?
+         ORDER BY customer_id ASC`,
+        [customerId, primaryPhone10],
+      );
+      duplicateCustomers = duplicateRows;
+    }
 
-    const applySalesLeadReassign = async (rawNext) => {
-      const nextLead = String(rawNext || "").trim();
-      if (!nextLead) return false;
-      const canonical = await resolveSalesLeadSourceUsername(conn, nextLead);
-      if (!salesLeadSourcesDiffer(prev.lead_source, canonical)) return false;
-      const did = await reassignSalesLeadSource(conn, {
-        prev,
-        customerId,
-        newLeadSource: canonical,
-        assignedBy,
-      });
-      if (did) {
-        prev.lead_source = canonical;
-        return true;
-      }
-      return false;
+    const nextLeadRaw = String(lead_source || "").trim();
+    if (!isServiceUser && lead_source !== undefined && !canUpdateAllLeadFields && !nextLeadRaw) {
+      return NextResponse.json({ error: "Lead source is required." }, { status: 400 });
+    }
+    const canonicalLeadSource = nextLeadRaw
+      ? await resolveSalesLeadSourceUsername(conn, nextLeadRaw)
+      : "";
+    const applySales = !isServiceUser && lead_source !== undefined && Boolean(canonicalLeadSource);
+
+    const applyService =
+      serviceLeadSourceColumn &&
+      service_lead_source !== undefined &&
+      (canUpdateAllLeadFields || isServiceUser);
+    const nextService =
+      service_lead_source === "" ? null : String(service_lead_source || "").trim() || null;
+
+    const applyGem =
+      gemLeadSourceColumn && gem_lead_source !== undefined && canUpdateAllLeadFields;
+    const nextGem = gem_lead_source === "" ? null : String(gem_lead_source || "").trim() || null;
+
+    const insertAssignmentFollowup = async (target, note) => {
+      const customerName =
+        [target.first_name, target.last_name].filter(Boolean).join(" ").trim() || "—";
+      await conn.execute(
+        `INSERT INTO customers_followup
+         (customer_id, name, contact, email, next_followup_date, followed_date, comm_mode, notes, followed_by)
+         VALUES (?, ?, ?, ?, NOW(), NULL, ?, ?, ?)`,
+        [target.customer_id, customerName, target.phone || "", target.email || "", "System", note, assignedBy],
+      );
+      const [[followupRow]] = await conn.execute(
+        `SELECT time_stamp FROM customers_followup WHERE customer_id = ? ORDER BY time_stamp DESC LIMIT 1`,
+        [target.customer_id],
+      );
+      return followupRow?.time_stamp || new Date();
     };
 
-    if (!isServiceUser && lead_source !== undefined && canUpdateAllLeadFields) {
-      if (await applySalesLeadReassign(lead_source)) anyChange = true;
-    } else if (!isServiceUser && lead_source !== undefined && !canUpdateAllLeadFields) {
-      const nextLead = String(lead_source || "").trim();
-      if (!nextLead) {
-        return NextResponse.json({ error: "Lead source is required." }, { status: 400 });
-      }
-      if (await applySalesLeadReassign(nextLead)) anyChange = true;
-    }
+    const applyAssignmentsToCustomer = async (target) => {
+      let changed = false;
 
-    if (serviceLeadSourceColumn && service_lead_source !== undefined && canUpdateAllLeadFields) {
-      const nextService =
-        service_lead_source === "" ? null : String(service_lead_source || "").trim() || null;
-      const prevService = String(prev.service_lead_source || "").trim() || null;
-      if (nextService !== prevService) {
-        await conn.execute(
-          `UPDATE customers SET service_lead_source = ? WHERE customer_id = ?`,
-          [nextService, customerId],
-        );
-        const customerName =
-          [prev.first_name, prev.last_name].filter(Boolean).join(" ").trim() || "—";
-        const note = `Service lead source changed from ${prevService || "—"} to ${nextService || "—"} by ${assignedBy}`;
-        await conn.execute(
-          `INSERT INTO customers_followup
-           (customer_id, name, contact, email, next_followup_date, followed_date, comm_mode, notes, followed_by)
-           VALUES (?, ?, ?, ?, NOW(), NULL, ?, ?, ?)`,
-          [customerId, customerName, prev.phone || "", prev.email || "", "System", note, assignedBy],
-        );
-        const [[followupRow]] = await conn.execute(
-          `SELECT time_stamp FROM customers_followup WHERE customer_id = ? ORDER BY time_stamp DESC LIMIT 1`,
-          [customerId],
-        );
-        const eventAt = followupRow?.time_stamp || new Date();
-        await recordLeadReassignHistory(conn, {
-          customer: prev,
-          leadType: "service",
-          assignedFrom: prevService,
-          assignedTo: nextService,
+      if (applySales && salesLeadSourcesDiffer(target.lead_source, canonicalLeadSource)) {
+        const did = await reassignSalesLeadSource(conn, {
+          prev: target,
+          customerId: target.customer_id,
+          newLeadSource: canonicalLeadSource,
           assignedBy,
-          validFrom: eventAt,
-          followupTimeStamp: eventAt,
-          source: "live",
         });
-        anyChange = true;
+        if (did) {
+          target.lead_source = canonicalLeadSource;
+          changed = true;
+        }
       }
-    }
 
-    if (gemLeadSourceColumn && gem_lead_source !== undefined && canUpdateAllLeadFields) {
-      const nextGem = gem_lead_source === "" ? null : String(gem_lead_source || "").trim() || null;
-      const prevGem = String(prev.gem_lead_source || "").trim() || null;
-      if (nextGem !== prevGem) {
-        await conn.execute(`UPDATE customers SET gem_lead_source = ? WHERE customer_id = ?`, [
-          nextGem,
-          customerId,
-        ]);
-        const customerName =
-          [prev.first_name, prev.last_name].filter(Boolean).join(" ").trim() || "—";
-        const note = `GEM lead source changed from ${prevGem || "—"} to ${nextGem || "—"} by ${assignedBy}`;
-        await conn.execute(
-          `INSERT INTO customers_followup
-           (customer_id, name, contact, email, next_followup_date, followed_date, comm_mode, notes, followed_by)
-           VALUES (?, ?, ?, ?, NOW(), NULL, ?, ?, ?)`,
-          [customerId, customerName, prev.phone || "", prev.email || "", "System", note, assignedBy],
-        );
-        const [[followupRow]] = await conn.execute(
-          `SELECT time_stamp FROM customers_followup WHERE customer_id = ? ORDER BY time_stamp DESC LIMIT 1`,
-          [customerId],
-        );
-        const eventAt = followupRow?.time_stamp || new Date();
-        await recordLeadReassignHistory(conn, {
-          customer: prev,
-          leadType: "gem",
-          assignedFrom: prevGem,
-          assignedTo: nextGem,
-          assignedBy,
-          validFrom: eventAt,
-          followupTimeStamp: eventAt,
-          source: "live",
-        });
-        anyChange = true;
+      if (applyService) {
+        const prevService = String(target.service_lead_source || "").trim() || null;
+        if (nextService !== prevService) {
+          await conn.execute(
+            `UPDATE customers SET service_lead_source = ? WHERE customer_id = ?`,
+            [nextService, target.customer_id],
+          );
+          target.service_lead_source = nextService;
+          changed = true;
+          if (canUpdateAllLeadFields) {
+            const note = `Service lead source changed from ${prevService || "—"} to ${nextService || "—"} by ${assignedBy}`;
+            const eventAt = await insertAssignmentFollowup(target, note);
+            await recordLeadReassignHistory(conn, {
+              customer: target,
+              leadType: "service",
+              assignedFrom: prevService,
+              assignedTo: nextService,
+              assignedBy,
+              validFrom: eventAt,
+              followupTimeStamp: eventAt,
+              source: "live",
+            });
+          }
+        }
       }
-    } else if (isServiceUser && serviceLeadSourceColumn && service_lead_source !== undefined) {
-      const nextService =
-        service_lead_source === "" ? null : String(service_lead_source || "").trim() || null;
-      const prevService = String(prev.service_lead_source || "").trim() || null;
-      if (nextService !== prevService) {
-        await conn.execute(
-          `UPDATE customers SET service_lead_source = ? WHERE customer_id = ?`,
-          [nextService, customerId],
-        );
-        anyChange = true;
+
+      if (applyGem) {
+        const prevGem = String(target.gem_lead_source || "").trim() || null;
+        if (nextGem !== prevGem) {
+          await conn.execute(
+            `UPDATE customers SET gem_lead_source = ? WHERE customer_id = ?`,
+            [nextGem, target.customer_id],
+          );
+          target.gem_lead_source = nextGem;
+          changed = true;
+          const note = `GEM lead source changed from ${prevGem || "—"} to ${nextGem || "—"} by ${assignedBy}`;
+          const eventAt = await insertAssignmentFollowup(target, note);
+          await recordLeadReassignHistory(conn, {
+            customer: target,
+            leadType: "gem",
+            assignedFrom: prevGem,
+            assignedTo: nextGem,
+            assignedBy,
+            validFrom: eventAt,
+            followupTimeStamp: eventAt,
+            source: "live",
+          });
+        }
       }
+
+      return changed;
+    };
+
+    let anyChange = false;
+    for (const target of [prev, ...duplicateCustomers]) {
+      if (await applyAssignmentsToCustomer(target)) anyChange = true;
     }
 
     if (!anyChange) {
