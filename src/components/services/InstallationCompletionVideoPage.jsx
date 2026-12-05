@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, Download, FileUp, Play, Square, Video } from "lucide-react";
+import { ChevronLeft, Download, FileUp, Pencil, Play, Square, Video } from "lucide-react";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { generateServiceReportPDF, downloadPDF } from "@/utils/pdfGenerator";
 import {
@@ -55,6 +55,18 @@ function ymdForInput(value) {
 
 function todayYmd() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function attachmentUrl(name) {
+  return `/attachments/${String(name).trim()}`;
+}
+
+function isImageAttachment(name) {
+  return /\.(jpe?g|png|webp|gif)$/i.test(String(name).trim());
+}
+
+function isPdfAttachment(name) {
+  return /\.pdf$/i.test(String(name).trim());
 }
 
 export default function InstallationCompletionVideoPage() {
@@ -442,6 +454,17 @@ export default function InstallationCompletionVideoPage() {
     );
   }
 
+  const rawInstallationReport = String(data?.service?.installation_report || "").trim();
+  const uploadedReports =
+    rawInstallationReport && rawInstallationReport !== "uploadFO"
+      ? rawInstallationReport
+          .split(",")
+          .map((f) => f.trim())
+          .filter(Boolean)
+      : [];
+  const hasUploadedVideo = Boolean(String(data?.steps?.video_completion || "").trim());
+  const hasUploadedReport = uploadedReports.length > 0;
+
   return (
     <div className="mx-auto max-w-2xl p-4 sm:p-6">
       <Link
@@ -489,6 +512,48 @@ export default function InstallationCompletionVideoPage() {
         )}
       </div>
 
+      {uploadedReports.length > 0 && (
+        <div className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+          <h2 className="text-lg font-semibold text-gray-900">Uploaded report</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            This report is already uploaded for this service.
+          </p>
+          <div className="mt-4 space-y-4">
+            {uploadedReports.map((name) => (
+              <div key={name} className="rounded-lg border border-gray-200 p-3">
+                {isImageAttachment(name) ? (
+                  <a href={attachmentUrl(name)} target="_blank" rel="noopener noreferrer">
+                    <img
+                      src={attachmentUrl(name)}
+                      alt={name}
+                      className="mx-auto h-auto max-h-96 w-auto rounded-md border border-gray-100"
+                    />
+                  </a>
+                ) : isPdfAttachment(name) ? (
+                  <iframe
+                    src={attachmentUrl(name)}
+                    title={name}
+                    className="h-96 w-full rounded-md border border-gray-100"
+                  />
+                ) : null}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <a
+                    href={attachmentUrl(name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                  >
+                    <Download className="h-4 w-4" />
+                    Open / Download
+                  </a>
+                  <span className="break-all text-xs text-gray-500">{name}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {error && (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
@@ -496,6 +561,10 @@ export default function InstallationCompletionVideoPage() {
       )}
 
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+        {hasUploadedVideo ? (
+          <p className="text-sm font-medium text-emerald-700">Uploaded</p>
+        ) : (
+        <>
         <div className="mb-6">
           {isRecording || !recordedBlob ? (
             <div className="relative w-full overflow-hidden rounded-lg bg-black">
@@ -576,6 +645,8 @@ export default function InstallationCompletionVideoPage() {
             </button>
           </div>
         )}
+        </>
+        )}
       </div>
 
       <div className="relative my-8">
@@ -588,6 +659,21 @@ export default function InstallationCompletionVideoPage() {
       </div>
 
       <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm sm:p-6">
+        {hasUploadedReport ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-emerald-700">Uploaded</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href={reportHref}
+                className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+              >
+                <Pencil className="h-4 w-4" />
+                Fill report
+              </Link>
+            </div>
+          </div>
+        ) : (
+        <>
         <h2 className="text-lg font-semibold text-gray-900">Print &amp; fill report</h2>
         <p className="mt-1 text-sm text-gray-600">
           Download the same installation report PDF as complete-service (customer &amp; product prefilled), fill on site, then upload scan/photo.
@@ -734,6 +820,8 @@ export default function InstallationCompletionVideoPage() {
             </button>
           )}
         </div>
+        </>
+        )}
       </div>
     </div>
   );
