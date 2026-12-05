@@ -2,6 +2,10 @@
 import EmpTable from "./EmpTable";
 import { getDbConnection } from "@/lib/db";
 import { ensureLoginTimeRestrictionColumn } from "@/lib/ensureLoginTimeRestrictionColumn";
+import {
+  ACCOUNTANT_HR_SUMMARY_ACCESS_COLUMN,
+  ensureAccountantHrSummaryAccessColumn,
+} from "@/lib/accountantHrSummaryAccess";
 
 async function getEmployees() {
   let connection;
@@ -13,8 +17,12 @@ async function getEmployees() {
   }
   try {
     await ensureLoginTimeRestrictionColumn();
+    await ensureAccountantHrSummaryAccessColumn(connection);
     const [rows] = await connection.execute(
-      "SELECT username, email, gender, password, number, empId, userRole, reporting_manager, status, login_time_restriction_enabled FROM rep_list"
+      `SELECT username, email, gender, password, number, empId, userRole,
+              reporting_manager, status, login_time_restriction_enabled,
+              ${ACCOUNTANT_HR_SUMMARY_ACCESS_COLUMN}
+       FROM rep_list`,
     );
     return rows;
   } catch (e) {

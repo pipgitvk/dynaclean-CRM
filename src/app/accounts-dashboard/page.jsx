@@ -11,6 +11,8 @@ import {
 } from "@/lib/fetchExpenseDashboardRows";
 import { canAccessExpenseApprovalDashboard } from "@/lib/serviceBeforeInstallationAccess";
 import { resolveExpenseViewerRole } from "@/lib/expenseViewerScope";
+import { isAccountantRole, hasAccountantHrSummaryAccess } from "@/lib/accountantHrSummaryAccess";
+import { countPendingAutoCheckoutApprovals } from "@/lib/countPendingAutoCheckoutApprovals";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret";
 
@@ -92,6 +94,68 @@ export default async function UserDashboardPage() {
     }
 
     const DashboardComponent = DASHBOARD_MAP[role] || DASHBOARD_MAP["DEFAULT"];
+    let showAccountantHrSummaryCards = false;
+    let accountantHrSummaryCounts = null;
+    if (isAccountantRole(role)) {
+      try {
+        showAccountantHrSummaryCards = await hasAccountantHrSummaryAccess(
+          username,
+          role,
+        );
+        if (showAccountantHrSummaryCards) {
+          accountantHrSummaryCounts = {
+            attendancePending: 0,
+            attendanceTotal: 0,
+            autoCheckoutPending: 0,
+            leavePending: 0,
+          };
+          try {
+            const [regTotalRows] = await connection.execute(
+              `SELECT COUNT(*) AS c
+               FROM attendance_regularization_requests
+               WHERE YEAR(log_date) = YEAR(CURDATE())
+                 AND MONTH(log_date) = MONTH(CURDATE())`,
+            );
+            const [regPendingRows] = await connection.execute(
+              `SELECT COUNT(*) AS c
+               FROM attendance_regularization_requests
+               WHERE status = 'pending'
+                 AND acknowledged_at IS NULL
+                 AND YEAR(log_date) = YEAR(CURDATE())
+                 AND MONTH(log_date) = MONTH(CURDATE())`,
+            );
+            accountantHrSummaryCounts.attendancePending = Number(
+              regPendingRows[0]?.c ?? 0,
+            );
+            accountantHrSummaryCounts.attendanceTotal = Number(
+              regTotalRows[0]?.c ?? 0,
+            );
+          } catch (error) {
+            console.warn("Accountant attendance summary:", error.message);
+          }
+          try {
+            accountantHrSummaryCounts.autoCheckoutPending =
+              await countPendingAutoCheckoutApprovals(connection);
+          } catch (error) {
+            console.warn("Accountant auto-checkout summary:", error.message);
+          }
+          try {
+            const [pendingLeaveRows] = await connection.execute(
+              "SELECT COUNT(*) AS c FROM employee_leaves WHERE status = 'pending'",
+            );
+            accountantHrSummaryCounts.leavePending = Number(
+              pendingLeaveRows[0]?.c ?? 0,
+            );
+          } catch (error) {
+            console.warn("Accountant leave summary:", error.message);
+          }
+        }
+      } catch (error) {
+        console.warn("Accountant HR summary cards:", error.message);
+        showAccountantHrSummaryCards = false;
+        accountantHrSummaryCounts = null;
+      }
+    }
 
     const counts = {
       dispatch: dispatchPendingsCount,
@@ -115,6 +179,8 @@ export default async function UserDashboardPage() {
         reportingManager={reportingManager}
         counts={counts}
         expensePendingLinkedStatements={expensePendingLinkedStatements}
+        showAccountantHrSummaryCards={showAccountantHrSummaryCards}
+        accountantHrSummaryCounts={accountantHrSummaryCounts}
       />
     );
   } catch (error) {

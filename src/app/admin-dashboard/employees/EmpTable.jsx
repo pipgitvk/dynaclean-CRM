@@ -44,6 +44,42 @@ function isSuperAdminEmployee(employee) {
   return role === "SUPERADMIN" || username === "admin";
 }
 
+function isAccountantEmployee(employee) {
+  return String(employee?.userRole || "").trim().toUpperCase().includes("ACCOUNTANT");
+}
+
+function SummaryCardsAccessSwitch({ employee, enabled, saving, onToggle }) {
+  if (!isAccountantEmployee(employee)) return null;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={`Attendance, Auto check-out and Leave cards for ${employee.username}`}
+      title={enabled ? "Turn off the three dashboard cards" : "Turn on the three dashboard cards"}
+      disabled={saving}
+      onClick={() => onToggle(employee)}
+      className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 disabled:opacity-50"
+    >
+      <span>HR Cards</span>
+      <span
+        className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+          enabled ? "bg-emerald-600" : "bg-slate-300"
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+            enabled ? "translate-x-4" : "translate-x-0.5"
+          }`}
+        />
+      </span>
+      <span className={enabled ? "text-emerald-700" : "text-slate-500"}>
+        {saving ? "Saving" : enabled ? "On" : "Off"}
+      </span>
+    </button>
+  );
+}
+
 /** Global Module Access: mirrors super-admin sidebar (single row vs nested groups). */
 function ModuleUiBlock({
   node,
@@ -221,6 +257,9 @@ const EmployeeCard = ({
   maskNumber,
   maskStatus,
   openSubPage,
+  summaryCardsAccess,
+  savingSummaryCardsAccess,
+  handleToggleSummaryCardsAccess,
 }) => (
   <div className="bg-white shadow-md rounded-lg p-4 mb-4 border border-gray-200">
     <div className="mb-2">
@@ -257,6 +296,17 @@ const EmployeeCard = ({
       <span className="font-semibold text-gray-700">Status:</span>
       <p className="text-gray-600">{maskStatus(employee.status)}</p>
     </div>
+
+    {isAccountantEmployee(employee) && (
+      <div className="mb-4">
+        <SummaryCardsAccessSwitch
+          employee={employee}
+          enabled={summaryCardsAccess[employee.username] === 1}
+          saving={savingSummaryCardsAccess === employee.username}
+          onToggle={handleToggleSummaryCardsAccess}
+        />
+      </div>
+    )}
 
     <div className="flex flex-wrap gap-2 sm:gap-3 justify-between items-center pt-2 border-t border-gray-100">
       <button
@@ -345,6 +395,8 @@ const EmpTable = ({ employees }) => {
   const [bulkModuleSearch, setBulkModuleSearch] = useState("");
   const [togglingTimeRestriction, setTogglingTimeRestriction] = useState("");
   const [timeRestrictionMap, setTimeRestrictionMap] = useState({});
+  const [summaryCardsAccess, setSummaryCardsAccess] = useState({});
+  const [savingSummaryCardsAccess, setSavingSummaryCardsAccess] = useState("");
   const [showManageRolesModal, setShowManageRolesModal] = useState(false);
   const [roleEntries, setRoleEntries] = useState([]);
   const [newRoleName, setNewRoleName] = useState("");
@@ -417,6 +469,39 @@ const EmpTable = ({ employees }) => {
     });
     setTimeRestrictionMap(map);
   }, [employees]);
+
+  useEffect(() => {
+    const map = {};
+    employees.forEach((emp) => {
+      map[emp.username] =
+        Number(emp.empcrm_hr_summary_cards_enabled) === 1 ? 1 : 0;
+    });
+    setSummaryCardsAccess(map);
+  }, [employees]);
+
+  const handleToggleSummaryCardsAccess = async (employee) => {
+    const username = employee?.username;
+    if (!username) return;
+    const enabled = summaryCardsAccess[username] !== 1;
+    setSavingSummaryCardsAccess(username);
+    try {
+      const res = await fetch("/api/admin/accountant-hr-summary-access", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, enabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Could not update access");
+      setSummaryCardsAccess((prev) => ({ ...prev, [username]: enabled ? 1 : 0 }));
+      toast.success(
+        `${username}: Attendance, Auto check-out and Leave cards turned ${enabled ? "on" : "off"}`,
+      );
+    } catch (error) {
+      toast.error(error.message || "Could not update access");
+    } finally {
+      setSavingSummaryCardsAccess("");
+    }
+  };
 
   const handleToggleLoginTimeRestriction = async (employee) => {
     const username = employee?.username;
@@ -1237,6 +1322,9 @@ const EmpTable = ({ employees }) => {
                 maskNumber={maskNumber}
                 maskStatus={maskStatus}
                 openSubPage={openSubPage}
+                summaryCardsAccess={summaryCardsAccess}
+                savingSummaryCardsAccess={savingSummaryCardsAccess}
+                handleToggleSummaryCardsAccess={handleToggleSummaryCardsAccess}
               />
             ))
           ) : (
@@ -1294,6 +1382,12 @@ const EmpTable = ({ employees }) => {
                     <td className="px-3 sm:px-6 py-3 sm:py-4 text-sm">{maskStatus(employee.status)}</td>
                     <td className="px-3 sm:px-6 py-3 sm:py-4">
                       <div className="flex flex-wrap gap-2 sm:gap-4">
+                        <SummaryCardsAccessSwitch
+                          employee={employee}
+                          enabled={summaryCardsAccess[employee.username] === 1}
+                          saving={savingSummaryCardsAccess === employee.username}
+                          onToggle={handleToggleSummaryCardsAccess}
+                        />
                         <button
                           onClick={() =>
                             handleImpersonateLogin(employee.empId, employee.userRole)

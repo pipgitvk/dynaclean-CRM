@@ -7,6 +7,10 @@ import {
   resolveRoleForAttendanceAdmin,
 } from "@/lib/adminAttendanceRulesAuth";
 import { ensureAttendanceRegularizationCreatedByColumn } from "@/lib/ensureAttendanceRegularizationCreatedBy";
+import {
+  hasAccountantHrSummaryAccess,
+  isAccountantRole,
+} from "@/lib/accountantHrSummaryAccess";
 
 /**
  * List all attendance regularization requests (admin / HR).
@@ -18,7 +22,10 @@ export async function GET() {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
     const role = await resolveRoleForAttendanceAdmin(payload);
-    if (!canManageAttendanceRules(role)) {
+    const accountantReadAccess =
+      isAccountantRole(role) &&
+      (await hasAccountantHrSummaryAccess(payload.username, role));
+    if (!canManageAttendanceRules(role) && !accountantReadAccess) {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 

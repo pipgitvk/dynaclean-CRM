@@ -12,6 +12,10 @@ import {
 } from "@/lib/attendanceAutoCheckoutLeave";
 import { applyAutomaticCheckouts } from "@/lib/attendanceAutoCheckout";
 import { buildAutoCheckoutApprovalItems } from "@/lib/autoCheckoutApprovalQueue";
+import {
+  hasAccountantHrSummaryAccess,
+  isAccountantRole,
+} from "@/lib/accountantHrSummaryAccess";
 
 const HR_ATTENDANCE_ROLES = ["SUPERADMIN", "HR HEAD", "HR", "HR Executive"];
 
@@ -75,7 +79,10 @@ export async function GET(request) {
     if (!payload) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
-    if (!isHrRole(payload.role)) {
+    const accountantReadAccess =
+      isAccountantRole(payload.role) &&
+      (await hasAccountantHrSummaryAccess(payload.username, payload.role));
+    if (!isHrRole(payload.role) && !accountantReadAccess) {
       return NextResponse.json({ message: "Forbidden." }, { status: 403 });
     }
 
@@ -86,6 +93,13 @@ export async function GET(request) {
     const username = String(searchParams.get("username") ?? "").trim() || null;
     const countOnly = searchParams.get("countOnly") === "1";
     const runSync = searchParams.get("sync") === "1";
+
+    if (runSync && !isHrRole(payload.role)) {
+      return NextResponse.json(
+        { message: "Only HR can run the automatic checkout sync." },
+        { status: 403 },
+      );
+    }
 
     // Full-company auto-checkout is heavy; cron + attendance APIs handle sync.
     if (runSync) {

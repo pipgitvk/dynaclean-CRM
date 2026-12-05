@@ -77,7 +77,6 @@ export default function AdminLeaveManagement() {
 
   useEffect(() => {
     fetchLeaves();
-    fetchEmployees();
     fetchUserRole();
   }, []);
 
@@ -88,6 +87,11 @@ export default function AdminLeaveManagement() {
       const role = data?.userRole || data?.role || "";
       setUserRole(role);
       setIsSuperAdmin(role === "SUPERADMIN");
+      if (!String(role).toUpperCase().includes("ACCOUNTANT")) {
+        fetchEmployees();
+      } else {
+        setActiveTab("approvals");
+      }
     } catch (e) {
       console.error("Error fetching user role:", e);
     }
@@ -516,14 +520,16 @@ export default function AdminLeaveManagement() {
           >
             Approvals
           </button>
-          <button
-            onClick={() => setActiveTab("employee")}
-            className={`pb-2 -mb-px border-b-2 text-sm font-medium ${
-              activeTab === "employee" ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-800"
-            }`}
-          >
-            Employee Leaves & Quota
-          </button>
+          {!String(userRole).toUpperCase().includes("ACCOUNTANT") && (
+            <button
+              onClick={() => setActiveTab("employee")}
+              className={`pb-2 -mb-px border-b-2 text-sm font-medium ${
+                activeTab === "employee" ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-800"
+              }`}
+            >
+              Employee Leaves & Quota
+            </button>
+          )}
         </nav>
       </div>
 
@@ -1413,4 +1419,3 @@ export default function AdminLeaveManagement() {
     </div>
   );
 }
-

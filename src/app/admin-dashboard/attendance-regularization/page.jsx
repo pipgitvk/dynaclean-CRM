@@ -64,6 +64,7 @@ function StatusBadge({ status, acknowledgedAt }) {
 
 export default function AdminAttendanceRegularizationPage() {
   const [requests, setRequests] = useState([]);
+  const [canManageActions, setCanManageActions] = useState(false);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [showAcknowledgeModal, setShowAcknowledgeModal] = useState(false);
@@ -148,6 +149,29 @@ export default function AdminAttendanceRegularizationPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((res) => res.json())
+      .then((data) => {
+        const role = String(data?.userRole || data?.role || "")
+          .trim()
+          .toUpperCase();
+        setCanManageActions(
+          [
+            "SUPERADMIN",
+            "ADMIN",
+            "HR",
+            "HR HEAD",
+            "HR EXECUTIVE",
+            "JUNIOR HR EXECUTIVE",
+            "HR RECRUITER",
+            "DIRECTOR",
+          ].includes(role),
+        );
+      })
+      .catch(() => setCanManageActions(false));
+  }, []);
 
   const uniqueEmployees = Array.from(
     new Set(requests.map((r) => r.username).filter(Boolean))
@@ -382,7 +406,9 @@ export default function AdminAttendanceRegularizationPage() {
                       )}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      {req.acknowledged_at ? (
+                      {!canManageActions ? (
+                        <span className="text-xs text-gray-400">View only</span>
+                      ) : req.acknowledged_at ? (
                         <div className="flex gap-2 flex-wrap">
                           <button
                             onClick={() => handleAction(req.id, "revert")}

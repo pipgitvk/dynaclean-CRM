@@ -34,10 +34,23 @@ export default function AttendanceAutoCheckoutApprovalsCard({
 }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [canApprove, setCanApprove] = useState(false);
   const [actingKey, setActingKey] = useState(null);
   const [approveModal, setApproveModal] = useState(null);
   const [approveCheckoutTime, setApproveCheckoutTime] = useState("");
   const [approveRemark, setApproveRemark] = useState("");
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((res) => res.json())
+      .then((data) => {
+        const role = String(data?.userRole || data?.role || "")
+          .trim()
+          .toUpperCase();
+        setCanApprove(role === "SUPERADMIN");
+      })
+      .catch(() => setCanApprove(false));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -165,7 +178,7 @@ export default function AttendanceAutoCheckoutApprovalsCard({
                 {statusFilter === "rejected" ? (
                   <th className="px-3 py-2.5 font-semibold">Remark</th>
                 ) : null}
-                {statusFilter === "pending" ? (
+                {statusFilter === "pending" && canApprove ? (
                   <th className="px-3 py-2.5 font-semibold text-right">Action</th>
                 ) : null}
               </tr>
@@ -224,7 +237,7 @@ export default function AttendanceAutoCheckoutApprovalsCard({
                         {item.note || "—"}
                       </td>
                     ) : null}
-                    {statusFilter === "pending" ? (
+                    {statusFilter === "pending" && canApprove ? (
                       <td className="px-3 py-2.5">
                         <div className="flex justify-end gap-2">
                           <button

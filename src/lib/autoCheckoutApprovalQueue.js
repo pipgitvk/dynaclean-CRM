@@ -10,7 +10,6 @@ import { isMeaningfulAttendancePunch } from "@/lib/attendanceMeaningfulPunch";
 import {
   loadMachineCodeMaps,
   loadMachineDailyByUsername,
-  machineCheckoutIsBeforeNinePm,
 } from "@/lib/attendanceMachineMerge";
 import { ensureAttendanceAutoCheckoutApprovalsTable } from "@/lib/ensureAttendanceAutoCheckoutApprovalsTable";
 
@@ -156,7 +155,10 @@ async function fetchAutomaticCheckoutRows(conn, {
   statusFilter,
   username,
 }) {
-  const params = [AUTO_CHECKOUT_ATTENDANCE_ADDRESS];
+  const params = [
+    AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+    AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+  ];
   let dateSql = "";
   if (fromDate) {
     dateSql += " AND a.date >= ?";
@@ -202,6 +204,15 @@ async function fetchAutomaticCheckoutRows(conn, {
     WHERE a.checkout_address = ?
       AND a.checkout_time IS NOT NULL
       AND a.checkout_time <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM attendance_logs crm_checkout
+        WHERE crm_checkout.username = a.username
+          AND crm_checkout.date = a.date
+          AND crm_checkout.checkout_time IS NOT NULL
+          AND TRIM(CAST(crm_checkout.checkout_time AS CHAR)) <> ''
+          AND LOWER(TRIM(COALESCE(crm_checkout.checkout_address, ''))) <> LOWER(?)
+      )
     ${dateSql}
     ${statusSql}
     ORDER BY a.date DESC, a.username ASC
@@ -241,10 +252,7 @@ async function attachMachineSuppression(conn, items, { fromDate, toDate } = {}) 
     const macOut = machineByUserDate.get(key)?.machine_checkout ?? null;
     return {
       ...row,
-      suppressed_by_machine_checkout: machineCheckoutIsBeforeNinePm(
-        macOut,
-        row.date,
-      ),
+      suppressed_by_machine_checkout: isMeaningfulAttendancePunch(macOut),
     };
   });
 }

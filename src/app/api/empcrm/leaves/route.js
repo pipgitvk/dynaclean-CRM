@@ -22,6 +22,10 @@ import {
   sumLeaveDaysByStatus,
 } from "@/lib/empcrmLeaveDays";
 import { calculateAccruedPaidLeaveDays, isPaidLeaveFullYear } from "@/lib/paidLeaveAccrualSchedule";
+import {
+  hasAccountantHrSummaryAccess,
+  isAccountantRole,
+} from "@/lib/accountantHrSummaryAccess";
 
 // GET: Fetch leaves (admin sees all, users see only their own, reporting manager sees reportees only)
 export async function GET(request) {
@@ -31,6 +35,15 @@ export async function GET(request) {
       return NextResponse.json(
         { success: false, error: "Unauthorized" },
         { status: 401 }
+      );
+    }
+    const accountantReadAccess =
+      isAccountantRole(session.role) &&
+      (await hasAccountantHrSummaryAccess(session.username, session.role));
+    if (isAccountantRole(session.role) && !accountantReadAccess) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden" },
+        { status: 403 },
       );
     }
 
@@ -83,7 +96,13 @@ export async function GET(request) {
 
     const reportingManagerMode = requestingApprovalMode && isReportingManager;
 
-    let isAdmin = forceAdminMode ? true : forceUserMode ? false : isRealAdmin;
+    let isAdmin = accountantReadAccess
+      ? true
+      : forceAdminMode
+        ? true
+        : forceUserMode
+          ? false
+          : isRealAdmin;
     if (reportingManagerMode) isAdmin = true;
 
     let query = `
