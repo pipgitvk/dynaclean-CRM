@@ -194,7 +194,7 @@ export async function POST(request, context) {
 
     // === Fetch existing service_record
     const [[existingRecord]] = await conn.execute(
-      `SELECT attachments, pre_completion, after_completion 
+      `SELECT attachments, pre_completion, after_completion
        FROM service_records WHERE service_id = ?`,
       [serviceId]
     );
@@ -299,11 +299,11 @@ export async function POST(request, context) {
         );
         console.log("🔖 installation_report flag set | Affected Rows:", instFlagUpdate.affectedRows);
         const [instUpdate] = await conn.execute(
-          `UPDATE warranty_products 
-           SET installation_date = ? 
+          `UPDATE warranty_products
+           SET installation_date = ?
            WHERE serial_number = (
-               SELECT serial_number COLLATE utf8mb4_unicode_ci 
-               FROM service_records 
+               SELECT serial_number COLLATE utf8mb4_unicode_ci
+               FROM service_records
                WHERE service_id = ?
            )`,
           [completedDate, serviceId]
@@ -445,33 +445,67 @@ export async function POST(request, context) {
           reportFields.customer_mobile,
         ];
 
-        console.log("🛠️ Inserting installation_reports with:", installValues);
+        console.log("🛠️ Saving installation_reports with:", installValues);
 
-        const [installInsert] = await conn.execute(
-          `INSERT INTO installation_reports (
-              service_id,
-              installation_date,
-              status,
-              defects_on_inspection,
-              engineer_remarks,
-              trainee_names,
-              trainee_departments,
-              trainee_contacts,
-              service_rating,
-              customer_feedback,
-              authorized_person_name,
-              authorized_person_sign,
-              authorized_person_designation,
-              authorized_person_mobile,
-              customer_name,
-              customer_name1,
-              customer_sign,
-              customer_designation,
-              customer_mobile
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          installValues
+        // Idempotent save: update the latest existing row for this service if one exists,
+        // otherwise insert a new row. Prevents duplicate installation_reports rows on re-submit.
+        const [[existingInstall]] = await conn.execute(
+          `SELECT id FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
+          [serviceId]
         );
-        console.log("✅ installation_reports inserted | Affected Rows:", installInsert.affectedRows);
+
+        if (existingInstall?.id) {
+          const [installUpdate] = await conn.execute(
+            `UPDATE installation_reports SET
+                installation_date = ?,
+                status = ?,
+                defects_on_inspection = ?,
+                engineer_remarks = ?,
+                trainee_names = ?,
+                trainee_departments = ?,
+                trainee_contacts = ?,
+                service_rating = ?,
+                customer_feedback = ?,
+                authorized_person_name = ?,
+                authorized_person_sign = ?,
+                authorized_person_designation = ?,
+                authorized_person_mobile = ?,
+                customer_name = ?,
+                customer_name1 = ?,
+                customer_sign = ?,
+                customer_designation = ?,
+                customer_mobile = ?
+              WHERE id = ?`,
+            [...installValues.slice(1), existingInstall.id]
+          );
+          console.log("✅ installation_reports updated | id:", existingInstall.id, "| Affected Rows:", installUpdate.affectedRows);
+        } else {
+          const [installInsert] = await conn.execute(
+            `INSERT INTO installation_reports (
+                service_id,
+                installation_date,
+                status,
+                defects_on_inspection,
+                engineer_remarks,
+                trainee_names,
+                trainee_departments,
+                trainee_contacts,
+                service_rating,
+                customer_feedback,
+                authorized_person_name,
+                authorized_person_sign,
+                authorized_person_designation,
+                authorized_person_mobile,
+                customer_name,
+                customer_name1,
+                customer_sign,
+                customer_designation,
+                customer_mobile
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            installValues
+          );
+          console.log("✅ installation_reports inserted | Affected Rows:", installInsert.affectedRows);
+        }
       } catch (installErr) {
         console.error("❌ Error inserting installation_reports:", installErr);
         console.error("Error code:", installErr.code);

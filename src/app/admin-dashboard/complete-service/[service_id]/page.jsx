@@ -60,11 +60,7 @@ export default async function CompleteServicePage({ params, searchParams }) {
         <div className="mt-8">
           <UpdateReportButton serviceId={serviceId} />
         </div>
-      ) : (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700">
-          Saved installation report — view only (no edits).
-        </div>
-      )}
+      ) : null}
       <div id="service-page-content">
         <header className="flex flex-col sm:flex-row items-center justify-between mb-8 pb-4  ">
           <div className="mb-4 sm:mb-0 sm:w-1/4 flex-shrink-0 ">

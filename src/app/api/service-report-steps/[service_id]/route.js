@@ -411,8 +411,6 @@ export async function POST(request, context) {
         await conn.execute(
           `UPDATE service_records
            SET installation_report = ?,
-               status = 'COMPLETED',
-               completed_date = ?,
                installation_completion_date = ?,
                completed_by_service_engineer = ?,
                google_feedback_collected = ?,
@@ -421,7 +419,6 @@ export async function POST(request, context) {
            WHERE service_id = ?`,
           [
             fileName,
-            manualMeta.installationCompletionDate,
             manualMeta.installationCompletionDate,
             manualMeta.completedByServiceEngineer,
             manualMeta.googleFeedbackCollected,
@@ -433,9 +430,7 @@ export async function POST(request, context) {
       } else {
         await conn.execute(
           `UPDATE service_records
-           SET installation_report = ?,
-               status = 'COMPLETED',
-               completed_date = COALESCE(completed_date, CURDATE())
+           SET installation_report = ?
            WHERE service_id = ?`,
           [fileName, serviceId],
         );

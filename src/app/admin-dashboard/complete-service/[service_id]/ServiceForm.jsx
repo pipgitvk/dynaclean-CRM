@@ -89,10 +89,8 @@ function isCompletedServiceStatus(status) {
 
 export default function ServiceForm({ service }) {
   const isNewReport = Boolean(service.isNewReport);
-  const isReportLocked =
-    !isNewReport &&
-    (Boolean(service.installationReportId) ||
-      isCompletedServiceStatus(service.status));
+  // Form is always editable - saved report values are pre-filled when isNewReport is false.
+  const isReportLocked = false;
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -132,7 +130,7 @@ export default function ServiceForm({ service }) {
   const [formData, setFormData] = useState({
     service_id: service.service_id,
     serial_number: service.serial_number,
-    status: isNewReport ? "SELECT" : service.status || "PENDING",
+    status: "PENDING",
     completion_remark: isNewReport ? "" : service.completion_remark || "",
     completed_date: isNewReport
       ? dayjs().format("YYYY-MM-DD")
@@ -348,7 +346,7 @@ export default function ServiceForm({ service }) {
   // Location fetching functions
   const getCurrentLocation = () => {
     setIsLocationLoading(true);
-    
+
     if (!navigator.geolocation) {
       alert("Geolocation is not supported by this browser.");
       setIsLocationLoading(false);
@@ -358,23 +356,23 @@ export default function ServiceForm({ service }) {
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         const { latitude, longitude } = position.coords;
-        
+
         try {
           // Get reverse geocoding to get address
           const response = await fetch(
             `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
           );
           const data = await response.json();
-          
+
           const address = `${data.locality || ''} ${data.city || ''} ${data.principalSubdivision || ''} ${data.countryName || ''}`.trim();
-          
+
           setFormData(prev => ({
             ...prev,
             latitude: latitude.toString(),
             longitude: longitude.toString(),
             location_address: address || `${latitude}, ${longitude}`
           }));
-          
+
           console.log("📍 Location fetched:", { latitude, longitude, address });
         } catch (error) {
           console.error("❌ Error getting address:", error);
@@ -385,13 +383,13 @@ export default function ServiceForm({ service }) {
             location_address: `${latitude}, ${longitude}`
           }));
         }
-        
+
         setIsLocationLoading(false);
       },
       (error) => {
         console.error("❌ Error getting location:", error);
         let errorMessage = "Unable to retrieve your location.";
-        
+
         switch (error.code) {
           case error.PERMISSION_DENIED:
             errorMessage = "Location access denied by user.";
@@ -403,7 +401,7 @@ export default function ServiceForm({ service }) {
             errorMessage = "Location request timed out.";
             break;
         }
-        
+
         alert(errorMessage);
         setIsLocationLoading(false);
       },
@@ -616,7 +614,7 @@ export default function ServiceForm({ service }) {
       try {
         let engineerSignatureData = null;
         let customerSignatureData = null;
-        
+
         if (formData.status === "COMPLETED") {
           if (completionEngineerSignaturePadRef.current && !completionEngineerSignaturePadRef.current.isEmpty()) {
             engineerSignatureData = completionEngineerSignaturePadRef.current.toDataURL();
@@ -669,7 +667,7 @@ export default function ServiceForm({ service }) {
           formData.service_id,
           pdfInstallationLayout,
         );
-        
+
         // Save PDF to server
         const pdfBlob = pdf.output('blob');
         const pdfFormData = new FormData();
@@ -708,7 +706,7 @@ export default function ServiceForm({ service }) {
         required={required}
         accept={accept || "image/*"}
         onChange={handleFileChange}
-        className="block w-full text-sm text-gray-600 
+        className="block w-full text-sm text-gray-600
          file:mr-4 file:py-2 file:px-4
          file:rounded-full file:border-0
          file:text-sm file:font-semibold
@@ -757,7 +755,7 @@ export default function ServiceForm({ service }) {
           className="space-y-4"
         >
           <input type="hidden" name="service_id" value={service.service_id} />
-          
+
           {/* Status Selection */}
           <div className="p-4 border rounded-md bg-gray-50">
             <label className="block mb-1 font-medium text-sm">Status</label>
@@ -811,7 +809,7 @@ export default function ServiceForm({ service }) {
                     </button>
                   </div>
                 ) : null}
-                
+
                 {formData.location_address && (
                   <div className="space-y-2">
                     <div>
@@ -858,7 +856,7 @@ export default function ServiceForm({ service }) {
               </div>
             </>
             ) : null}
-          
+
           {formData.status === "COMPLETED" ? (
             <>
               <div>

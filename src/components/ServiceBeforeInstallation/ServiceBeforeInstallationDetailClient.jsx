@@ -1908,6 +1908,24 @@ function openInstallationPendingServiceId(row) {
   return fallback;
 }
 
+/** All open (non-COMPLETED) service IDs for an installation row. */
+function openInstallationPendingServiceIds(row) {
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const pendingIds = items
+    .filter((it) => String(it.status || "").trim().toUpperCase() !== "COMPLETED")
+    .map((it) => String(it.serviceId || "").trim())
+    .filter(Boolean);
+  if (pendingIds.length) return pendingIds;
+  if (items.length) return [];
+  const fallback = String(row?.service_id || "").split(",")[0]?.trim() || "";
+  if (!fallback) return [];
+  const status = String(row?.status || row?.service_status || "")
+    .trim()
+    .toUpperCase();
+  if (status === "COMPLETED") return [];
+  return [fallback];
+}
+
 function openInstallationShowMakeReportIcon(row) {
   if (openInstallationOrderMarkedDone(row)) return false;
   return Boolean(openInstallationPendingServiceId(row));
@@ -2005,6 +2023,61 @@ function openInstallationServiceStatusExport(row) {
   return installed ? `installed ${installed}` : "";
 }
 
+function MakeReportServicePickerModal({ open, serviceIds, dashboardBase, onClose }) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+        <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+          <div>
+            <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+              <FilePlus className="h-5 w-5 text-violet-600" aria-hidden />
+              Make Report
+            </h3>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Select the service ID you want to fill the report for.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+            aria-label="Close"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2 p-5">
+          {serviceIds.map((id) => (
+            <Link
+              key={id}
+              href={openInstallationMakeReportHref(dashboardBase, id)}
+              className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left hover:border-violet-300 hover:bg-violet-50"
+            >
+              <span className="font-mono text-sm font-semibold text-violet-800">
+                Service ID: {id}
+              </span>
+              <span className="text-xs font-medium text-violet-600">Open</span>
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex justify-end border-t px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-300"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OpenInstallationActionCell({
   row,
   dashboardBase,
@@ -2013,22 +2086,38 @@ function OpenInstallationActionCell({
   onAssignEngineer,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
-  const makeReportServiceId = openInstallationShowMakeReportIcon(row)
-    ? openInstallationPendingServiceId(row)
-    : "";
+  const pendingServiceIds = openInstallationShowMakeReportIcon(row)
+    ? openInstallationPendingServiceIds(row)
+    : [];
+  const makeReportServiceId = pendingServiceIds[0] || "";
   const reportHref = openInstallationMakeReportHref(dashboardBase, makeReportServiceId);
   const assignServiceId = openInstallationPendingServiceId(row);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const hasMultiplePending = pendingServiceIds.length > 1;
+
   return (
     <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
       <div className="flex flex-row items-center gap-2">
         {reportHref ? (
-          <Link
-            href={reportHref}
-            title="+ Make Report"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
-          >
-            <FilePlus className="h-4 w-4" aria-hidden />
-          </Link>
+          hasMultiplePending ? (
+            <button
+              type="button"
+              title="+ Make Report"
+              aria-label="Choose service to make report"
+              onClick={() => setPickerOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+            >
+              <FilePlus className="h-4 w-4" aria-hidden />
+            </button>
+          ) : (
+            <Link
+              href={reportHref}
+              title="+ Make Report"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+            >
+              <FilePlus className="h-4 w-4" aria-hidden />
+            </Link>
+          )
         ) : null}
         {assignServiceId && onAssignEngineer ? (
           <button
@@ -2063,6 +2152,13 @@ function OpenInstallationActionCell({
       ) : (
         <span className="text-xs text-slate-400">—</span>
       )}
+
+      <MakeReportServicePickerModal
+        open={pickerOpen}
+        serviceIds={pendingServiceIds}
+        dashboardBase={dashboardBase}
+        onClose={() => setPickerOpen(false)}
+      />
     </div>
   );
 }
