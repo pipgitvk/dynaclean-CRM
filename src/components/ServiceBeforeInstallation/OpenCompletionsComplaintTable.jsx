@@ -397,7 +397,6 @@ export function OpenCompletionsComplaintRows({
         const tintIndex = (page * pageSize + idx) % rowTints.length;
         const rowTint = rowTints[tintIndex];
         const stateBadgeTint = STATE_BADGE_TINTS[tintIndex];
-        const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
         return (
           <tr
             key={row.service_id}
@@ -407,12 +406,9 @@ export function OpenCompletionsComplaintRows({
               <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
                 {displayComplaintDateForServiceRecord(row)}
               </div>
-              <Link
-                href={reportHref}
-                className="mt-1 block font-mono text-sm font-extrabold text-orange-700 hover:underline"
-              >
+              <span className="mt-1 block font-mono text-sm font-extrabold text-orange-700">
                 {row.service_id}
-              </Link>
+              </span>
               {row.serial_number ? (
                 <button
                   type="button"
