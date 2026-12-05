@@ -23,6 +23,7 @@ import {
   Plus,
   Shield,
   ShieldCheck,
+  UserPlus,
   Wrench,
   X,
   History,
@@ -110,6 +111,7 @@ import {
   WarrantyInstallRequestModal,
 } from "@/components/warranty/WarrantyProductServiceModals";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
+import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
 import { canExportServiceBeforeInstallationCsv } from "@/lib/serviceBeforeInstallationRoles";
 import {
   sbiComplaintInstallationAddressText,
@@ -2008,23 +2010,38 @@ function OpenInstallationActionCell({
   dashboardBase,
   ProductFollowupIcons,
   hideReportButtons = false,
+  onAssignEngineer,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
   const makeReportServiceId = openInstallationShowMakeReportIcon(row)
     ? openInstallationPendingServiceId(row)
     : "";
   const reportHref = openInstallationMakeReportHref(dashboardBase, makeReportServiceId);
+  const assignServiceId = openInstallationPendingServiceId(row);
   return (
     <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
-      {reportHref ? (
-        <Link
-          href={reportHref}
-          title="+ Make Report"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
-        >
-          <FilePlus className="h-4 w-4" aria-hidden />
-        </Link>
-      ) : null}
+      <div className="flex flex-row items-center gap-2">
+        {reportHref ? (
+          <Link
+            href={reportHref}
+            title="+ Make Report"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+          >
+            <FilePlus className="h-4 w-4" aria-hidden />
+          </Link>
+        ) : null}
+        {assignServiceId && onAssignEngineer ? (
+          <button
+            type="button"
+            title="Assign engineer"
+            aria-label={`Assign engineer for service ${assignServiceId}`}
+            onClick={() => onAssignEngineer({ ...row, service_id: assignServiceId })}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700"
+          >
+            <UserPlus className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
+      </div>
       {followupProduct && ProductFollowupIcons ? (
         <ProductFollowupIcons
           product={followupProduct}
@@ -2139,6 +2156,7 @@ function OpenInstallationRows({
   pageSize,
   userRole,
   onOpenInstallationRowPatch,
+  onAssignEngineer,
   ProductFollowupIcons,
   segment = "",
   openInstallationBucket = "",
@@ -2224,6 +2242,7 @@ function OpenInstallationRows({
             dashboardBase={dashboardBase}
             ProductFollowupIcons={ProductFollowupIcons}
             hideReportButtons={useCompactViewMore}
+            onAssignEngineer={onAssignEngineer}
           />
         </td>
       </tr>
@@ -2385,6 +2404,7 @@ function TableBody({
   userRole,
   onOpenInstallationRowPatch,
   onOpenCompletionsRowPatch,
+  onAssignEngineer,
   onMachineFollowUp,
   onMachineHistory,
   onWarrantyAction,
@@ -2405,6 +2425,7 @@ function TableBody({
         pageSize={pageSize}
         userRole={userRole}
         onOpenInstallationRowPatch={onOpenInstallationRowPatch}
+        onAssignEngineer={onAssignEngineer}
         ProductFollowupIcons={ProductFollowupIcons}
         segment={segment}
         openInstallationBucket={openInstallationBucket}
@@ -2564,6 +2585,7 @@ export default function ServiceBeforeInstallationDetailClient({
     useWarrantyProductFollowup();
   const [warrantyRowModal, setWarrantyRowModal] = useState(null);
   const [serviceHistorySerial, setServiceHistorySerial] = useState(null);
+  const [assignRecord, setAssignRecord] = useState(null);
 
   const handleWarrantyRowAction = useCallback((type, serial, row) => {
     setWarrantyRowModal({
@@ -4450,6 +4472,7 @@ export default function ServiceBeforeInstallationDetailClient({
                     openInstallationBucket={openInstallationBucket}
                     onOpenInstallationRowPatch={handleOpenInstallationRowPatch}
                     onOpenCompletionsRowPatch={handleOpenCompletionsRowPatch}
+                    onAssignEngineer={setAssignRecord}
                     onMachineFollowUp={openMachineFollowUp}
                     onMachineHistory={openMachineHistory}
                     onWarrantyAction={
@@ -4561,6 +4584,18 @@ export default function ServiceBeforeInstallationDetailClient({
         </div>
       </div>
       {followupModals}
+      <ServiceRecordAssignEngineerModal
+        open={Boolean(assignRecord)}
+        record={assignRecord}
+        onClose={() => setAssignRecord(null)}
+        onAssigned={(patch) => {
+          if (!assignRecord) return;
+          handleOpenInstallationRowPatch({ ...assignRecord, ...patch });
+          if (assignRecord.service_id) {
+            handleOpenCompletionsRowPatch(assignRecord.service_id, patch);
+          }
+        }}
+      />
       <RegisteredProductServiceHistoryModal
         open={Boolean(serviceHistorySerial)}
         serialNumber={serviceHistorySerial}
