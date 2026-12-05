@@ -88,8 +88,7 @@ function OpenCompletionsCompanyCell({ row, dashboardBase }) {
       ) : null}
       {sitePerson ? (
         <div className="break-words text-xs text-black">
-          <span className="font-medium">Site:</span>{" "}
-          <strong className="font-extrabold">{sitePerson}</strong>
+          <span className="font-medium">Site Person:</span> {sitePerson}
         </div>
       ) : null}
       {contact ? (
