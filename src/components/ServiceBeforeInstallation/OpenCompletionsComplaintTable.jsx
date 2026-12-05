@@ -128,8 +128,10 @@ function OpenCompletionsActionsCell({
   onOpenStepVideos,
   hideSerialReportsLink = false,
 }) {
+  const [reportOptionsOpen, setReportOptionsOpen] = useState(false);
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
+  const videoCallReportHref = `/${dashboardBase}/service-video/${encodeURIComponent(row.service_id)}`;
   const serialReportsHref = row.serial_number
     ? `/${dashboardBase}/service-before-installation/serial-reports/${encodeURIComponent(row.serial_number)}`
     : reportHref;
@@ -150,76 +152,126 @@ function OpenCompletionsActionsCell({
     !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
 
   return (
-    <div className="inline-grid grid-cols-4 gap-2 py-0.5">
-      <button
-        type="button"
-        title="Follow up"
-        className={actionBtn("bg-green-300 hover:bg-green-400")}
-        onClick={() => onMachineFollowUp?.(followTarget)}
-      >
-        <ClipboardList className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        title="Follow-up history"
-        className={actionBtn("bg-purple-300 hover:bg-purple-400")}
-        onClick={() => onMachineHistory?.(product)}
-      >
-        <History className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        title="Assign engineer"
-        className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
-        onClick={() => onAssignEngineer?.(row)}
-      >
-        <UserPlus className="h-4 w-4" />
-      </button>
-      {showMakeReport ? (
-        <Link
-          href={makeReportHref}
-          title="Make report"
-          className={actionBtn("bg-pink-300 hover:bg-pink-400")}
+    <>
+      <div className="inline-grid grid-cols-4 gap-2 py-0.5">
+        <button
+          type="button"
+          title="Follow up"
+          className={actionBtn("bg-green-300 hover:bg-green-400")}
+          onClick={() => onMachineFollowUp?.(followTarget)}
         >
-          <FilePlus className="h-4 w-4" />
-        </Link>
-      ) : null}
-      {showSerialReports ? (
-        <Link
-          href={serialReportsHref}
-          title="View all complaints for this serial"
-          className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+          <ClipboardList className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Follow-up history"
+          className={actionBtn("bg-purple-300 hover:bg-purple-400")}
+          onClick={() => onMachineHistory?.(product)}
         >
-          <Eye className="h-4 w-4" />
-        </Link>
+          <History className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Assign engineer"
+          className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
+          onClick={() => onAssignEngineer?.(row)}
+        >
+          <UserPlus className="h-4 w-4" />
+        </button>
+        {showMakeReport ? (
+          <button
+            type="button"
+            title="Make report"
+            aria-haspopup="dialog"
+            className={actionBtn("bg-pink-300 hover:bg-pink-400")}
+            onClick={() => setReportOptionsOpen(true)}
+          >
+            <FilePlus className="h-4 w-4" />
+          </button>
+        ) : null}
+        {showSerialReports ? (
+          <Link
+            href={serialReportsHref}
+            title="View all complaints for this serial"
+            className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+          >
+            <Eye className="h-4 w-4" />
+          </Link>
+        ) : null}
+        <button
+          type="button"
+          title={hasSerial ? "View machine registration" : "No serial on record"}
+          disabled={!hasSerial}
+          className={actionBtn(
+            hasSerial
+              ? "bg-amber-300 hover:bg-amber-400"
+              : "cursor-not-allowed bg-slate-300",
+          )}
+          onClick={() => hasSerial && onOpenMachine?.(row.serial_number)}
+        >
+          <ExternalLink className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title={hasStepVideos ? "View step videos" : "No step videos"}
+          disabled={!hasStepVideos}
+          className={actionBtn(
+            hasStepVideos
+              ? "bg-red-300 hover:bg-red-400"
+              : "cursor-not-allowed bg-slate-200 text-slate-400 shadow-none",
+          )}
+          onClick={() => hasStepVideos && onOpenStepVideos?.(row)}
+        >
+          <Video className="h-4 w-4" />
+        </button>
+      </div>
+      {reportOptionsOpen ? (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+          role="presentation"
+          onClick={() => setReportOptionsOpen(false)}
+        >
+          <section
+            className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`make-report-title-${row.service_id}`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id={`make-report-title-${row.service_id}`}
+              className="text-lg font-bold text-slate-900"
+            >
+              Make Report
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Choose how this service report will be completed.
+            </p>
+            <div className="mt-5 grid gap-3">
+              <Link
+                href={makeReportHref}
+                className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-center text-sm font-bold text-violet-800 transition hover:bg-violet-100"
+              >
+                Manually
+              </Link>
+              <Link
+                href={videoCallReportHref}
+                className="rounded-lg bg-violet-700 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-violet-800"
+              >
+                On Video Call
+              </Link>
+              <button
+                type="button"
+                onClick={() => setReportOptionsOpen(false)}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        </div>
       ) : null}
-      <button
-        type="button"
-        title={hasSerial ? "View machine registration" : "No serial on record"}
-        disabled={!hasSerial}
-        className={actionBtn(
-          hasSerial
-            ? "bg-amber-300 hover:bg-amber-400"
-            : "cursor-not-allowed bg-slate-300",
-        )}
-        onClick={() => hasSerial && onOpenMachine?.(row.serial_number)}
-      >
-        <ExternalLink className="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        title={hasStepVideos ? "View step videos" : "No step videos"}
-        disabled={!hasStepVideos}
-        className={actionBtn(
-          hasStepVideos
-            ? "bg-red-300 hover:bg-red-400"
-            : "cursor-not-allowed bg-slate-200 text-slate-400 shadow-none",
-        )}
-        onClick={() => hasStepVideos && onOpenStepVideos?.(row)}
-      >
-        <Video className="h-4 w-4" />
-      </button>
-    </div>
+    </>
   );
 }
 
