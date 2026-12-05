@@ -96,6 +96,24 @@ export async function middleware(request) {
         return NextResponse.next();
       }
 
+      // Accountant HR summary cards (per-accountant toggle). Middleware only
+      // lets Accountants reach these pages; the actual toggle is enforced
+      // server-side in the page/API via hasAccountantHrSummaryAccess (403 when OFF).
+      const ACCOUNTANT_HR_SUMMARY_PATHS = [
+        "/accounts-dashboard/attendance-regularization",
+        "/accounts-dashboard/auto-checkout-approvals",
+        "/accounts-dashboard/leave",
+        "/admin-dashboard/attendance-regularization",
+        "/empcrm/admin-dashboard/auto-checkout-approvals",
+        "/empcrm/admin-dashboard/leave",
+      ];
+      if (
+        isJwtAccountingRole(role) &&
+        ACCOUNTANT_HR_SUMMARY_PATHS.some((p) => pathname.startsWith(p))
+      ) {
+        return NextResponse.next();
+      }
+
       // Same roles as getAdminSidebarMenuItems "Attendance rules" — must not block here,
       // otherwise ADMIN/HR see the link but middleware sends them to /user-dashboard.
       if (
@@ -439,13 +457,17 @@ export async function middleware(request) {
           (r) => normalizeRoleKey(r) === roleKey,
         );
         // Accountant: Salary management and salary slips (see getEmpCrmAdminSidebarMenuItems)
-        const isAccountantSalaryAccess =
-          roleKey === "ACCOUNTANT" &&
+        const isAccountantEmpCrmAccess =
+          isJwtAccountingRole(role) &&
           (pathname.startsWith("/empcrm/admin-dashboard/salary") ||
-           pathname.startsWith("/empcrm/admin-dashboard/salary-sheet") ||
-           pathname.startsWith("/empcrm/admin-dashboard/salary-slips") ||
-           pathname.startsWith("/empcrm/admin-dashboard/attendance-sheet"));
-        if (!isHrEmpCrm && !isAccountantSalaryAccess) {
+            pathname.startsWith("/empcrm/admin-dashboard/salary-sheet") ||
+            pathname.startsWith("/empcrm/admin-dashboard/salary-slips") ||
+            pathname.startsWith("/empcrm/admin-dashboard/attendance-sheet") ||
+            ACCOUNTANT_HR_SUMMARY_PATHS.some(
+              (p) =>
+                p.startsWith("/empcrm/") && pathname.startsWith(p),
+            ));
+        if (!isHrEmpCrm && !isAccountantEmpCrmAccess) {
           return NextResponse.redirect(new URL("/empcrm/user-dashboard", request.url));
         }
       }

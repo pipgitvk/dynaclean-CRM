@@ -8,6 +8,13 @@ export function isAccountantRole(role) {
   return String(role || "").trim().toUpperCase().includes("ACCOUNTANT");
 }
 
+/** HR summary KPI cards on accounts-dashboard — same pages, accountant URL prefix. */
+export const ACCOUNTANT_HR_SUMMARY_CARD_HREFS = {
+  attendance: "/accounts-dashboard/attendance-regularization",
+  autoCheckout: "/accounts-dashboard/auto-checkout-approvals",
+  leave: "/accounts-dashboard/leave",
+};
+
 export async function ensureAccountantHrSummaryAccessColumn(db) {
   if (accessColumnEnsured) return;
   const [columns] = await db.query(

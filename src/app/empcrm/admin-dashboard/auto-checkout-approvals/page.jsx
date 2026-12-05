@@ -2,12 +2,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import AttendanceAutoCheckoutApprovalsCard from "@/components/AttendanceAutoCheckoutApprovalsCard";
 import { ArrowLeft } from "lucide-react";
 
 export default function AutoCheckoutApprovalsPage() {
+  const pathname = usePathname();
+  const empcrmAdminBase = pathname?.startsWith("/accounts-dashboard")
+    ? "/accounts-dashboard"
+    : "/empcrm/admin-dashboard";
+
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
@@ -71,7 +77,7 @@ export default function AutoCheckoutApprovalsPage() {
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <Link
-              href="/empcrm/admin-dashboard"
+              href={empcrmAdminBase}
               className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800"
             >
               <ArrowLeft className="h-4 w-4" />

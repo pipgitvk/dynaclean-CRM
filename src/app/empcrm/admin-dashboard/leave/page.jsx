@@ -40,7 +40,9 @@ export default function AdminLeaveManagement() {
   const pathname = usePathname();
   const leaveAdminBase = pathname?.startsWith("/director-dashboard")
     ? "/director-dashboard/leave"
-    : "/empcrm/admin-dashboard/leave";
+    : pathname?.startsWith("/accounts-dashboard")
+      ? "/accounts-dashboard/leave"
+      : "/empcrm/admin-dashboard/leave";
 
   const [leaves, setLeaves] = useState([]);
   const [filteredLeaves, setFilteredLeaves] = useState([]);

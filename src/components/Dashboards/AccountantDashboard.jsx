@@ -4,6 +4,7 @@ import AccountantPendingCards from "@/components/AccountantPendingCards";
 import AccountantExpenseApprovalKpiCard from "@/components/AccountantExpenseApprovalKpiCard";
 import ManualPaymentUpcomingFollowups from "@/components/manual-payments/ManualPaymentUpcomingFollowups";
 import { AlertTriangle, Calendar, Plane } from "lucide-react";
+import { ACCOUNTANT_HR_SUMMARY_CARD_HREFS } from "@/lib/accountantHrSummaryAccess";
 
 export default function AccountantDashboard({
   user,
@@ -20,7 +21,7 @@ export default function AccountantDashboard({
       {showAccountantHrSummaryCards && accountantHrSummaryCounts && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           <a
-            href="/admin-dashboard/attendance-regularization"
+            href={ACCOUNTANT_HR_SUMMARY_CARD_HREFS.attendance}
             className="block min-h-[140px] rounded-lg border-l-4 border-orange-500 bg-white p-4 text-black shadow-md transition-shadow hover:shadow-lg"
           >
             <div className="flex items-center gap-2 mb-2">
@@ -36,7 +37,7 @@ export default function AccountantDashboard({
           </a>
 
           <a
-            href="/empcrm/admin-dashboard/auto-checkout-approvals"
+            href={ACCOUNTANT_HR_SUMMARY_CARD_HREFS.autoCheckout}
             className="block min-h-[140px] rounded-lg border-l-4 border-rose-500 bg-white p-4 text-black shadow-md transition-shadow hover:shadow-lg"
           >
             <div className="flex items-center gap-2 mb-2">
@@ -50,7 +51,7 @@ export default function AccountantDashboard({
           </a>
 
           <a
-            href="/empcrm/admin-dashboard/leave"
+            href={ACCOUNTANT_HR_SUMMARY_CARD_HREFS.leave}
             className="block min-h-[140px] rounded-lg border-l-4 border-cyan-500 bg-white p-4 text-black shadow-md transition-shadow hover:shadow-lg"
           >
             <div className="flex items-center gap-2 mb-2">

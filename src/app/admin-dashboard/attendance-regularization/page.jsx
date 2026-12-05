@@ -4,6 +4,7 @@ import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import toast from "react-hot-toast";
 import { BadgeCheck, X } from "lucide-react";
 import { formatAttendanceTimeForDisplay as formatTime } from "@/lib/istDateTime";
@@ -63,6 +64,11 @@ function StatusBadge({ status, acknowledgedAt }) {
 }
 
 export default function AdminAttendanceRegularizationPage() {
+  const pathname = usePathname();
+  const dashboardBackHref = pathname?.startsWith("/accounts-dashboard")
+    ? "/accounts-dashboard"
+    : "/admin-dashboard";
+
   const [requests, setRequests] = useState([]);
   const [canManageActions, setCanManageActions] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -220,7 +226,7 @@ export default function AdminAttendanceRegularizationPage() {
           </p>
         </div>
         <Link
-          href="/admin-dashboard"
+          href={dashboardBackHref}
           className="text-sm font-medium text-indigo-700 hover:text-indigo-900 underline shrink-0"
         >
           ← Back to dashboard

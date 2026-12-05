@@ -1,0 +1,1 @@
+export { default } from "@/app/empcrm/admin-dashboard/auto-checkout-approvals/page";
