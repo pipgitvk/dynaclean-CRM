@@ -273,27 +273,49 @@ export default function InvoiceTable({ onSummaryUpdate }) {
     return () => clearTimeout(t);
   }, [search]);
 
+  // Fetch invoice summary (totals across ALL matching invoices, not just the
+  // loaded page) from a dedicated endpoint so the cards reflect the full set.
   useEffect(() => {
-    if (!onSummaryUpdate || loading) return;
-    const filteredForSummary = invoices.filter(
-      (inv) => inv.type !== "performa" && inv.status !== "CANCELLED",
-    );
-    onSummaryUpdate({
-      grandTotal: filteredForSummary.reduce(
-        (sum, inv) => sum + Number(inv.grand_total || 0),
-        0,
-      ),
-      balanceAmount: filteredForSummary.reduce(
-        (sum, inv) => sum + Number(inv.balance_amount || 0),
-        0,
-      ),
-      taxAmount: filteredForSummary.reduce(
-        (sum, inv) => sum + Number(inv.tax_amount || 0),
-        0,
-      ),
-      totalInvoices: filteredForSummary.length,
-    });
-  }, [invoices, loading, onSummaryUpdate]);
+    if (!onSummaryUpdate) return;
+    let cancelled = false;
+
+    const params = new URLSearchParams();
+    if (fromDate) params.append("fromDate", fromDate);
+    if (toDate) params.append("toDate", toDate);
+    if (search) params.append("search", search);
+    if (invoiceTypeFilter) params.append("invoiceType", invoiceTypeFilter);
+    if (statusFilter) params.append("status", statusFilter);
+    if (employeeFilter) params.append("employeeName", employeeFilter);
+
+    (async () => {
+      try {
+        const res = await fetch(`/api/invoices/summary?${params.toString()}`);
+        const response = await res.json();
+        if (!cancelled && response?.success && response.summary) {
+          onSummaryUpdate({
+            grandTotal: response.summary.grandTotal || 0,
+            balanceAmount: response.summary.balanceAmount || 0,
+            taxAmount: response.summary.taxAmount || 0,
+            totalInvoices: response.summary.totalInvoices || 0,
+          });
+        }
+      } catch (err) {
+        console.error("Fetch invoice summary failed:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    fromDate,
+    toDate,
+    search,
+    invoiceTypeFilter,
+    statusFilter,
+    employeeFilter,
+    onSummaryUpdate,
+  ]);
 
   const handleReset = () => {
     setSearch("");
