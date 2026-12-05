@@ -1432,6 +1432,7 @@ function RegisteredProductActionCell({
   if (!serial) return <span className="text-slate-300">—</span>;
 
   const installed = Boolean(String(row.installed_address || "").trim());
+  const isAutoRegistered = String(row.registered_by || "").trim().toLowerCase() === "automatic";
   const btn =
     "block w-full min-w-[6.5rem] rounded-md px-2.5 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition-colors";
 
@@ -1452,7 +1453,7 @@ function RegisteredProductActionCell({
           variant="icon"
         />
       ) : null}
-      {!installed ? (
+      {!installed && !isAutoRegistered ? (
         <button
           type="button"
           className={`${btn} bg-green-700 hover:bg-green-800`}

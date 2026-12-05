@@ -163,6 +163,7 @@ export default function ServiceRecordAssignEngineerModal({
         <h3 id="assign-service-title" className="mb-4 text-lg font-semibold text-slate-800">
           Assign Service (ID: {serviceId})
         </h3>
+        <AssignSiteContext record={record} />
         <div className="space-y-4">
           <ServiceRecordAssignEngineerFields
             assignTarget={assignTarget}
@@ -204,6 +205,48 @@ export default function ServiceRecordAssignEngineerModal({
         onClose={() => setAddThirdPartyOpen(false)}
         onCreated={handleThirdPartyCreated}
       />
+    </div>
+  );
+}
+
+function AssignSiteContext({ record }) {
+  const deliveryAddress = String(record?.delivery_address || "").trim();
+  const sitePersonName = String(
+    record?.site_person || record?.contact_person || "",
+  ).trim();
+  const sitePersonContact = String(
+    record?.site_contact || record?.contact || "",
+  ).trim();
+
+  if (!deliveryAddress && !sitePersonName && !sitePersonContact) {
+    return null;
+  }
+
+  const itemClass =
+    "rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm";
+  const labelClass = "block text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+  const valueClass = "mt-0.5 break-words text-slate-800";
+
+  return (
+    <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {deliveryAddress ? (
+        <div className={itemClass}>
+          <span className={labelClass}>Delivered Address</span>
+          <span className={`${valueClass} whitespace-pre-wrap`}>{deliveryAddress}</span>
+        </div>
+      ) : null}
+      {sitePersonName ? (
+        <div className={itemClass}>
+          <span className={labelClass}>Site Person Name</span>
+          <span className={valueClass}>{sitePersonName}</span>
+        </div>
+      ) : null}
+      {sitePersonContact ? (
+        <div className={itemClass}>
+          <span className={labelClass}>Site Person Contact</span>
+          <span className={`${valueClass} tabular-nums`}>{sitePersonContact}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
