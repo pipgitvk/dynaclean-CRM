@@ -132,6 +132,7 @@ function OpenCompletionsActionsCell({
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
   const videoCallReportHref = `/${dashboardBase}/service-video/${encodeURIComponent(row.service_id)}`;
+  const quickReportHref = `/${dashboardBase}/quick-service-report/${encodeURIComponent(row.service_id)}`;
   const serialReportsHref = row.serial_number
     ? `/${dashboardBase}/service-before-installation/serial-reports/${encodeURIComponent(row.serial_number)}`
     : reportHref;
@@ -253,6 +254,12 @@ function OpenCompletionsActionsCell({
                 className="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3 text-center text-sm font-bold text-violet-800 transition hover:bg-violet-100"
               >
                 Manually
+              </Link>
+              <Link
+                href={quickReportHref}
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
+              >
+                Quick Report
               </Link>
               <Link
                 href={videoCallReportHref}

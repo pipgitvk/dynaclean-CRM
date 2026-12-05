@@ -137,7 +137,10 @@ export default function ServiceReportStepsClient({ dashboardBase = "user-dashboa
   const [existingGoogleFeedbackProof, setExistingGoogleFeedbackProof] = useState("");
 
   const reportHref = `/${dashboardBase}/complete-service/${serviceId}`;
-  const listHref = `/${dashboardBase}/view_service_reports`;
+  const listHref =
+    dashboardBase === "admin-dashboard"
+      ? "/admin-dashboard/service-before-installation/open-completions?openCompletionsBucket=total_registered"
+      : `/${dashboardBase}/view_service_reports`;
 
   const applyPayload = useCallback((body) => {
     setData(body);
