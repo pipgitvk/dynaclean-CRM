@@ -1421,6 +1421,7 @@ function RegisteredProductServiceHistoryModal({
 
 function RegisteredProductActionCell({
   row,
+  ProductFollowupIcons,
   onMachineHistory,
   onWarrantyAction,
   onServiceHistory,
@@ -1442,6 +1443,13 @@ function RegisteredProductActionCell({
 
   return (
     <div className="flex flex-col gap-1">
+      {ProductFollowupIcons ? (
+        <ProductFollowupIcons
+          product={registeredProductHistoryPayload(row)}
+          className="!mt-0 mb-0.5"
+          variant="icon"
+        />
+      ) : null}
       {!installed ? (
         <button
           type="button"
@@ -1472,13 +1480,6 @@ function RegisteredProductActionCell({
       >
         Service History
       </button>
-      <button
-        type="button"
-        className={`${btn} bg-indigo-700 hover:bg-indigo-800`}
-        onClick={() => runAction("history")}
-      >
-        Follow-up History
-      </button>
     </div>
   );
 }
@@ -1490,6 +1491,7 @@ function WarrantyProductRows({
   pageSize,
   segment,
   userRole = "",
+  ProductFollowupIcons,
   onMachineHistory,
   onWarrantyAction,
   onServiceHistory,
@@ -1644,6 +1646,7 @@ function WarrantyProductRows({
         <td className="px-4 py-3.5 text-right align-top">
           <RegisteredProductActionCell
             row={row}
+            ProductFollowupIcons={ProductFollowupIcons}
             onMachineHistory={onMachineHistory}
             onWarrantyAction={onWarrantyAction}
             onServiceHistory={onServiceHistory}
@@ -2436,6 +2439,7 @@ function TableBody({
       pageSize={pageSize}
       segment={segment}
       userRole={userRole}
+      ProductFollowupIcons={segment === "total-registered" ? ProductFollowupIcons : undefined}
       onMachineHistory={segment === "total-registered" ? onMachineHistory : undefined}
       onWarrantyAction={segment === "total-registered" ? onWarrantyAction : undefined}
       onServiceHistory={segment === "total-registered" ? onServiceHistory : undefined}
@@ -4459,7 +4463,8 @@ export default function ServiceBeforeInstallationDetailClient({
                     ProductFollowupIcons={
                       segment === "open-installation" ||
                       segment === "overdue-delayed-installation" ||
-                      segment === "open-completions"
+                      segment === "open-completions" ||
+                      segment === "total-registered"
                         ? ProductFollowupIcons
                         : null
                     }
