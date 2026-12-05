@@ -33,6 +33,8 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
     model: null,
     product_name: null,
     customer_name: null,
+    customer_address: null,
+    delivery_address: null,
   });
 
   const load = useCallback(() => {
@@ -94,7 +96,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
               Complaints for this serial
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Pending complaints are not shown. Click service ID to open the report.
+              Only completed complaints are shown. Use Reports to open a service report.
             </p>
           </div>
           <Link
@@ -109,6 +111,8 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
           serialNumber={serial_number}
           modelLine={modelLine}
           customerName={String(meta.customer_name || "").trim()}
+          customerAddress={String(meta.customer_address || "").trim()}
+          deliveryAddress={String(meta.delivery_address || "").trim()}
           count={reports.length}
           loading={loading}
         />

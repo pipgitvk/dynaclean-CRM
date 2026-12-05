@@ -13,16 +13,6 @@ function formatCompletedDate(row) {
   return formatCrmDateOnly(s) || s.slice(0, 10) || s;
 }
 
-function compactStatusPillClass(status) {
-  const key = String(status || "").trim().toUpperCase();
-  if (key === "PENDING") return "bg-amber-200 text-amber-900";
-  if (key === "PLANNED") return "bg-indigo-200 text-indigo-900";
-  if (key === "COMPLETED") return "bg-emerald-200 text-emerald-900";
-  if (key === "CANCELLED") return "bg-slate-200 text-slate-700";
-  if (key.includes("PENDING")) return "bg-amber-100 text-amber-900";
-  return "bg-slate-100 text-slate-800";
-}
-
 function viewActionBtnClass() {
   return "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-300 text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 hover:bg-sky-400";
 }
@@ -33,20 +23,20 @@ const TH =
 const ROW_TINTS = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
 
 const HEADERS = [
-  ["Complaint Details", "bg-pink-200"],
-  ["Customer", "bg-violet-200"],
-  ["Model", "bg-sky-200"],
-  ["Status", "bg-indigo-200"],
   ["Completed Date", "bg-amber-200"],
-  ["Summary", "bg-green-200"],
-  ["Actions", "bg-fuchsia-200"],
+  ["Status", "bg-emerald-200"],
+  ["Complaint Details", "bg-pink-200"],
+  ["Model", "bg-sky-200"],
+  ["Complaint Summary", "bg-green-200"],
+  ["Completed By", "bg-violet-200"],
+  ["Reports", "bg-fuchsia-200"],
 ];
 
 export function SerialReportsTableHead() {
   return (
     <tr>
       {HEADERS.map(([label, color]) => (
-        <th key={label} className={`${TH} ${label === "Actions" ? "min-w-[4.5rem]" : ""}`}>
+        <th key={label} className={`${TH} ${label === "Reports" ? "min-w-[4.5rem]" : ""}`}>
           <div className={`min-h-9 rounded-xl px-2.5 py-2.5 ${color}`}>{label}</div>
         </th>
       ))}
@@ -58,15 +48,23 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
   return rows.map((row, idx) => {
     const rowTint = ROW_TINTS[idx % ROW_TINTS.length];
     const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
-    const customer = String(row.customer_name || "").trim() || "—";
     const model = String(row.model || "").trim();
     const summary = String(row.complaint_summary || "").trim() || "—";
+    const completedBy = String(row.assigned_to || "").trim() || "—";
 
     return (
       <tr
         key={row.service_id}
         className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
       >
+        <td className="min-w-[6rem] whitespace-nowrap px-3 py-4 align-top text-xs font-semibold tabular-nums text-slate-700">
+          {formatCompletedDate(row)}
+        </td>
+        <td className="min-w-[7rem] px-3 py-4 align-top">
+          <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
+            {serviceRecordStatusDisplayLabel(row.status)}
+          </span>
+        </td>
         <td className="min-w-[7rem] px-3 py-4 align-top">
           <span className="block font-mono text-sm font-extrabold text-orange-700">
             {row.service_id}
@@ -77,9 +75,6 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             </span>
           ) : null}
         </td>
-        <td className="min-w-[8rem] max-w-[14rem] px-3 py-4 align-top text-sm font-semibold text-slate-900 break-words">
-          {customer}
-        </td>
         <td className="min-w-[5rem] px-3 py-4 align-top">
           {model ? (
             <span className="inline-block rounded-lg border border-blue-300 bg-blue-100 px-2.5 py-1.5 font-mono text-xs font-extrabold leading-tight text-blue-900">
@@ -89,18 +84,11 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             <span className="text-slate-400">—</span>
           )}
         </td>
-        <td className="min-w-[7rem] px-3 py-4 align-top">
-          <span
-            className={`inline-flex rounded-full px-3 py-1 text-[10px] font-extrabold ${compactStatusPillClass(row.status)}`}
-          >
-            {serviceRecordStatusDisplayLabel(row.status)}
-          </span>
-        </td>
-        <td className="min-w-[6rem] whitespace-nowrap px-3 py-4 align-top text-xs font-semibold tabular-nums text-slate-700">
-          {formatCompletedDate(row)}
-        </td>
         <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 align-top text-xs font-medium leading-snug text-slate-800">
           <span className="line-clamp-4 whitespace-pre-wrap break-words">{summary}</span>
+        </td>
+        <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-semibold text-slate-800 break-words">
+          {completedBy}
         </td>
         <td className="min-w-[4.5rem] px-3 py-4 align-top">
           <Link

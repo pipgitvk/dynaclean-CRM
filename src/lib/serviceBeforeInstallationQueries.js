@@ -2000,9 +2000,9 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
   };
 }
 
-const SERIAL_COMPLAINTS_EXCLUDE_PENDING_SQL = `AND UPPER(TRIM(COALESCE(sr.status, ''))) <> 'PENDING'`;
+const SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL = `AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'`;
 
-/** All non-pending complaints for one serial (serial-reports page). */
+/** Completed complaints for one serial (serial-reports page). */
 export async function fetchSerialComplaintsHistory(serialNumber) {
   const serial = String(serialNumber || "").trim();
   if (!serial) {
@@ -2018,7 +2018,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
     LEFT JOIN warranty_products wp
       ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
     LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
-  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${SERIAL_COMPLAINTS_EXCLUDE_PENDING_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
+  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
   const baseParams = [serial];
   const limit = 200;
 
@@ -2052,6 +2052,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
        sr.google_feedback_proof,
        wp.id AS machine_id,
        wp.customer_name,
+       wp.customer_address,
        wp.model,
        wp.contact,
        wp.email,
@@ -2095,6 +2096,8 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
     model: null,
     customer_name: null,
     product_name: null,
+    customer_address: null,
+    delivery_address: null,
   };
   const first = rows[0];
   if (first) {
@@ -2103,21 +2106,26 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
       model: first.model ?? null,
       customer_name: first.customer_name ?? null,
       product_name: first.product_name ?? null,
+      customer_address: first.customer_address ?? null,
+      delivery_address: first.delivery_address ?? null,
     };
   } else {
     const [wpRows] = await conn.execute(
-      `SELECT customer_name, model, product_name
+      `SELECT serial_number, invoice_number, customer_name, customer_address, model, product_name
        FROM warranty_products wp
        WHERE ${sqlTrimUtf8Eq("wp.serial_number")}
        LIMIT 1`,
       [serial],
     );
     if (wpRows[0]) {
+      await enrichOrderDeliveryAddress(conn, wpRows);
       meta = {
         serial_number: serial,
         model: wpRows[0].model ?? null,
         customer_name: wpRows[0].customer_name ?? null,
         product_name: wpRows[0].product_name ?? null,
+        customer_address: wpRows[0].customer_address ?? null,
+        delivery_address: wpRows[0].delivery_address ?? null,
       };
     }
   }
