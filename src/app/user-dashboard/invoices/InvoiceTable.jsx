@@ -422,18 +422,31 @@ export default function InvoiceTable({ onSummaryUpdate }) {
         if (!res.ok) throw new Error(data.error || "Reconcile failed");
         window.alert(data.message || "Done");
       } else {
+        // Cancelled / performa invoices reconcile nahi hote — inhe skip karo
+        // taaki baaki batch ek failure par ruk na jaye.
+        const isReconcilable = (inv) =>
+          inv.type !== "performa" &&
+          String(inv.status || "").trim().toUpperCase() !== "CANCELLED";
+        const eligible = selectedInvoices.filter(isReconcilable);
+        const skippedCount = selectedInvoices.length - eligible.length;
+
         const nums = [
           ...new Set(
-            selectedInvoices
+            eligible
               .map((i) => String(i.invoice_number || "").trim())
               .filter(Boolean),
           ),
         ];
         if (!nums.length) {
-          window.alert("Select at least one invoice with invoice number.");
+          window.alert(
+            skippedCount
+              ? "Cancelled/performa invoices reconcile nahi hote. Koi eligible invoice select karein."
+              : "Select at least one invoice with invoice number.",
+          );
           return;
         }
         const messages = [];
+        const errors = [];
         for (const invoice_number of nums) {
           const res = await fetch("/api/invoices/reconcile-linked-payments", {
             method: "POST",
@@ -442,10 +455,20 @@ export default function InvoiceTable({ onSummaryUpdate }) {
             body: JSON.stringify({ invoice_number }),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data.error || invoice_number);
+          if (!res.ok) {
+            errors.push(`${invoice_number}: ${data.error || res.status}`);
+            continue;
+          }
           messages.push(data.message || invoice_number);
         }
-        window.alert(messages.join("\n"));
+        let summary = messages.join("\n");
+        if (skippedCount) {
+          summary += `${summary ? "\n\n" : ""}Skipped ${skippedCount} cancelled/performa invoice(s).`;
+        }
+        if (errors.length) {
+          summary += `${summary ? "\n\n" : ""}Failed:\n${errors.join("\n")}`;
+        }
+        window.alert(summary || "Done");
       }
       resetAndFetch();
     } catch (err) {
