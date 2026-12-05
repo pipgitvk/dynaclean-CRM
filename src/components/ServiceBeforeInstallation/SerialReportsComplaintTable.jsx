@@ -25,6 +25,7 @@ const ROW_TINTS = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
 const HEADERS = [
   ["Completed Date", "bg-amber-200"],
   ["Status", "bg-emerald-200"],
+  ["Type", "bg-violet-200"],
   ["Complaint Details", "bg-pink-200"],
   ["Model", "bg-sky-200"],
   ["Complaint Summary", "bg-green-200"],
@@ -51,6 +52,13 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
     const model = String(row.model || "").trim();
     const summary = String(row.complaint_summary || "").trim() || "—";
     const completedBy = String(row.assigned_to || "").trim() || "—";
+    const reportType = String(row.report_type || "Manual").trim();
+    const reportTypeClass =
+      reportType === "Quick Report"
+        ? "bg-emerald-100 text-emerald-800"
+        : reportType === "Video Call"
+          ? "bg-violet-100 text-violet-800"
+          : "bg-slate-100 text-slate-700";
 
     return (
       <tr
@@ -63,6 +71,13 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
         <td className="min-w-[7rem] px-3 py-4 align-top">
           <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
             {serviceRecordStatusDisplayLabel(row.status)}
+          </span>
+        </td>
+        <td className="min-w-[8rem] px-3 py-4 align-top">
+          <span
+            className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-[10px] font-extrabold ${reportTypeClass}`}
+          >
+            {reportType}
           </span>
         </td>
         <td className="min-w-[7rem] px-3 py-4 align-top">

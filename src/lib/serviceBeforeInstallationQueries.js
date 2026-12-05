@@ -27,6 +27,8 @@ import {
   EXPIRED_AMC_SQL,
 } from "@/lib/activeAmcSql";
 import { ensureServiceReportStepsTable } from "@/lib/ensureServiceReportStepsTable";
+import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
+import { ensureServiceVideoTable } from "@/lib/ensureServiceVideoTable";
 import { ensureServiceRecordsCreatedByColumn } from "@/lib/ensureServiceRecordsCreatedByColumn";
 import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
 import {
@@ -2011,6 +2013,8 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
 
   const conn = await getDbConnection();
   await ensureServiceReportStepsTable();
+  await ensureServiceQuickReportsTable();
+  await ensureServiceVideoTable(conn);
   await ensureServiceRecordsCreatedByColumn(conn);
   await ensureWarrantyProductRelocateAddressColumn(conn);
 
@@ -2028,6 +2032,17 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
        sr.serial_number,
        sr.service_type,
        sr.status,
+       CASE
+         WHEN EXISTS (
+           SELECT 1 FROM service_quick_reports sqr
+           WHERE sqr.service_id = sr.service_id
+         ) THEN 'Quick Report'
+         WHEN EXISTS (
+           SELECT 1 FROM service_video sv
+           WHERE sv.service_id = sr.service_id
+         ) THEN 'Video Call'
+         ELSE 'Manual'
+       END AS report_type,
        sr.status_description,
        sr.complaint_date,
        sr.reg_date,

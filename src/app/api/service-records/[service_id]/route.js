@@ -84,6 +84,7 @@
 // app/api/service-records/[service_id]/route.js
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
+import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
 
 export const dynamic = "force-dynamic";
 
@@ -189,6 +190,13 @@ export async function GET(request, context) {
       );
     }
 
+    await ensureServiceQuickReportsTable();
+    const [quickReportRows] = await db.query(
+      `SELECT * FROM service_quick_reports WHERE service_id = ? LIMIT 1`,
+      [serviceId],
+    );
+    const quickReport = quickReportRows[0] || null;
+
     // ✅ Get installation report (if exists)
     const [installationRows] = await db.query(
       `SELECT * FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
@@ -244,6 +252,7 @@ export async function GET(request, context) {
         record: mergedRecord,
         product: warrantyProduct,
         install: installationData,
+        quickReport,
         fetchedAt: Date.now(),
         // Flat fields for legacy service-report / update pages
         ...mergedRecord,

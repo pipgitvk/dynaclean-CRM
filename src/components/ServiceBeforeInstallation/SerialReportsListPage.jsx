@@ -128,11 +128,11 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
             </div>
           ) : reports.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">
-              No non-pending complaints for this serial.
+              No completed complaints for this serial.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[860px] w-full border-collapse text-left text-sm">
+              <table className="min-w-[980px] w-full border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-10 bg-white">
                   <SerialReportsTableHead />
                 </thead>
@@ -145,7 +145,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
 
           {!loading && !error && reports.length > 0 ? (
             <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-sm font-semibold text-slate-700 sm:px-5">
-              {reports.length} complaint{reports.length === 1 ? "" : "s"} (excluding pending)
+              {reports.length} completed complaint{reports.length === 1 ? "" : "s"}
             </div>
           ) : null}
         </div>

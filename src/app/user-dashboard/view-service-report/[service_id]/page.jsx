@@ -80,6 +80,22 @@ const CHECKLIST_ITEMS = [
   "Check Brush Condition",
 ];
 
+const QUICK_STEP_VIDEO_DEFS = [
+  { key: "video_360", label: "360° video of machine with serial number" },
+  { key: "video_problem", label: "Problem showing video" },
+  { key: "video_damaged", label: "Damaged parts video" },
+  { key: "video_completion", label: "Completion video" },
+];
+
+function parseQuickReportJson(value, fallback) {
+  if (value && typeof value === "object") return value;
+  try {
+    return JSON.parse(String(value || ""));
+  } catch {
+    return fallback;
+  }
+}
+
 const formatDate = (date) => {
   return date ? dayjs(date).format("YYYY-MM-DD") : "-";
 };
@@ -194,6 +210,7 @@ const embedCompletionImageInPdf = async (
 
 export default function ViewServiceReport({ params }) {
   const [report, setReport] = useState(null);
+  const [quickReport, setQuickReport] = useState(null);
   const [product, setProduct] = useState(null);
   const [install, setInstall] = useState({});
   const [loading, setLoading] = useState(true);
@@ -212,6 +229,16 @@ export default function ViewServiceReport({ params }) {
   const preImages = parseImageList(report?.pre_completion);
   const postImages = parseImageList(report?.after_completion);
   const hasPhotos = preImages.length > 0 || postImages.length > 0;
+  const quickStepData = parseQuickReportJson(quickReport?.step_videos_json, {});
+  const quickSparePartsValue = parseQuickReportJson(quickReport?.spare_parts_json, []);
+  const quickSpareParts = Array.isArray(quickSparePartsValue)
+    ? quickSparePartsValue.map((part) => String(part || "").trim()).filter(Boolean)
+    : [];
+  const quickVideoRows = QUICK_STEP_VIDEO_DEFS.map((step) => ({
+    ...step,
+    done: String(quickStepData?.[step.key]?.done || "").toLowerCase(),
+    url: String(quickStepData?.[step.key]?.url || "").trim(),
+  })).filter((step) => step.done || step.url);
 
   const installationLayout = isInstallationReportLayout(
     report?.complaint_summary
@@ -231,6 +258,7 @@ export default function ViewServiceReport({ params }) {
         const res = await fetch(apiUrl, { cache: "no-store" });
         const data = await res.json();
         setReport(data.record || {});
+        setQuickReport(data.quickReport || null);
         setProduct(data.product || {});
         setInstall(data.install || {});
         console.log("this is the data:", data);
@@ -764,6 +792,109 @@ export default function ViewServiceReport({ params }) {
               </div>
             </div>
           )}
+
+          {quickReport ? (
+            <section className="mb-6 rounded-md border border-violet-200 bg-violet-50/40 p-4 print-section">
+              <h3 className="mb-3 text-lg font-semibold text-violet-950">
+                QUICK SERVICE REPORT
+              </h3>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                <ReadRow
+                  label="Submit Date"
+                  value={formatDate(quickReport.submit_date)}
+                />
+                <ReadRow
+                  label="Completion Date"
+                  value={formatDate(quickReport.completion_date)}
+                />
+                <ReadRow
+                  label="Step videos?"
+                  value={
+                    String(quickStepData.enabled || "").toLowerCase() === "yes"
+                      ? "Yes"
+                      : String(quickStepData.enabled || "").toLowerCase() === "no"
+                        ? "No"
+                        : "—"
+                  }
+                />
+                <ReadRow
+                  label="Spare replaced?"
+                  value={
+                    String(quickReport.spare_replaced || "").toLowerCase() === "yes"
+                      ? "Yes"
+                      : String(quickReport.spare_replaced || "").toLowerCase() === "no"
+                        ? "No"
+                        : "—"
+                  }
+                />
+                {String(quickReport.spare_replaced || "").toLowerCase() === "yes" ? (
+                  <ReadRow
+                    label="Replaced parts"
+                    value={quickSpareParts.join(", ") || "—"}
+                  />
+                ) : null}
+              </div>
+
+              {quickReport.report_file_url ? (
+                <div className="mt-4 rounded-md border border-violet-200 bg-white p-3">
+                  <h4 className="mb-2 text-sm font-semibold text-gray-800">
+                    Uploaded Quick Report
+                  </h4>
+                  <a
+                    href={quickReport.report_file_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-violet-700 hover:underline"
+                  >
+                    Open uploaded report
+                  </a>
+                  {/\.(jpe?g|png|webp|gif|bmp)(?:$|[?#])/i.test(
+                    quickReport.report_file_url,
+                  ) ? (
+                    <img
+                      src={quickReport.report_file_url}
+                      alt="Uploaded quick service report"
+                      className="mt-3 max-h-96 max-w-full rounded border border-gray-200 object-contain"
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {quickVideoRows.length ? (
+                <div className="mt-4 space-y-3">
+                  <h4 className="text-sm font-semibold text-gray-800">Step Videos</h4>
+                  {quickVideoRows.map((step) => (
+                    <div
+                      key={step.key}
+                      className="rounded-md border border-violet-200 bg-white p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-gray-800">
+                          {step.label}
+                        </span>
+                        <span className="rounded-full bg-violet-100 px-2.5 py-1 text-xs font-semibold text-violet-800">
+                          {step.done === "yes"
+                            ? "Yes"
+                            : step.done === "no"
+                              ? "No"
+                              : "Video uploaded"}
+                        </span>
+                      </div>
+                      {step.url ? (
+                        <video
+                          src={step.url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="mt-3 max-h-72 w-full rounded bg-black"
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
 
           {/* Checklist (Responsive) */}
           {!installationLayout && (
