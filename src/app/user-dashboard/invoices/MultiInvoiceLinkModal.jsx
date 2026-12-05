@@ -281,8 +281,10 @@ const MultiInvoiceLinkModal = ({
       }
     });
 
-    // Remaining to select is (total invoice grand total) - (initial linked total)
-    const maxAllowedToSelect = Math.max(0, selectedGrandTotal - initialLinkedTotal);
+    // Remaining to select is the total balance due on the selected invoices.
+    // totalBalanceDue already accounts for all payments (including already-linked statements),
+    // so we must NOT subtract initialLinkedTotal again.
+    const maxAllowedToSelect = Math.max(0, totalBalanceDue);
     // Remaining amount is maxAllowedToSelect - totalNewSelectedAmountVal
     const remaining = Math.max(0, maxAllowedToSelect - totalNewSelectedAmountVal);
 
@@ -367,10 +369,9 @@ const MultiInvoiceLinkModal = ({
         });
         
         const statementAmount = Number(statement.amount || 0);
-        const maxAllowedToSelect = Math.max(
-          0,
-          (totalBalanceDue > 0 ? totalBalanceDue : selectedGrandTotal) - initialLinkedTotal,
-        );
+        // totalBalanceDue already reflects all payments (including already-linked statements),
+        // so it is the maximum NEW amount that can be selected. Do not subtract initialLinkedTotal again.
+        const maxAllowedToSelect = Math.max(0, totalBalanceDue);
 
         // If it's not initially linked, check if adding it would exceed max allowed
         if (!isInitiallyLinked) {
