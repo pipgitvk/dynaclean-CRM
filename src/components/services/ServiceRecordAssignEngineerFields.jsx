@@ -22,28 +22,36 @@ export default function ServiceRecordAssignEngineerFields({
   onThirdPartyIdChange,
   internalEngineers = [],
   thirdPartyEngineers = [],
+  assignTargetLabel = "Assign engineer",
+  internalEngineerLabel = "Service engineer",
+  thirdPartyEngineerLabel = "Third party engineer",
   selectClassName = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm",
   labelClassName = "mb-1 mt-4 block text-sm font-medium text-gray-700",
+  fieldClassName = "",
   loadingInternal = false,
   onAddThirdPartyClick,
 }) {
+  const wrapClass = fieldClassName ? fieldClassName : undefined;
+
   return (
-    <>
-      <label className={labelClassName}>Assign engineer</label>
-      <select
-        className={selectClassName}
-        value={assignTarget}
-        onChange={(e) => onAssignTargetChange?.(e.target.value)}
-      >
-        {ASSIGN_TARGET_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+    <div className="space-y-4">
+      <div className={wrapClass}>
+        <label className={labelClassName}>{assignTargetLabel}</label>
+        <select
+          className={selectClassName}
+          value={assignTarget}
+          onChange={(e) => onAssignTargetChange?.(e.target.value)}
+        >
+          {ASSIGN_TARGET_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
       {assignTarget === SERVICE_ASSIGN_TARGET_INTERNAL ? (
-        <>
-          <label className={labelClassName}>Service engineer</label>
+        <div className={wrapClass}>
+          <label className={labelClassName}>{internalEngineerLabel}</label>
           <select
             className={selectClassName}
             value={assignEngineer || "NOT ASSIGNED"}
@@ -60,11 +68,11 @@ export default function ServiceRecordAssignEngineerFields({
               <option disabled>{loadingInternal ? "Loading…" : "No engineers"}</option>
             )}
           </select>
-        </>
+        </div>
       ) : null}
       {assignTarget === SERVICE_ASSIGN_TARGET_THIRD_PARTY ? (
-        <>
-          <label className={labelClassName}>Third party engineer</label>
+        <div className={wrapClass}>
+          <label className={labelClassName}>{thirdPartyEngineerLabel}</label>
           <div className="flex items-center gap-2">
             <select
               className={`${selectClassName} min-w-0 flex-1`}
@@ -94,8 +102,8 @@ export default function ServiceRecordAssignEngineerFields({
               </button>
             ) : null}
           </div>
-        </>
+        </div>
       ) : null}
-    </>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
 import AddThirdPartyEngineerModal from "@/components/thirdParty/AddThirdPartyEngineerModal";
 import {
@@ -148,56 +149,81 @@ export default function ServiceRecordAssignEngineerModal({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
       <div
-        className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+        className="relative flex max-h-[min(90vh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl"
         role="dialog"
         aria-labelledby="assign-service-title"
       >
-        <button
-          type="button"
-          onClick={close}
-          className="absolute right-3 top-3 text-slate-400 hover:text-slate-700"
-          aria-label="Close"
-        >
-          ✕
-        </button>
-        <h3 id="assign-service-title" className="mb-4 text-lg font-semibold text-slate-800">
-          Assign Service (ID: {serviceId})
-        </h3>
-        <AssignSiteContext record={record} />
-        <div className="space-y-4">
-          <ServiceRecordAssignEngineerFields
-            assignTarget={assignTarget}
-            onAssignTargetChange={handleAssignTargetChange}
-            assignEngineer={assignEngineer}
-            onAssignEngineerChange={setAssignEngineer}
-            thirdPartyId={assignThirdPartyId}
-            onThirdPartyIdChange={setAssignThirdPartyId}
-            internalEngineers={engineers}
-            thirdPartyEngineers={thirdPartyEngineers}
-            selectClassName="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            labelClassName="mb-1 block text-sm font-medium text-slate-700"
-            loadingInternal
-            onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
-          />
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={close}
-              disabled={submitting}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div className="min-w-0">
+            <h3
+              id="assign-service-title"
+              className="text-lg font-semibold text-slate-900"
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="rounded-md bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700 disabled:opacity-60"
-            >
-              {submitting ? "Assigning…" : "Assign"}
-            </button>
+              Assign Service
+            </h3>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Service ID{" "}
+              <span className="font-medium tabular-nums text-slate-700">
+                {serviceId}
+              </span>
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={close}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Close"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <AssignSiteContext record={record} />
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+            <ServiceRecordAssignEngineerFields
+              assignTarget={assignTarget}
+              onAssignTargetChange={handleAssignTargetChange}
+              assignEngineer={assignEngineer}
+              onAssignEngineerChange={setAssignEngineer}
+              thirdPartyId={assignThirdPartyId}
+              onThirdPartyIdChange={setAssignThirdPartyId}
+              internalEngineers={engineers}
+              thirdPartyEngineers={thirdPartyEngineers}
+              assignTargetLabel="Engineer type"
+              internalEngineerLabel="Select engineer"
+              thirdPartyEngineerLabel="Third party engineer"
+              selectClassName="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              labelClassName="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
+              fieldClassName="space-y-1"
+              loadingInternal
+              onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
+            />
+            {error ? (
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-3">
+          <button
+            type="button"
+            onClick={close}
+            disabled={submitting}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={submitting}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {submitting ? "Assigning…" : "Assign"}
+          </button>
         </div>
       </div>
       <AddThirdPartyEngineerModal
@@ -222,31 +248,47 @@ function AssignSiteContext({ record }) {
     return null;
   }
 
-  const itemClass =
-    "rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-sm";
-  const labelClass = "block text-[11px] font-semibold uppercase tracking-wide text-slate-500";
-  const valueClass = "mt-0.5 break-words text-slate-800";
+  const labelClass =
+    "block text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+  const valueClass = "mt-1 text-sm leading-snug text-slate-800";
 
   return (
-    <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-      {deliveryAddress ? (
-        <div className={itemClass}>
-          <span className={labelClass}>Delivered Address</span>
-          <span className={`${valueClass} whitespace-pre-wrap`}>{deliveryAddress}</span>
-        </div>
-      ) : null}
-      {sitePersonName ? (
-        <div className={itemClass}>
-          <span className={labelClass}>Site Person Name</span>
-          <span className={valueClass}>{sitePersonName}</span>
-        </div>
-      ) : null}
-      {sitePersonContact ? (
-        <div className={itemClass}>
-          <span className={labelClass}>Site Person Contact</span>
-          <span className={`${valueClass} tabular-nums`}>{sitePersonContact}</span>
-        </div>
-      ) : null}
-    </div>
+    <section
+      className="mb-4 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5"
+      aria-label="Site details"
+    >
+      <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        Site details
+      </p>
+      <div className="space-y-2.5">
+        {deliveryAddress ? (
+          <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2.5">
+            <span className={labelClass}>Delivered address</span>
+            <p
+              className={`${valueClass} max-h-28 overflow-y-auto whitespace-pre-wrap break-words pr-1`}
+              title={deliveryAddress}
+            >
+              {deliveryAddress}
+            </p>
+          </div>
+        ) : null}
+        {sitePersonName || sitePersonContact ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {sitePersonName ? (
+              <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2.5">
+                <span className={labelClass}>Site person</span>
+                <p className={valueClass}>{sitePersonName}</p>
+              </div>
+            ) : null}
+            {sitePersonContact ? (
+              <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2.5">
+                <span className={labelClass}>Contact</span>
+                <p className={`${valueClass} tabular-nums`}>{sitePersonContact}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }

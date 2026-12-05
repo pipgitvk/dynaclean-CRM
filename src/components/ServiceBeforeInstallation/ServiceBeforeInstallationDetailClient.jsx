@@ -16,6 +16,7 @@ import {
   Download,
   Eye,
   FilePlus,
+  FileText,
   Loader2,
   MapPin,
   Package,
@@ -98,7 +99,10 @@ import {
 import OpenInstallationServicesModal from "@/components/installation/OpenInstallationServicesModal";
 import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPendingOrderDetailsModal";
 import { parseOpenInstallationDispatchItems } from "@/lib/openInstallationDispatchItems";
-import { listOpenInstallationSerialNumbers } from "@/lib/openInstallationServiceLineItems";
+import {
+  buildOpenInstallationServiceLineItems,
+  listOpenInstallationSerialNumbers,
+} from "@/lib/openInstallationServiceLineItems";
 import {
   openInstallationViewMoreBtnClass,
   openInstallationViewMoreBtnClassCompact,
@@ -1932,6 +1936,12 @@ function openInstallationShowMakeReportIcon(row) {
   return Boolean(openInstallationPendingServiceId(row));
 }
 
+/** Delivered pending: compact report icon opens services + report links in a modal. */
+function openInstallationShowReportsPopupIcon(row, bucket) {
+  if (normalizeOpenInstallationBucket(bucket) !== "delivered_pending") return false;
+  return buildOpenInstallationServiceLineItems(row).length > 0;
+}
+
 function OpenInstallationReportButtons({ row, dashboardBase }) {
   const [allOpen, setAllOpen] = useState(false);
   const serviceIds = listUpcomingInstallationServiceIds(row);
@@ -2084,6 +2094,7 @@ function OpenInstallationActionCell({
   dashboardBase,
   ProductFollowupIcons,
   hideReportButtons = false,
+  openInstallationBucket = "",
   onAssignEngineer,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
@@ -2094,11 +2105,27 @@ function OpenInstallationActionCell({
   const reportHref = openInstallationMakeReportHref(dashboardBase, makeReportServiceId);
   const assignServiceId = openInstallationPendingServiceId(row);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const hasMultiplePending = pendingServiceIds.length > 1;
+  const showReportsPopup = openInstallationShowReportsPopupIcon(
+    row,
+    openInstallationBucket,
+  );
 
   return (
     <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
-      <div className="flex flex-row items-center gap-2">
+      <div className="flex flex-row flex-wrap items-center gap-2">
+        {showReportsPopup ? (
+          <button
+            type="button"
+            title="View installation reports"
+            aria-label="View installation reports"
+            onClick={() => setReportsModalOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
+          >
+            <FileText className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
         {reportHref ? (
           hasMultiplePending ? (
             <button
@@ -2139,7 +2166,7 @@ function OpenInstallationActionCell({
           variant="button"
         />
       ) : null}
-      {hideReportButtons ? null : (
+      {hideReportButtons || showReportsPopup ? null : (
         <OpenInstallationReportButtons row={row} dashboardBase={dashboardBase} />
       )}
       {row.order_id ? (
@@ -2159,6 +2186,15 @@ function OpenInstallationActionCell({
         serviceIds={pendingServiceIds}
         dashboardBase={dashboardBase}
         onClose={() => setPickerOpen(false)}
+      />
+
+      <OpenInstallationServicesModal
+        isOpen={reportsModalOpen}
+        onClose={() => setReportsModalOpen(false)}
+        title="Installation reports"
+        row={row}
+        dashboardBase={dashboardBase}
+        showStatusEditor={false}
       />
     </div>
   );
@@ -2339,6 +2375,7 @@ function OpenInstallationRows({
             dashboardBase={dashboardBase}
             ProductFollowupIcons={ProductFollowupIcons}
             hideReportButtons={useCompactViewMore}
+            openInstallationBucket={openInstallationBucket}
             onAssignEngineer={onAssignEngineer}
           />
         </td>
