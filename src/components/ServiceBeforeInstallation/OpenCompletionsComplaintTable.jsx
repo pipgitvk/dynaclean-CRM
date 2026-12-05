@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   ClipboardList,
-  ExternalLink,
   Eye,
   FilePlus,
   History,
@@ -68,13 +67,25 @@ function openCompletionsShowSerialReportsIcon(row) {
   return Number(row?.serial_complaint_count ?? 0) > 1;
 }
 
-function OpenCompletionsCompanyCell({ row }) {
+function OpenCompletionsCompanyCell({ row, dashboardBase }) {
   const company = String(row.customer_name || "").trim() || "—";
   const sitePerson = String(row.site_person || row.contact_person || "").trim();
   const contact = String(row.contact || "").trim();
+  const orderId = String(row.order_id || "").trim();
   return (
     <div className="min-w-[9rem] max-w-[14rem] space-y-1 text-sm">
       <div className="font-semibold text-slate-900 break-words">{company}</div>
+      {orderId ? (
+        <div className="break-words text-xs font-bold text-slate-700">
+          <span>Order ID:</span>{" "}
+          <Link
+            href={`/${dashboardBase}/order/${encodeURIComponent(orderId)}`}
+            className="font-extrabold text-violet-700 hover:underline"
+          >
+            {orderId}
+          </Link>
+        </div>
+      ) : null}
       {sitePerson ? (
         <div className="text-xs font-bold text-black break-words">
           <span className="text-black">Site:</span> {sitePerson}
@@ -123,7 +134,6 @@ function OpenCompletionsActionsCell({
   dashboardBase,
   onMachineFollowUp,
   onMachineHistory,
-  onOpenMachine,
   onAssignEngineer,
   onOpenStepVideos,
   hideSerialReportsLink = false,
@@ -146,7 +156,6 @@ function OpenCompletionsActionsCell({
     includeCustomerFollowups: false,
   };
   const followTarget = toFollowupTarget(product);
-  const hasSerial = Boolean(String(row.serial_number || "").trim());
   const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
   const showMakeReport = openCompletionsShowMakeReportIcon(row);
   const showSerialReports =
@@ -199,32 +208,17 @@ function OpenCompletionsActionsCell({
             <Eye className="h-4 w-4" />
           </Link>
         ) : null}
-        <button
-          type="button"
-          title={hasSerial ? "View machine registration" : "No serial on record"}
-          disabled={!hasSerial}
-          className={actionBtn(
-            hasSerial
-              ? "bg-amber-300 hover:bg-amber-400"
-              : "cursor-not-allowed bg-slate-300",
-          )}
-          onClick={() => hasSerial && onOpenMachine?.(row.serial_number)}
-        >
-          <ExternalLink className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          title={hasStepVideos ? "View step videos" : "No step videos"}
-          disabled={!hasStepVideos}
-          className={actionBtn(
-            hasStepVideos
-              ? "bg-red-300 hover:bg-red-400"
-              : "cursor-not-allowed bg-slate-200 text-slate-400 shadow-none",
-          )}
-          onClick={() => hasStepVideos && onOpenStepVideos?.(row)}
-        >
-          <Video className="h-4 w-4" />
-        </button>
+        {hasStepVideos ? (
+          <button
+            type="button"
+            title="View step videos"
+            aria-label={`View step videos for service ${row.service_id}`}
+            className={actionBtn("bg-red-300 hover:bg-red-400")}
+            onClick={() => onOpenStepVideos?.(row)}
+          >
+            <Video className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
       {reportOptionsOpen ? (
         <div
@@ -432,7 +426,7 @@ export function OpenCompletionsComplaintRows({
               )}
             </td>
             <td className="min-w-[8rem] px-3 py-4 align-top">
-              <OpenCompletionsCompanyCell row={row} />
+              <OpenCompletionsCompanyCell row={row} dashboardBase={dashboardBase} />
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
               {row.model ? (
@@ -508,7 +502,6 @@ export function OpenCompletionsComplaintRows({
                 dashboardBase={dashboardBase}
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
-                onOpenMachine={setMachineSerial}
                 onAssignEngineer={setAssignRecord}
                 onOpenStepVideos={setVideoRecord}
                 hideSerialReportsLink={hideSerialReportsLink}
