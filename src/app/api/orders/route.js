@@ -235,15 +235,6 @@ export async function POST(req) {
       );
     }
 
-    const isGemRole = payload.role === "GEM";
-
-    if (isGemRole && (!poNumber || poNumber.trim() === "")) {
-      return NextResponse.json(
-        { error: "PO Number / Gem Order Number is required" },
-        { status: 400 },
-      );
-    }
-
     if (!paymentDate || paymentDate.trim() === "") {
       return NextResponse.json(
         { error: "Payment Date is required" },

@@ -5,10 +5,11 @@ import OrderPoDateField from "@/components/orders/OrderPoDateField";
 import OrderFormProductsSection, {
   orderFormQuotationHideGst,
 } from "@/components/orders/OrderFormProductsSection";
+import { isGemRole } from "@/lib/isGemRole";
 
 export default function OrderForm({ quotation, reset }) {
   const { user } = useUser();
-  const isGemRole = user?.userRole === "GEM";
+  const showGemPoField = isGemRole(user?.userRole);
   const [formData, setFormData] = useState({
     ...quotation,
     paymentProofFiles: [],
@@ -250,12 +251,14 @@ export default function OrderForm({ quotation, reset }) {
             value={formData.orderDate}
             onChange={(v) => setFormData((fd) => ({ ...fd, orderDate: v }))}
           />
-          {isGemRole && (
+          {showGemPoField && (
             <div>
-              <label className="block font-medium mb-1">PO Number / Gem Order Number *</label>
+              <label className="block font-medium mb-1">
+                PO Number / Gem Order Number{" "}
+                <span className="font-normal text-gray-500">(optional)</span>
+              </label>
               <input
                 type="text"
-                required
                 value={formData.poNumber}
                 onChange={(e) =>
                   setFormData((fd) => ({ ...fd, poNumber: e.target.value }))
