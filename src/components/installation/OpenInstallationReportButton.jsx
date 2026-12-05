@@ -20,13 +20,15 @@ function openInstallationPrimaryServiceId(row) {
   );
 }
 
-export function openInstallationCompleteServiceHref(dashboardBase, serviceId, reportId) {
+export function openInstallationServiceReportHref(dashboardBase, serviceId, reportId) {
   const id = String(serviceId || "").trim();
   const base = String(dashboardBase || "").trim();
   if (!id || !base) return "";
-  const href = `/${base}/complete-service/${encodeURIComponent(id)}`;
   const rid = String(reportId || "").trim();
-  return rid ? `${href}?reportId=${encodeURIComponent(rid)}` : href;
+  if (rid) {
+    return `/${base}/view-service-report/${encodeURIComponent(id)}?reportId=${encodeURIComponent(rid)}`;
+  }
+  return `/${base}/complete-service/${encodeURIComponent(id)}`;
 }
 
 /** FilePlus “make report” — same destination as view_service_reports for INSTALLATION. */
@@ -50,7 +52,7 @@ export default function OpenInstallationReportButton({
   label,
 }) {
   const serviceId = serviceIdProp || openInstallationPrimaryServiceId(row);
-  const href = openInstallationCompleteServiceHref(dashboardBase, serviceId, reportId);
+  const href = openInstallationServiceReportHref(dashboardBase, serviceId, reportId);
   if (!href) return null;
 
   const text =
@@ -65,7 +67,7 @@ export default function OpenInstallationReportButton({
   );
 }
 
-/** One complete-service button per saved installation report on this service_id. */
+/** One report-viewer button per saved service report on this service_id. */
 export function OpenInstallationServiceReportButtons({
   row,
   dashboardBase,
