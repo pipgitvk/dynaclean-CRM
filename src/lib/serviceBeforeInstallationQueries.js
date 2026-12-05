@@ -2036,7 +2036,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
          WHEN EXISTS (
            SELECT 1 FROM service_quick_reports sqr
            WHERE sqr.service_id = sr.service_id
-         ) THEN 'Quick Report'
+         ) THEN 'Service Report'
          WHEN EXISTS (
            SELECT 1 FROM service_video sv
            WHERE sv.service_id = sr.service_id

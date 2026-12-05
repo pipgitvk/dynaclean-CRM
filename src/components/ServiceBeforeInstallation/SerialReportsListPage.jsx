@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import SerialReportsMetaCards from "@/components/ServiceBeforeInstallation/SerialReportsMetaCards";
+import { serialReportModelName } from "@/lib/serialReportModelName";
 import {
   SerialReportsTableHead,
   SerialReportsTableRows,
@@ -67,10 +68,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
     load();
   }, [load]);
 
-  const modelLine = [meta.product_name, meta.model]
-    .map((v) => String(v || "").trim())
-    .filter(Boolean)
-    .join(" · ");
+  const modelLine = serialReportModelName(meta.product_name, meta.model);
 
   const backHref = `/${dashboardBase}/service-before-installation/open-completions?openCompletionsBucket=pending`;
 

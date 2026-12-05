@@ -87,13 +87,15 @@ function OpenCompletionsCompanyCell({ row, dashboardBase }) {
         </div>
       ) : null}
       {sitePerson ? (
-        <div className="text-xs font-bold text-black break-words">
-          <span className="text-black">Site:</span> {sitePerson}
+        <div className="break-words text-xs text-black">
+          <span className="font-medium">Site:</span>{" "}
+          <strong className="font-extrabold">{sitePerson}</strong>
         </div>
       ) : null}
       {contact ? (
-        <div className="text-xs font-bold text-black">
-          <span className="text-black">Contact:</span> {contact}
+        <div className="text-xs text-black">
+          <span className="font-medium">Contact:</span>{" "}
+          <strong className="font-extrabold">{contact}</strong>
         </div>
       ) : null}
     </div>
@@ -253,7 +255,7 @@ function OpenCompletionsActionsCell({
                 href={quickReportHref}
                 className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
               >
-                Quick Report
+                Upload Report
               </Link>
               <Link
                 href={videoCallReportHref}

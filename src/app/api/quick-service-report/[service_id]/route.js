@@ -112,12 +112,33 @@ export async function POST(request, context) {
     const stepVideosJson = String(formData.get("step_videos_json") || "{}").trim();
     const spareReplaced = String(formData.get("spare_replaced") || "").trim().toLowerCase();
     const sparePartsJson = String(formData.get("spare_parts_json") || "[]").trim();
+    const remark = String(formData.get("remark") || "").trim().slice(0, 5000);
+    const completedBy = String(
+      formData.get("completed_by") || formData.get("service_engineer") || "",
+    )
+      .trim()
+      .slice(0, 255);
 
     if (!completionDate) {
       return NextResponse.json(
         { message: "Completion date is required." },
         { status: 400 },
       );
+    }
+
+    if (completedBy) {
+      const [[activeEngineer]] = await conn.execute(
+        `SELECT username FROM rep_list
+         WHERE username = ? AND status = 1 AND TRIM(userRole) = 'SERVICE ENGINEER'
+         LIMIT 1`,
+        [completedBy],
+      );
+      if (!activeEngineer) {
+        return NextResponse.json(
+          { message: "Select an active service engineer." },
+          { status: 400 },
+        );
+      }
     }
 
     let reportFileUrl = String(formData.get("existing_report_file_url") || "").trim();
@@ -173,15 +194,19 @@ export async function POST(request, context) {
       await dbConnection.execute(
         `INSERT INTO service_quick_reports
            (service_id, submit_date, completion_date, step_videos_json,
-            spare_replaced, spare_parts_json, report_file_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+            spare_replaced, spare_parts_json, report_file_url, remark,
+            service_engineer, completed_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            submit_date = VALUES(submit_date),
            completion_date = VALUES(completion_date),
            step_videos_json = VALUES(step_videos_json),
            spare_replaced = VALUES(spare_replaced),
            spare_parts_json = VALUES(spare_parts_json),
-           report_file_url = VALUES(report_file_url)`,
+           report_file_url = VALUES(report_file_url),
+           remark = VALUES(remark),
+           service_engineer = VALUES(service_engineer),
+           completed_by = VALUES(completed_by)`,
         [
           serviceId,
           submitDate || null,
@@ -190,6 +215,9 @@ export async function POST(request, context) {
           spareReplaced === "yes" ? "yes" : spareReplaced === "no" ? "no" : null,
           sparePartsJson || null,
           reportFileUrl || null,
+          remark || null,
+          completedBy || null,
+          completedBy || null,
         ],
       );
 

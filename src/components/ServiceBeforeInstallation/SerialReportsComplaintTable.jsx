@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Eye } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
+import { serialReportModelName } from "@/lib/serialReportModelName";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 
 function formatCompletedDate(row) {
@@ -49,12 +50,12 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
   return rows.map((row, idx) => {
     const rowTint = ROW_TINTS[idx % ROW_TINTS.length];
     const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
-    const model = String(row.model || "").trim();
+    const model = serialReportModelName(row.product_name, row.model);
     const summary = String(row.complaint_summary || "").trim() || "—";
     const completedBy = String(row.assigned_to || "").trim() || "—";
     const reportType = String(row.report_type || "Manual").trim();
     const reportTypeClass =
-      reportType === "Quick Report"
+      reportType === "Service Report"
         ? "bg-emerald-100 text-emerald-800"
         : reportType === "Video Call"
           ? "bg-violet-100 text-violet-800"

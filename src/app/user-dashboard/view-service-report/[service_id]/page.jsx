@@ -699,11 +699,15 @@ export default function ViewServiceReport({ params }) {
                 : ""
             }`}
           >
-            {installationLayout ? "INSTALLATION REPORT" : "SERVICE REPORT"}
+            {quickReport
+              ? "SERVICE REPORT"
+              : installationLayout
+                ? "INSTALLATION REPORT"
+                : "SERVICE REPORT"}
           </h2>
 
           {/* Info Grid (Responsive) */}
-          {installationLayout ? (
+          {installationLayout && !quickReport ? (
             <div className="mb-6 p-4 border rounded-md bg-gray-50">
               <h3 className="text-lg font-semibold mb-3">GENERAL INFORMATION</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-2 gap-x-6">
@@ -796,7 +800,7 @@ export default function ViewServiceReport({ params }) {
           {quickReport ? (
             <section className="mb-6 rounded-md border border-violet-200 bg-violet-50/40 p-4 print-section">
               <h3 className="mb-3 text-lg font-semibold text-violet-950">
-                QUICK SERVICE REPORT
+                SERVICE REPORT
               </h3>
               <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
                 <ReadRow
@@ -807,6 +811,11 @@ export default function ViewServiceReport({ params }) {
                   label="Completion Date"
                   value={formatDate(quickReport.completion_date)}
                 />
+                <ReadRow
+                  label="Completed By"
+                  value={quickReport.completed_by || quickReport.service_engineer}
+                />
+                <ReadRow label="Remark" value={quickReport.remark} />
                 <ReadRow
                   label="Step videos?"
                   value={
@@ -838,7 +847,7 @@ export default function ViewServiceReport({ params }) {
               {quickReport.report_file_url ? (
                 <div className="mt-4 rounded-md border border-violet-200 bg-white p-3">
                   <h4 className="mb-2 text-sm font-semibold text-gray-800">
-                    Uploaded Quick Report
+                    Uploaded Report
                   </h4>
                   <a
                     href={quickReport.report_file_url}
@@ -897,7 +906,7 @@ export default function ViewServiceReport({ params }) {
           ) : null}
 
           {/* Checklist (Responsive) */}
-          {!installationLayout && (
+          {!quickReport && !installationLayout && (
             <div className="mb-6 p-4 border rounded-md bg-gray-50 print-section">
               <h3 className="text-lg font-semibold mb-3">ASSIGNMENT DETAILS</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6">
@@ -911,7 +920,7 @@ export default function ViewServiceReport({ params }) {
           )}
 
           {/* Checklist (Responsive) */}
-          {!installationLayout && (
+          {!quickReport && !installationLayout && (
             <div className="mb-6 p-4 border rounded-md bg-gray-50 print-section">
               <h3 className="text-lg font-semibold mb-3">
                 CHECKLIST
@@ -938,7 +947,7 @@ export default function ViewServiceReport({ params }) {
 
           {/* new part for the details */}
 
-          {showLegacyInstallationExtras && (
+          {!quickReport && showLegacyInstallationExtras && (
             <>
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -1021,7 +1030,7 @@ export default function ViewServiceReport({ params }) {
 
           {/* end of new part */}
 
-          {installationLayout && (
+          {!quickReport && installationLayout && (
             <>
               <div className="mb-6 p-4 border rounded-md bg-gray-50">
                 <h3 className="text-lg font-semibold mb-3">
@@ -1156,7 +1165,7 @@ export default function ViewServiceReport({ params }) {
           )}
 
           {/* Service Rendered (Responsive) */}
-          {!installationLayout && (
+          {!quickReport && !installationLayout && (
           <>
           <div className="mb-6 p-4 border rounded-md bg-gray-50">
             <h3 className="text-lg font-semibold mb-3">SERVICE RENDERED</h3>
@@ -1312,12 +1321,14 @@ export default function ViewServiceReport({ params }) {
         </div>
         </div>
 
-        <ServiceCompletionPhotosPanel
-          preCompletion={report?.pre_completion}
-          afterCompletion={report?.after_completion}
-          serviceId={report.service_id}
-          serialNumber={report.serial_number}
-        />
+        {!quickReport ? (
+          <ServiceCompletionPhotosPanel
+            preCompletion={report?.pre_completion}
+            afterCompletion={report?.after_completion}
+            serviceId={report.service_id}
+            serialNumber={report.serial_number}
+          />
+        ) : null}
 
         {/* Print and Download Buttons */}
         <div className="flex flex-col sm:flex-row gap-4 justify-center sm:justify-end mt-8 no-print">

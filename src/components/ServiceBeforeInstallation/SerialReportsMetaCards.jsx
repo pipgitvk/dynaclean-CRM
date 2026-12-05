@@ -59,7 +59,7 @@ export default function SerialReportsMetaCards({
         <SummaryField label="Serial number" value={serialNumber} loading={loading} />
         <SummaryField label="Model name" value={modelLine} loading={loading} />
         <SummaryField
-          label="Complaints registered"
+          label="No. of Complaints Completed"
           value={count}
           loading={loading}
           numeric

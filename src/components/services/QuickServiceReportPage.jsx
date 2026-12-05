@@ -87,6 +87,11 @@ export default function QuickServiceReportPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [service, setService] = useState(null);
+  const [remark, setRemark] = useState("");
+  const [completedBy, setCompletedBy] = useState("");
+  const [engineers, setEngineers] = useState([]);
+  const [engineersLoading, setEngineersLoading] = useState(true);
+  const [engineersLoadFailed, setEngineersLoadFailed] = useState(false);
 
   const [submitDate] = useState(todayYmd());
   const [completionDate, setCompletionDate] = useState(todayYmd());
@@ -147,6 +152,10 @@ export default function QuickServiceReportPage() {
           }
         }
         if (data.quickReport.spare_replaced) setSpareReplaced(data.quickReport.spare_replaced);
+        if (data.quickReport.remark) setRemark(data.quickReport.remark);
+        if (data.quickReport.completed_by || data.quickReport.service_engineer) {
+          setCompletedBy(data.quickReport.completed_by || data.quickReport.service_engineer);
+        }
         if (data.quickReport.spare_parts_json) {
           try {
             setSpareParts(JSON.parse(data.quickReport.spare_parts_json) || []);
@@ -166,6 +175,19 @@ export default function QuickServiceReportPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch("/api/service-engineers/active", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Could not load service engineers");
+        return res.json();
+      })
+      .then((data) => {
+        setEngineers(data.users?.map((user) => user.username).filter(Boolean) || []);
+      })
+      .catch(() => setEngineersLoadFailed(true))
+      .finally(() => setEngineersLoading(false));
+  }, []);
 
   const updateStepDone = (key, done) => {
     setStepVideos((prev) => ({
@@ -281,6 +303,8 @@ export default function QuickServiceReportPage() {
       fd.append("step_videos_json", JSON.stringify(stepVideosPayload));
       fd.append("spare_replaced", spareReplaced);
       fd.append("spare_parts_json", JSON.stringify(finalSpareParts));
+      fd.append("remark", remark);
+      fd.append("completed_by", completedBy);
       if (finalReportUrl) fd.append("existing_report_file_url", finalReportUrl);
 
       const res = await fetch(`/api/quick-service-report/${serviceId}`, {
@@ -331,14 +355,14 @@ export default function QuickServiceReportPage() {
                   Service documentation
                 </p>
                 <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
-                  Quick Service Report
+                  Upload Report
                 </h1>
                 <p className="mt-1.5 text-sm leading-6 text-slate-600">
                   Add completion details and attach the service report for this visit.
                 </p>
               </div>
               <span className="ml-auto hidden shrink-0 rounded-full border border-violet-200 bg-white/80 px-3 py-1.5 text-xs font-bold text-violet-700 sm:inline-flex">
-                QUICK REPORT
+                UPLOAD REPORT
               </span>
             </div>
           </header>
@@ -435,6 +459,31 @@ export default function QuickServiceReportPage() {
                   onChange={(e) => setCompletionDate(e.target.value)}
                   className={inputClass}
                 />
+              </label>
+            </div>
+
+            <div className="sm:w-1/2">
+              <label className={labelClass}>
+                Completed By
+                <select
+                  name="completed_by"
+                  value={completedBy}
+                  onChange={(e) => setCompletedBy(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">
+                    {engineersLoading
+                      ? "Loading active engineers..."
+                      : engineersLoadFailed
+                        ? "Could not load engineers"
+                        : "Select service engineer"}
+                  </option>
+                  {engineers.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
 
@@ -720,6 +769,33 @@ export default function QuickServiceReportPage() {
                   <X className="h-3 w-3" /> Remove selected file
                 </button>
               ) : null}
+            </div>
+
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <MessageSquareText className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Remark</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add an additional note for this report.
+                  </p>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>
+                  Remark
+                  <textarea
+                    value={remark}
+                    onChange={(e) => setRemark(e.target.value)}
+                    maxLength={5000}
+                    rows={3}
+                    placeholder="Enter a remark for this report"
+                    className={inputClass}
+                  />
+                </label>
+              </div>
             </div>
 
             {error ? (
