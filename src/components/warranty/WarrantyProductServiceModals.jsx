@@ -45,7 +45,12 @@ export function WarrantyFormModalShell({ title, onClose, children, wide = false 
   );
 }
 
-export function WarrantyInstallRequestModal({ serialNumber, onClose, onSuccess }) {
+export function WarrantyInstallRequestModal({
+  serialNumber,
+  onClose,
+  onSuccess,
+  hideAssignToUser = false,
+}) {
   const [form, setForm] = useState({
     serial_number: serialNumber,
     service_type: "INSTALLATION",
@@ -64,11 +69,15 @@ export function WarrantyInstallRequestModal({ serialNumber, onClose, onSuccess }
   }, [serialNumber]);
 
   useEffect(() => {
+    if (hideAssignToUser) {
+      setRepList([]);
+      return;
+    }
     fetch("/api/reps")
       .then((r) => r.json())
       .then((d) => setRepList(d.users || []))
       .catch(() => setRepList([]));
-  }, []);
+  }, [hideAssignToUser]);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -82,7 +91,10 @@ export function WarrantyInstallRequestModal({ serialNumber, onClose, onSuccess }
       const res = await fetch("/api/installation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          username: hideAssignToUser ? "NOT ASSIGNED" : form.username,
+        }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -168,23 +180,25 @@ export function WarrantyInstallRequestModal({ serialNumber, onClose, onSuccess }
             className="w-full rounded border border-gray-300 px-3 py-2"
           />
         </div>
-        <div>
-          <label className="mb-1 block text-sm font-semibold">Assign to User</label>
-          <select
-            name="username"
-            value={form.username}
-            onChange={handleChange}
-            required
-            className="w-full rounded border border-gray-300 px-3 py-2"
-          >
-            <option value="">-- Select User --</option>
-            {repList.map((rep) => (
-              <option key={rep.username} value={rep.username}>
-                {rep.username}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hideAssignToUser ? (
+          <div>
+            <label className="mb-1 block text-sm font-semibold">Assign to User</label>
+            <select
+              name="username"
+              value={form.username}
+              onChange={handleChange}
+              required
+              className="w-full rounded border border-gray-300 px-3 py-2"
+            >
+              <option value="">-- Select User --</option>
+              {repList.map((rep) => (
+                <option key={rep.username} value={rep.username}>
+                  {rep.username}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <button
           type="submit"
           disabled={loading}

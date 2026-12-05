@@ -4571,6 +4571,7 @@ export default function ServiceBeforeInstallationDetailClient({
       {warrantyRowModal?.type === "install" && warrantyRowModal.serial ? (
         <WarrantyInstallRequestModal
           serialNumber={warrantyRowModal.serial}
+          hideAssignToUser={segment === "total-registered"}
           onClose={() => setWarrantyRowModal(null)}
           onSuccess={() => setWarrantyRowModal(null)}
         />

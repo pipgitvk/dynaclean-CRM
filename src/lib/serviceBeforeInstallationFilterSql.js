@@ -169,11 +169,9 @@ export function buildWpFilterSql(
   let sql = "";
   const params = [];
 
-  const searchIsCustomerIdOnly =
-    totalRegisteredList && f.search && exactCustomerIdFromSearch(f.search);
-  const effectiveCustomerId = f.customerId || (searchIsCustomerIdOnly ? f.search : "");
+  const effectiveCustomerId = f.customerId;
 
-  if (f.search && !searchIsCustomerIdOnly) {
+  if (f.search) {
     const term = `%${f.search}%`;
     const customerId = totalRegisteredList ? "" : exactCustomerIdFromSearch(f.search);
     const customerMatch = customerId

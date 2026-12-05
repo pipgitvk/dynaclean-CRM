@@ -293,30 +293,15 @@ export function sbiFiltersToQueryString(filters) {
   return s ? `?${s}` : "";
 }
 
-/** Active Customer ID filter for total-registered list (field or numeric search). */
+/** Active Customer ID filter for the explicit total-registered field only. */
 export function effectiveTotalRegisteredCustomerId(filters) {
   const f = parseSbiFilters(filters);
-  if (f.customerId) return f.customerId;
-  const search = String(filters?.search ?? "").trim();
-  if (/^\d+$/.test(search)) return search;
-  return "";
+  return f.customerId;
 }
 
-/** Total Registered: numeric search belongs in Customer ID (exact match only). */
+/** Keep the global Search and the explicit Customer ID field independent. */
 export function normalizeTotalRegisteredFilters(draft) {
   if (!draft) return draft;
   const f = parseSbiFilters(draft);
-  const search = String(draft.search ?? "").trim();
-  if (f.customerId) {
-    const searchIsOnlyCustomerId = /^\d+$/.test(search) && search === f.customerId;
-    return {
-      ...draft,
-      customerId: f.customerId,
-      search: searchIsOnlyCustomerId ? "" : search,
-    };
-  }
-  if (/^\d+$/.test(search)) {
-    return { ...draft, customerId: search, search: "" };
-  }
-  return draft;
+  return { ...draft, customerId: f.customerId, search: f.search };
 }
