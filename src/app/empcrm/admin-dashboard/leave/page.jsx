@@ -75,6 +75,7 @@ export default function AdminLeaveManagement() {
   // Tabs: approvals | employee
   const [activeTab, setActiveTab] = useState("approvals");
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [isAccountant, setIsAccountant] = useState(false);
   const [userRole, setUserRole] = useState("");
 
   useEffect(() => {
@@ -89,7 +90,9 @@ export default function AdminLeaveManagement() {
       const role = data?.userRole || data?.role || "";
       setUserRole(role);
       setIsSuperAdmin(role === "SUPERADMIN");
-      if (!String(role).toUpperCase().includes("ACCOUNTANT")) {
+      const accountant = String(role).toUpperCase().includes("ACCOUNTANT");
+      setIsAccountant(accountant);
+      if (!accountant) {
         fetchEmployees();
       } else {
         setActiveTab("approvals");
@@ -117,7 +120,7 @@ export default function AdminLeaveManagement() {
 
   useEffect(() => {
     applyFilters();
-  }, [leaves, statusFilter, searchTerm, usernameFilter, fromDateFilter, toDateFilter, isSuperAdmin]);
+  }, [leaves, statusFilter, searchTerm, usernameFilter, fromDateFilter, toDateFilter, isSuperAdmin, isAccountant]);
 
   const fetchLeaves = async () => {
     try {
@@ -194,11 +197,11 @@ export default function AdminLeaveManagement() {
   const applyFilters = () => {
     let filtered = [...leaves];
 
-    // Filter by created_by: If created_by != username, only SUPERADMIN can see
+    // Filter by created_by: If created_by != username, only SUPERADMIN/ACCOUNTANT can see
     // If created_by == username or NULL, HR can see (employee submitted their own leave)
     filtered = filtered.filter(leave => {
-      if (isSuperAdmin) {
-        // SUPERADMIN sees everything
+      if (isSuperAdmin || isAccountant) {
+        // SUPERADMIN and ACCOUNTANT see everything
         return true;
       }
       // HR/others: only see leaves where created_by == username (self-submitted) or NULL (legacy)
@@ -800,7 +803,7 @@ export default function AdminLeaveManagement() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex gap-2">
-                        {isSuperAdmin && leave.status === "pending" && !leave.acknowledged_at && (
+                        {(isSuperAdmin || isAccountant) && leave.status === "pending" && !leave.acknowledged_at && (
                           <>
                             <button
                               onClick={() => {
@@ -1182,8 +1185,8 @@ export default function AdminLeaveManagement() {
             </div>
 
             <div className="p-6 border-t border-gray-200">
-              {/* SUPERADMIN Approve/Reject Actions */}
-              {isSuperAdmin && selectedLeave.status === "pending" && !selectedLeave.acknowledged_at && (
+              {/* SUPERADMIN / ACCOUNTANT Approve/Reject Actions */}
+              {(isSuperAdmin || isAccountant) && selectedLeave.status === "pending" && !selectedLeave.acknowledged_at && (
                 <div className="mb-4">
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Rejection Reason (if rejecting)
@@ -1200,7 +1203,7 @@ export default function AdminLeaveManagement() {
 
               <div className="flex justify-between items-center">
                 <div className="flex gap-2">
-                  {isSuperAdmin && selectedLeave.status === "pending" && !selectedLeave.acknowledged_at && (
+                  {(isSuperAdmin || isAccountant) && selectedLeave.status === "pending" && !selectedLeave.acknowledged_at && (
                     <>
                       <button
                         onClick={() => handleApprove(selectedLeave.id)}

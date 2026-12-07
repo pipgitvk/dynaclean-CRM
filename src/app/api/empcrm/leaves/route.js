@@ -812,14 +812,17 @@ export async function PATCH(request) {
       );
     }
 
-    // Check if user is SUPERADMIN or Reporting Manager
+    // Check if user is SUPERADMIN, Accountant (with HR summary access), or Reporting Manager
     const isSuperAdmin = session.role === "SUPERADMIN";
+    const accountantAccess =
+      isAccountantRole(session.role) &&
+      (await hasAccountantHrSummaryAccess(session.username, session.role));
     const reportees = await getReportees(session.username);
     const isReportingManager = reportees.length > 0;
 
-    if (!isSuperAdmin && !isReportingManager) {
+    if (!isSuperAdmin && !accountantAccess && !isReportingManager) {
       return NextResponse.json(
-        { success: false, error: "Access denied. Only SUPERADMIN or Reporting Manager can approve/reject leaves." },
+        { success: false, error: "Access denied. Only SUPERADMIN, Accountant, or Reporting Manager can approve/reject leaves." },
         { status: 403 }
       );
     }
