@@ -63,6 +63,16 @@ export async function GET(req) {
       }
     }
 
+    let hasServiceLeadSourceColumn = false;
+    try {
+      const [serviceLeadColRows] = await conn.execute(
+        "SHOW COLUMNS FROM customers LIKE 'service_lead_source'",
+      );
+      hasServiceLeadSourceColumn = serviceLeadColRows.length > 0;
+    } catch {
+      hasServiceLeadSourceColumn = false;
+    }
+
     let whereClause = " WHERE 1=1";
     const params = [];
 
@@ -89,22 +99,13 @@ export async function GET(req) {
 
     // Data visibility:
     // Privileged roles (incl. SALES CUM BACKOFFICE) → all rows incl. Denied
-    // When globalSearch=1 (header search): SERVICE SUPPORT sees processed-order customers
+    // SERVICE SUPPORT (incl. header search global=1) → service_lead_source team pool + team follow-ups
     // GEM → own customers (lead_source, gem_lead_source, assignment, follow-up)
     // everyone else → only rows assigned/owned by them (or deny if username missing)
     if (!canViewAllCustomers(role)) {
       const normalizedRole = normalizeRoleKey(role);
 
-      if (globalSearch && normalizedRole === "SERVICE SUPPORT") {
-        // SERVICE SUPPORT global header search: only customers with at least one fully processed order
-        // (account_status = 1 AND dispatch_status = 1)
-        // Use subquery with no outer-table reference so it works in both countSql (no alias) and dataSql (alias c)
-        whereClause += ` AND customer_id IN (
-          SELECT DISTINCT customer_id FROM neworder
-          WHERE account_status = 1
-            AND dispatch_status = 1
-        )`;
-      } else if (normalizedRole === "SERVICE SUPPORT") {
+      if (normalizedRole === "SERVICE SUPPORT") {
         whereClause += ` AND ${sqlServiceSupportCustomerScope()}`;
       } else if (normalizedRole === "GEM") {
         const gemScope = buildGemCustomerScopeWhere({ username });
@@ -135,6 +136,10 @@ export async function GET(req) {
 
     if (search && search.trim()) {
       const like = `%${search.trim()}%`;
+      const assignmentSearchColumn =
+        globalSearch && isServiceSupportRole(role) && hasServiceLeadSourceColumn
+          ? "service_lead_source"
+          : "lead_source";
 
       whereClause += `
     AND (
@@ -144,7 +149,7 @@ export async function GET(req) {
       OR email LIKE ?
       OR CAST(phone AS CHAR) LIKE ?
       OR CAST(customer_id AS CHAR) LIKE ?
-      OR lead_source LIKE ?
+      OR ${assignmentSearchColumn} LIKE ?
       OR sales_representative LIKE ?
       OR assigned_to LIKE ?
       OR gstin LIKE ?
@@ -188,18 +193,9 @@ export async function GET(req) {
     const currentPage = Math.min(page, totalPages);
     const offset = (currentPage - 1) * pageSize;
 
-    // Check if service_lead_source column exists
-    let serviceLeadSourceColumn = null;
-    try {
-      const [columns] = await conn.execute("SHOW COLUMNS FROM customers LIKE 'service_lead_source'");
-      if (columns.length > 0) {
-        serviceLeadSourceColumn = "c.service_lead_source,";
-      } else {
-        serviceLeadSourceColumn = "";
-      }
-    } catch (e) {
-      serviceLeadSourceColumn = "";
-    }
+    const serviceLeadSourceColumn = hasServiceLeadSourceColumn
+      ? "c.service_lead_source,"
+      : "";
     
     let orderByClause = " ORDER BY c.date_created DESC";
     const orderByParams = [];
