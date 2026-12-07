@@ -64,11 +64,6 @@ import {
   U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
   U_INSTALLATION_PLANNED_SQL,
   U_NO_FEEDBACK_COLLECTED_SQL,
-  NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
-  NO_INSTALLATION_PLANNED_SQL,
-  NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
-  NO_TEMP_DISPATCH_SERIAL_SQL,
-  U_NO_TEMP_DISPATCH_SERIAL_SQL,
   SQL_SERVICE_RECORD_INSTALLATION_PLANNED,
   sqlDispatchSerialIsTemp,
   openInstallationBucketRecordCount,
@@ -83,7 +78,6 @@ import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
 import {
   OVERDUE_DELAYED_INSTALLATION_DAYS,
   OVERDUE_DELAYED_QUOTE_SCAN_LIMIT,
-  NO_OVERDUE_DELAYED_INSTALLATION_SQL,
   filterOrdersWithoutPostDeliveryFollowup,
 } from "@/lib/openInstallationOverdueDelayedSql";
 
@@ -99,7 +93,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v25-warranty-exists-completed-reg-kpi";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v29-temp-product-quote-sets";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -200,10 +194,15 @@ function openInstallationNeworderJoinPlan(filters) {
   let joinSql = "";
   let extraWhere = sqlNeworderDispatchStatusWhere(f.dispatchStatus);
   const skipDispatchStatus = Boolean(extraWhere);
-  const prodJoin = sqlOpenInstallationProductsJoin(f.dispatchStatus);
+  const skipProdJoin =
+    bucket === "delivered_pending" ||
+    bucket === "delivery_pending" ||
+    bucket === "completed" ||
+    bucket === "overdue_delayed";
+  const prodJoin = skipProdJoin ? "" : sqlOpenInstallationProductsJoin(f.dispatchStatus);
   if (prodJoin) joinSql += `\n    ${prodJoin}`;
   if (bucket === "completed") {
-    extraWhere += ` AND ${NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL}`;
+    // Completed quote set comes from resolveInstallationCompletedQuoteKeys (prefilter).
   }
   const wr = sqlOpenInstallationWarrantyJoin(f.warrantyRegistration);
   if (wr.joinSql) joinSql += wr.joinSql;
@@ -212,7 +211,7 @@ function openInstallationNeworderJoinPlan(filters) {
   return {
     joinSql,
     extraWhere,
-    skipItemType: Boolean(prodJoin),
+    skipItemType: Boolean(prodJoin) || skipProdJoin,
     skipDispatchStatus,
     skipWarrantyRegistration: openInstallationWarrantyFilterApplied(wr),
   };
@@ -561,19 +560,18 @@ async function fetchOpenInstallationBreakdownLite(
     params.push(...quoteKeys);
   }
 
-  const plan = openInstallationNeworderJoinPlan(kpiFilters);
   const merged = appendOpenInstallationNeworderExtraFilters(kpiFilters, filterSql, params, {
     overdueDelayedOnly,
-    skipItemType: plan.skipItemType,
-    skipWarrantyRegistration: plan.skipWarrantyRegistration,
-    skipDispatchStatus: plan.skipDispatchStatus,
+    skipItemType: true,
+    skipWarrantyRegistration: true,
+    skipDispatchStatus: false,
   });
-  const baseOrderSql = `${merged.sql}${plan.extraWhere}`;
+  const scoped = await applyProductAndTempQuoteFilters(conn, merged.sql, merged.params);
 
   const deliveredOnSql = DELIVERED_ON_SQL;
   const mixedKeys = await resolveInstallationPendingOnInstalledQuoteKeys(conn);
   let mixedPendingSql = "";
-  const sumParams = [...merged.params];
+  const sumParams = [...scoped.params];
   if (mixedKeys.length) {
     mixedPendingSql = ` OR ${sqlUtf8TrimExpr("no.quote_number")} IN (${mixedKeys.map(() => "?").join(",")})`;
     sumParams.push(...mixedKeys);
@@ -593,19 +591,23 @@ async function fetchOpenInstallationBreakdownLite(
              ${mixedPendingSql}
            )
             AND ${deliveredOnSql}
-            AND ${NO_TEMP_DISPATCH_SERIAL_SQL}
            THEN 1 ELSE 0
          END
        ) AS delivered_installation_pending,
        0 AS overdue_delayed_installation,
-       SUM(CASE WHEN ${NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL} THEN 1 ELSE 0 END) AS delivery_pending_after_dispatch,
+       SUM(
+         CASE
+           WHEN COALESCE(no.delivery_status, 0) = 0
+            AND COALESCE(no.dispatch_status, 0) IN (1, 2)
+           THEN 1 ELSE 0
+         END
+       ) AS delivery_pending_after_dispatch,
        0 AS installation_planned,
        0 AS completed_installation,
        0 AS no_feedback_collected,
        0 AS feedback_collected
      FROM neworder no
-     ${plan.joinSql}
-     WHERE ${baseOrderSql}`;
+     WHERE ${scoped.sql}`;
 
   const [sumRows] = await conn.execute(sumSql, sumParams);
   const row = sumRows?.[0] || null;
@@ -677,18 +679,75 @@ export async function fetchOpenInstallationCompletedRegistrationCounts(filters =
 
   const promise = (async () => {
     const conn = await getDbConnection();
-    const base = {
-      ...kpiFilters,
-      openInstallationBucket: "completed",
-    };
-    const completed_not_registered = await countOpenInstallationNeworder(conn, {
-      ...base,
-      warrantyRegistration: "not_registered",
-    });
-    const completed_installation = await countOpenInstallationNeworder(conn, {
-      ...base,
-      warrantyRegistration: "registered",
-    });
+    let quoteKeys = await resolveInstallationCompletedQuoteKeys(conn);
+    const productKeys = new Set(
+      (await resolveQuotationProductQuoteKeys(conn)).map((k) => k.toLowerCase()),
+    );
+    quoteKeys = quoteKeys.filter((k) => productKeys.has(k.toLowerCase()));
+    if (!quoteKeys.length) {
+      const data = { completed_not_registered: 0, completed_installation: 0 };
+      OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
+      return data;
+    }
+
+    const where = buildOpenInstallationNeworderWhereSql(
+      { ...kpiFilters, openInstallationBucket: "completed" },
+      { skipItemType: true, skipWarrantyRegistration: true, skipDispatchStatus: false },
+    );
+    const scoped = appendNeworderQuoteKeyInSql(where.sql, where.params, quoteKeys);
+    const [orderRows] = await conn.execute(
+      `SELECT TRIM(no.quote_number) AS quote_key
+       FROM neworder no
+       ${scoped.sql}`,
+      scoped.params,
+    );
+    const scopedKeys = quoteKeyList(orderRows);
+    if (!scopedKeys.length) {
+      const data = { completed_not_registered: 0, completed_installation: 0 };
+      OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
+      return data;
+    }
+
+    const registered = new Set();
+    const ph = scopedKeys.map(() => "?").join(",");
+    try {
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT TRIM(d.quote_number) AS quote_key
+         FROM dispatch d
+         INNER JOIN warranty_products wp ON wp.serial_number = d.serial_no
+         WHERE TRIM(d.quote_number) IN (${ph})
+           AND d.serial_no IS NOT NULL
+           AND TRIM(d.serial_no) <> ''`,
+        scopedKeys,
+      );
+      for (const r of rows || []) {
+        const k = String(r.quote_key || "").trim().toLowerCase();
+        if (k) registered.add(k);
+      }
+    } catch (err) {
+      if (!isMysqlCollationError(err)) throw err;
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT ${sqlUtf8TrimExpr("d.quote_number")} AS quote_key
+         FROM dispatch d
+         INNER JOIN warranty_products wp
+           ON ${sqlTrimUtf8EqColumns("wp.serial_number", "d.serial_no")}
+         WHERE ${sqlUtf8TrimExpr("d.quote_number")} IN (${ph})
+           AND d.serial_no IS NOT NULL
+           AND ${sqlUtf8HasText("d.serial_no")}`,
+        scopedKeys,
+      );
+      for (const r of rows || []) {
+        const k = String(r.quote_key || "").trim().toLowerCase();
+        if (k) registered.add(k);
+      }
+    }
+
+    let completed_installation = 0;
+    let completed_not_registered = 0;
+    for (const key of scopedKeys) {
+      if (registered.has(key.toLowerCase())) completed_installation += 1;
+      else completed_not_registered += 1;
+    }
     const data = { completed_not_registered, completed_installation };
     OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
     return data;
@@ -804,9 +863,51 @@ const MIXED_PENDING_QUOTE_KEYS_TTL_MS = 60_000;
 let mixedPendingQuoteKeysCache = { at: 0, keys: null };
 let mixedPendingQuoteKeysInflight = null;
 
+function isMysqlCollationError(err) {
+  const code = String(err?.code || "");
+  const errno = Number(err?.errno || 0);
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    code === "ER_CANT_AGGREGATE_2COLLATIONS" ||
+    code === "ER_CANT_AGGREGATE_3COLLATIONS" ||
+    errno === 1267 ||
+    errno === 1271 ||
+    msg.includes("illegal mix of collations")
+  );
+}
+
+function mixedPendingQuoteKeysSql({ convert } = {}) {
+  const serialJoin = convert
+    ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
+    : "d.serial_no = sr.serial_number";
+  const quoteJoin = convert
+    ? sqlTrimUtf8EqColumns("no_p.quote_number", "d.quote_number")
+    : "no_p.quote_number = d.quote_number";
+  const quoteSelect = convert
+    ? `${sqlUtf8TrimExpr("no_p.quote_number")} AS quote_key`
+    : "TRIM(no_p.quote_number) AS quote_key";
+  return `SELECT DISTINCT ${quoteSelect}
+     FROM service_records sr
+     INNER JOIN dispatch d ON ${serialJoin}
+     INNER JOIN neworder no_p ON ${quoteJoin}
+     WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+       AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING'
+       AND COALESCE(no_p.installation_status, 0) = 1
+       AND (no_p.is_cancelled = 0 OR no_p.is_cancelled IS NULL)
+       AND (no_p.is_returned = 0 OR no_p.is_returned = 2 OR no_p.is_returned IS NULL)
+       AND no_p.delivered_on IS NOT NULL
+       AND no_p.delivered_on > '1970-01-01'
+     LIMIT 4000`;
+}
+
+async function queryMixedPendingQuoteKeys(conn, { convert } = {}) {
+  const [rows] = await conn.execute(mixedPendingQuoteKeysSql({ convert }));
+  return [...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean))];
+}
+
 /**
  * Delivered orders marked installed on neworder that still have a PENDING INSTALLATION SR.
- * Small set — used so 236029-style rows stay in pending without scanning every order.
+ * Native joins (~30ms) — TRIM(CONVERT) on dispatch/service_records was ~8s for the same 1 quote.
  */
 async function resolveInstallationPendingOnInstalledQuoteKeys(conn) {
   if (
@@ -818,26 +919,17 @@ async function resolveInstallationPendingOnInstalledQuoteKeys(conn) {
   if (mixedPendingQuoteKeysInflight) return mixedPendingQuoteKeysInflight;
 
   mixedPendingQuoteKeysInflight = (async () => {
-    const [rows] = await conn.execute(
-      `SELECT DISTINCT ${sqlUtf8TrimExpr("no_p.quote_number")} AS quote_key
-       FROM service_records sr
-       INNER JOIN dispatch d
-         ON ${sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")}
-       INNER JOIN neworder no_p
-         ON ${sqlTrimUtf8EqColumns("no_p.quote_number", "d.quote_number")}
-       WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
-         AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING'
-         AND COALESCE(no_p.installation_status, 0) = 1
-         AND (no_p.is_cancelled = 0 OR no_p.is_cancelled IS NULL)
-         AND (no_p.is_returned = 0 OR no_p.is_returned = 2 OR no_p.is_returned IS NULL)
-         AND no_p.delivered_on IS NOT NULL
-         AND TRIM(CAST(no_p.delivered_on AS CHAR)) NOT IN ('', '0000-00-00', '0000-00-00 00:00:00')
-         AND no_p.delivered_on > '1970-01-01'
-       LIMIT 4000`,
-    );
-    const keys = [
-      ...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean)),
-    ];
+    let keys;
+    try {
+      keys = await queryMixedPendingQuoteKeys(conn, { convert: false });
+    } catch (err) {
+      if (!isMysqlCollationError(err)) throw err;
+      console.warn(
+        "[sbi mixed pending] native join collation fallback:",
+        err?.message || err,
+      );
+      keys = await queryMixedPendingQuoteKeys(conn, { convert: true });
+    }
     mixedPendingQuoteKeysCache = { at: Date.now(), keys };
     return keys;
   })().finally(() => {
@@ -845,6 +937,165 @@ async function resolveInstallationPendingOnInstalledQuoteKeys(conn) {
   });
 
   return mixedPendingQuoteKeysInflight;
+}
+
+const QUOTE_SET_TTL_MS = 60_000;
+let tempDispatchQuoteKeysCache = { at: 0, keys: null };
+let tempDispatchQuoteKeysInflight = null;
+let quotationProductQuoteKeysCache = { at: 0, keys: null };
+let quotationProductQuoteKeysInflight = null;
+
+function quoteKeyList(rows) {
+  return [...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean))];
+}
+
+function appendQuoteKeysNotInSql(whereSql, whereParams, quoteKeys) {
+  if (!quoteKeys?.length) return { sql: whereSql, params: whereParams };
+  const placeholders = quoteKeys.map(() => "?").join(",");
+  return {
+    sql: `${whereSql} AND ${sqlUtf8TrimExpr("no.quote_number")} NOT IN (${placeholders})`,
+    params: [...whereParams, ...quoteKeys],
+  };
+}
+
+async function resolveTempDispatchQuoteKeys(conn) {
+  if (
+    tempDispatchQuoteKeysCache.keys &&
+    Date.now() - tempDispatchQuoteKeysCache.at < QUOTE_SET_TTL_MS
+  ) {
+    return tempDispatchQuoteKeysCache.keys;
+  }
+  if (tempDispatchQuoteKeysInflight) return tempDispatchQuoteKeysInflight;
+
+  tempDispatchQuoteKeysInflight = (async () => {
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT ${sqlUtf8TrimExpr("d.quote_number")} AS quote_key
+       FROM dispatch d
+       WHERE d.serial_no IS NOT NULL
+         AND ${sqlUtf8HasText("d.serial_no")}
+         AND ${sqlDispatchSerialIsTemp("d.serial_no")}`,
+    );
+    const keys = quoteKeyList(rows);
+    tempDispatchQuoteKeysCache = { at: Date.now(), keys };
+    return keys;
+  })().finally(() => {
+    tempDispatchQuoteKeysInflight = null;
+  });
+
+  return tempDispatchQuoteKeysInflight;
+}
+
+async function resolveQuotationProductQuoteKeys(conn) {
+  if (
+    quotationProductQuoteKeysCache.keys &&
+    Date.now() - quotationProductQuoteKeysCache.at < QUOTE_SET_TTL_MS
+  ) {
+    return quotationProductQuoteKeysCache.keys;
+  }
+  if (quotationProductQuoteKeysInflight) return quotationProductQuoteKeysInflight;
+
+  quotationProductQuoteKeysInflight = (async () => {
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT ${sqlUtf8TrimExpr("qi.quote_number")} AS quote_key
+       FROM quotation_items qi
+       INNER JOIN products_list pl
+         ON ${sqlTrimUtf8EqColumns("pl.item_code", "qi.item_code")}
+       WHERE qi.quote_number IS NOT NULL
+         AND ${sqlUtf8TrimExpr("qi.quote_number")} <> ''`,
+    );
+    const keys = quoteKeyList(rows);
+    quotationProductQuoteKeysCache = { at: Date.now(), keys };
+    return keys;
+  })().finally(() => {
+    quotationProductQuoteKeysInflight = null;
+  });
+
+  return quotationProductQuoteKeysInflight;
+}
+
+async function applyProductAndTempQuoteFilters(conn, sql, params) {
+  const productKeys = await resolveQuotationProductQuoteKeys(conn);
+  const withProducts = appendNeworderQuoteKeyInSql(sql, params, productKeys);
+  const tempKeys = await resolveTempDispatchQuoteKeys(conn);
+  const withTemp = appendQuoteKeysNotInSql(withProducts.sql, withProducts.params, tempKeys);
+  return { ...withTemp, productKeys, tempKeys };
+}
+
+const COMPLETED_QUOTE_KEYS_TTL_MS = 60_000;
+let completedQuoteKeysCache = { at: 0, keys: null };
+let completedQuoteKeysInflight = null;
+
+function completedSrQuoteKeysSql({ convert } = {}) {
+  const serialJoin = convert
+    ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
+    : "d.serial_no = sr.serial_number";
+  const quoteJoin = convert
+    ? sqlTrimUtf8EqColumns("no_c.quote_number", "d.quote_number")
+    : "no_c.quote_number = d.quote_number";
+  const quoteSelect = convert
+    ? `${sqlUtf8TrimExpr("no_c.quote_number")} AS quote_key`
+    : "TRIM(no_c.quote_number) AS quote_key";
+  return `SELECT DISTINCT ${quoteSelect}
+     FROM service_records sr
+     INNER JOIN dispatch d ON ${serialJoin}
+     INNER JOIN neworder no_c ON ${quoteJoin}
+     WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+       AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'
+       AND (no_c.is_cancelled = 0 OR no_c.is_cancelled IS NULL)
+       AND (no_c.is_returned = 0 OR no_c.is_returned = 2 OR no_c.is_returned IS NULL)
+     LIMIT 8000`;
+}
+
+/**
+ * Same set as NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL:
+ * order installation_status = 1 OR quote has a COMPLETED INSTALLATION SR.
+ * Native joins — TRIM(CONVERT) EXISTS on every neworder row never returned.
+ */
+async function resolveInstallationCompletedQuoteKeys(conn) {
+  if (
+    completedQuoteKeysCache.keys &&
+    Date.now() - completedQuoteKeysCache.at < COMPLETED_QUOTE_KEYS_TTL_MS
+  ) {
+    return completedQuoteKeysCache.keys;
+  }
+  if (completedQuoteKeysInflight) return completedQuoteKeysInflight;
+
+  completedQuoteKeysInflight = (async () => {
+    let srKeys;
+    try {
+      const [rows] = await conn.execute(completedSrQuoteKeysSql({ convert: false }));
+      srKeys = rows || [];
+    } catch (err) {
+      if (!isMysqlCollationError(err)) throw err;
+      console.warn("[sbi completed quotes] native join collation fallback:", err?.message || err);
+      const [rows] = await conn.execute(completedSrQuoteKeysSql({ convert: true }));
+      srKeys = rows || [];
+    }
+
+    const [flagRows] = await conn.execute(
+      `SELECT TRIM(quote_number) AS quote_key
+       FROM neworder
+       WHERE COALESCE(installation_status, 0) = 1
+         AND (is_cancelled = 0 OR is_cancelled IS NULL)
+         AND (is_returned = 0 OR is_returned = 2 OR is_returned IS NULL)
+         AND quote_number IS NOT NULL
+         AND TRIM(quote_number) <> ''`,
+    );
+
+    const keys = [
+      ...new Set(
+        [...srKeys, ...(flagRows || [])]
+          .map((r) => String(r.quote_key || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    completedQuoteKeysCache = { at: Date.now(), keys };
+    return keys;
+  })().finally(() => {
+    completedQuoteKeysInflight = null;
+  });
+
+  return completedQuoteKeysInflight;
 }
 
 /** Row count on view_service_reports when Status = PLANNED (INSTALLATION only). */
@@ -873,31 +1124,42 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
     noSql += ` AND ${sqlUtf8TrimExpr("no.quote_number")} IN (${quoteKeys.map(() => "?").join(",")})`;
     noParams.push(...quoteKeys);
   }
-  const itemJoin =
-    f.dispatchStatus === "not_completed"
-      ? ""
-      : sqlOpenInstallationItemTypeJoin(f.itemType);
-  const wr = sqlOpenInstallationWarrantyJoin(f.warrantyRegistration);
   const mergedNo = appendOpenInstallationNeworderExtraFilters(kpiFilters, noSql, noParams, {
-    skipItemType: Boolean(itemJoin),
-    skipWarrantyRegistration: openInstallationWarrantyFilterApplied(wr),
+    skipItemType: true,
+    skipWarrantyRegistration: true,
   });
 
-  const [[row]] = await conn.execute(
-    `SELECT COUNT(DISTINCT sr.service_id) AS cnt
-     FROM service_records sr
-     INNER JOIN dispatch d
-       ON ${sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")}
-     INNER JOIN neworder no
-       ON ${sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")}
-     ${itemJoin}
-     ${wr.joinSql}
-     WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
-       ${dateSql}
-       AND ${mergedNo.sql}${wr.extraWhere}`,
-    [...dateParams, ...mergedNo.params],
-  );
-  return Number(row?.cnt || 0);
+  const run = async (convert) => {
+    const serialJoin = convert
+      ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
+      : "d.serial_no = sr.serial_number";
+    const quoteJoin = convert
+      ? sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")
+      : "no.quote_number = d.quote_number";
+    const prodJoin = convert
+      ? `INNER JOIN products_list pl ON ${sqlTrimUtf8EqColumns("pl.item_code", "d.item_code")}`
+      : "INNER JOIN products_list pl ON pl.item_code = d.item_code";
+    const [[row]] = await conn.execute(
+      `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+       FROM service_records sr
+       INNER JOIN dispatch d ON ${serialJoin}
+       INNER JOIN neworder no ON ${quoteJoin}
+       ${prodJoin}
+       WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
+         ${dateSql}
+         AND ${mergedNo.sql}`,
+      [...dateParams, ...mergedNo.params],
+    );
+    return Number(row?.cnt || 0);
+  };
+
+  try {
+    return await run(false);
+  } catch (err) {
+    if (!isMysqlCollationError(err)) throw err;
+    console.warn("[sbi planned kpi] native join collation fallback:", err?.message || err);
+    return run(true);
+  }
 }
 
 async function resolveInstCompletedByQuoteKeys(conn, name) {
@@ -968,27 +1230,27 @@ async function resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters) {
   if (inflight) return inflight;
 
   const pending = (async () => {
-    const parsed = parseSbiFilters(kpiFilters);
-    const plan = openInstallationNeworderJoinPlan(parsed);
     const where = buildOpenInstallationNeworderWhereSql(
       { ...kpiFilters, openInstallationBucket: "" },
       {
         overdueDelayedOnly: false,
-        skipItemType: plan.skipItemType,
-        skipDispatchStatus: plan.skipDispatchStatus,
-        skipWarrantyRegistration: plan.skipWarrantyRegistration,
+        skipItemType: true,
+        skipDispatchStatus: true,
+        skipWarrantyRegistration: true,
       },
     );
-    where.sql += ` AND ${NO_OVERDUE_DELAYED_INSTALLATION_SQL}`;
-    if (plan.extraWhere) where.sql += plan.extraWhere;
+    where.sql += `
+      AND COALESCE(no.installation_status, 0) = 0
+      AND no.delivery_date IS NOT NULL
+      AND no.delivery_date < DATE_SUB(CURDATE(), INTERVAL ${OVERDUE_DELAYED_INSTALLATION_DAYS} DAY)`;
+    const scoped = await applyProductAndTempQuoteFilters(conn, where.sql, where.params);
 
     const [rows] = await conn.execute(
       `SELECT no.quote_number, no.delivered_on, no.delivery_date, no.contact, no.email
        FROM neworder no
-       ${plan.joinSql}
-       ${where.sql}
+       ${scoped.sql}
        LIMIT ${OVERDUE_DELAYED_QUOTE_SCAN_LIMIT}`,
-      where.params,
+      scoped.params,
     );
 
     const kept = await filterOrdersWithoutPostDeliveryFollowup(conn, rows || []);
@@ -1033,24 +1295,34 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
     const quoteKeys = await resolveInstallationPlannedQuoteKeys(conn, filters);
     return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
   }
+  if (parsed.openInstallationBucket === "completed") {
+    let quoteKeys = await resolveInstallationCompletedQuoteKeys(conn);
+    const productKeys = new Set(
+      (await resolveQuotationProductQuoteKeys(conn)).map((k) => k.toLowerCase()),
+    );
+    quoteKeys = quoteKeys.filter((k) => productKeys.has(k.toLowerCase()));
+    return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
+  }
+  if (parsed.openInstallationBucket === "delivery_pending") {
+    const scoped = await applyProductAndTempQuoteFilters(conn, base.sql, base.params);
+    return { sql: scoped.sql, params: scoped.params, quoteKeys: scoped.productKeys };
+  }
   if (parsed.openInstallationBucket === "delivered_pending") {
     const mixedKeys = await resolveInstallationPendingOnInstalledQuoteKeys(conn);
+    let sql = base.sql;
+    let params = [...base.params];
     if (mixedKeys.length) {
       const placeholders = mixedKeys.map(() => "?").join(",");
-      return {
-        sql: `${base.sql} AND (
+      sql = `${sql} AND (
           COALESCE(no.installation_status, 0) = 0
           OR no.quote_number IN (${placeholders})
-        )`,
-        params: [...base.params, ...mixedKeys],
-        quoteKeys: mixedKeys,
-      };
+        )`;
+      params.push(...mixedKeys);
+    } else {
+      sql = `${sql} AND COALESCE(no.installation_status, 0) = 0`;
     }
-    return {
-      sql: `${base.sql} AND COALESCE(no.installation_status, 0) = 0`,
-      params: base.params,
-      quoteKeys: mixedKeys,
-    };
+    const scoped = await applyProductAndTempQuoteFilters(conn, sql, params);
+    return { sql: scoped.sql, params: scoped.params, quoteKeys: mixedKeys };
   }
   if (overdueDelayedOnly || parsed.openInstallationBucket === "overdue_delayed") {
     const quoteKeys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters);
@@ -1124,13 +1396,17 @@ function buildOpenInstallationNeworderWhereSql(
   const bucketWhere =
     bucket === "completed" ||
     bucket === "installation_planned" ||
-    bucket === "delivered_pending"
+    bucket === "delivered_pending" ||
+    bucket === "delivery_pending"
       ? ""
       : buildNeworderOpenInstallationBucketWhereSql(bucket);
   if (bucketWhere) {
     sql += ` ${bucketWhere}`;
   } else if (bucket === "delivered_pending") {
-    sql += ` AND ${DELIVERED_ON_SQL} AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
+    sql += ` AND ${DELIVERED_ON_SQL}`;
+  } else if (bucket === "delivery_pending") {
+    sql += ` AND COALESCE(no.delivery_status, 0) = 0
+      AND COALESCE(no.dispatch_status, 0) IN (1, 2)`;
   } else if (bucket === "overdue_delayed") {
     // Quote keys from no-follow-up resolver (see buildOpenInstallationNeworderWhereWithQuotePrefilters).
   } else if (bucket === "completed" || bucket === "installation_planned") {

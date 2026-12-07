@@ -3178,7 +3178,10 @@ function SbiRecordsTableScroll({ syncKey = "", className = "", children }) {
     const sw = Math.max(table?.scrollWidth || 0, main.scrollWidth, 0);
     const cw = main.clientWidth;
     if (spacer && sw > 0) spacer.style.width = `${sw}px`;
-    setShowTopBar(sw > cw + 2);
+    setShowTopBar((prev) => {
+      if (prev) return sw > cw;
+      return sw > cw + 24;
+    });
   }, []);
 
   useLayoutEffect(() => {
@@ -3668,13 +3671,12 @@ export default function ServiceBeforeInstallationDetailClient({
       if (n > 0) listTotalRef.current = n;
       setPagination((prev) => {
         const nextTotal = n > 0 ? n : prev.total || 0;
-        return {
-          total: nextTotal,
-          hasMore:
-            nextTotal > 0
-              ? page * pageSize + (rowsLen || pageSize) < nextTotal
-              : prev.hasMore,
-        };
+        const nextHasMore =
+          nextTotal > 0
+            ? page * pageSize + (rowsLen || pageSize) < nextTotal
+            : prev.hasMore;
+        if (prev.total === nextTotal && prev.hasMore === nextHasMore) return prev;
+        return { total: nextTotal, hasMore: nextHasMore };
       });
       setCountLoading(false);
     },
@@ -3686,6 +3688,7 @@ export default function ServiceBeforeInstallationDetailClient({
     const n = Number(total);
     if (!Number.isFinite(n)) return;
     setOpenInstallationBreakdown((prev) => {
+      if (prev[field] === n) return prev;
       const next = { ...prev, [field]: n };
       openInstallationBreakdownRef.current = next;
       return next;
@@ -3824,10 +3827,8 @@ export default function ServiceBeforeInstallationDetailClient({
           return next;
         });
       } finally {
-        if (!signal?.aborted) {
-          setNotRegisteredKpiLoading(false);
-          setCompletedKpiLoading(false);
-        }
+        setNotRegisteredKpiLoading(false);
+        setCompletedKpiLoading(false);
       }
     },
     [segment, appliedFilters, patchBreakdownField, applyListTotal],
@@ -3891,7 +3892,15 @@ export default function ServiceBeforeInstallationDetailClient({
   const fetchOpenInstallationKpis = useCallback(async () => {
     if (segment !== "open-installation") return;
     const filterKey = openInstallationKpiFilterKey;
-    if (kpiFetchedKeyRef.current === filterKey) return;
+    if (kpiFetchedKeyRef.current === filterKey) {
+      if (
+        openInstallationBreakdownRef.current.completed_installation == null ||
+        openInstallationBreakdownRef.current.completed_not_registered == null
+      ) {
+        void fetchCompletedRegistrationKpiCounts(kpiFetchAbortRef.current?.signal);
+      }
+      return;
+    }
 
     const requestId = (kpiRequestIdRef.current += 1);
     kpiFetchAbortRef.current?.abort();
@@ -3904,6 +3913,8 @@ export default function ServiceBeforeInstallationDetailClient({
     setDeliveryPendingKpiLoading(true);
     setPlannedKpiLoading(true);
     setFeedbackCollectedKpiLoading(true);
+    setCompletedKpiLoading(true);
+    setNotRegisteredKpiLoading(true);
 
     const { openInstallationBucket: _b, ...kpiFilters } = appliedFilters;
     const params = { ...kpiFilters, openInstallationBucket: "" };
@@ -3913,7 +3924,7 @@ export default function ServiceBeforeInstallationDetailClient({
         const res = await axios.get("/api/service-before-installation/open-installation/kpi", {
           params,
           signal,
-          timeout: 10_000,
+          timeout: 12_000,
         });
         if (requestId !== kpiRequestIdRef.current) return;
         if (res.data?.success && res.data.openInstallationBreakdown) {
@@ -3926,6 +3937,14 @@ export default function ServiceBeforeInstallationDetailClient({
               delivery_pending_after_dispatch: b.delivery_pending_after_dispatch,
               total: b.total ?? prev.total,
             };
+            if (
+              prev.delivered_installation_pending === next.delivered_installation_pending &&
+              prev.overdue_delayed_installation === next.overdue_delayed_installation &&
+              prev.delivery_pending_after_dispatch === next.delivery_pending_after_dispatch &&
+              prev.total === next.total
+            ) {
+              return prev;
+            }
             openInstallationBreakdownRef.current = next;
             return next;
           });
@@ -3943,18 +3962,21 @@ export default function ServiceBeforeInstallationDetailClient({
       }
     })();
 
-    void fetchOpenInstallationKpiCard({
-      bucket: "planned",
-      field: "installation_planned",
-      setLoading: setPlannedKpiLoading,
-      signal,
-      requestId,
-    });
-    void fetchFeedbackCollectedKpiCount(signal);
     window.setTimeout(() => {
       if (signal.aborted || requestId !== kpiRequestIdRef.current) return;
-      void fetchCompletedRegistrationKpiCounts(signal);
-    }, 400);
+      void fetchOpenInstallationKpiCard({
+        bucket: "planned",
+        field: "installation_planned",
+        setLoading: setPlannedKpiLoading,
+        signal,
+        requestId,
+      });
+    }, 150);
+    void fetchCompletedRegistrationKpiCounts(signal);
+    window.setTimeout(() => {
+      if (signal.aborted || requestId !== kpiRequestIdRef.current) return;
+      void fetchFeedbackCollectedKpiCount(signal);
+    }, 250);
   }, [
     segment,
     openInstallationKpiFilterKey,
