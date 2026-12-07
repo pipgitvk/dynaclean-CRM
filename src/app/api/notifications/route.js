@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { getSessionPayload } from "@/lib/auth";
 import NotificationService, { ensureTableOnce } from "@/lib/services/NotificationService";
 import { resolveGemCrmEmployeeId } from "@/lib/gemCrmAuth";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
-// Startup block — एक बार चलता है, हर request पर नहीं
+// Startup block — once per server process, not during `next build`
 let cronStarted = false;
-if (!cronStarted) {
+if (!cronStarted && shouldScheduleAppCrons()) {
   cronStarted = true;
-  // Notification table एक बार बनाएं — table पहले से है तो no-op होगा
   ensureTableOnce();
   import("@/lib/cron/recurringTaskCron").then((mod) => {
     mod.startRecurringTaskCron();

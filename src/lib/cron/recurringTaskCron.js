@@ -1,11 +1,13 @@
 import cron from "node-cron";
 import { getDbConnection } from "@/lib/db";
 import RecurrenceService from "@/lib/services/RecurrenceService";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
 const GLOBAL_KEY = "__recurringTaskCronStarted__";
 const GLOBAL_CRON_JOB_KEY = "__recurringTaskCronJob__";
 
 export async function startRecurringTaskCron() {
+  if (!shouldScheduleAppCrons()) return;
   if (global[GLOBAL_KEY]) {
     console.log("ℹ️ Recurring task cron job already started, skipping...");
     return;

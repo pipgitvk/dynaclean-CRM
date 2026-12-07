@@ -1,10 +1,12 @@
 import cron from "node-cron";
 import { applyAutomaticCheckouts } from "@/lib/attendanceAutoCheckout";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
 const GLOBAL_KEY = "__attendanceAutoCheckoutCronStarted__";
 const GLOBAL_CRON_JOB_KEY = "__attendanceAutoCheckoutCronJob__";
 
 export async function startAttendanceAutoCheckoutCron() {
+  if (!shouldScheduleAppCrons()) return;
   if (global[GLOBAL_KEY]) {
     return;
   }

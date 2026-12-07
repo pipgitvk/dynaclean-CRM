@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { getDbConnection } from "@/lib/db";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 import {
   currentMonthMachineAttendanceRangeIst,
   getLastMachineAttendanceSync,
@@ -76,6 +77,7 @@ async function maybeRunCatchUpSync() {
 }
 
 export async function startMachineAttendanceSyncCron() {
+  if (!shouldScheduleAppCrons()) return;
   if (global[GLOBAL_CRON_JOB_KEY]) {
     try {
       global[GLOBAL_CRON_JOB_KEY].stop();

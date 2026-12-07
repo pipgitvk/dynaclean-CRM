@@ -93,10 +93,10 @@ import {
   allocateNextTaskRowIds,
 } from "@/lib/allocateTaskIds";
 import { resolveGemCrmEmployeeId } from "@/lib/gemCrmAuth";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
-// Import and start the recurring task cron job
 let cronStarted = false;
-if (!cronStarted) {
+if (!cronStarted && shouldScheduleAppCrons()) {
   cronStarted = true;
   import("@/lib/cron/recurringTaskCron").then((mod) => {
     mod.startRecurringTaskCron();

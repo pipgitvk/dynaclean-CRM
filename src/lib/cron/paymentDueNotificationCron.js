@@ -5,6 +5,7 @@ import timezone from "dayjs/plugin/timezone";
 import { getDbConnection, withPool } from "@/lib/db";
 import NotificationService from "@/lib/services/NotificationService";
 import { PAYMENT_PENDING_ORDER_SQL_WHERE } from "@/lib/paymentPendingFilters";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -13,6 +14,7 @@ const GLOBAL_KEY = "__paymentDueNotificationCronStarted__";
 const GLOBAL_CRON_JOB_KEY = "__paymentDueNotificationCronJob__";
 
 export async function startPaymentDueNotificationCron() {
+  if (!shouldScheduleAppCrons()) return;
   if (global[GLOBAL_KEY]) {
     console.log("ℹ️ Payment due notification cron job already started, skipping...");
     return;

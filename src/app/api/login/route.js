@@ -12,12 +12,13 @@ import { THIRD_PARTY_ENGINEER_ROLE } from "@/lib/thirdPartyEngineerPortalSession
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret";
 
+/** emplist PK is client_index (no `id` column); rep_list PK is empId (no `id`). */
 const EMPLIST_LOGIN_COLUMNS = `
-  id, client_index, empId, username, email, password, userRole, role,
+  client_index, empId, username, email, password, userRole,
   login_time_restriction_enabled, ip_restriction_enabled, allowed_ips
 `;
 const REPLIST_LOGIN_COLUMNS = `
-  id, empId, username, email, password, userRole, role,
+  empId, username, email, password, userRole,
   login_time_restriction_enabled, ip_restriction_enabled, allowed_ips
 `;
 
@@ -193,7 +194,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "User not found" }, { status: 401 });
     }
 
-    const userRole = user.userRole || user.role || "UNKNOWN";
+    const userRole = user.userRole || "UNKNOWN";
     const isSuperAdmin =
       String(userRole).trim().toUpperCase() === "SUPERADMIN" ||
       trimmedUser.toLowerCase() === "admin";
@@ -254,7 +255,7 @@ export async function POST(request) {
 
     const token = jwt.sign(
       {
-        id: user.id || user.client_index || user.empId,
+        id: user.client_index ?? user.empId,
         username: user.username,
         role: userRole,
       },

@@ -12,11 +12,12 @@ import {
   repListInfoForEmpCode,
 } from "@/lib/attendanceMachineMerge";
 import { resolveMachineDailyCheckInOut } from "@/lib/machinePunchDailyInOut";
+import { shouldScheduleAppCrons } from "@/lib/cron/appCronRuntime";
 
 export const dynamic = "force-dynamic";
 
 let machineAttendanceCronStarted = false;
-if (!machineAttendanceCronStarted) {
+if (!machineAttendanceCronStarted && shouldScheduleAppCrons()) {
   machineAttendanceCronStarted = true;
   import("@/lib/cron/machineAttendanceSyncCron").then((mod) => {
     mod.startMachineAttendanceSyncCron();

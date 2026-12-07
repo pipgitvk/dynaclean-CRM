@@ -34,6 +34,9 @@ function minutesToCron(minutes) {
  * @param {number} interval - Interval in minutes (default: 1)
  */
 async function startMetaLeadCron(interval = 1) {
+  const { shouldScheduleAppCrons } = await import('./appCronRuntime.js');
+  if (!shouldScheduleAppCrons()) return;
+
   if (cronJob) {
     console.log('⚠️ Meta lead cron job is already running');
     return;

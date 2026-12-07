@@ -75,16 +75,7 @@ if (!globalThis.__dbConnRejectionMute__) {
   });
 }
 
-/** Start background crons once per Node process (not on every layout HMR reload). */
-if (!globalThis.__appCronsScheduled__) {
-  globalThis.__appCronsScheduled__ = true;
-  void import("./lib/cron/recurringTaskCron.js").then((mod) => {
-    mod.startRecurringTaskCron();
-  });
-  void import("./lib/cron/attendanceAutoCheckoutCron.js").then((mod) => {
-    mod.startAttendanceAutoCheckoutCron();
-  });
-  void import("./lib/cron/machineAttendanceSyncCron.js").then((mod) => {
-    mod.startMachineAttendanceSyncCron();
-  });
-}
+/** Start background crons once per Node server process — never during `next build`. */
+void import("./lib/cron/appCronRuntime.js").then((mod) => {
+  mod.scheduleInstrumentationCronsOnce();
+});

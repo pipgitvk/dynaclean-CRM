@@ -5,9 +5,9 @@
  */
 
 import { startMetaLeadCron } from './cron/metaLeadCron';
+import { shouldScheduleAppCrons } from './cron/appCronRuntime';
 
-// Only start cron on server side, not in browser
-if (typeof window === 'undefined') {
+if (typeof window === 'undefined' && shouldScheduleAppCrons()) {
   try {
     console.log('🚀 Initializing Meta Lead Cron Service (MySQL)...');
     startMetaLeadCron();
