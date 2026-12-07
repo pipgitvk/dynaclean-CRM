@@ -255,7 +255,23 @@ export default function ServiceBeforeInstallationKpiCard({
     card.id === "open-installation-overdue-delayed" ||
     card.id === "due-warranty-expiry";
   const isHub = variant === "hub";
+  const isOpenInstallationCompact =
+    variant === "compact" && card.id.startsWith("open-installation-");
   const hubLinkCard = Boolean(isHub && card.hubLinkCard);
+  const openInstallationTint = {
+    "open-installation-delivery-pending": "from-white via-white to-blue-100/90",
+    "open-installation-delivered-pending": "from-white via-white to-amber-100/90",
+    "open-installation-planned": "from-white via-white to-violet-100/90",
+    "open-installation-completed": "from-white via-white to-emerald-100/90",
+    "open-installation-feedback-collected": "from-white via-white to-rose-100/90",
+  }[card.id];
+  const openInstallationAccent = {
+    "open-installation-delivery-pending": "border-t-blue-500",
+    "open-installation-delivered-pending": "border-t-amber-500",
+    "open-installation-planned": "border-t-violet-600",
+    "open-installation-completed": "border-t-emerald-500",
+    "open-installation-feedback-collected": "border-t-rose-500",
+  }[card.id];
 
   const compactHover =
     onClick || card.href
@@ -263,7 +279,9 @@ export default function ServiceBeforeInstallationKpiCard({
       : "";
   const shell = isHub
     ? `min-h-[12.5rem] border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${card.surface}`
-    : `min-h-[9.25rem] border shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.75rem] ${card.surface}${compactHover}`;
+    : `min-h-[9.25rem] border shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.25rem] ${card.surface}${compactHover} ${
+        isOpenInstallationCompact ? `border-t-[3px] ${openInstallationAccent}` : ""
+      }`;
 
   const activeRing =
     card.id === "registered-installation-pending" ||
@@ -288,6 +306,12 @@ export default function ServiceBeforeInstallationKpiCard({
 
   const inner = (
     <>
+      {isOpenInstallationCompact ? (
+        <div
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${openInstallationTint}`}
+          aria-hidden
+        />
+      ) : null}
       <div className={`absolute rounded-full blur-3xl ${card.glow} ${isHub ? "-left-10 -top-10 h-28 w-28" : "-left-8 -top-8 h-24 w-24 blur-2xl"}`} aria-hidden />
       {isHub ? (
         <div

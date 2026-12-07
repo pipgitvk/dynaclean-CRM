@@ -7,6 +7,7 @@ import axios from "axios";
 import { Toaster } from "react-hot-toast";
 import {
   AlertTriangle,
+  BarChart3,
   Building2,
   CalendarClock,
   CalendarDays,
@@ -19,6 +20,7 @@ import {
   FileText,
   Loader2,
   MapPin,
+  MessageCircle,
   Package,
   Phone,
   Plus,
@@ -518,7 +520,11 @@ function registeredDateDisplay(row) {
   return formatCrmDateOnly(String(raw).slice(0, 10)) || formatDate(raw);
 }
 
-function RegistrationDateByCell({ row, requireWarrantyRegistered = false }) {
+function RegistrationDateByCell({
+  row,
+  requireWarrantyRegistered = false,
+  screenshotStyle = false,
+}) {
   if (requireWarrantyRegistered && Number(row.warranty_registered) !== 1) {
     return <span className="text-slate-400">—</span>;
   }
@@ -526,6 +532,14 @@ function RegistrationDateByCell({ row, requireWarrantyRegistered = false }) {
   const by = registeredByLabel(row);
   if ((!date || date === "—") && !by) {
     return <span className="text-slate-400">—</span>;
+  }
+  if (screenshotStyle) {
+    return (
+      <div className="space-y-0.5 text-[10px] leading-snug text-slate-800">
+        {date && date !== "—" ? <div>{date}</div> : null}
+        {by ? <div>{by}</div> : null}
+      </div>
+    );
   }
   return (
     <div className="min-w-[8rem] space-y-1">
@@ -732,9 +746,17 @@ function assignedByEngineerExport(row) {
     .join(" · ");
 }
 
-function OpenInstallationAssignedByEngineerCell({ row }) {
+function OpenInstallationAssignedByEngineerCell({ row, screenshotStyle = false }) {
   const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openInstallationCompletedByEngineer(row);
+  if (screenshotStyle) {
+    return (
+      <div className="min-w-[8rem] space-y-0.5 leading-snug text-slate-800">
+        <div>Assigned {assignedBy || "—"}</div>
+        <div>Completed {completedBy || "—"}</div>
+      </div>
+    );
+  }
   if (!assignedBy && !completedBy) {
     return <span className="text-slate-400">—</span>;
   }
@@ -968,15 +990,16 @@ function exportRowsCsv(rows, segment) {
     ],
     "open-installation": [
       "Dispatch Date",
-      "Inv | Ord | Quote | service_id | S/N",
-      "Company / State · Delivery",
-      "Contact Person · Contact No",
-      "Sales Person",
-      "Assigned By / Completed by",
+      "Order Details",
+      "Company / Contact",
+      "Delivery Address",
       "Model",
-      "Order / Delivery",
-      "Regst. / Registration",
-      "Status / Installed",
+      "State",
+      "Delivery Status",
+      "Registration Details",
+      "Installation Status",
+      "Status",
+      "Last Follow-up",
       "Action",
     ],
     "overdue-delayed-installation": [
@@ -1040,6 +1063,46 @@ function exportRowsCsv(rows, segment) {
         engineerAssignedByLabel(row),
         formatAssignedEngineer(row.assigned_to),
         formatDate(row.planned_date || row.complaint_date),
+      ];
+    }
+    if (segment === "open-installation") {
+      return [
+        formatUpcomingInstallationYmd(row.dispatch_date),
+        [
+          row.invoice_number,
+          row.order_id,
+          row.quote_number,
+          row.service_id,
+          row.serial_number,
+        ]
+          .filter(Boolean)
+          .join(" / "),
+        [
+          row.company_name,
+          openInstallationContactExport(row),
+          salesPersonLabel(row) ? `Sales: ${salesPersonLabel(row)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        row.delivery_address,
+        openInstallationModelExport(row),
+        row.state,
+        orderDeliveryExport(row),
+        registrationExport(row),
+        [
+          assignedByEngineerExport(row),
+          openInstallationServiceStatusExport(row),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        serviceRecordStatusDisplayLabel(row.status) || row.status,
+        [
+          formatFollowedAtDisplay(row.last_followup_at),
+          String(row.last_followup_notes || "").trim(),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        "",
       ];
     }
     if (segment === "open-installation" || segment === "overdue-delayed-installation") {
@@ -1161,15 +1224,40 @@ function exportRowsCsv(rows, segment) {
 
 function DetailSegmentHeader({ meta, segment, trailing = null }) {
   const Icon = SEGMENT_ICONS[segment] || Package;
+  const isOpenInstallation = segment === "open-installation";
   return (
-    <header className="mb-5 flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white px-4 py-5 shadow-[0_4px_20px_-10px_rgba(15,23,42,0.1)] sm:flex-row sm:items-stretch sm:gap-5 sm:px-6 sm:py-6">
+    <header
+      className={`mb-5 flex flex-col gap-4 rounded-2xl px-4 py-5 shadow-[0_4px_20px_-10px_rgba(15,23,42,0.1)] sm:flex-row sm:items-stretch sm:gap-5 sm:px-6 sm:py-6 ${
+        isOpenInstallation
+          ? "min-h-[9.4rem] border border-emerald-600/20 bg-gradient-to-r from-[#347754] via-[#63b98d] to-[#a5e276] text-white shadow-[0_12px_28px_-16px_rgba(31,105,69,0.6)]"
+          : "border border-slate-200/80 bg-white"
+      }`}
+    >
       <div className="flex min-w-0 flex-1 items-center gap-4">
-        <div className="shrink-0 rounded-xl bg-gradient-to-br from-violet-600 to-purple-600 p-3 text-white shadow-md shadow-violet-500/20">
+        <div
+          className={`shrink-0 rounded-xl p-3 text-white ${
+            isOpenInstallation
+              ? "border border-white/40 bg-white/15 shadow-md shadow-emerald-950/10"
+              : "bg-gradient-to-br from-violet-600 to-purple-600 shadow-md shadow-violet-500/20"
+          }`}
+        >
           <Icon className="h-6 w-6" strokeWidth={2.1} aria-hidden />
         </div>
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{meta.title}</h1>
-          <p className="mt-0.5 text-sm text-slate-500 sm:text-base">{meta.subtitle}</p>
+          <h1
+            className={`text-xl font-bold tracking-tight sm:text-2xl ${
+              isOpenInstallation ? "text-white" : "text-slate-900"
+            }`}
+          >
+            {meta.title}
+          </h1>
+          <p
+            className={`mt-0.5 text-sm sm:text-base ${
+              isOpenInstallation ? "text-white/90" : "text-slate-500"
+            }`}
+          >
+            {meta.subtitle}
+          </p>
         </div>
       </div>
       {trailing ? (
@@ -1778,6 +1866,70 @@ function OpenInstallationCompanyStateDeliveryCell({ row }) {
   );
 }
 
+function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
+  const company = String(row.company_name || "").trim();
+  const person = openInstallationContactPersonLabel(row);
+  const phone = String(row.contact || "").trim();
+  const salesPerson = salesPersonLabel(row);
+
+  if (!company && !person && !phone && (!salesPerson || screenshotStyle)) {
+    return <span className="text-slate-400">—</span>;
+  }
+
+  return (
+    <div
+      className={`space-y-0.5 leading-snug ${
+        screenshotStyle
+          ? "min-w-[10rem] max-w-[13rem]"
+          : "min-w-[11rem] max-w-[17rem] space-y-1"
+      }`}
+    >
+      {company ? <div className="font-semibold text-slate-900">{company}</div> : null}
+      {person ? (
+        <div className="text-slate-700">
+          <span className="text-slate-500">
+            {screenshotStyle ? "Contact person name: " : "Contact: "}
+          </span>
+          {person}
+        </div>
+      ) : null}
+      {phone ? (
+        <div className="font-bold tabular-nums text-slate-800">
+          <span className="font-medium text-slate-500">
+            {screenshotStyle ? "Contact no: " : "Phone: "}
+          </span>
+          {phone}
+        </div>
+      ) : null}
+      {!screenshotStyle && salesPerson ? (
+        <div className="text-[10px] text-slate-500">Sales: {salesPerson}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function OpenInstallationDeliveryAddressCell({ row }) {
+  const address = String(row.delivery_address || "").trim();
+  return address ? (
+    <div className="min-w-[10rem] max-w-[18rem] whitespace-pre-wrap leading-snug text-slate-700">
+      {address}
+    </div>
+  ) : (
+    <span className="text-slate-400">—</span>
+  );
+}
+
+function OpenInstallationStateCell({ row }) {
+  const state = String(row.state || "").trim();
+  return state ? (
+    <span className="inline-flex rounded-lg bg-violet-100 px-2 py-1 font-semibold text-violet-800">
+      {state}
+    </span>
+  ) : (
+    <span className="text-slate-400">—</span>
+  );
+}
+
 function openInstallationContactExport(row) {
   const person = openInstallationContactPersonLabel(row);
   const phone = String(row.contact || "").trim();
@@ -1942,13 +2094,17 @@ function openInstallationShowReportsPopupIcon(row, bucket) {
   return buildOpenInstallationServiceLineItems(row).length > 0;
 }
 
-function OpenInstallationReportButtons({ row, dashboardBase }) {
+function OpenInstallationReportButtons({ row, dashboardBase, iconOnly = false }) {
   const [allOpen, setAllOpen] = useState(false);
   const serviceIds = listUpcomingInstallationServiceIds(row);
   if (!serviceIds.length) return null;
   if (serviceIds.length === 1) {
     return (
-      <OpenInstallationServiceReportButtons row={row} dashboardBase={dashboardBase} />
+      <OpenInstallationServiceReportButtons
+        row={row}
+        dashboardBase={dashboardBase}
+        iconOnly={iconOnly}
+      />
     );
   }
 
@@ -1966,6 +2122,7 @@ function OpenInstallationReportButtons({ row, dashboardBase }) {
         dashboardBase={dashboardBase}
         serviceId={id}
         compactLabel
+        iconOnly={iconOnly}
       />
     ));
 
@@ -2093,6 +2250,7 @@ function OpenInstallationActionCell({
   row,
   dashboardBase,
   ProductFollowupIcons,
+  screenshotStyle = false,
   hideReportButtons = false,
   openInstallationBucket = "",
   onAssignEngineer,
@@ -2106,14 +2264,134 @@ function OpenInstallationActionCell({
   const assignServiceId = openInstallationPendingServiceId(row);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
+  const [googleFeedbackOpen, setGoogleFeedbackOpen] = useState(false);
   const hasMultiplePending = pendingServiceIds.length > 1;
   const showReportsPopup = openInstallationShowReportsPopupIcon(
     row,
     openInstallationBucket,
   );
+  const hasReportServices =
+    buildOpenInstallationServiceLineItems(row).length > 0 ||
+    listUpcomingInstallationServiceIds(row).length > 0;
 
   return (
-    <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
+    <>
+      {screenshotStyle ? (
+        <div className="grid min-w-[4.5rem] grid-cols-2 items-center gap-1.5">
+          <button
+            type="button"
+            title={hasReportServices ? "View installation reports" : "No installation reports available"}
+            aria-label="View installation reports"
+            disabled={!hasReportServices}
+            onClick={() => setReportsModalOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition enabled:hover:bg-emerald-200 disabled:cursor-not-allowed"
+          >
+            <FileText className="h-4 w-4" aria-hidden />
+          </button>
+
+          {reportHref ? (
+            hasMultiplePending ? (
+              <button
+                type="button"
+                title="Make report"
+                aria-label="Choose service to make report"
+                onClick={() => setPickerOpen(true)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm transition hover:bg-rose-200"
+              >
+                <FilePlus className="h-4 w-4" aria-hidden />
+              </button>
+            ) : (
+              <Link
+                href={reportHref}
+                title="Make report"
+                aria-label="Make report"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm transition hover:bg-rose-200"
+              >
+                <FilePlus className="h-4 w-4" aria-hidden />
+              </Link>
+            )
+          ) : (
+            <button
+              type="button"
+              title="Make report unavailable"
+              aria-label="Make report unavailable"
+              disabled
+              className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm"
+            >
+              <FilePlus className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+
+          {assignServiceId && onAssignEngineer ? (
+            <button
+              type="button"
+              title="Assign engineer"
+              aria-label={`Assign engineer for service ${assignServiceId}`}
+              onClick={() => onAssignEngineer({ ...row, service_id: assignServiceId })}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-800 shadow-sm transition hover:bg-indigo-200"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              title="Assign engineer unavailable"
+              aria-label="Assign engineer unavailable"
+              disabled
+              className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg bg-indigo-100 text-indigo-800 shadow-sm"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+
+          {followupProduct && ProductFollowupIcons ? (
+            <ProductFollowupIcons
+              product={followupProduct}
+              variant="single-icon"
+              action="followup"
+            />
+          ) : (
+            <button
+              type="button"
+              title="Do follow-up unavailable"
+              aria-label="Do follow-up unavailable"
+              disabled
+              className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg bg-sky-100 text-sky-800 shadow-sm"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+
+          {followupProduct && ProductFollowupIcons ? (
+            <ProductFollowupIcons
+              product={followupProduct}
+              variant="single-icon"
+              action="history"
+            />
+          ) : (
+            <button
+              type="button"
+              title="Follow-up history unavailable"
+              aria-label="Follow-up history unavailable"
+              disabled
+              className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg bg-violet-100 text-violet-800 shadow-sm"
+            >
+              <History className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+
+          <button
+            type="button"
+            title="Google feedback"
+            aria-label="View Google feedback"
+            onClick={() => setGoogleFeedbackOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
+          >
+            <BarChart3 className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
       <div className="flex flex-row flex-wrap items-center gap-2">
         {showReportsPopup ? (
           <button
@@ -2169,7 +2447,7 @@ function OpenInstallationActionCell({
       {hideReportButtons || showReportsPopup ? null : (
         <OpenInstallationReportButtons row={row} dashboardBase={dashboardBase} />
       )}
-      {row.order_id ? (
+      {!screenshotStyle && row.order_id ? (
         <Link
           href={`/${dashboardBase}/order/${encodeURIComponent(row.order_id)}`}
           className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:underline"
@@ -2177,10 +2455,11 @@ function OpenInstallationActionCell({
           <Eye className="h-3.5 w-3.5" aria-hidden />
           View order
         </Link>
-      ) : (
+      ) : !screenshotStyle ? (
         <span className="text-xs text-slate-400">—</span>
+      ) : null}
+        </div>
       )}
-
       <MakeReportServicePickerModal
         open={pickerOpen}
         serviceIds={pendingServiceIds}
@@ -2196,7 +2475,41 @@ function OpenInstallationActionCell({
         dashboardBase={dashboardBase}
         showStatusEditor={false}
       />
-    </div>
+      {googleFeedbackOpen ? (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onClick={() => setGoogleFeedbackOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-white p-4 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="open-installation-google-feedback-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3
+                id="open-installation-google-feedback-title"
+                className="font-semibold text-slate-900"
+              >
+                Google feedback
+              </h3>
+              <button
+                type="button"
+                title="Close Google feedback"
+                aria-label="Close Google feedback"
+                onClick={() => setGoogleFeedbackOpen(false)}
+                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <GoogleFeedbackProofCell record={row} showNullState />
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -2251,7 +2564,7 @@ function openInstallationRegisterHref(dashboardBase, row) {
   return `/${dashboardBase}/warranty?order_id=${encodeURIComponent(orderId)}&mode=order`;
 }
 
-function OpenInstallationRegistrationCell({ row, dashboardBase }) {
+function OpenInstallationRegistrationCell({ row, dashboardBase, screenshotStyle = false }) {
   const registered = Number(row.warranty_registered) === 1;
   const orderId = String(row.order_id || "").trim();
   const productsHref =
@@ -2260,7 +2573,7 @@ function OpenInstallationRegistrationCell({ row, dashboardBase }) {
   const registerHref = openInstallationRegisterHref(dashboardBase, row);
   return (
     <div className="min-w-[8rem] space-y-1.5">
-      {registered ? <RegistrationDateByCell row={row} /> : null}
+      {registered ? <RegistrationDateByCell row={row} screenshotStyle={screenshotStyle} /> : null}
       <OpenInstallationRegistrationBadge row={row} dashboardBase={dashboardBase} />
       {!registered && registerHref ? (
         <Link
@@ -2270,7 +2583,7 @@ function OpenInstallationRegistrationCell({ row, dashboardBase }) {
           Register Now
         </Link>
       ) : null}
-      {registered && productsHref ? (
+      {!screenshotStyle && registered && productsHref ? (
         <Link
           href={productsHref}
           className="inline-flex rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
@@ -2296,6 +2609,7 @@ function OpenInstallationRows({
 }) {
   const compactRefs = openInstallationUsesCompactRefs(segment, openInstallationBucket);
   return rows.map((row, idx) => {
+    const screenshotLayout = segment === "open-installation";
     const productCount = parseOpenInstallationDispatchItems(row.model, row.name).length;
     const useCompactViewMore =
       segment === "open-installation" &&
@@ -2303,82 +2617,149 @@ function OpenInstallationRows({
     const rowNum = page * pageSize + idx + 1;
     const zebra = idx % 2 === 0 ? "bg-white" : "bg-violet-50/35";
     const dispatchLabel = formatUpcomingInstallationYmd(row.dispatch_date);
+    const cellPadding = screenshotLayout ? "px-3 py-3 align-top" : "px-4 py-3.5 align-top";
+    const references = (
+      <td key="references" className={cellPadding}>
+        <UpcomingInstallationReferenceIds
+          record={row}
+          dashboardBase={dashboardBase}
+          hideServiceAndSerialLists={useCompactViewMore}
+          hideQuote={screenshotLayout || compactRefs}
+          screenshotStyle={screenshotLayout}
+          clickableInvoiceOrder={compactRefs}
+        />
+      </td>
+    );
+    const model = (
+      <td
+        key="model"
+        className={`${cellPadding} ${screenshotLayout ? "" : "xl:max-w-none"}`}
+      >
+        {useCompactViewMore ? (
+          <OpenInstallationModelSummary row={row} />
+        ) : (
+          <OpenInstallationModelCell row={row} dashboardBase={dashboardBase} />
+        )}
+      </td>
+    );
+    const orderDelivery = (
+      <td key="order-delivery" className={cellPadding}>
+        <OpenInstallationOrderDeliveryCell row={row} />
+      </td>
+    );
+    const registration = (
+      <td key="registration" className={cellPadding}>
+        <OpenInstallationRegistrationCell
+          row={row}
+          dashboardBase={dashboardBase}
+          screenshotStyle={screenshotLayout}
+        />
+      </td>
+    );
+    const status = (
+      <td key="status" className={cellPadding}>
+        {useCompactViewMore ? (
+          <OpenInstallationRowViewMore
+            row={row}
+            dashboardBase={dashboardBase}
+            userRole={userRole}
+            onRowPatched={onOpenInstallationRowPatch}
+          />
+        ) : (
+          <OpenInstallationStatusColumn
+            row={row}
+            role={userRole}
+            onRowPatched={onOpenInstallationRowPatch}
+            dashboardBase={dashboardBase}
+          />
+        )}
+      </td>
+    );
+    const followup = (
+      <LastFollowupTableCell
+        key="followup"
+        value={row.last_followup_at}
+        notes={row.last_followup_notes}
+        className={cellPadding}
+      />
+    );
+    const action = (
+      <td key="action" className={cellPadding}>
+        <OpenInstallationActionCell
+          row={row}
+          dashboardBase={dashboardBase}
+          ProductFollowupIcons={ProductFollowupIcons}
+          screenshotStyle={screenshotLayout}
+          hideReportButtons={useCompactViewMore}
+          openInstallationBucket={openInstallationBucket}
+          onAssignEngineer={onAssignEngineer}
+        />
+      </td>
+    );
+    const cells = screenshotLayout
+      ? [
+          <td key="dispatch-date" className="whitespace-nowrap px-3 py-3 align-top font-medium text-slate-800">
+            {dispatchLabel}
+          </td>,
+          references,
+          <td key="company-contact" className={cellPadding}>
+            <OpenInstallationCompanyContactCell row={row} screenshotStyle />
+          </td>,
+          <td key="delivery-address" className={cellPadding}>
+            <OpenInstallationDeliveryAddressCell row={row} />
+          </td>,
+          model,
+          <td key="state" className={cellPadding}>
+            <OpenInstallationStateCell row={row} />
+          </td>,
+          orderDelivery,
+          registration,
+          <td key="installation-status" className={cellPadding}>
+            <OpenInstallationAssignedByEngineerCell row={row} screenshotStyle />
+          </td>,
+          status,
+          followup,
+          action,
+        ]
+      : [
+          <td key="row-number" className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-500">
+            {rowNum}
+          </td>,
+          <td
+            key="dispatch-date"
+            className="whitespace-nowrap px-4 py-3.5 text-sm font-medium text-slate-800"
+          >
+            {dispatchLabel}
+          </td>,
+          references,
+          <td key="company" className={cellPadding}>
+            <OpenInstallationCompanyStateDeliveryCell row={row} />
+          </td>,
+          <td key="contact" className={cellPadding}>
+            <OpenInstallationContactPersonCell row={row} />
+          </td>,
+          <td key="sales-person" className="px-4 py-3.5 text-sm text-slate-800">
+            {salesPersonLabel(row) || "—"}
+          </td>,
+          <td key="assigned-by" className={cellPadding}>
+            <OpenInstallationAssignedByEngineerCell row={row} />
+          </td>,
+          model,
+          orderDelivery,
+          registration,
+          <td key="google-feedback" className={cellPadding}>
+            <GoogleFeedbackProofCell record={row} showNullState />
+          </td>,
+          status,
+          followup,
+          action,
+        ];
     return (
       <tr
         key={row.order_id || row.id || rowNum}
         className={`${zebra} hover:bg-violet-50/55 align-top`}
       >
-        <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-500">{rowNum}</td>
-        <td className="whitespace-nowrap px-4 py-3.5 text-sm font-medium text-slate-800">
-          {dispatchLabel}
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <UpcomingInstallationReferenceIds
-            record={row}
-            dashboardBase={dashboardBase}
-            hideServiceAndSerialLists={useCompactViewMore}
-            hideQuote={compactRefs}
-            clickableInvoiceOrder={compactRefs}
-          />
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationCompanyStateDeliveryCell row={row} />
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationContactPersonCell row={row} />
-        </td>
-        <td className="px-4 py-3.5 text-sm text-slate-800">{salesPersonLabel(row) || "—"}</td>
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationAssignedByEngineerCell row={row} />
-        </td>
-        <td className="px-4 py-3.5 align-top xl:max-w-none">
-          {useCompactViewMore ? (
-            <OpenInstallationModelSummary row={row} />
-          ) : (
-            <OpenInstallationModelCell row={row} dashboardBase={dashboardBase} />
-          )}
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationOrderDeliveryCell row={row} />
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationRegistrationCell row={row} dashboardBase={dashboardBase} />
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          <GoogleFeedbackProofCell record={row} showNullState />
-        </td>
-        <td className="px-4 py-3.5 align-top">
-          {useCompactViewMore ? (
-            <OpenInstallationRowViewMore
-              row={row}
-              dashboardBase={dashboardBase}
-              userRole={userRole}
-              onRowPatched={onOpenInstallationRowPatch}
-            />
-          ) : (
-            <OpenInstallationStatusColumn
-              row={row}
-              role={userRole}
-              onRowPatched={onOpenInstallationRowPatch}
-              dashboardBase={dashboardBase}
-            />
-          )}
-        </td>
-        <LastFollowupTableCell
-          value={row.last_followup_at}
-          notes={row.last_followup_notes}
-          className="px-4 py-3.5 align-top"
-        />
-        <td className="px-4 py-3.5 align-top">
-          <OpenInstallationActionCell
-            row={row}
-            dashboardBase={dashboardBase}
-            ProductFollowupIcons={ProductFollowupIcons}
-            hideReportButtons={useCompactViewMore}
-            openInstallationBucket={openInstallationBucket}
-            onAssignEngineer={onAssignEngineer}
-          />
-        </td>
+        {cells}
       </tr>
     );
   });
@@ -2433,6 +2814,24 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
   const th =
     "px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500 bg-slate-50/95";
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
+    if (segment === "open-installation") {
+      return (
+        <tr>
+          <th className={th}>Dispatch Date</th>
+          <th className={th}>Order Details</th>
+          <th className={th}>Company / Contact</th>
+          <th className={th}>Delivery Address</th>
+          <th className={th}>Model</th>
+          <th className={th}>State</th>
+          <th className={th}>Delivery Status</th>
+          <th className={th}>Registration Details</th>
+          <th className={th}>Installation Status</th>
+          <th className={th}>Status</th>
+          <th className={th}>Last Follow-up</th>
+          <th className={th}>Action</th>
+        </tr>
+      );
+    }
     return (
       <tr>
         <th className={th}>#</th>
@@ -2609,14 +3008,15 @@ function colSpanForSegment(segment, openCompletionsBucket = "") {
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
   }
-  if (segment === "open-installation" || segment === "overdue-delayed-installation") return 11;
+  if (segment === "open-installation") return 12;
+  if (segment === "overdue-delayed-installation") return 11;
   if (segment === "active-amc" || segment === "due-amc-expiring") return 8;
   return 10;
 }
 
 function tableMinWidthClass(segment, openCompletionsBucket = "") {
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
-    return "min-w-[1380px]";
+    return segment === "open-installation" ? "min-w-[1480px]" : "min-w-[1380px]";
   }
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
@@ -2629,7 +3029,7 @@ function tableMinWidthClass(segment, openCompletionsBucket = "") {
 }
 
 /** Top scrollbar synced with table (no label — scrollbar only). */
-function SbiRecordsTableScroll({ syncKey = "", children }) {
+function SbiRecordsTableScroll({ syncKey = "", className = "", children }) {
   const topRef = useRef(null);
   const mainRef = useRef(null);
   const spacerRef = useRef(null);
@@ -2680,7 +3080,7 @@ function SbiRecordsTableScroll({ syncKey = "", children }) {
   }, [showTopBar, syncKey]);
 
   return (
-    <div className="border-t border-slate-100">
+    <div className={`border-t border-slate-100 ${className}`}>
       <div
         ref={topRef}
         onScroll={() => syncScroll(topRef.current, mainRef.current)}
@@ -2816,6 +3216,7 @@ export default function ServiceBeforeInstallationDetailClient({
   });
   const [loading, setLoading] = useState(true);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [applyingFilters, setApplyingFilters] = useState(false);
   const [countLoading, setCountLoading] = useState(false);
   const [installationBreakdown, setInstallationBreakdown] = useState({
@@ -3981,6 +4382,106 @@ export default function ServiceBeforeInstallationDetailClient({
     }
   }, [segment, appliedFilters, rows]);
 
+  const handleDownloadPdf = useCallback(async () => {
+    if (segment !== "open-installation") return;
+    setExportingPdf(true);
+    try {
+      const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
+      const { openInstallationBucket: _bucket, range: _range, ...listFilters } =
+        appliedFilters;
+      const exportRows = await fetchAllRowsForSbiExport({
+        listUrl: openInstallationTableListApi(activeBucket),
+        listFilters,
+        deferServiceEnrich: "0",
+      });
+      if (!exportRows.length) {
+        window.alert("No rows to export.");
+        return;
+      }
+
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a3" });
+      const head = [[
+        "Dispatch Date",
+        "Order Details",
+        "Company / Contact",
+        "Delivery Address",
+        "Model",
+        "State",
+        "Delivery Status",
+        "Registration Details",
+        "Installation Status",
+        "Status",
+        "Last Follow-up",
+        "Action",
+      ]];
+      const body = exportRows.map((row) => [
+        formatUpcomingInstallationYmd(row.dispatch_date),
+        [
+          row.invoice_number,
+          row.order_id,
+          row.quote_number,
+          row.service_id,
+          row.serial_number,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        [
+          row.company_name,
+          openInstallationContactExport(row),
+          salesPersonLabel(row) ? `Sales: ${salesPersonLabel(row)}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        String(row.delivery_address || "").trim(),
+        openInstallationModelExport(row),
+        row.state,
+        orderDeliveryExport(row),
+        registrationExport(row),
+        [
+          assignedByEngineerExport(row),
+          openInstallationServiceStatusExport(row),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        serviceRecordStatusDisplayLabel(row.status) || row.status || "",
+        [
+          formatFollowedAtDisplay(row.last_followup_at),
+          String(row.last_followup_notes || "").trim(),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        "",
+      ]);
+      autoTableModule.default(doc, {
+        head,
+        body,
+        margin: 20,
+        styles: { fontSize: 7, cellPadding: 4, overflow: "linebreak" },
+        headStyles: { fillColor: [195, 165, 244], textColor: [23, 32, 51] },
+        didParseCell: (data) => {
+          if (data.section !== "body") return;
+          const rowFills = [
+            [244, 236, 250],
+            [237, 241, 255],
+            [232, 247, 239],
+            [255, 251, 222],
+          ];
+          data.cell.styles.fillColor = rowFills[data.row.index % rowFills.length];
+        },
+      });
+      doc.save("open-installation.pdf");
+    } catch (e) {
+      console.error("[SBI PDF export]", e?.response?.data || e);
+      window.alert("PDF export failed. Please try again.");
+    } finally {
+      setExportingPdf(false);
+    }
+  }, [segment, appliedFilters]);
+
   const fetchTableFilterOptions = useCallback(async () => {
     if (
       segment !== "total-registered" &&
@@ -4205,18 +4706,24 @@ export default function ServiceBeforeInstallationDetailClient({
   return (
     <div className="relative min-h-screen w-full pb-10 pt-2 sm:pt-3">
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-gradient-to-b from-violet-100/50 via-violet-50/25 to-transparent"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-56 ${
+          segment === "open-installation"
+            ? "bg-gradient-to-b from-emerald-50/40 to-transparent"
+            : "bg-gradient-to-b from-violet-100/50 via-violet-50/25 to-transparent"
+        }`}
         aria-hidden
       />
 
       <div className="relative z-10 w-full min-w-0 px-1 sm:px-2">
-        <Link
-          href={hubHref}
-          className="mb-4 inline-flex items-center gap-2 rounded-lg px-1 text-sm font-semibold text-violet-700 hover:text-violet-900"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden />
-          Back to Hub
-        </Link>
+        {segment !== "open-installation" ? (
+          <Link
+            href={hubHref}
+            className="mb-4 inline-flex items-center gap-2 rounded-lg px-1 text-sm font-semibold text-violet-700 hover:text-violet-900"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            Back to Hub
+          </Link>
+        ) : null}
 
         <DetailSegmentHeader
           meta={headerMeta}
@@ -4237,7 +4744,7 @@ export default function ServiceBeforeInstallationDetailClient({
                 dashboardBase={dashboardBase}
               />
             ) : segment === "open-installation" ? (
-              <div className="flex w-full min-w-0 flex-row items-stretch gap-3">
+              <div className="flex w-full min-w-0 flex-row items-stretch justify-end gap-2">
                 <OpenInstallationOverdueDashboardCard
                   total={openInstallationBreakdown.overdue_delayed_installation}
                   loading={openInstallationKpiLoading}
@@ -4351,7 +4858,11 @@ export default function ServiceBeforeInstallationDetailClient({
           segment={segment}
           tableFilterOptions={mergedTableFilterOptions}
           onRequestTableFilterOptions={requestTableFilterOptions}
-          className="mb-5 shadow-[0_4px_20px_-10px_rgba(124,58,237,0.2)]"
+          className={
+            segment === "open-installation"
+              ? "sbi-open-installation-filters mb-4 border-t-[3px] border-t-[#3f9166] shadow-[0_5px_20px_-12px_rgba(45,115,76,0.34)]"
+              : "mb-5 shadow-[0_4px_20px_-10px_rgba(124,58,237,0.2)]"
+          }
           value={draftFilters}
           onChange={(next) => {
             setDraftFilters({
@@ -4509,24 +5020,59 @@ export default function ServiceBeforeInstallationDetailClient({
           }}
         />
 
-        <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_8px_30px_-12px_rgba(15,23,42,0.12)]">
-          <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="text-lg font-bold text-slate-900">
+        <div
+          className={
+            segment === "open-installation"
+              ? "overflow-visible border-0 bg-transparent shadow-none"
+              : "overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_8px_30px_-12px_rgba(15,23,42,0.12)]"
+          }
+        >
+          <div
+            className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${
+              segment === "open-installation"
+                ? "mb-2 border-0 px-0 py-0"
+                : "border-b border-slate-100 px-4 py-4 sm:px-5"
+            }`}
+          >
+            <div
+              className={`font-bold text-slate-900 ${
+                segment === "open-installation" ? "text-sm" : "text-lg"
+              }`}
+            >
               {loading && rows.length === 0
                 ? "Loading records…"
                 : pagination.total > 0
-                  ? `${formatNum(pagination.total)} Records`
+                  ? `${formatNum(pagination.total)} ${segment === "open-installation" ? "records" : "Records"}`
                   : countLoading
-                    ? `${formatNum(rows.length)}+ Records`
-                    : `${formatNum(rows.length)} Records`}
+                    ? `${formatNum(rows.length)}+ ${segment === "open-installation" ? "records" : "Records"}`
+                    : `${formatNum(rows.length)} ${segment === "open-installation" ? "records" : "Records"}`}
               {loading || countLoading ? (
                 <Loader2
-                  className="ml-2 inline h-4 w-4 animate-spin text-violet-600"
+                  className={`ml-2 inline h-4 w-4 animate-spin ${
+                    segment === "open-installation" ? "text-emerald-600" : "text-violet-600"
+                  }`}
                   aria-label="Loading"
                 />
               ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {segment === "open-installation" && canExportCsv ? (
+                <button
+                  type="button"
+                  disabled={
+                    loading ||
+                    exportingPdf ||
+                    (pagination.total === 0 && rows.length === 0)
+                  }
+                  onClick={() => void handleDownloadPdf()}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {exportingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  ) : null}
+                  {exportingPdf ? "Preparing PDF…" : "Download PDF"}
+                </button>
+              ) : null}
               {canExportCsv ? (
                 <button
                   type="button"
@@ -4536,14 +5082,22 @@ export default function ServiceBeforeInstallationDetailClient({
                     (pagination.total === 0 && rows.length === 0)
                   }
                   onClick={() => void handleExportCsv()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className={`inline-flex items-center gap-2 border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${
+                    segment === "open-installation"
+                      ? "rounded-lg px-3 py-1.5 text-xs"
+                      : "rounded-xl px-4 py-2.5 text-sm"
+                  }`}
                 >
-                  {exportingCsv ? (
+                  {segment === "open-installation" ? null : exportingCsv ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                   ) : (
                     <Download className="h-4 w-4" aria-hidden />
                   )}
-                  {exportingCsv ? "Exporting…" : "Export"}
+                  {exportingCsv
+                    ? "Exporting…"
+                    : segment === "open-installation"
+                      ? "Export CSV"
+                      : "Export"}
                 </button>
               ) : null}
               {showAddRegistered ? (
@@ -4560,9 +5114,16 @@ export default function ServiceBeforeInstallationDetailClient({
 
           <SbiRecordsTableScroll
             syncKey={`${page}-${pageSize}-${rows.length}-${loading ? 1 : 0}`}
+            className={
+              segment === "open-installation"
+                ? "overflow-hidden rounded-lg border border-slate-200 bg-white"
+                : ""
+            }
           >
             <table
-              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket)} text-sm transition-opacity ${loading && rows.length > 0 ? "opacity-50" : ""}`}
+              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket)} text-sm transition-opacity ${
+                segment === "open-installation" ? "sbi-open-installation-table" : ""
+              } ${loading && rows.length > 0 ? "opacity-50" : ""}`}
             >
               <thead className="sticky top-0 z-10">
                 <TableHead
@@ -4575,6 +5136,8 @@ export default function ServiceBeforeInstallationDetailClient({
                 className={
                   segment === "open-completions"
                     ? "divide-y divide-white"
+                    : segment === "open-installation"
+                      ? ""
                     : "divide-y divide-slate-100/90"
                 }
               >

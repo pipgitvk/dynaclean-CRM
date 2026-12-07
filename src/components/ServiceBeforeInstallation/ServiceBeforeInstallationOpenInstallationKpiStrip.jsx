@@ -17,6 +17,14 @@ const COUNT_BY_CARD_ID = {
   "open-installation-feedback-collected": (totals) => totals.feedback_collected,
 };
 
+const OPEN_INSTALLATION_CAPTIONS = {
+  "open-installation-delivery-pending": "Product delivery pending after dispatch",
+  "open-installation-delivered-pending": "Products delivered, installation pending",
+  "open-installation-planned": "Installations planned",
+  "open-installation-completed": "Completed and registered",
+  "open-installation-feedback-collected": "Feedback collected",
+};
+
 function cardHasSettledCount(value) {
   if (value == null || value === "") return false;
   return Number.isFinite(Number(value));
@@ -42,7 +50,7 @@ export default function ServiceBeforeInstallationOpenInstallationKpiStrip({
   }, [openInstallationBucket, warrantyRegistration]);
 
   return (
-    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 lg:gap-4">
+    <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 lg:gap-3">
       {cards.map((card) => {
         const pick = COUNT_BY_CARD_ID[card.id];
         const value = pick ? pick(totals) : null;
@@ -61,7 +69,10 @@ export default function ServiceBeforeInstallationOpenInstallationKpiStrip({
         return (
           <ServiceBeforeInstallationKpiCard
             key={card.id}
-            card={card}
+            card={{
+              ...card,
+              countCaption: OPEN_INSTALLATION_CAPTIONS[card.id] || card.countCaption,
+            }}
             total={settled ? Number(value) : null}
             loading={cardLoading}
             active={card.id === activeCardId}

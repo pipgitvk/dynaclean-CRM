@@ -123,7 +123,7 @@ export const SERVICE_BEFORE_INSTALLATION_SEGMENTS = [
     id: "open-installation",
     title: "Open Installation",
     detailTitle: "Installation Management Dashboard",
-    subtitle: "Open installations — delivery, completion & Google feedback",
+    subtitle: "Open installations: delivery, completion and Google feedback",
     hubSubtitle: "After dispatch done",
     countCaption: "No. of products delivered (installation pending)",
     countKey: "delivered_installation_pending",

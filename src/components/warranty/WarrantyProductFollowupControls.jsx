@@ -17,6 +17,7 @@ export function useWarrantyProductFollowup(onSaved) {
     product,
     className = "mb-1.5",
     variant = "icon",
+    action,
   }) {
     return (
       <FollowUpActionButtons
@@ -24,6 +25,7 @@ export function useWarrantyProductFollowup(onSaved) {
         className={className}
         onFollowUp={() => setFollowUpTarget(toFollowupTarget(product))}
         onHistory={() => setHistoryTarget(product)}
+        action={action}
       />
     );
   }

@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
-import { History, Eye, X, ClipboardList } from "lucide-react";
+import { History, Eye, X, ClipboardList, MessageCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import {
   SERVICE_RECORD_FOLLOWUP_STATUS_OPTIONS,
@@ -657,7 +657,32 @@ export function ImagePreviewModal({ image, onClose }) {
   );
 }
 
-export function FollowUpActionButtons({ onFollowUp, onHistory, className = "", variant = "button" }) {
+export function FollowUpActionButtons({
+  onFollowUp,
+  onHistory,
+  className = "",
+  variant = "button",
+  action = "followup",
+}) {
+  if (variant === "single-icon") {
+    const showHistory = action === "history";
+    return (
+      <button
+        type="button"
+        onClick={showHistory ? onHistory : onFollowUp}
+        title={showHistory ? "Follow-up history" : "Do follow-up"}
+        aria-label={showHistory ? "Follow-up history" : "Do follow-up"}
+        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg shadow-sm transition-colors ${
+          showHistory
+            ? "bg-violet-100 text-violet-800 hover:bg-violet-200"
+            : "bg-sky-100 text-sky-800 hover:bg-sky-200"
+        } ${className}`}
+      >
+        {showHistory ? <History size={16} /> : <MessageCircle size={16} />}
+      </button>
+    );
+  }
+
   if (variant === "icon") {
     return (
       <div className={`flex items-center gap-1 ${className}`}>

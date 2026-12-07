@@ -19,6 +19,7 @@ export default function UpcomingInstallationReferenceIds({
   /** When true, only invoice + order — no service ID / serial lists in the table. */
   hideServiceAndSerialLists = false,
   hideQuote = false,
+  screenshotStyle = false,
   /** Completed installation table — invoice # / order id open order & invoice views. */
   clickableInvoiceOrder = false,
 }) {
@@ -37,7 +38,11 @@ export default function UpcomingInstallationReferenceIds({
   const invoiceBody = (() => {
     if (invoice === "—") return <span className="ml-1 text-slate-500">—</span>;
     if (!clickableInvoiceOrder || !dashboardBase) {
-      return <span className="ml-1 font-semibold text-blue-600">{invoice}</span>;
+      return (
+        <span className={`${screenshotStyle ? "" : "ml-1"} font-semibold text-blue-600`}>
+          {invoice}
+        </span>
+      );
     }
     if (invoiceFile) {
       return (
@@ -45,7 +50,7 @@ export default function UpcomingInstallationReferenceIds({
           href={`/uploads/${invoiceFile}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="ml-1 font-semibold text-blue-600 hover:underline"
+          className={`${screenshotStyle ? "" : "ml-1"} font-semibold text-blue-600 hover:underline`}
         >
           {invoice}
         </a>
@@ -54,7 +59,7 @@ export default function UpcomingInstallationReferenceIds({
     return (
       <Link
         href={`/${dashboardBase}/invoices/${encodeURIComponent(invoiceNum)}`}
-        className="ml-1 font-semibold text-blue-600 hover:underline"
+        className={`${screenshotStyle ? "" : "ml-1"} font-semibold text-blue-600 hover:underline`}
       >
         {invoice}
       </Link>
@@ -64,12 +69,16 @@ export default function UpcomingInstallationReferenceIds({
   const orderBody = (() => {
     if (orderLabel === "—") return <span className="ml-1 text-slate-500">—</span>;
     if (!clickableInvoiceOrder || !dashboardBase) {
-      return <span className="ml-1 font-semibold text-green-600">{orderLabel}</span>;
+      return (
+        <span className={`${screenshotStyle ? "" : "ml-1"} font-semibold text-green-600`}>
+          {orderLabel}
+        </span>
+      );
     }
     return (
       <Link
         href={`/${dashboardBase}/order/view/${encodeURIComponent(orderId)}`}
-        className="ml-1 font-semibold text-green-600 hover:underline"
+        className={`${screenshotStyle ? "" : "ml-1"} font-semibold text-green-600 hover:underline`}
       >
         {orderLabel}
       </Link>
@@ -125,12 +134,25 @@ export default function UpcomingInstallationReferenceIds({
     serials.length > LIST_PREVIEW_COUNT ? serials.length - LIST_PREVIEW_COUNT : 0;
 
   return (
-    <div className={`space-y-1 text-xs ${className}`}>
+    <div
+      className={`space-y-1 text-xs ${
+        screenshotStyle ? "min-w-[7.5rem] text-[10px] leading-snug" : ""
+      } ${className}`}
+    >
       <div>
-        <span className="text-blue-600 font-bold">Inv:</span> {invoiceBody}
+        {screenshotStyle ? (
+          <span className="inline-flex rounded-md border border-indigo-300 bg-white px-2 py-1">
+            {invoiceBody}
+          </span>
+        ) : (
+          <>
+            <span className="text-blue-600 font-bold">Inv:</span> {invoiceBody}
+          </>
+        )}
       </div>
       <div>
-        <span className="text-green-600 font-bold">Ord:</span> {orderBody}
+        <span className="font-bold text-slate-700">{screenshotStyle ? "Ord" : "Ord:"}</span>{" "}
+        {orderBody}
       </div>
       {hideQuote ? null : (
         <div>
@@ -144,7 +166,9 @@ export default function UpcomingInstallationReferenceIds({
               <span className="shrink-0">{serviceIdActions}</span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <span className="text-orange-600 font-bold">service_id:</span>
+              <span className="font-bold text-orange-600">
+                {screenshotStyle ? "Service" : "service_id:"}
+              </span>
               {serviceIds.length === 0 ? (
                 <span className="ml-1">—</span>
               ) : (

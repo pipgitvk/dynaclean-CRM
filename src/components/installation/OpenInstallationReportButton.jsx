@@ -50,6 +50,7 @@ export default function OpenInstallationReportButton({
   compactLabel = false,
   labelPrefix = "Report",
   label,
+  iconOnly = false,
 }) {
   const serviceId = serviceIdProp || openInstallationPrimaryServiceId(row);
   const href = openInstallationServiceReportHref(dashboardBase, serviceId, reportId);
@@ -58,6 +59,19 @@ export default function OpenInstallationReportButton({
   const text =
     label ||
     (compactLabel && serviceId ? `${labelPrefix} ${serviceId}` : "Installation Report");
+
+  if (iconOnly) {
+    return (
+      <Link
+        href={href}
+        title={text}
+        aria-label={text}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
+      >
+        <FileText className="h-4 w-4" aria-hidden />
+      </Link>
+    );
+  }
 
   return (
     <Link href={href} className={openInstallationReportBtnClass}>
@@ -75,6 +89,7 @@ export function OpenInstallationServiceReportButtons({
   compactLabel = true,
   labelPrefix = "Report",
   reportIds: reportIdsProp,
+  iconOnly = false,
 }) {
   const serviceId = serviceIdProp || openInstallationPrimaryServiceId(row);
   const reportIds =
@@ -96,6 +111,7 @@ export function OpenInstallationServiceReportButtons({
           compactLabel={compactLabel}
           labelPrefix={labelPrefix}
           label={many ? `Report ${index + 1}` : undefined}
+          iconOnly={iconOnly}
         />
       ))}
     </div>

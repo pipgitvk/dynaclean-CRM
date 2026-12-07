@@ -107,7 +107,10 @@ export default function InstallationCompletionVideoPage() {
   const chunksRef = useRef([]);
 
   const reportHref = `/${dashboardBase}/complete-service/${serviceId}`;
-  const listHref = `/${dashboardBase}/view_service_reports`;
+  const listHref =
+    dashboardBase === "admin-dashboard"
+      ? "/admin-dashboard/service-before-installation/open-installation?openInstallationBucket=delivered_pending"
+      : `/${dashboardBase}/view_service_reports`;
 
   const goToReport = useCallback(() => {
     router.replace(reportHref);
@@ -448,7 +451,7 @@ export default function InstallationCompletionVideoPage() {
           className="mt-3 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline"
         >
           <ChevronLeft className="h-4 w-4" />
-          Service Reports
+          Service Records
         </Link>
       </div>
     );
@@ -472,7 +475,7 @@ export default function InstallationCompletionVideoPage() {
         className="mb-4 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline"
       >
         <ChevronLeft className="h-4 w-4" />
-        Service Reports
+        Service Records
       </Link>
 
       <div className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">

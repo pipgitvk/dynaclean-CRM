@@ -421,18 +421,23 @@ export default function ServiceBeforeInstallationFilters({
 }) {
   const draft = value || EMPTY_SBI_FILTERS;
   const kind = getSegmentFilterKind(segment);
+  const isOpenInstallation = segment === "open-installation";
 
   const setField = (key) => (val) => {
     onChange?.({ ...draft, [key]: val });
   };
 
   const row1Field =
-    segment === "total-registered"
+    isOpenInstallation
+      ? "col-span-full xl:col-span-5"
+      : segment === "total-registered"
       ? "col-span-full sm:col-span-2 xl:col-span-4"
       : "col-span-full sm:col-span-2 xl:col-span-6";
   const row1CustomerId = "col-span-full sm:col-span-1 xl:col-span-2";
-  const row1Date = "col-span-full sm:col-span-1 xl:col-span-3";
-  const row2Field = "xl:col-span-3";
+  const row1Date = isOpenInstallation
+    ? "col-span-full sm:col-span-1 xl:col-span-1"
+    : "col-span-full sm:col-span-1 xl:col-span-3";
+  const row2Field = isOpenInstallation ? "xl:col-span-1" : "xl:col-span-3";
 
   const searchPlaceholder =
     segment === "total-registered"
@@ -443,7 +448,11 @@ export default function ServiceBeforeInstallationFilters({
     <div
       className={`rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-sm sm:p-5 ${className}`}
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          isOpenInstallation ? "xl:grid-cols-5" : "xl:grid-cols-12"
+        }`}
+      >
         <label className={`relative block min-w-0 ${row1Field}`}>
           <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
             Search
@@ -479,7 +488,9 @@ export default function ServiceBeforeInstallationFilters({
             value={draft.from}
             onChange={setField("from")}
             wrapperClassName="relative flex w-full min-w-0 items-stretch"
-            className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-3 text-sm"
+            className={`w-full min-w-0 border border-slate-200 bg-white pl-3 text-sm ${
+              isOpenInstallation ? "rounded-lg py-2" : "rounded-xl py-2.5"
+            }`}
           />
         </label>
 
@@ -491,7 +502,9 @@ export default function ServiceBeforeInstallationFilters({
             value={draft.to}
             onChange={setField("to")}
             wrapperClassName="relative flex w-full min-w-0 items-stretch"
-            className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-3 text-sm"
+            className={`w-full min-w-0 border border-slate-200 bg-white pl-3 text-sm ${
+              isOpenInstallation ? "rounded-lg py-2" : "rounded-xl py-2.5"
+            }`}
           />
         </label>
 
@@ -697,7 +710,11 @@ export default function ServiceBeforeInstallationFilters({
           type="button"
           disabled={loading}
           onClick={() => onApply?.()}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-400 to-sky-400 px-4 py-2.5 text-sm font-extrabold text-violet-950 shadow-sm hover:from-violet-500 hover:to-sky-500 disabled:opacity-60"
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-extrabold shadow-sm disabled:opacity-60 ${
+            isOpenInstallation
+              ? "rounded-lg bg-gradient-to-r from-[#35855d] to-[#64bc8e] text-white hover:from-[#2d754f] hover:to-[#55aa7d]"
+              : "rounded-xl bg-gradient-to-r from-violet-400 to-sky-400 text-violet-950 hover:from-violet-500 hover:to-sky-500"
+          }`}
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
@@ -712,7 +729,11 @@ export default function ServiceBeforeInstallationFilters({
           onClick={() => {
             onClear?.();
           }}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+          className={`inline-flex items-center gap-2 border border-slate-200 bg-white text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-60 ${
+            isOpenInstallation
+              ? "rounded-lg px-4 py-2"
+              : "rounded-xl px-4 py-2.5"
+          }`}
         >
           <RotateCcw className="h-4 w-4" aria-hidden />
           Clear

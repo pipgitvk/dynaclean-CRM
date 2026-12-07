@@ -25,6 +25,138 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.sbi-open-installation-filters input,
+.sbi-open-installation-filters select,
+.sbi-open-installation-filters [role="combobox"] {
+  min-height: 2rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.sbi-open-installation-filters input {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+.sbi-open-installation-table {
+  border-collapse: separate;
+  border-spacing: 0 !important;
+}
+
+.sbi-open-installation-table thead th {
+  border-radius: 999px;
+  border: 3px solid #ffffff;
+  background-clip: padding-box;
+  padding: 0.55rem 0.65rem;
+  color: #172033 !important;
+  font-size: 9px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.sbi-open-installation-table thead th:nth-child(1) {
+  background: #eda9c8 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(2) {
+  background: #c3a5f4 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(3) {
+  background: #a8c7f3 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(4) {
+  background: #9ce0bb !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(5) {
+  background: #eddf68 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(6) {
+  background: #e9a5b5 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(7) {
+  background: #aba5f1 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(8) {
+  background: #9fe2b6 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(9) {
+  background: #f1c777 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(10) {
+  background: #dfa1e6 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(11) {
+  background: #eda9c8 !important;
+}
+
+.sbi-open-installation-table thead th:nth-child(12) {
+  background: #c3a5f4 !important;
+}
+
+.sbi-open-installation-table tbody tr {
+  height: 160px;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 1) td {
+  background-color: #f4ecfa;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 2) td {
+  background-color: #edf1ff;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 3) td {
+  background-color: #e8f7ef;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n) td {
+  background-color: #fffade;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 1) td:first-child {
+  border-left: 4px solid #c53667 !important;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 2) td:first-child {
+  border-left: 4px solid #6d28d9 !important;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n + 3) td:first-child {
+  border-left: 4px solid #3289a2 !important;
+}
+
+.sbi-open-installation-table tbody tr:nth-child(4n) td:first-child {
+  border-left: 4px solid #a36c1e !important;
+}
+
+.sbi-open-installation-table tbody tr:hover td {
+  background-color: #e9e6fb;
+}
+
+.sbi-open-installation-table tbody td {
+  border-top: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 0 !important;
+  box-shadow: none !important;
+  padding: 0.7rem 0.55rem !important;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.sbi-open-installation-table tbody td:first-child {
+  padding-left: 0.2rem !important;
+}
+
 /* Admin dashboard: one scroll (inside main), not the whole document */
 html:has(.dashboard-print-shell) {
   height: 100%;
