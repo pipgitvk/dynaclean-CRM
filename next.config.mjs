@@ -3,6 +3,10 @@ const nextConfig = {
   logging: {
     incomingRequests: false,
   },
+  /** Large CRM app — lowers peak RAM during `next build` on small VPS hosts. */
+  experimental: {
+    webpackMemoryOptimizations: true,
+  },
   serverExternalPackages: ["face-api.js", "@tensorflow/tfjs", "node-cron"],
   images: {
     remotePatterns: [
