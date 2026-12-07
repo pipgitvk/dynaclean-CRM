@@ -1,7 +1,7 @@
 import {
   activateDispatchRowsForBookingItems,
-  fetchOrderBookingLineOptions,
   fetchBookingBatchesForOrder,
+  repairEmptyRemainBatchItems,
 } from "@/lib/orderBookingBatches";
 import { sqlQuoteTrimEqColumn } from "@/lib/sqlQuoteMatch";
 
@@ -121,7 +121,10 @@ export async function activateRemainDispatchBatch(conn, orderId) {
   const batches = await fetchBookingBatchesForOrder(conn, orderId);
   const remainBatches = batches.filter((b) => Number(b.sequence_no) >= 2);
   const remainBatch = remainBatches[remainBatches.length - 1];
-  const items = remainBatch?.items || [];
+  let items = remainBatch?.items || [];
+  if (!items.length && remainBatch) {
+    items = await repairEmptyRemainBatchItems(conn, orderId, remainBatch);
+  }
 
   if (!items.length) {
     return {

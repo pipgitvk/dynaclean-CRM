@@ -1,5 +1,6 @@
 import {
   computeDispatchPendingFromRows,
+  dispatchRowIsShipped,
   dispatchRowMatchesQuotationLine,
 } from "@/lib/dispatchQuotationMatch";
 import { reconcileDispatchStatusForOrder } from "@/lib/orderDeliveryEligibility";
@@ -388,8 +389,22 @@ export async function attachDispatchPendingToOrders(conn, orders, options = {}) 
     const unbookedBooking = Number(order.pending_booking_units);
     const hasUnbookedProducts =
       Number.isFinite(unbookedBooking) && unbookedBooking > 0;
-    // After partial ship, hide open batch until all products are booked
-    if (shipped_units > 0 && (hasUnbookedProducts || pending_units <= 0)) {
+    const remainDispatchPending =
+      Number(order.remain_batch_dispatch_pending) || 0;
+    const batch1DispatchPending = Number(order.batch1_dispatch_pending) || 0;
+    const preparedActiveRows = (disp || []).filter(
+      (d) =>
+        !dispatchRowIsShipped(d) && Number(d.dispatch_active) === 1,
+    ).length;
+    const hasPreparedDispatchBatch = preparedActiveRows > 0;
+    // After partial ship, hide open batch until booked — except prepared remain/first batches
+    if (
+      shipped_units > 0 &&
+      (hasUnbookedProducts || pending_units <= 0) &&
+      !hasPreparedDispatchBatch &&
+      remainDispatchPending <= 0 &&
+      batch1DispatchPending <= 0
+    ) {
       open_dispatch_units = 0;
     }
 
@@ -421,7 +436,11 @@ export async function attachDispatchPendingToOrders(conn, orders, options = {}) 
         updates.push({ orderId: order.order_id, dispatch_status });
       }
     }
-    return { ...withCounts, dispatch_status };
+    return {
+      ...withCounts,
+      dispatch_status,
+      _prepared_active_dispatch_rows: preparedActiveRows,
+    };
   });
 
   if (!skipDbSync) {
@@ -447,7 +466,18 @@ export async function attachDispatchPendingToOrders(conn, orders, options = {}) 
     const pendingBooking = Number(order.pending_booking_units);
     const hasUnbookedProducts =
       Number.isFinite(pendingBooking) && pendingBooking > 0;
-    const shouldCloseOpen = pending <= 0 || (pending > 0 && hasUnbookedProducts);
+    const hasPrepared =
+      Number(order._prepared_active_dispatch_rows) > 0;
+    const remainPending =
+      Number(order.remain_batch_dispatch_pending) || 0;
+    const batch1Pending = Number(order.batch1_dispatch_pending) || 0;
+    const shouldCloseOpen =
+      pending <= 0 ||
+      (pending > 0 &&
+        hasUnbookedProducts &&
+        !hasPrepared &&
+        remainPending <= 0 &&
+        batch1Pending <= 0);
     if (!shouldCloseOpen) continue;
     try {
       await conn.execute(
@@ -569,7 +599,8 @@ export async function activateDispatchRowsForBookingItems(
   }
 }
 
-export async function captureBookingBatchItems(conn, quoteNumber) {
+export async function captureBookingBatchItems(conn, quoteNumber, options = {}) {
+  const { quotationFallback = true } = options;
   const [rows] = await conn.execute(
     `SELECT TRIM(item_code) AS item_code,
             MAX(item_name) AS item_name,
@@ -586,6 +617,10 @@ export async function captureBookingBatchItems(conn, quoteNumber) {
       item_name: String(r.item_name || "").trim(),
       quantity: Number(r.quantity) || 1,
     }));
+  }
+
+  if (!quotationFallback) {
+    return [];
   }
 
   const [qi] = await conn.execute(
@@ -615,7 +650,14 @@ export async function persistOrderBookingBatch(
   opts,
 ) {
   await ensureOrderBookingBatchesTable(conn);
-  const items = await captureBookingBatchItems(conn, quoteNumber);
+  const items = await captureBookingBatchItems(conn, quoteNumber, {
+    quotationFallback: !opts.isFollowUp,
+  });
+  if (opts.isFollowUp && !items.length) {
+    throw new Error(
+      "No prepared products found. Open Create Booking (Remaining), select products, then save booking again.",
+    );
+  }
   const itemsJson = JSON.stringify(items);
 
   const {
@@ -865,6 +907,45 @@ export async function applyBookingItemSelection(conn, orderId, selectedItems) {
 }
 
 /** @param {import("mysql2/promise").PoolConnection} conn */
+/**
+ * Remain batch saved with no items_json (legacy). Rebuild from undispatched dispatch lines.
+ * @param {import("mysql2/promise").PoolConnection} conn
+ */
+export async function repairEmptyRemainBatchItems(conn, orderId, remainBatch) {
+  if (remainBatch?.items?.length) return remainBatch.items;
+
+  const [orderRows] = await conn.execute(
+    `SELECT quote_number FROM neworder WHERE order_id = ? LIMIT 1`,
+    [orderId],
+  );
+  const quoteNumber = orderRows?.[0]?.quote_number;
+  if (!quoteNumber) return [];
+
+  const [rows] = await conn.execute(
+    `SELECT TRIM(item_code) AS item_code,
+            MAX(item_name) AS item_name,
+            COUNT(*) AS quantity
+     FROM dispatch
+     WHERE ${sqlQuoteTrimEqColumn("quote_number")}
+       AND COALESCE(stock_deducted, 0) = 0
+     GROUP BY TRIM(item_code)`,
+    [quoteNumber],
+  );
+  const items = (rows || []).map((r) => ({
+    item_code: String(r.item_code || "").trim(),
+    item_name: String(r.item_name || "").trim(),
+    quantity: Number(r.quantity) || 1,
+  }));
+  if (!items.length || !remainBatch?.id) return items;
+
+  await conn.execute(
+    `UPDATE ${TABLE} SET items_json = ? WHERE id = ?`,
+    [JSON.stringify(items), remainBatch.id],
+  );
+  remainBatch.items = items;
+  return items;
+}
+
 export async function getBookingBatchForView(conn, orderId, sequenceNo) {
   const batches = await fetchBookingBatchesForOrder(conn, orderId);
   if (!batches.length) return null;

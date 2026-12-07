@@ -123,9 +123,11 @@ export function canOpenRemainDispatchForOrder(order) {
   if (orderIsServiceChargeOnlyOrder(order)) return false;
   if (!orderHasBookingId(order)) return false;
   if (orderIsFullyDispatched(order)) return false;
-  if (canCreateRemainProductBooking(order)) return false;
   if (!orderRemainBookingBatchDone(order)) return false;
   const remain = Number(order.remain_batch_dispatch_pending);
+  // Remain batch ready: allow dispatch even if other quotation lines still need booking
+  if (Number.isFinite(remain) && remain > 0) return true;
+  if (canCreateRemainProductBooking(order)) return false;
   if (Number.isFinite(remain)) return remain > 0;
   return orderHasPendingDispatchUnits(order);
 }
