@@ -20,7 +20,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { Area, AreaChart, ResponsiveContainer } from "recharts";
+import { Area, AreaChart } from "recharts";
 
 export const SBI_CARD_ICONS = {
   "total-registered": Package,
@@ -135,21 +135,26 @@ function SummarySparkline({ color, value, seed, size = "default" }) {
     size === "compact"
       ? "h-10 w-[4.75rem] sm:h-11 sm:w-20"
       : "h-12 w-24 shrink-0 opacity-90 sm:h-14 sm:w-28";
+  const chartSize =
+    size === "compact" ? { width: 76, height: 40 } : { width: 96, height: 48 };
   return (
     <div className={`${box} min-h-[2.5rem] min-w-[4.5rem]`}>
-      <ResponsiveContainer width="100%" height="100%" minWidth={48} minHeight={40}>
-        <AreaChart data={data} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-          <Area
-            type="monotone"
-            dataKey="v"
-            stroke={color}
-            fill={color}
-            fillOpacity={size === "compact" ? 0.22 : 0.2}
-            strokeWidth={2}
-            dot={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+      <AreaChart
+        width={chartSize.width}
+        height={chartSize.height}
+        data={data}
+        margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
+      >
+        <Area
+          type="monotone"
+          dataKey="v"
+          stroke={color}
+          fill={color}
+          fillOpacity={size === "compact" ? 0.22 : 0.2}
+          strokeWidth={2}
+          dot={false}
+        />
+      </AreaChart>
     </div>
   );
 }

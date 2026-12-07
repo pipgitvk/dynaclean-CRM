@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertSuperAdminApiAccess } from "@/lib/serviceBeforeInstallationAccess";
 import { parseSbiFiltersFromSearchParams } from "@/lib/serviceBeforeInstallationFilters";
 import {
+  countOpenInstallationKpiBucket,
   fetchOpenInstallationCardsBreakdown,
   withDefaultOpenInstallationItemType,
 } from "@/lib/serviceBeforeInstallationQueries";
@@ -21,6 +22,20 @@ export async function GET(request) {
       parseSbiFiltersFromSearchParams(searchParams),
     );
     const { openInstallationBucket: _b, ...kpiFilters } = filters;
+
+    const kpiBucket = String(
+      searchParams.get("kpiBucket") || searchParams.get("bucket") || "",
+    ).trim();
+    if (kpiBucket) {
+      const { field, count } = await countOpenInstallationKpiBucket(kpiFilters, kpiBucket);
+      return NextResponse.json({
+        success: true,
+        bucket: kpiBucket,
+        field,
+        count,
+        ...(field ? { [field]: count } : {}),
+      });
+    }
 
     const breakdown = await fetchOpenInstallationCardsBreakdown(kpiFilters);
 

@@ -591,18 +591,22 @@ export function openInstallationBucketFromApiSlug(slug) {
 export const OPEN_INSTALLATION_GOOGLE_FEEDBACK_API =
   "/api/service-before-installation/open-installation/google-feedback";
 
+/** Base routes (query `openInstallationBucket`). Per-slug /list/{bucket} paths are not used in dev Turbopack. */
+export const OPEN_INSTALLATION_LIST_API =
+  "/api/service-before-installation/open-installation/list";
+export const OPEN_INSTALLATION_COUNT_API =
+  "/api/service-before-installation/open-installation/count";
+
 export function openInstallationTableListApi(openInstallationBucket) {
   const bucket = String(openInstallationBucket || "").trim().toLowerCase();
   if (bucket === "feedback_collected") return OPEN_INSTALLATION_GOOGLE_FEEDBACK_API;
-  const slug = openInstallationApiSlugFromBucket(openInstallationBucket);
-  return `/api/service-before-installation/open-installation/list/${slug}`;
+  return OPEN_INSTALLATION_LIST_API;
 }
 
 export function openInstallationTableCountApi(openInstallationBucket) {
   const bucket = String(openInstallationBucket || "").trim().toLowerCase();
   if (bucket === "feedback_collected") return OPEN_INSTALLATION_GOOGLE_FEEDBACK_API;
-  const slug = openInstallationApiSlugFromBucket(openInstallationBucket);
-  return `/api/service-before-installation/open-installation/count/${slug}`;
+  return OPEN_INSTALLATION_COUNT_API;
 }
 
 export function getServiceBeforeInstallationCards(dashboardBase) {

@@ -3637,7 +3637,11 @@ export default function ServiceBeforeInstallationDetailClient({
       setNotRegisteredKpiLoading(true);
       try {
         const res = await axios.get(openInstallationTableCountApi("completed"), {
-          params: { ...countFilters, warrantyRegistration: "not_registered" },
+          params: {
+            ...countFilters,
+            openInstallationBucket: "completed",
+            warrantyRegistration: "not_registered",
+          },
           signal,
           timeout: 12_000,
         });
@@ -3686,7 +3690,11 @@ export default function ServiceBeforeInstallationDetailClient({
       setCompletedKpiLoading(true);
       try {
         const res = await axios.get(openInstallationTableCountApi("completed"), {
-          params: { ...countFilters, warrantyRegistration: "registered" },
+          params: {
+            ...countFilters,
+            openInstallationBucket: "completed",
+            warrantyRegistration: "registered",
+          },
           signal,
           timeout: 12_000,
         });
@@ -3715,9 +3723,9 @@ export default function ServiceBeforeInstallationDetailClient({
       setLoading(true);
       try {
         const res = await axios.get(
-          `/api/service-before-installation/open-installation/kpi/${bucket}`,
+          "/api/service-before-installation/open-installation/kpi",
           {
-            params: { ...kpiFilters, openInstallationBucket: "" },
+            params: { ...kpiFilters, openInstallationBucket: "", kpiBucket: bucket },
             signal,
             timeout: 12_000,
           },
@@ -3898,6 +3906,9 @@ export default function ServiceBeforeInstallationDetailClient({
         {
           params: {
             ...countFilters,
+            ...(segment === "open-installation" && bucket && !isFeedbackTable
+              ? { openInstallationBucket: bucket }
+              : {}),
             ...(segment !== "open-installation" || isFeedbackTable
               ? { countOnly: "1" }
               : {}),
@@ -3986,11 +3997,7 @@ export default function ServiceBeforeInstallationDetailClient({
         }
       }
       try {
-        const {
-          openInstallationBucket: _bucket,
-          range: _range,
-          ...listFilters
-        } = appliedFilters;
+        const { range: _range, ...listFilters } = appliedFilters;
         const listUrl =
           segment === "open-installation"
             ? openInstallationTableListApi(activeBucket)
@@ -3998,6 +4005,8 @@ export default function ServiceBeforeInstallationDetailClient({
         const compactParams = Object.fromEntries(
           Object.entries({
             ...listFilters,
+            openInstallationBucket:
+              activeBucket || String(listFilters.openInstallationBucket || "").trim(),
             limit: pageSize,
             skip: page * pageSize,
             includeFilterOptions: "0",
@@ -4325,15 +4334,18 @@ export default function ServiceBeforeInstallationDetailClient({
 
       if (isOpenInstallationList) {
         const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
-        const { openInstallationBucket: _bucket, range: _range, ...listFilters } =
-          appliedFilters;
+        const { range: _range, ...listFilters } = appliedFilters;
         const listUrl =
           segment === "open-installation"
             ? openInstallationTableListApi(activeBucket)
             : `/api/service-before-installation/${segment}`;
         exportRows = await fetchAllRowsForSbiExport({
           listUrl,
-          listFilters,
+          listFilters: {
+            ...listFilters,
+            openInstallationBucket:
+              activeBucket || String(listFilters.openInstallationBucket || "").trim(),
+          },
           deferServiceEnrich: "0",
         });
       } else if (segment === "open-completions") {
@@ -4387,11 +4399,14 @@ export default function ServiceBeforeInstallationDetailClient({
     setExportingPdf(true);
     try {
       const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
-      const { openInstallationBucket: _bucket, range: _range, ...listFilters } =
-        appliedFilters;
+      const { range: _range, ...listFilters } = appliedFilters;
       const exportRows = await fetchAllRowsForSbiExport({
         listUrl: openInstallationTableListApi(activeBucket),
-        listFilters,
+        listFilters: {
+          ...listFilters,
+          openInstallationBucket:
+            activeBucket || String(listFilters.openInstallationBucket || "").trim(),
+        },
         deferServiceEnrich: "0",
       });
       if (!exportRows.length) {
