@@ -22,7 +22,8 @@
     "migrate:pre-booking-remark": "node scripts/migrate-pre-booking-remark.js",
     "migrate:manual-payment-followups": "node scripts/migrate-manual-payment-followups.js",
     "backfill:bulk-lead-reassign-history": "node scripts/backfill-bulk-lead-reassign-history.js",
-    "build": "node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build --webpack",
+    "build": "node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build --turbopack",
+    "build:webpack": "node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build --webpack",
     "build:turbopack": "node --max-old-space-size=8192 ./node_modules/next/dist/bin/next build --turbopack",
     "start": "node --no-deprecation ./node_modules/next/dist/bin/next start -p 3001",
     "lint": "next lint"

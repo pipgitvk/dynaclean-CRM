@@ -9,8 +9,9 @@ rm -rf .next
 echo "Installing dependencies (if needed) …"
 npm ci --omit=dev 2>/dev/null || npm install --omit=dev
 
-echo "Building (webpack, 8GB Node heap) …"
+echo "Building (turbopack default; use npm run build:webpack if needed), 8GB heap …"
 export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=8192"
+export NEXT_TELEMETRY_DISABLED=1
 npm run build
 
 echo "Restart PM2 manually: pm2 restart crm-app"
