@@ -174,10 +174,28 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
          DISTINCT CONCAT(sr2.service_id, ':', COALESCE(ir_ids.report_ids, ''))
          ORDER BY sr2.service_id
          SEPARATOR ';;'
-       ) AS installation_report_ids
+       ) AS installation_report_ids,
+       SUBSTRING_INDEX(
+         GROUP_CONCAT(
+           CASE
+             WHEN ${INSTALLATION_SR_TYPE_SQL}
+             THEN NULLIF(TRIM(srs.video_completion), '')
+           END
+           ORDER BY ${SR2_REPORT_PICK_ORDER}
+           SEPARATOR '||'
+         ),
+         '||',
+         1
+       ) AS video_completion,
+       GROUP_CONCAT(
+         DISTINCT CONCAT(sr2.service_id, ':', COALESCE(NULLIF(TRIM(srs.video_completion), ''), ''))
+         ORDER BY sr2.service_id
+         SEPARATOR ';;'
+       ) AS video_completion_by_service
      FROM dispatch d2
      INNER JOIN service_records sr2
        ON ${sqlTrimUtf8EqColumns("sr2.serial_number", "d2.serial_no")}
+     LEFT JOIN service_report_steps srs ON srs.service_id = sr2.service_id
      ${INSTALLATION_REPORT_LATEST_JOIN_ON_SR}
      ${INSTALLATION_REPORT_IDS_JOIN_ON_SR}
      ${SERVICE_REPORT_IDS_JOIN_ON_SR}
@@ -248,6 +266,15 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
     }
     if (hit.installation_report_ids != null && String(hit.installation_report_ids).trim() !== "") {
       next.installation_report_ids = String(hit.installation_report_ids).trim();
+    }
+    if (hit.video_completion != null && String(hit.video_completion).trim() !== "") {
+      next.video_completion = String(hit.video_completion).trim();
+    }
+    if (
+      hit.video_completion_by_service != null &&
+      String(hit.video_completion_by_service).trim() !== ""
+    ) {
+      next.video_completion_by_service = String(hit.video_completion_by_service).trim();
     }
     return next;
   });

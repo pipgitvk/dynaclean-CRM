@@ -27,6 +27,7 @@ import {
   Shield,
   ShieldCheck,
   UserPlus,
+  Video,
   Wrench,
   X,
   History,
@@ -2193,6 +2194,25 @@ function openInstallationShowReportsPopupIcon(row) {
   return openInstallationRowHasCompletedInstallationReports(row);
 }
 
+function openInstallationVideoCompletionUrl(row) {
+  const sid = String(row?.service_id || "")
+    .split(",")[0]
+    ?.trim();
+  const mapped = String(row?.video_completion_by_service || "");
+  if (sid && mapped) {
+    for (const part of mapped.split(";;")) {
+      const trimmed = part.trim();
+      const colon = trimmed.indexOf(":");
+      if (colon <= 0) continue;
+      if (trimmed.slice(0, colon).trim() === sid) {
+        const url = trimmed.slice(colon + 1).trim();
+        if (url) return url;
+      }
+    }
+  }
+  return String(row?.video_completion || "").trim();
+}
+
 function OpenInstallationReportButtons({ row, dashboardBase, iconOnly = false }) {
   const [allOpen, setAllOpen] = useState(false);
   const serviceIds = listOpenInstallationCompletedReportServiceIds(row);
@@ -2365,7 +2385,11 @@ function OpenInstallationActionCell({
   const [methodPickerServiceId, setMethodPickerServiceId] = useState("");
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const [googleFeedbackOpen, setGoogleFeedbackOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const hasMultiplePending = pendingServiceIds.length > 1;
+  const isCompletedBucket =
+    normalizeOpenInstallationBucket(openInstallationBucket) === "completed";
+  const videoUrl = openInstallationVideoCompletionUrl(row);
 
   const openMakeReportForService = (serviceId) => {
     setPickerOpen(false);
@@ -2402,7 +2426,7 @@ function OpenInstallationActionCell({
             </button>
           ) : null}
 
-          {canMakeReport ? (
+          {isCompletedBucket ? null : canMakeReport ? (
             <button
               type="button"
               title="Make report"
@@ -2414,7 +2438,7 @@ function OpenInstallationActionCell({
             </button>
           ) : null}
 
-          {assignServiceId && onAssignEngineer ? (
+          {isCompletedBucket ? null : assignServiceId && onAssignEngineer ? (
             <button
               type="button"
               title="Assign engineer"
@@ -2430,7 +2454,7 @@ function OpenInstallationActionCell({
             >
               <UserPlus className="h-4 w-4" aria-hidden />
             </button>
-          ) : (
+          ) : isCompletedBucket ? null : (
             <button
               type="button"
               title="Assign engineer unavailable"
@@ -2442,13 +2466,13 @@ function OpenInstallationActionCell({
             </button>
           )}
 
-          {followupProduct && ProductFollowupIcons ? (
+          {isCompletedBucket ? null : followupProduct && ProductFollowupIcons ? (
             <ProductFollowupIcons
               product={followupProduct}
               variant="single-icon"
               action="followup"
             />
-          ) : (
+          ) : isCompletedBucket ? null : (
             <button
               type="button"
               title="Do follow-up unavailable"
@@ -2478,7 +2502,7 @@ function OpenInstallationActionCell({
             </button>
           )}
 
-          {googleFeedbackYes ? (
+          {googleFeedbackYes || isCompletedBucket ? (
             <button
               type="button"
               title="Google feedback"
@@ -2487,6 +2511,18 @@ function OpenInstallationActionCell({
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
             >
               <BarChart3 className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+
+          {isCompletedBucket && videoUrl ? (
+            <button
+              type="button"
+              title="Completion video"
+              aria-label="View completion video"
+              onClick={() => setVideoOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-800 shadow-sm transition hover:bg-rose-200"
+            >
+              <Video className="h-4 w-4" aria-hidden />
             </button>
           ) : null}
         </div>
@@ -2504,7 +2540,7 @@ function OpenInstallationActionCell({
             <FileText className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
-        {canMakeReport ? (
+        {isCompletedBucket ? null : canMakeReport ? (
           <button
             type="button"
             title="+ Make Report"
@@ -2515,7 +2551,7 @@ function OpenInstallationActionCell({
             <FilePlus className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
-        {assignServiceId && onAssignEngineer ? (
+        {isCompletedBucket ? null : assignServiceId && onAssignEngineer ? (
           <button
             type="button"
             title="Assign engineer"
@@ -2532,7 +2568,7 @@ function OpenInstallationActionCell({
             <UserPlus className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
-        {googleFeedbackYes ? (
+        {googleFeedbackYes || isCompletedBucket ? (
           <button
             type="button"
             title="Google feedback"
@@ -2543,12 +2579,24 @@ function OpenInstallationActionCell({
             <BarChart3 className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
+        {isCompletedBucket && videoUrl ? (
+          <button
+            type="button"
+            title="Completion video"
+            aria-label="View completion video"
+            onClick={() => setVideoOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600 text-white shadow-sm transition hover:bg-rose-700"
+          >
+            <Video className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
       </div>
       {followupProduct && ProductFollowupIcons ? (
         <ProductFollowupIcons
           product={followupProduct}
           className="!mt-0 mb-0"
-          variant="button"
+          variant={isCompletedBucket ? "single-icon" : "button"}
+          action={isCompletedBucket ? "history" : undefined}
         />
       ) : null}
       {hideReportButtons || showReportsPopup ? null : (
@@ -2620,6 +2668,56 @@ function OpenInstallationActionCell({
               </button>
             </div>
             <GoogleFeedbackProofCell record={row} showNullState />
+          </div>
+        </div>
+      ) : null}
+      {videoOpen && videoUrl ? (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onClick={() => setVideoOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-xl bg-white p-4 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="open-installation-completion-video-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3
+                id="open-installation-completion-video-title"
+                className="font-semibold text-slate-700"
+              >
+                Completion video
+              </h3>
+              <button
+                type="button"
+                title="Close completion video"
+                aria-label="Close completion video"
+                onClick={() => setVideoOpen(false)}
+                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <video
+              src={videoUrl}
+              controls
+              playsInline
+              preload="metadata"
+              className="aspect-video w-full rounded-lg bg-slate-950"
+            >
+              Your browser does not support embedded video.
+            </video>
+            <a
+              href={videoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-block text-xs font-semibold text-violet-700 hover:underline"
+            >
+              Open video in new tab
+            </a>
           </div>
         </div>
       ) : null}
