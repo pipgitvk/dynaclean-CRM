@@ -43,7 +43,9 @@ export function cacheGet(key) {
   }
 
   g.__cacheStats.hits++;
-  console.log(`✅ Cache hit: ${key}`);
+  if (process.env.NODE_ENV !== "production" && process.env.CACHE_DEBUG === "true") {
+    console.log(`✅ Cache hit: ${key}`);
+  }
   return entry.value;
 }
 
@@ -63,7 +65,9 @@ export function cacheSet(key, value, ttlSeconds = 300) {
   });
 
   g.__cacheStats.sets++;
-  console.log(`💾 Cache set: ${key} (TTL: ${ttlSeconds}s)`);
+  if (process.env.NODE_ENV !== "production" && process.env.CACHE_DEBUG === "true") {
+    console.log(`💾 Cache set: ${key} (TTL: ${ttlSeconds}s)`);
+  }
 }
 
 /**

@@ -54,10 +54,20 @@ export async function GET(request) {
       openInstallationBreakdown: breakdown,
     });
   } catch (error) {
+    const msg = String(error?.sqlMessage || error?.message || "");
+    const timedOut =
+      msg.toLowerCase().includes("max_statement_time") ||
+      msg.toLowerCase().includes("query execution was interrupted");
     console.error("[open-installation/kpi]", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Server error" },
-      { status: 500 },
+      {
+        success: false,
+        error: timedOut
+          ? "Open installation counts are temporarily busy. Retry in a moment."
+          : error.message || "Server error",
+        retryable: timedOut,
+      },
+      { status: timedOut ? 503 : 500 },
     );
   }
 }

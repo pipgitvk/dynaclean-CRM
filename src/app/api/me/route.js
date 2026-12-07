@@ -49,7 +49,12 @@ export async function GET() {
           return null;
         }
 
-        return rows[0];
+        const row = rows[0];
+        const repRole = await getRepListUserRole(username);
+        if (repRole) {
+          row.userRole = repRole;
+        }
+        return row;
       },
       600,
     );
@@ -58,13 +63,7 @@ export async function GET() {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const repRole = await getRepListUserRole(username);
-    if (repRole) {
-      if (userData.userRole !== repRole) {
-        cacheDelete(cacheKey);
-      }
-      userData.userRole = repRole;
-    }
+    const repRole = userData.userRole;
 
     const jwtRole = payload.role ?? payload.userRole;
     const needsJwtRefresh =

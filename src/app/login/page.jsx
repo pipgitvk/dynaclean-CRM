@@ -93,7 +93,7 @@ const LoginPage = () => {
       const targetRoute = isSalesUser
         ? "/sales-dashboard"
         : getDashboardRouteByRole(roleNorm);
-      router.push(targetRoute);
+      window.location.assign(targetRoute);
     } catch (err) {
       console.error("Login error:", err);
       setError("An unexpected error occurred");

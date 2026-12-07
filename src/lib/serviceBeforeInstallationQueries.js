@@ -1098,35 +1098,112 @@ async function applyProductAndTempQuoteFilters(conn, sql, params) {
   return { ...withTemp, productKeys, tempKeys };
 }
 
-const COMPLETED_QUOTE_KEYS_TTL_MS = 60_000;
+const COMPLETED_QUOTE_KEYS_TTL_MS = 300_000;
+const COMPLETED_SR_SERIAL_LIMIT = 8000;
+const COMPLETED_QUOTE_LOOKUP_CHUNK = 200;
 let completedQuoteKeysCache = { at: 0, keys: null };
 let completedQuoteKeysInflight = null;
 
-function completedSrQuoteKeysSql({ convert } = {}) {
-  const serialJoin = convert
-    ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
-    : "d.serial_no = sr.serial_number";
-  const quoteJoin = convert
-    ? sqlTrimUtf8EqColumns("no_c.quote_number", "d.quote_number")
-    : "no_c.quote_number = d.quote_number";
-  const quoteSelect = convert
-    ? `${sqlUtf8TrimExpr("no_c.quote_number")} AS quote_key`
-    : "TRIM(no_c.quote_number) AS quote_key";
-  return `SELECT DISTINCT ${quoteSelect}
-     FROM service_records sr
-     INNER JOIN dispatch d ON ${serialJoin}
-     INNER JOIN neworder no_c ON ${quoteJoin}
-     WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+function isMysqlQueryInterrupted(err) {
+  const errno = Number(err?.errno || 0);
+  const msg = String(err?.sqlMessage || err?.message || "").toLowerCase();
+  return (
+    errno === 1969 ||
+    errno === 3024 ||
+    msg.includes("max_statement_time") ||
+    msg.includes("query execution was interrupted")
+  );
+}
+
+const COMPLETED_INSTALLATION_SR_WHERE = `UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
        AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'
-       AND (no_c.is_cancelled = 0 OR no_c.is_cancelled IS NULL)
-       AND (no_c.is_returned = 0 OR no_c.is_returned = 2 OR no_c.is_returned IS NULL)
-     LIMIT 8000`;
+       AND sr.serial_number IS NOT NULL
+       AND TRIM(sr.serial_number) <> ''`;
+
+async function fetchCompletedInstallationSerials(conn) {
+  const [rows] = await conn.execute(
+    `SELECT DISTINCT TRIM(sr.serial_number) AS serial
+     FROM service_records sr
+     WHERE ${COMPLETED_INSTALLATION_SR_WHERE}
+     LIMIT ${COMPLETED_SR_SERIAL_LIMIT}`,
+  );
+  return (rows || [])
+    .map((r) => String(r.serial || "").trim())
+    .filter(Boolean);
+}
+
+async function fetchDispatchQuoteKeysForSerials(conn, serials) {
+  const quoteKeys = new Set();
+  if (!serials.length) return quoteKeys;
+
+  for (let i = 0; i < serials.length; i += COMPLETED_QUOTE_LOOKUP_CHUNK) {
+    const chunk = serials.slice(i, i + COMPLETED_QUOTE_LOOKUP_CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    try {
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT TRIM(d.quote_number) AS quote_key
+         FROM dispatch d
+         WHERE TRIM(d.serial_no) IN (${placeholders})
+           AND d.quote_number IS NOT NULL
+           AND TRIM(d.quote_number) <> ''`,
+        chunk,
+      );
+      for (const row of rows || []) {
+        const k = String(row.quote_key || "").trim();
+        if (k) quoteKeys.add(k);
+      }
+    } catch (err) {
+      if (!isMysqlCollationError(err)) throw err;
+      const serialJoin = sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number");
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT ${sqlUtf8TrimExpr("d.quote_number")} AS quote_key
+         FROM dispatch d
+         INNER JOIN (
+           SELECT DISTINCT TRIM(sr.serial_number) AS serial_number
+           FROM service_records sr
+           WHERE ${COMPLETED_INSTALLATION_SR_WHERE}
+             AND TRIM(sr.serial_number) IN (${placeholders})
+         ) sr ON ${serialJoin}
+         WHERE d.quote_number IS NOT NULL
+           AND ${sqlUtf8TrimExpr("d.quote_number")} <> ''`,
+        chunk,
+      );
+      for (const row of rows || []) {
+        const k = String(row.quote_key || "").trim();
+        if (k) quoteKeys.add(k);
+      }
+    }
+  }
+  return quoteKeys;
+}
+
+async function filterActiveOpenOrderQuoteKeys(conn, quoteKeys) {
+  if (!quoteKeys.length) return [];
+  const active = new Set();
+  const list = [...quoteKeys];
+  for (let i = 0; i < list.length; i += COMPLETED_QUOTE_LOOKUP_CHUNK) {
+    const chunk = list.slice(i, i + COMPLETED_QUOTE_LOOKUP_CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT TRIM(quote_number) AS quote_key
+       FROM neworder
+       WHERE TRIM(quote_number) IN (${placeholders})
+         AND (is_cancelled = 0 OR is_cancelled IS NULL)
+         AND (is_returned = 0 OR is_returned = 2 OR is_returned IS NULL)`,
+      chunk,
+    );
+    for (const row of rows || []) {
+      const k = String(row.quote_key || "").trim();
+      if (k) active.add(k);
+    }
+  }
+  return [...active];
 }
 
 /**
  * Same set as NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL:
  * order installation_status = 1 OR quote has a COMPLETED INSTALLATION SR.
- * Native joins — TRIM(CONVERT) EXISTS on every neworder row never returned.
+ * Serial list first, then chunked dispatch lookup (avoids full SR⋈dispatch⋈neworder scan).
  */
 async function resolveInstallationCompletedQuoteKeys(conn) {
   if (
@@ -1138,36 +1215,40 @@ async function resolveInstallationCompletedQuoteKeys(conn) {
   if (completedQuoteKeysInflight) return completedQuoteKeysInflight;
 
   completedQuoteKeysInflight = (async () => {
-    let srKeys;
     try {
-      const [rows] = await conn.execute(completedSrQuoteKeysSql({ convert: false }));
-      srKeys = rows || [];
+      const serials = await fetchCompletedInstallationSerials(conn);
+      const dispatchQuotes = await fetchDispatchQuoteKeysForSerials(conn, serials);
+      const srQuoteKeys = await filterActiveOpenOrderQuoteKeys(conn, [...dispatchQuotes]);
+
+      const [flagRows] = await conn.execute(
+        `SELECT TRIM(quote_number) AS quote_key
+         FROM neworder
+         WHERE COALESCE(installation_status, 0) = 1
+           AND (is_cancelled = 0 OR is_cancelled IS NULL)
+           AND (is_returned = 0 OR is_returned = 2 OR is_returned IS NULL)
+           AND quote_number IS NOT NULL
+           AND TRIM(quote_number) <> ''`,
+      );
+
+      const keys = [
+        ...new Set(
+          [...srQuoteKeys, ...(flagRows || []).map((r) => String(r.quote_key || "").trim())].filter(
+            Boolean,
+          ),
+        ),
+      ];
+      completedQuoteKeysCache = { at: Date.now(), keys };
+      return keys;
     } catch (err) {
-      if (!isMysqlCollationError(err)) throw err;
-      console.warn("[sbi completed quotes] native join collation fallback:", err?.message || err);
-      const [rows] = await conn.execute(completedSrQuoteKeysSql({ convert: true }));
-      srKeys = rows || [];
+      if (completedQuoteKeysCache.keys && isMysqlQueryInterrupted(err)) {
+        console.warn(
+          "[sbi completed quotes] query interrupted — serving stale cache:",
+          err?.sqlMessage || err?.message,
+        );
+        return completedQuoteKeysCache.keys;
+      }
+      throw err;
     }
-
-    const [flagRows] = await conn.execute(
-      `SELECT TRIM(quote_number) AS quote_key
-       FROM neworder
-       WHERE COALESCE(installation_status, 0) = 1
-         AND (is_cancelled = 0 OR is_cancelled IS NULL)
-         AND (is_returned = 0 OR is_returned = 2 OR is_returned IS NULL)
-         AND quote_number IS NOT NULL
-         AND TRIM(quote_number) <> ''`,
-    );
-
-    const keys = [
-      ...new Set(
-        [...srKeys, ...(flagRows || [])]
-          .map((r) => String(r.quote_key || "").trim())
-          .filter(Boolean),
-      ),
-    ];
-    completedQuoteKeysCache = { at: Date.now(), keys };
-    return keys;
   })().finally(() => {
     completedQuoteKeysInflight = null;
   });
