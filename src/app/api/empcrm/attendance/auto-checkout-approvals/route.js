@@ -23,6 +23,24 @@ function isHrRole(role) {
   return role != null && HR_ATTENDANCE_ROLES.includes(String(role));
 }
 
+function isSuperAdminRole(role) {
+  return String(role || "").trim().toUpperCase() === "SUPERADMIN";
+}
+
+/** Approve / reject automatic check-outs (not full-company sync). */
+async function canMutateAutoCheckoutApprovals(payload) {
+  if (!payload) return false;
+  const role = payload.role;
+  if (isSuperAdminRole(role) || isHrRole(role)) return true;
+  if (
+    isAccountantRole(role) &&
+    (await hasAccountantHrSummaryAccess(payload.username, role))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function parseYmd(value) {
   if (!value || typeof value !== "string") return null;
   const s = value.trim();
@@ -106,6 +124,8 @@ export async function GET(request) {
       await applyAutomaticCheckouts();
     }
 
+    const canApprove = await canMutateAutoCheckoutApprovals(payload);
+
     if (countOnly) {
       const pendingItems = await withDbConnection((conn) =>
         buildAutoCheckoutApprovalItems(conn, {
@@ -115,7 +135,7 @@ export async function GET(request) {
           username,
         }),
       );
-      return NextResponse.json({ pendingCount: pendingItems.length });
+      return NextResponse.json({ pendingCount: pendingItems.length, canApprove });
     }
 
     const items = await withDbConnection((conn) =>
@@ -127,7 +147,7 @@ export async function GET(request) {
       }),
     );
 
-    return NextResponse.json({ items });
+    return NextResponse.json({ items, canApprove });
   } catch (err) {
     console.error("auto-checkout-approvals GET:", err);
     return NextResponse.json(
@@ -143,15 +163,11 @@ export async function POST(request) {
     if (!payload) {
       return NextResponse.json({ message: "Unauthorized." }, { status: 401 });
     }
-    if (!isHrRole(payload.role)) {
-      return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-    }
-    const roleKey = String(payload.role || "").trim().toUpperCase();
-    if (roleKey !== "SUPERADMIN") {
+    if (!(await canMutateAutoCheckoutApprovals(payload))) {
       return NextResponse.json(
         {
           message:
-            "Only SUPERADMIN can approve or reject automatic check-outs.",
+            "You are not allowed to approve or reject automatic check-outs.",
         },
         { status: 403 },
       );

@@ -40,18 +40,6 @@ export default function AttendanceAutoCheckoutApprovalsCard({
   const [approveCheckoutTime, setApproveCheckoutTime] = useState("");
   const [approveRemark, setApproveRemark] = useState("");
 
-  useEffect(() => {
-    fetch("/api/me")
-      .then((res) => res.json())
-      .then((data) => {
-        const role = String(data?.userRole || data?.role || "")
-          .trim()
-          .toUpperCase();
-        setCanApprove(role === "SUPERADMIN");
-      })
-      .catch(() => setCanApprove(false));
-  }, []);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -66,6 +54,9 @@ export default function AttendanceAutoCheckoutApprovalsCard({
       if (!res.ok) throw new Error(data.message || "Failed to load approvals");
       const next = data.items || [];
       setItems(next);
+      if (typeof data.canApprove === "boolean") {
+        setCanApprove(data.canApprove);
+      }
       onQueueCountChange?.(
         statusFilter === "pending" ? next.length : null,
       );

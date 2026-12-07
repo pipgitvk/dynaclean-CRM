@@ -87,8 +87,11 @@ export default function AutoCheckoutApprovalsPage() {
               Automatic check-out approval
             </h1>
             <p className="mt-1 text-sm text-gray-600">
-              SUPERADMIN approves system check-outs (default 9:00 PM). Until
-              approved, the employee&apos;s{" "}
+              {pathname?.startsWith("/accounts-dashboard")
+                ? "Accountants (with HR summary access), HR, and SUPERADMIN can approve"
+                : "SUPERADMIN and HR can approve"}{" "}
+              system check-outs (default 9:00 PM). Until approved, the
+              employee&apos;s{" "}
               <span className="font-semibold">Present</span> counts as{" "}
               <span className="font-semibold">half-day</span> and{" "}
               <span className="font-semibold">Half-Days</span> +1. After approve,
