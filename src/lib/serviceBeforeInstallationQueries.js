@@ -93,7 +93,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v29-temp-product-quote-sets";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v30-not-registered-list-api";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -664,13 +664,29 @@ export async function countOpenInstallationPlannedKpi(filters = {}) {
 }
 
 /** Not registered + registered completed installs — one request, cached (header orange/green cards). */
-export async function fetchOpenInstallationCompletedRegistrationCounts(filters = {}) {
+function emptyCompletedWarrantySplit() {
+  return {
+    completed_not_registered: 0,
+    completed_installation: 0,
+    notRegisteredKeys: [],
+  };
+}
+
+/** Same split as the 117 / 383 header cards — completed quotes vs warranty_products. */
+async function loadCompletedWarrantyQuoteSplit(filters = {}) {
   const kpiFilters = sbiFiltersForOpenInstallationKpi(
-    withDefaultOpenInstallationItemType(filters),
+    withDefaultOpenInstallationItemType({
+      ...filters,
+      warrantyRegistration: "",
+    }),
   );
   const cacheKey = `${openInstallationKpiCacheKey(kpiFilters, false)}:completed-warranty-split`;
   const cached = OPEN_INSTALLATION_KPI_CACHE.get(cacheKey);
-  if (cached && Date.now() - cached.at < OPEN_INSTALLATION_KPI_TTL_MS) {
+  if (
+    cached &&
+    Date.now() - cached.at < OPEN_INSTALLATION_KPI_TTL_MS &&
+    Array.isArray(cached.data?.notRegisteredKeys)
+  ) {
     return cached.data;
   }
   const inflightKey = `${cacheKey}|inflight`;
@@ -685,7 +701,7 @@ export async function fetchOpenInstallationCompletedRegistrationCounts(filters =
     );
     quoteKeys = quoteKeys.filter((k) => productKeys.has(k.toLowerCase()));
     if (!quoteKeys.length) {
-      const data = { completed_not_registered: 0, completed_installation: 0 };
+      const data = emptyCompletedWarrantySplit();
       OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
       return data;
     }
@@ -703,7 +719,7 @@ export async function fetchOpenInstallationCompletedRegistrationCounts(filters =
     );
     const scopedKeys = quoteKeyList(orderRows);
     if (!scopedKeys.length) {
-      const data = { completed_not_registered: 0, completed_installation: 0 };
+      const data = emptyCompletedWarrantySplit();
       OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
       return data;
     }
@@ -742,13 +758,17 @@ export async function fetchOpenInstallationCompletedRegistrationCounts(filters =
       }
     }
 
+    const notRegisteredKeys = [];
     let completed_installation = 0;
-    let completed_not_registered = 0;
     for (const key of scopedKeys) {
       if (registered.has(key.toLowerCase())) completed_installation += 1;
-      else completed_not_registered += 1;
+      else notRegisteredKeys.push(key);
     }
-    const data = { completed_not_registered, completed_installation };
+    const data = {
+      completed_not_registered: notRegisteredKeys.length,
+      completed_installation,
+      notRegisteredKeys,
+    };
     OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
     return data;
   })().finally(() => {
@@ -757,6 +777,63 @@ export async function fetchOpenInstallationCompletedRegistrationCounts(filters =
 
   OPEN_INSTALLATION_KPI_INFLIGHT.set(inflightKey, promise);
   return promise;
+}
+
+export async function fetchOpenInstallationCompletedRegistrationCounts(filters = {}) {
+  const split = await loadCompletedWarrantyQuoteSplit(filters);
+  return {
+    completed_not_registered: Number(split.completed_not_registered || 0),
+    completed_installation: Number(split.completed_installation || 0),
+  };
+}
+
+export async function countOpenInstallationNotRegistered(filters = {}) {
+  const split = await loadCompletedWarrantyQuoteSplit(filters);
+  return Number(split.completed_not_registered || 0);
+}
+
+/** Table for the header "Not registered" card — same quote set as the 117 count. */
+export async function fetchOpenInstallationNotRegisteredPage(
+  filters = {},
+  limit = 50,
+  skip = 0,
+  { skipTotal: _skipTotal = true, deferServiceEnrich = true } = {},
+) {
+  const conn = await getDbConnection();
+  const split = await loadCompletedWarrantyQuoteSplit(filters);
+  const keys = split.notRegisteredKeys || [];
+  const total = keys.length;
+  const pageFilters = {
+    ...withDefaultOpenInstallationItemType(filters),
+    openInstallationBucket: "completed",
+    warrantyRegistration: "",
+  };
+  const where = buildOpenInstallationNeworderWhereSql(pageFilters, {
+    skipItemType: true,
+    skipWarrantyRegistration: true,
+    skipDispatchStatus: false,
+  });
+  const scoped = appendNeworderQuoteKeyInSql(where.sql, where.params, keys);
+  const page = await fetchOpenInstallationNeworderPage(
+    conn,
+    pageFilters,
+    Math.min(Math.max(Number(limit) || 50, 1), 200),
+    Math.max(Number(skip) || 0, 0),
+    {
+      skipTotal: true,
+      where: scoped,
+      deferServiceEnrich,
+      deferDispatchEnrich: deferServiceEnrich,
+    },
+  );
+  const data = jsonSafeOpenInstallationRows(page.data);
+  return {
+    ...page,
+    total,
+    hasMore: skip + data.length < total,
+    data,
+    completed_not_registered: total,
+  };
 }
 
 export async function fetchOpenInstallationBreakdown(

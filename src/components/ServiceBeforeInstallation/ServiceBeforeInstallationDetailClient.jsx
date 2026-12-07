@@ -47,6 +47,7 @@ import {
   openCompletionsTableCountApi,
   openCompletionsTableListApi,
   OPEN_INSTALLATION_GOOGLE_FEEDBACK_API,
+  isOpenInstallationNotRegisteredTable,
   openInstallationKpiCardIdFromFilter,
   openInstallationTableCountApi,
   openInstallationTableListApi,
@@ -101,9 +102,11 @@ import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPending
 import { parseOpenInstallationDispatchItems } from "@/lib/openInstallationDispatchItems";
 import {
   buildOpenInstallationServiceLineItems,
+  expandOpenInstallationOrderRow,
   listOpenInstallationCompletedReportServiceIds,
   listOpenInstallationReportIdsForService,
   listOpenInstallationSerialNumbers,
+  mergeExpandedOpenInstallationPatch,
   openInstallationRowHasCompletedInstallationReports,
 } from "@/lib/openInstallationServiceLineItems";
 import {
@@ -2727,7 +2730,8 @@ function OpenInstallationRows({
   openInstallationBucket = "",
 }) {
   const compactRefs = openInstallationUsesCompactRefs(segment, openInstallationBucket);
-  return rows.map((row, idx) => {
+  const displayRows = (rows || []).flatMap((row) => expandOpenInstallationOrderRow(row));
+  return displayRows.map((row, idx) => {
     const screenshotLayout = segment === "open-installation";
     const productCount = parseOpenInstallationDispatchItems(row.model, row.name).length;
     const useCompactViewMore =
@@ -2879,7 +2883,7 @@ function OpenInstallationRows({
         ];
     return (
       <tr
-        key={row.order_id || row.id || rowNum}
+        key={row._lineKey || row.service_id || row.order_id || row.id || rowNum}
         className={`${zebra} hover:bg-violet-50/55 align-top`}
       >
         {cells}
@@ -3856,10 +3860,14 @@ export default function ServiceBeforeInstallationDetailClient({
           if (
             !(listTotalRef.current > 0) &&
             activeBucket &&
-            openInstallationBucketRecordCount(activeBucket, {
-              ...openInstallationBreakdownRef.current,
-              [field]: n,
-            }) === n
+            openInstallationBucketRecordCount(
+              activeBucket,
+              {
+                ...openInstallationBreakdownRef.current,
+                [field]: n,
+              },
+              appliedFilters.warrantyRegistration,
+            ) === n
           ) {
             applyListTotalRef.current?.(n);
           }
@@ -3949,7 +3957,11 @@ export default function ServiceBeforeInstallationDetailClient({
             return next;
           });
           const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
-          const n = openInstallationBucketRecordCount(activeBucket, b);
+          const n = openInstallationBucketRecordCount(
+            activeBucket,
+            b,
+            appliedFilters.warrantyRegistration,
+          );
           if (n > 0) applyListTotalRef.current?.(n);
         }
       } catch (e) {
@@ -4032,21 +4044,26 @@ export default function ServiceBeforeInstallationDetailClient({
     const bucket = String(appliedFilters.openInstallationBucket || "").trim();
     const isFeedbackTable =
       segment === "open-installation" && bucket === "feedback_collected";
+    const isNotRegisteredTable = isOpenInstallationNotRegisteredTable(
+      bucket,
+      appliedFilters.warrantyRegistration,
+    );
+    const isDedicatedTable = isFeedbackTable || isNotRegisteredTable;
 
     setCountLoading(true);
     try {
       const { openInstallationBucket: _bucket, ...countFilters } = appliedFilters;
       const res = await axios.get(
         segment === "open-installation"
-          ? openInstallationTableCountApi(bucket)
+          ? openInstallationTableCountApi(bucket, appliedFilters.warrantyRegistration)
           : `/api/service-before-installation/${segment}`,
         {
           params: {
             ...countFilters,
-            ...(segment === "open-installation" && bucket && !isFeedbackTable
+            ...(segment === "open-installation" && bucket && !isDedicatedTable
               ? { openInstallationBucket: bucket }
               : {}),
-            ...(segment !== "open-installation" || isFeedbackTable
+            ...(segment !== "open-installation" || isDedicatedTable
               ? { countOnly: "1" }
               : {}),
             limit: pageSize,
@@ -4058,7 +4075,10 @@ export default function ServiceBeforeInstallationDetailClient({
       );
       if (res.data?.success) {
         const total = Number(
-          res.data.pagination?.total ?? res.data.feedback_collected ?? 0,
+          res.data.pagination?.total ??
+            res.data.completed_not_registered ??
+            res.data.feedback_collected ??
+            0,
         );
         applyListTotal(total);
         if (isFeedbackTable) patchFeedbackCollected(total);
@@ -4121,13 +4141,21 @@ export default function ServiceBeforeInstallationDetailClient({
     const knownTotal =
       listTotalRef.current ||
       (isOpenInstallationList
-        ? openInstallationBucketRecordCount(activeBucket, openInstallationBreakdownRef.current)
+        ? openInstallationBucketRecordCount(
+            activeBucket,
+            openInstallationBreakdownRef.current,
+            appliedFilters.warrantyRegistration,
+          )
         : 0);
 
     // Open Installation: each card has its own table API (/list/{bucket}).
     if (isOpenInstallationList) {
       const isFeedbackTable =
         segment === "open-installation" && activeBucket === "feedback_collected";
+      const isNotRegisteredTable = isOpenInstallationNotRegisteredTable(
+        activeBucket,
+        appliedFilters.warrantyRegistration,
+      );
       if (segment === "open-installation") {
         if (kpiFetchedKeyRef.current !== openInstallationKpiFilterKey) {
           void fetchOpenInstallationKpis();
@@ -4137,7 +4165,10 @@ export default function ServiceBeforeInstallationDetailClient({
         const { range: _range, ...listFilters } = appliedFilters;
         const listUrl =
           segment === "open-installation"
-            ? openInstallationTableListApi(activeBucket)
+            ? openInstallationTableListApi(
+                activeBucket,
+                appliedFilters.warrantyRegistration,
+              )
             : `/api/service-before-installation/${segment}`;
         const compactParams = Object.fromEntries(
           Object.entries({
@@ -4163,12 +4194,23 @@ export default function ServiceBeforeInstallationDetailClient({
           );
           const pag = res.data.pagination || {};
           const hasMoreFlag = Boolean(pag.hasMore) || data.length >= pageSize;
-          const total = knownTotal > 0 ? knownTotal : listTotalRef.current || 0;
+          const apiTotal = Number(
+            pag.total ?? res.data.completed_not_registered ?? 0,
+          );
+          const total =
+            isNotRegisteredTable && apiTotal > 0
+              ? apiTotal
+              : knownTotal > 0
+                ? knownTotal
+                : listTotalRef.current || 0;
           setRows(data);
           setPagination({
             total,
             hasMore: total > 0 ? page * pageSize + data.length < total : hasMoreFlag,
           });
+          if (isNotRegisteredTable && apiTotal > 0) {
+            applyListTotal(apiTotal);
+          }
           if (isFeedbackTable && !hasMoreFlag) {
             const exact = page * pageSize + data.length;
             applyListTotal(exact, data.length);
@@ -4198,6 +4240,7 @@ export default function ServiceBeforeInstallationDetailClient({
       const fromCards = openInstallationBucketRecordCount(
         activeBucket,
         openInstallationBreakdownRef.current,
+        appliedFilters.warrantyRegistration,
       );
       if (fromCards > 0) {
         applyListTotal(fromCards);
@@ -4474,7 +4517,10 @@ export default function ServiceBeforeInstallationDetailClient({
         const { range: _range, ...listFilters } = appliedFilters;
         const listUrl =
           segment === "open-installation"
-            ? openInstallationTableListApi(activeBucket)
+            ? openInstallationTableListApi(
+                activeBucket,
+                appliedFilters.warrantyRegistration,
+              )
             : `/api/service-before-installation/${segment}`;
         exportRows = await fetchAllRowsForSbiExport({
           listUrl,
@@ -4538,7 +4584,10 @@ export default function ServiceBeforeInstallationDetailClient({
       const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
       const { range: _range, ...listFilters } = appliedFilters;
       const exportRows = await fetchAllRowsForSbiExport({
-        listUrl: openInstallationTableListApi(activeBucket),
+        listUrl: openInstallationTableListApi(
+          activeBucket,
+          appliedFilters.warrantyRegistration,
+        ),
         listFilters: {
           ...listFilters,
           openInstallationBucket:
@@ -4732,7 +4781,13 @@ export default function ServiceBeforeInstallationDetailClient({
     const key = patchedRow.order_id ?? patchedRow.id;
     if (key == null) return;
     setRows((prev) =>
-      prev.map((r) => ((r.order_id ?? r.id) === key ? { ...r, ...patchedRow } : r)),
+      prev.map((r) => {
+        if ((r.order_id ?? r.id) !== key) return r;
+        if (patchedRow._expandedFromOrder) {
+          return mergeExpandedOpenInstallationPatch(r, patchedRow);
+        }
+        return { ...r, ...patchedRow };
+      }),
     );
   }, []);
 

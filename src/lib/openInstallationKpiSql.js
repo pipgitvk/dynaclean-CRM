@@ -145,12 +145,25 @@ export const NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL = `(
   AND ${NO_TEMP_DISPATCH_SERIAL_SQL}
 )`;
 
-export function openInstallationBucketRecordCount(bucket, breakdown = {}) {
+export function openInstallationBucketRecordCount(
+  bucket,
+  breakdown = {},
+  warrantyRegistration = "",
+) {
   const b = String(bucket || "").trim().toLowerCase();
   if (b === "delivered_pending") return Number(breakdown.delivered_installation_pending ?? 0);
   if (b === "overdue_delayed") return Number(breakdown.overdue_delayed_installation ?? 0);
   if (b === "delivery_pending") return Number(breakdown.delivery_pending_after_dispatch ?? 0);
-  if (b === "completed") return Number(breakdown.completed_installation ?? 0);
+  if (b === "completed") {
+    if (
+      String(warrantyRegistration || "")
+        .trim()
+        .toLowerCase() === "not_registered"
+    ) {
+      return Number(breakdown.completed_not_registered ?? 0);
+    }
+    return Number(breakdown.completed_installation ?? 0);
+  }
   if (b === "installation_planned") return Number(breakdown.installation_planned ?? 0);
   if (b === "feedback_collected" || b === "no_feedback")
     return Number(breakdown.feedback_collected ?? breakdown.no_feedback_collected ?? 0);

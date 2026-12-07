@@ -43,7 +43,8 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
            ),
            COALESCE(sr2.assigned_to, ''),
            COALESCE(sr2.status_description, ''),
-           COALESCE(DATE_FORMAT(sr2.completed_date, '%Y-%m-%d'), '')
+           COALESCE(DATE_FORMAT(sr2.completed_date, '%Y-%m-%d'), ''),
+           COALESCE(sr2.serial_number, '')
          )
          ORDER BY sr2.service_id
          SEPARATOR ';;'

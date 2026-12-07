@@ -13,6 +13,7 @@ import {
   installationSiteComplete,
   installationSiteConfirmComplete,
   installationSiteFromRecord,
+  openInstallationAssignSiteAlreadySaved,
   openInstallationDeliveredAssignSiteComplete,
   resolveServiceAssignFields,
   serviceAssignTargetFromRecord,
@@ -20,29 +21,59 @@ import {
   wantsServiceAssign,
 } from "@/lib/serviceRecordStatusPermissions";
 
+function firstFilled(...values) {
+  for (const value of values) {
+    const s = String(value ?? "").trim();
+    if (s) return s;
+  }
+  return "";
+}
+
 async function fetchInstallationSiteSeed(serviceId, record) {
-  const base = installationSiteFromRecord(record);
+  const base = {
+    ...installationSiteFromRecord(record),
+    delivery_address: firstFilled(record?.delivery_address),
+    relocate_address: firstFilled(record?.relocate_address),
+  };
   if (!serviceId) return base;
   try {
     const res = await fetch(`/api/service-records/${serviceId}`, { cache: "no-store" });
     if (!res.ok) return base;
     const data = await res.json();
     const p = data.product || {};
-    return installationSiteFromRecord({
-      ...record,
-      service_type: data.record?.service_type || record?.service_type,
-      installed_address: p.installed_address,
-      installed_address_from_wp: p.installed_address,
-      site_person: p.site_person,
-      contact_person_from_wp: p.contact_person,
-      site_email_from_wp: p.email,
-      site_email: p.site_email || p.email,
-      site_contact: p.site_contact || p.contact,
-      contact_person: p.contact_person,
-      email: p.email,
-      contact: p.contact,
-      site_person_designation: p.site_person_designation,
-    });
+    const snap = p.assign_snapshot || {};
+    const rec = data.record || {};
+    return {
+      ...installationSiteFromRecord({
+        ...record,
+        service_type: rec.service_type || record?.service_type,
+        installed_address: firstFilled(p.relocate_address, p.installed_address),
+        installed_address_from_wp: p.installed_address,
+        site_person: firstFilled(snap.site_person, p.site_person),
+        contact_person_from_wp: p.contact_person,
+        site_email_from_wp: p.email,
+        site_email: firstFilled(snap.site_email, p.site_email, p.email),
+        site_contact: firstFilled(snap.site_contact, p.site_contact, p.contact),
+        contact_person: p.contact_person,
+        email: p.email,
+        contact: p.contact,
+        site_person_designation: firstFilled(
+          p.site_person_designation,
+          snap.site_person_designation,
+        ),
+        assign_followup_mode: firstFilled(
+          rec.assign_followup_mode,
+          snap.assign_followup_mode,
+        ),
+      }),
+      delivery_address: firstFilled(record?.delivery_address, p.installed_address),
+      relocate_address: firstFilled(p.relocate_address, snap.relocate_address),
+      assigned_to: firstFilled(rec.assigned_to, record?.assigned_to, record?.service_engineer),
+      assigned_to_type: rec.assigned_to_type || record?.assigned_to_type || "",
+      assigned_to_id: rec.assigned_to_id ?? record?.assigned_to_id ?? null,
+      third_party_engineer_id:
+        rec.third_party_engineer_id ?? record?.third_party_engineer_id ?? null,
+    };
   } catch {
     return base;
   }
@@ -96,6 +127,7 @@ export default function ServiceRecordAssignEngineerModal({
   const [deliveryAddressMode, setDeliveryAddressMode] = useState("same");
   const [registeredDeliveryAddress, setRegisteredDeliveryAddress] = useState("");
   const [updatedDeliveryAddress, setUpdatedDeliveryAddress] = useState("");
+  const [siteLocked, setSiteLocked] = useState(false);
 
   const resolveOpenDeliveredInstallationSite = () => {
     const installation_address =
@@ -125,6 +157,7 @@ export default function ServiceRecordAssignEngineerModal({
     setSiteConfirm({ site_person: "", site_contact: "" });
     setDeliveryAddressMode("same");
     setUpdatedDeliveryAddress("");
+    setSiteLocked(false);
     let cancelled = false;
 
     (async () => {
@@ -133,9 +166,53 @@ export default function ServiceRecordAssignEngineerModal({
         const seed = await fetchInstallationSiteSeed(serviceId, record);
         if (!cancelled) {
           if (openInstallationDeliveredForm) {
-            setRegisteredDeliveryAddress(seed.installation_address || "");
-            setSiteForm(emptySiteForm());
+            const registered = firstFilled(
+              seed.delivery_address,
+              seed.installation_address,
+            );
+            setRegisteredDeliveryAddress(registered);
+            const alreadySaved = openInstallationAssignSiteAlreadySaved(seed);
+            setSiteLocked(alreadySaved);
+            const assignedRecord = {
+              ...record,
+              assigned_to: firstFilled(
+                seed.assigned_to,
+                record.assigned_to,
+                record.service_engineer,
+              ),
+              assigned_to_type: seed.assigned_to_type || record.assigned_to_type,
+              assigned_to_id: seed.assigned_to_id ?? record.assigned_to_id,
+              third_party_engineer_id:
+                seed.third_party_engineer_id ?? record.third_party_engineer_id,
+            };
+            setAssignTarget(serviceAssignTargetFromRecord(assignedRecord));
+            setAssignEngineer(assignedRecord.assigned_to || "NOT ASSIGNED");
+            setAssignThirdPartyId(thirdPartyIdFromRecord(assignedRecord));
+            if (alreadySaved) {
+              const relocate = firstFilled(seed.relocate_address);
+              const sameAddress =
+                !relocate ||
+                relocate.replace(/\s+/g, " ").toLowerCase() ===
+                  registered.replace(/\s+/g, " ").toLowerCase();
+              setDeliveryAddressMode(sameAddress ? "same" : "different");
+              setUpdatedDeliveryAddress(sameAddress ? "" : relocate);
+              setSiteForm({
+                installation_address: firstFilled(
+                  seed.installation_address,
+                  relocate,
+                  registered,
+                ),
+                site_person: seed.site_person || "",
+                site_email: seed.site_email || "",
+                site_contact: seed.site_contact || "",
+                site_person_designation: seed.site_person_designation || "",
+                followup_by: String(seed.followup_by || "").trim().toLowerCase(),
+              });
+            } else {
+              setSiteForm(emptySiteForm());
+            }
           } else {
+            setSiteLocked(false);
             setRegisteredDeliveryAddress("");
             setSiteForm(seed);
           }
@@ -146,6 +223,7 @@ export default function ServiceRecordAssignEngineerModal({
         setRegisteredDeliveryAddress("");
         setSiteForm(emptySiteForm());
         setSiteConfirm({ site_person: "", site_contact: "" });
+        setSiteLocked(false);
       }
     })();
 
@@ -198,6 +276,41 @@ export default function ServiceRecordAssignEngineerModal({
     }
   };
 
+  const engineerSelectOptions = (() => {
+    const list = Array.isArray(engineers) ? [...engineers] : [];
+    const current = String(assignEngineer || "").trim();
+    if (
+      current &&
+      current.toUpperCase() !== "NOT ASSIGNED" &&
+      !list.some((name) => String(name).trim() === current)
+    ) {
+      list.unshift(current);
+    }
+    return list;
+  })();
+  const assignEngineerFields = (
+    <ServiceRecordAssignEngineerFields
+      assignTarget={assignTarget}
+      onAssignTargetChange={handleAssignTargetChange}
+      assignEngineer={assignEngineer}
+      onAssignEngineerChange={setAssignEngineer}
+      thirdPartyId={assignThirdPartyId}
+      onThirdPartyIdChange={setAssignThirdPartyId}
+      internalEngineers={engineerSelectOptions}
+      thirdPartyEngineers={thirdPartyEngineers}
+      assignTargetLabel={
+        openInstallationDeliveredForm ? "Assigned engineer" : "Engineer type"
+      }
+      internalEngineerLabel="Assigned engineer"
+      thirdPartyEngineerLabel="Third party engineer"
+      selectClassName="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+      labelClassName="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
+      fieldClassName="space-y-1"
+      loadingInternal
+      onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
+    />
+  );
+
   const handleThirdPartyCreated = async ({ engineer_id, name, state }) => {
     setAddThirdPartyOpen(false);
     setAssignTarget(SERVICE_ASSIGN_TARGET_THIRD_PARTY);
@@ -226,7 +339,10 @@ export default function ServiceRecordAssignEngineerModal({
     }
     if (isInstallation) {
       if (openInstallationDeliveredForm) {
-        if (!openInstallationDeliveredAssignSiteComplete(resolveOpenDeliveredInstallationSite())) {
+        if (
+          !siteLocked &&
+          !openInstallationDeliveredAssignSiteComplete(resolveOpenDeliveredInstallationSite())
+        ) {
           setError(
             deliveryAddressMode === "different"
               ? "Updated delivery address, site person, contact, designation, and follow-up mode are required."
@@ -261,10 +377,12 @@ export default function ServiceRecordAssignEngineerModal({
     try {
       const installationSite = isInstallation
         ? openInstallationDeliveredForm
-          ? {
-              ...resolveOpenDeliveredInstallationSite(),
-              open_installation_assign: true,
-            }
+          ? siteLocked
+            ? null
+            : {
+                ...resolveOpenDeliveredInstallationSite(),
+                open_installation_assign: true,
+              }
           : {
               ...siteForm,
               site_person: siteConfirm.site_person,
@@ -329,7 +447,7 @@ export default function ServiceRecordAssignEngineerModal({
     !isInstallation ||
     (!siteLoading &&
       (openInstallationDeliveredForm
-        ? openDeliveredReady
+        ? siteLocked || openDeliveredReady
         : confirmReady && addressReady));
 
   return (
@@ -416,6 +534,110 @@ export default function ServiceRecordAssignEngineerModal({
                       aria-readonly="true"
                     />
                   </div>
+                  {siteLocked ? (
+                    <>
+                      <p className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                        Site details already saved — only assigned engineer can be changed.
+                      </p>
+                      <div>
+                        <label className={labelClass}>
+                          Delivery address for installation
+                        </label>
+                        <input
+                          type="text"
+                          readOnly
+                          tabIndex={-1}
+                          className={readOnlyInputClass}
+                          value={
+                            deliveryAddressMode === "different"
+                              ? "Different"
+                              : "Same as delivery address"
+                          }
+                          aria-readonly="true"
+                        />
+                      </div>
+                      {deliveryAddressMode === "different" ? (
+                        <div>
+                          <label className={labelClass}>Updated delivery address</label>
+                          <textarea
+                            readOnly
+                            tabIndex={-1}
+                            rows={2}
+                            className={readOnlyInputClass}
+                            value={updatedDeliveryAddress}
+                            aria-readonly="true"
+                          />
+                        </div>
+                      ) : null}
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className={labelClass}>Site person name</label>
+                          <input
+                            type="text"
+                            readOnly
+                            tabIndex={-1}
+                            className={readOnlyInputClass}
+                            value={siteForm.site_person}
+                            aria-readonly="true"
+                          />
+                        </div>
+                        <div>
+                          <label className={labelClass}>Site person contact</label>
+                          <input
+                            type="tel"
+                            readOnly
+                            tabIndex={-1}
+                            className={readOnlyInputClass}
+                            value={siteForm.site_contact}
+                            aria-readonly="true"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Designation</label>
+                        <input
+                          type="text"
+                          readOnly
+                          tabIndex={-1}
+                          className={readOnlyInputClass}
+                          value={siteForm.site_person_designation}
+                          aria-readonly="true"
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Site person email</label>
+                        <input
+                          type="email"
+                          readOnly
+                          tabIndex={-1}
+                          className={readOnlyInputClass}
+                          value={siteForm.site_email || "—"}
+                          aria-readonly="true"
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Follow-up by</label>
+                        <input
+                          type="text"
+                          readOnly
+                          tabIndex={-1}
+                          className={readOnlyInputClass}
+                          value={
+                            siteForm.followup_by === "message"
+                              ? "Message"
+                              : siteForm.followup_by === "call"
+                                ? "Call"
+                                : siteForm.followup_by || "—"
+                          }
+                          aria-readonly="true"
+                        />
+                      </div>
+                      <div className="rounded-lg border border-indigo-200 bg-white p-3">
+                        {assignEngineerFields}
+                      </div>
+                    </>
+                  ) : (
+                    <>
                   <div>
                     <label className={labelClass}>
                       Delivery address for installation
@@ -557,6 +779,8 @@ export default function ServiceRecordAssignEngineerModal({
                       </label>
                     </div>
                   </fieldset>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -652,33 +876,22 @@ export default function ServiceRecordAssignEngineerModal({
           ) : (
             <AssignSiteContextReadOnly record={record} />
           )}
-          <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-            <ServiceRecordAssignEngineerFields
-              assignTarget={assignTarget}
-              onAssignTargetChange={handleAssignTargetChange}
-              assignEngineer={assignEngineer}
-              onAssignEngineerChange={setAssignEngineer}
-              thirdPartyId={assignThirdPartyId}
-              onThirdPartyIdChange={setAssignThirdPartyId}
-              internalEngineers={engineers}
-              thirdPartyEngineers={thirdPartyEngineers}
-              assignTargetLabel={
-                openInstallationDeliveredForm ? "Assign to" : "Engineer type"
-              }
-              internalEngineerLabel="Select engineer"
-              thirdPartyEngineerLabel="Third party engineer"
-              selectClassName="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              labelClassName="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
-              fieldClassName="space-y-1"
-              loadingInternal
-              onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
-            />
-            {error ? (
-              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {siteLocked && openInstallationDeliveredForm ? (
+            error ? (
+              <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {error}
               </p>
-            ) : null}
-          </div>
+            ) : null
+          ) : (
+            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+              {assignEngineerFields}
+              {error ? (
+                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-3">

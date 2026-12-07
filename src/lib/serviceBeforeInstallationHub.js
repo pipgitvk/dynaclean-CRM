@@ -591,21 +591,50 @@ export function openInstallationBucketFromApiSlug(slug) {
 export const OPEN_INSTALLATION_GOOGLE_FEEDBACK_API =
   "/api/service-before-installation/open-installation/google-feedback";
 
+export const OPEN_INSTALLATION_NOT_REGISTERED_API =
+  "/api/service-before-installation/open-installation/not-registered";
+
 /** Base routes (query `openInstallationBucket`). Per-slug /list/{bucket} paths are not used in dev Turbopack. */
 export const OPEN_INSTALLATION_LIST_API =
   "/api/service-before-installation/open-installation/list";
 export const OPEN_INSTALLATION_COUNT_API =
   "/api/service-before-installation/open-installation/count";
 
-export function openInstallationTableListApi(openInstallationBucket) {
+export function isOpenInstallationNotRegisteredTable(
+  openInstallationBucket,
+  warrantyRegistration,
+) {
+  return (
+    String(openInstallationBucket || "")
+      .trim()
+      .toLowerCase() === "completed" &&
+    String(warrantyRegistration || "")
+      .trim()
+      .toLowerCase() === "not_registered"
+  );
+}
+
+export function openInstallationTableListApi(
+  openInstallationBucket,
+  warrantyRegistration = "",
+) {
   const bucket = String(openInstallationBucket || "").trim().toLowerCase();
   if (bucket === "feedback_collected") return OPEN_INSTALLATION_GOOGLE_FEEDBACK_API;
+  if (isOpenInstallationNotRegisteredTable(bucket, warrantyRegistration)) {
+    return OPEN_INSTALLATION_NOT_REGISTERED_API;
+  }
   return OPEN_INSTALLATION_LIST_API;
 }
 
-export function openInstallationTableCountApi(openInstallationBucket) {
+export function openInstallationTableCountApi(
+  openInstallationBucket,
+  warrantyRegistration = "",
+) {
   const bucket = String(openInstallationBucket || "").trim().toLowerCase();
   if (bucket === "feedback_collected") return OPEN_INSTALLATION_GOOGLE_FEEDBACK_API;
+  if (isOpenInstallationNotRegisteredTable(bucket, warrantyRegistration)) {
+    return OPEN_INSTALLATION_NOT_REGISTERED_API;
+  }
   return OPEN_INSTALLATION_COUNT_API;
 }
 

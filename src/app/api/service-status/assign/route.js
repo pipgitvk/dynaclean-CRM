@@ -110,8 +110,10 @@ export async function POST(req) {
 
     const conn = await getDbConnection();
 
+    await ensureServiceRecordsAssignFollowupModeColumn(conn);
     const [svcRows] = await conn.execute(
-      `SELECT service_id, serial_number, UPPER(TRIM(COALESCE(service_type, ''))) AS service_type
+      `SELECT service_id, serial_number, assign_followup_mode,
+              UPPER(TRIM(COALESCE(service_type, ''))) AS service_type
        FROM service_records WHERE service_id = ? LIMIT 1`,
       [service_id],
     );
@@ -128,8 +130,13 @@ export async function POST(req) {
     const followupMode = String(followup_by || "")
       .trim()
       .toLowerCase();
+    const savedFollowup = String(svc?.assign_followup_mode || "")
+      .trim()
+      .toLowerCase();
+    const siteAlreadySaved =
+      savedFollowup === "call" || savedFollowup === "message";
 
-    if (isInstallation) {
+    if (isInstallation && !siteAlreadySaved) {
       site = await resolveInstallationSite(conn, svc, site);
       const missing = [];
       if (!site.installation_address) missing.push("installation_address");
@@ -156,6 +163,11 @@ export async function POST(req) {
           { status: 400 },
         );
       }
+    } else if (isInstallation && String(assigned_to).trim().toUpperCase() === "NOT ASSIGNED") {
+      return NextResponse.json(
+        { success: false, message: "Please select an engineer to assign." },
+        { status: 400 },
+      );
     }
     await ensureServiceRecordsThirdPartyAssignColumns(conn);
     await ensureServiceRecordsEngineerAssignedByColumn(conn);
@@ -214,7 +226,7 @@ export async function POST(req) {
     }
 
     let relocation = { applied: false };
-    if (isInstallation && svc?.serial_number) {
+    if (isInstallation && svc?.serial_number && !siteAlreadySaved) {
       relocation = await applyInstallationAssignSiteRelocation(conn, {
         serial_number: svc.serial_number,
         nextAddress: site.installation_address,
@@ -226,14 +238,26 @@ export async function POST(req) {
         assignFollowupMode: followupMode,
         recordFullAssignSnapshot: Boolean(openInstallationAssign),
       });
+      if (openInstallationAssign && designation) {
+        try {
+          await conn.execute(
+            `UPDATE warranty_products
+             SET site_person_designation = ?
+             WHERE TRIM(serial_number) = TRIM(?)`,
+            [designation, svc.serial_number],
+          );
+        } catch (err) {
+          console.warn("[service-status/assign] designation:", err?.message);
+        }
+      }
     }
 
     if (
       isInstallation &&
       openInstallationAssign &&
+      !siteAlreadySaved &&
       (followupMode === "call" || followupMode === "message")
     ) {
-      await ensureServiceRecordsAssignFollowupModeColumn(conn);
       try {
         await conn.execute(
           `UPDATE service_records SET assign_followup_mode = ? WHERE service_id = ?`,

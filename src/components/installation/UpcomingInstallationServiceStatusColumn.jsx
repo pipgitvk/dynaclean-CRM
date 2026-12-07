@@ -13,7 +13,7 @@ export function parseUpcomingInstallationServiceDetails(blob) {
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => {
-      const [id, status, scheduledDate, assignedTo, statusDescription, completedDate] =
+      const [id, status, scheduledDate, assignedTo, statusDescription, completedDate, serial] =
         part.split("~");
       return {
         serviceId: id?.trim() || "",
@@ -22,6 +22,7 @@ export function parseUpcomingInstallationServiceDetails(blob) {
         assignedTo: assignedTo?.trim() || "—",
         statusDescription: statusDescription?.trim() || "",
         completedDate: completedDate?.trim() || "",
+        serial: serial?.trim() || "",
       };
     });
 }
@@ -48,6 +49,7 @@ export function serializeUpcomingInstallationServiceDetails(items) {
         it.assignedTo && it.assignedTo !== "—" ? it.assignedTo : "",
         it.statusDescription || "",
         it.completedDate || "",
+        it.serial || "",
       ].join("~"),
     )
     .join(";;");

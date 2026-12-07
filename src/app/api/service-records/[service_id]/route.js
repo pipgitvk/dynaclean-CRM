@@ -85,7 +85,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
-import { ensureWarrantySitePersonDesignationColumn } from "@/lib/ensureOpenInstallationAssignColumns";
+import {
+  ensureServiceRecordsAssignFollowupModeColumn,
+  ensureWarrantySitePersonDesignationColumn,
+} from "@/lib/ensureOpenInstallationAssignColumns";
+import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
 
 export const dynamic = "force-dynamic";
 
@@ -250,9 +254,11 @@ export async function GET(request, context) {
 
     if (serialNumber) {
       await ensureWarrantySitePersonDesignationColumn(db);
+      await ensureWarrantyProductRelocateAddressColumn(db);
+      await ensureServiceRecordsAssignFollowupModeColumn(db);
       const [warrantyRows] = await db.query(
         `SELECT product_name, model, customer_name, email, contact, 
-                customer_address, installed_address, installation_date, 
+                customer_address, installed_address, relocate_address, installation_date, 
                 invoice_number, invoice_date,
                 contact_person, site_person, site_contact, site_email,
                 site_person_designation
@@ -261,6 +267,22 @@ export async function GET(request, context) {
         [serialNumber]
       );
       warrantyProduct = warrantyRows.length > 0 ? warrantyRows[0] : {};
+      try {
+        const [histRows] = await db.query(
+          `SELECT previous_address, relocate_address, site_person, site_contact,
+                  site_email, site_person_designation, assign_followup_mode
+           FROM warranty_product_relocation_history
+           WHERE serial_number = ?
+           ORDER BY relocated_at DESC, id DESC
+           LIMIT 1`,
+          [serialNumber],
+        );
+        if (histRows?.[0]) {
+          warrantyProduct.assign_snapshot = histRows[0];
+        }
+      } catch (err) {
+        console.warn("[service-records] assign snapshot skipped:", err?.message || err);
+      }
     }
 
     const warranty_expiry = computeWarrantyExpiryLabel(warrantyProduct);

@@ -147,8 +147,55 @@ export function effectiveSiteContactForDisplay(row) {
   };
 }
 
+function normalizeAddressForComparison(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function addressesDiffer(a, b) {
+  const left = normalizeAddressForComparison(a);
+  const right = normalizeAddressForComparison(b);
+  if (!right) return false;
+  if (!left) return true;
+  return left !== right;
+}
+
+/** History / relocate_address rows where the delivered/installed address actually changed. */
+export function relocationHistoryAddressChangeEntries(row) {
+  const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
+  return history.filter((item) =>
+    addressesDiffer(item?.previous_address, item?.relocate_address),
+  );
+}
+
+export function latestDeliveryAddressChange(row) {
+  const entries = relocationHistoryAddressChangeEntries(row);
+  if (entries.length) {
+    return entries.reduce((best, item) => {
+      const t = item.relocated_at ? new Date(item.relocated_at).getTime() : 0;
+      const bt = best?.relocated_at ? new Date(best.relocated_at).getTime() : 0;
+      if (!best || t >= bt) return item;
+      return best;
+    }, null);
+  }
+  const relocate = String(row?.relocate_address ?? "").trim();
+  const original = String(row?.original_installed_address ?? "").trim();
+  if (relocate && addressesDiffer(original || row?.delivery_address, relocate)) {
+    return {
+      previous_address: original || String(row?.delivery_address ?? "").trim() || "",
+      relocate_address: relocate,
+      site_person: row?.site_person ?? "",
+      site_contact: row?.site_contact ?? "",
+    };
+  }
+  return null;
+}
+
+/** Table icon: only when delivery / installed address was relocated — not site-contact-only. */
 export function rowHasRelocationDetails(row) {
-  return relocationHistoryContactEntries(row).length > 0;
+  return latestDeliveryAddressChange(row) != null;
 }
 
 function parseSerialList(serialField) {

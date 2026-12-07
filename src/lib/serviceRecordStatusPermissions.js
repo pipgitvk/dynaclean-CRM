@@ -166,6 +166,15 @@ export function installationSiteFromRecord(record = {}) {
   };
 }
 
+/** First delivered-pending assign already stored follow-up + site snapshot. */
+export function openInstallationAssignSiteAlreadySaved(site) {
+  const mode = String(site?.followup_by || "")
+    .trim()
+    .toLowerCase();
+  if (mode === "call" || mode === "message") return true;
+  return openInstallationDeliveredAssignSiteComplete(site);
+}
+
 /** Open-installation delivered bucket — editable assign form (email optional). */
 export function openInstallationDeliveredAssignSiteComplete(site) {
   const mode = String(site?.followup_by || "")

@@ -4,10 +4,10 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
-import { latestRelocationSiteContact } from "@/lib/serviceBeforeInstallationWpList";
+import { latestDeliveryAddressChange } from "@/lib/serviceBeforeInstallationWpList";
 
 export function SbiRelocationHistoryModal({ row, open, onClose }) {
-  const latest = latestRelocationSiteContact(row);
+  const latest = latestDeliveryAddressChange(row);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -42,7 +42,7 @@ export function SbiRelocationHistoryModal({ row, open, onClose }) {
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="relocation-history-title" className="text-lg font-bold text-slate-900">
-              Latest site contact
+              Delivery address changed
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               Serial number: {row?.serial_number || "—"}
@@ -68,13 +68,25 @@ export function SbiRelocationHistoryModal({ row, open, onClose }) {
               ) : null}
               <div className={`space-y-1 text-sm text-slate-800 ${latest.relocated_at ? "mt-2" : ""}`}>
                 <p>
-                  <span className="font-semibold text-slate-600">Site person:</span>{" "}
-                  {String(latest.site_person ?? "").trim() || "—"}
+                  <span className="font-semibold text-slate-600">Previous address:</span>{" "}
+                  {String(latest.previous_address ?? "").trim() || "—"}
                 </p>
                 <p>
-                  <span className="font-semibold text-slate-600">Contact:</span>{" "}
-                  {String(latest.site_contact ?? "").trim() || "—"}
+                  <span className="font-semibold text-slate-600">New address:</span>{" "}
+                  {String(latest.relocate_address ?? "").trim() || "—"}
                 </p>
+                {String(latest.site_person ?? "").trim() || String(latest.site_contact ?? "").trim() ? (
+                  <>
+                    <p>
+                      <span className="font-semibold text-slate-600">Site person:</span>{" "}
+                      {String(latest.site_person ?? "").trim() || "—"}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-600">Contact:</span>{" "}
+                      {String(latest.site_contact ?? "").trim() || "—"}
+                    </p>
+                  </>
+                ) : null}
               </div>
               {latest.relocated_by ? (
                 <p className="mt-2 text-xs text-slate-500">By: {latest.relocated_by}</p>
@@ -82,7 +94,7 @@ export function SbiRelocationHistoryModal({ row, open, onClose }) {
             </div>
           ) : (
             <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">
-              No confirmed site contact saved yet. Use Assign on installation to confirm.
+              Delivery address has not been changed for this serial.
             </p>
           )}
         </div>
