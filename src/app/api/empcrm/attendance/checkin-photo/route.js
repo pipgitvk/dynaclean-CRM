@@ -4,7 +4,7 @@ import { getSessionPayload } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const HR_ATTENDANCE_ROLES = ["SUPERADMIN", "HR HEAD", "HR", "HR Executive"];
+const HR_ATTENDANCE_ROLES = ["SUPERADMIN", "ADMIN", "HR HEAD", "HR", "HR Executive", "ACCOUNTANT"];
 
 export async function GET(request) {
   try {
