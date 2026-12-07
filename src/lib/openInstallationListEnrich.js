@@ -27,6 +27,7 @@ export function mergeOpenInstallationParallelEnrichment(dispatchRows, serviceRow
       installation_report: svc.installation_report ?? row.installation_report,
       final_report_path: svc.final_report_path ?? row.final_report_path,
       service_report_ids: svc.service_report_ids ?? row.service_report_ids,
+      installation_report_ids: svc.installation_report_ids ?? row.installation_report_ids,
     };
   });
 }

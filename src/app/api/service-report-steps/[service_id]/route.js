@@ -12,6 +12,15 @@ import {
   isServiceVideoCloudinaryEnabled,
   uploadServiceReportVideo,
 } from "@/lib/uploadServiceReportVideo";
+import { ensureInstallationReportPrefillTables } from "@/lib/ensureInstallationReportPrefillTables";
+import {
+  existingGoogleFeedbackProofForPrefill,
+  hasInstallationByVideoPrefill,
+  loadInstallationReportPrefill,
+  mergeServiceRowWithPrefill,
+  saveInstallationReportByVideo,
+  saveInstallationReportUploadPrefill,
+} from "@/lib/installationReportPrefillDb";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -66,6 +75,93 @@ async function saveManualAttachment(file, serviceId, namePrefix) {
   return { fileName };
 }
 
+function installationOutcomeSql(manualMeta) {
+  if (manualMeta.installationOutcome === "incompleted") {
+    return { fragment: ", status = 'PENDING'", params: [] };
+  }
+  // "Completed" intent is stored in installation_outcome only — service_records.status
+  // becomes COMPLETED only after installation_reports exists (complete-service submit).
+  return { fragment: "", params: [] };
+}
+
+async function resolveGoogleFeedbackFromForm(formData, serviceId, existingProof) {
+  const manualMeta = parseInstallationManualMetaFromForm(formData);
+  if (!manualMeta.googleFeedbackCollected) {
+    return { error: "Please select Yes or No for Google feedback collected." };
+  }
+  let googleFeedbackProof = String(existingProof || "").trim();
+  let googleFeedbackCollection = manualMeta.googleFeedbackCollection;
+
+  if (manualMeta.googleFeedbackCollected === "yes") {
+    if (!googleFeedbackCollection) {
+      googleFeedbackCollection = "collected_at_site_by_engineer";
+    }
+    const gfFile = formData.get("google_feedback_file");
+    if (gfFile && typeof gfFile !== "string" && gfFile.size > 0) {
+      const gfSaved = await saveManualAttachment(gfFile, serviceId, "google-feedback");
+      if (gfSaved.error) return { error: gfSaved.error };
+      googleFeedbackProof = gfSaved.fileName;
+    } else if (!googleFeedbackProof) {
+      return {
+        error: "Google feedback proof upload is required when feedback is Yes.",
+      };
+    }
+  } else {
+    googleFeedbackProof = "";
+    googleFeedbackCollection = "not_collected";
+  }
+
+  return { manualMeta, googleFeedbackProof, googleFeedbackCollection };
+}
+
+async function applyInstallationBackofficeMeta(
+  conn,
+  serviceId,
+  formData,
+  { requireOutcome = false, existingProof = "" } = {},
+) {
+  const manualMeta = parseInstallationManualMetaFromForm(formData);
+  if (!manualMeta.installationCompletionDate) {
+    return { error: "Installation completion date is required." };
+  }
+  if (!manualMeta.completedByServiceEngineer) {
+    return { error: "Completed by service engineer is required." };
+  }
+  if (requireOutcome && !manualMeta.installationOutcome) {
+    return { error: "Select installation status (Completed or Incompleted)." };
+  }
+
+  const gf = await resolveGoogleFeedbackFromForm(formData, serviceId, existingProof);
+  if (gf.error) return gf;
+
+  const { fragment, params: outcomeParams } = installationOutcomeSql(manualMeta);
+  const installationOutcomeValue = manualMeta.installationOutcome || null;
+
+  await conn.execute(
+    `UPDATE service_records
+     SET installation_completion_date = ?,
+         completed_by_service_engineer = ?,
+         google_feedback_collected = ?,
+         google_feedback_collection = ?,
+         google_feedback_proof = ?,
+         installation_outcome = ?
+         ${fragment}
+     WHERE service_id = ?`,
+    [
+      manualMeta.installationCompletionDate,
+      manualMeta.completedByServiceEngineer,
+      gf.manualMeta.googleFeedbackCollected,
+      gf.googleFeedbackCollection,
+      gf.googleFeedbackProof || null,
+      installationOutcomeValue,
+      ...outcomeParams,
+      serviceId,
+    ],
+  );
+
+  return { ok: true, manualMeta: gf.manualMeta };
+}
+
 async function loadService(conn, serviceId) {
   const [[row]] = await conn.execute(
     `SELECT
@@ -84,6 +180,8 @@ async function loadService(conn, serviceId) {
         sr.google_feedback_collected,
         sr.google_feedback_collection,
         sr.google_feedback_proof,
+        sr.installation_outcome,
+        sr.installation_by_video_meta_at,
         s.video_360,
         s.video_problem,
         s.video_damaged,
@@ -131,6 +229,10 @@ function payloadFromRow(row, product = null) {
       google_feedback_collected: row.google_feedback_collected || null,
       google_feedback_collection: row.google_feedback_collection || null,
       google_feedback_proof: row.google_feedback_proof || null,
+      installation_outcome: row.installation_outcome || null,
+      installation_by_video_meta_at: row.installation_by_video_meta_at || null,
+      installation_report_by_video: row.installation_report_by_video || null,
+      installation_report_upload_prefill: row.installation_report_upload_prefill || null,
     },
     product: product
       ? {
@@ -185,13 +287,16 @@ export async function GET(_request, context) {
   try {
     const conn = await ensureServiceReportStepsTable();
     await ensureServiceRecordsInstallationManualColumns(conn);
+    await ensureInstallationReportPrefillTables(conn);
     const row = await loadService(conn, serviceId);
     if (!row) {
       return NextResponse.json({ message: "Service not found" }, { status: 404 });
     }
+    const prefill = await loadInstallationReportPrefill(conn, serviceId, { serviceRow: row });
+    const merged = mergeServiceRowWithPrefill(row, prefill);
     const product = await loadWarrantyProductForSerial(conn, row.serial_number);
     return NextResponse.json({
-      ...payloadFromRow(row, product),
+      ...payloadFromRow(merged, product),
       viewer: {
         role: String(session.role ?? session.userRole ?? "").trim().toUpperCase(),
       },
@@ -216,10 +321,15 @@ export async function POST(request, context) {
   try {
     const conn = await ensureServiceReportStepsTable();
     await ensureServiceRecordsInstallationManualColumns(conn);
+    await ensureInstallationReportPrefillTables(conn);
     const existing = await loadService(conn, serviceId);
     if (!existing) {
       return NextResponse.json({ message: "Service not found" }, { status: 404 });
     }
+    const prefillAtStart = await loadInstallationReportPrefill(conn, serviceId, {
+      serviceRow: existing,
+    });
+    const createdBy = String(session.username || session.name || "").trim();
 
     const formData = await request.formData();
     const action = String(formData.get("action") || "");
@@ -228,9 +338,13 @@ export async function POST(request, context) {
     const isInstallationService = String(existing.service_type || "").trim().toUpperCase() === "INSTALLATION";
     const isInstallationVideoAction = action === "installation_completion_video";
     const isManualInstallationReport = action === "manual_installation_report";
+    const isInstallationByVideoMeta = action === "installation_by_video_meta";
     const isGoogleFeedbackAction = action === "google_feedback";
 
-    if ((isInstallationVideoAction || isManualInstallationReport) && !isInstallationService) {
+    if (
+      (isInstallationVideoAction || isManualInstallationReport || isInstallationByVideoMeta) &&
+      !isInstallationService
+    ) {
       return NextResponse.json(
         { message: "This action is only for installation services." },
         { status: 400 },
@@ -240,6 +354,7 @@ export async function POST(request, context) {
     if (
       !isInstallationVideoAction &&
       !isManualInstallationReport &&
+      !isInstallationByVideoMeta &&
       !isGoogleFeedbackAction &&
       !isComplaintService
     ) {
@@ -256,7 +371,12 @@ export async function POST(request, context) {
       );
     }
 
-    if (!isInstallationVideoAction && !isManualInstallationReport && !isGoogleFeedbackAction) {
+    if (
+      !isInstallationVideoAction &&
+      !isManualInstallationReport &&
+      !isInstallationByVideoMeta &&
+      !isGoogleFeedbackAction
+    ) {
       const current = payloadFromRow(existing).steps;
       const blocked = missingBefore(current, action);
       if (blocked) {
@@ -329,7 +449,33 @@ export async function POST(request, context) {
          ON DUPLICATE KEY UPDATE video_completion = ?`,
         [serviceId, videoUrl, videoUrl],
       );
+
+      const reportFlow = String(formData.get("report_flow") || "").trim().toLowerCase();
+      const requireOutcome = reportFlow === "video";
+      const hasMeta =
+        requireOutcome ||
+        reportFlow === "upload" ||
+        formData.get("installation_completion_date") ||
+        formData.get("completed_by_service_engineer");
+      if (hasMeta) {
+        const applied = await applyInstallationBackofficeMeta(conn, serviceId, formData, {
+          requireOutcome,
+          existingProof: existing.google_feedback_proof,
+        });
+        if (applied.error) {
+          return NextResponse.json({ message: applied.error }, { status: 400 });
+        }
+      }
     } else if (isManualInstallationReport) {
+      const uploadReportFlow = String(formData.get("report_flow") || "")
+        .trim()
+        .toLowerCase();
+      if (uploadReportFlow === "upload" && hasInstallationByVideoPrefill(prefillAtStart)) {
+        return NextResponse.json(
+          { message: "Upload report is not available after by-video details are saved." },
+          { status: 409 },
+        );
+      }
       const file = formData.get("file");
       if (!file || typeof file === "string" || file.size <= 0) {
         return NextResponse.json({ message: "Choose a report file to upload." }, { status: 400 });
@@ -354,86 +500,76 @@ export async function POST(request, context) {
       const viewerRole = String(session.role ?? session.userRole ?? "")
         .trim()
         .toUpperCase();
-      const backofficeManual = canShowInstallationManualBackofficeFields(viewerRole);
-      const manualMeta = parseInstallationManualMetaFromForm(formData);
+      const reportFlow = String(formData.get("report_flow") || "").trim().toLowerCase();
+      const existingProof = existingGoogleFeedbackProofForPrefill(existing, prefillAtStart);
 
-      if (backofficeManual) {
-        if (!manualMeta.installationCompletionDate) {
+      if (reportFlow === "upload") {
+        if (prefillAtStart.upload?.service_id) {
           return NextResponse.json(
-            { message: "Installation completion date is required." },
-            { status: 400 },
+            { message: "Upload report prefill was already saved for this service." },
+            { status: 409 },
           );
         }
-        if (!manualMeta.completedByServiceEngineer) {
-          return NextResponse.json(
-            { message: "Completed by service engineer is required." },
-            { status: 400 },
-          );
-        }
-        if (!manualMeta.googleFeedbackCollected) {
-          return NextResponse.json(
-            { message: "Please select Yes or No for Google feedback collected." },
-            { status: 400 },
-          );
-        }
-        let googleFeedbackProof = String(existing.google_feedback_proof || "").trim();
-        let googleFeedbackCollection = manualMeta.googleFeedbackCollection;
-
-        if (manualMeta.googleFeedbackCollected === "yes") {
-          if (!googleFeedbackCollection) {
-            return NextResponse.json(
-              { message: "Please select Google feedback collection status." },
-              { status: 400 },
-            );
-          }
-          const gfFile = formData.get("google_feedback_file");
-          if (gfFile && typeof gfFile !== "string" && gfFile.size > 0) {
-            const gfSaved = await saveManualAttachment(
-              gfFile,
-              serviceId,
-              "google-feedback",
-            );
-            if (gfSaved.error) {
-              return NextResponse.json({ message: gfSaved.error }, { status: 400 });
-            }
-            googleFeedbackProof = gfSaved.fileName;
-          } else if (!googleFeedbackProof) {
-            return NextResponse.json(
-              { message: "Google feedback proof upload is required when feedback is Yes." },
-              { status: 400 },
-            );
-          }
-        } else {
-          googleFeedbackProof = "";
-          googleFeedbackCollection = "not_collected";
-        }
-
-        await conn.execute(
-          `UPDATE service_records
-           SET installation_report = ?,
-               installation_completion_date = ?,
-               completed_by_service_engineer = ?,
-               google_feedback_collected = ?,
-               google_feedback_collection = ?,
-               google_feedback_proof = ?
-           WHERE service_id = ?`,
-          [
-            fileName,
-            manualMeta.installationCompletionDate,
-            manualMeta.completedByServiceEngineer,
-            manualMeta.googleFeedbackCollected,
-            googleFeedbackCollection,
-            googleFeedbackProof || null,
-            serviceId,
-          ],
+        const saved = await saveInstallationReportUploadPrefill(
+          conn,
+          serviceId,
+          formData,
+          fileName,
+          {
+            existingProof,
+            createdBy,
+            saveAttachment: saveManualAttachment,
+          },
         );
+        if (saved.error) {
+          return NextResponse.json({ message: saved.error }, { status: 400 });
+        }
       } else {
-        await conn.execute(
-          `UPDATE service_records
-           SET installation_report = ?
-           WHERE service_id = ?`,
-          [fileName, serviceId],
+        const requireOutcome = reportFlow === "video";
+        const structuredManual = reportFlow === "video" || reportFlow === "upload";
+        const backofficeManual =
+          canShowInstallationManualBackofficeFields(viewerRole) || structuredManual;
+
+        if (backofficeManual) {
+          const applied = await applyInstallationBackofficeMeta(conn, serviceId, formData, {
+            requireOutcome,
+            existingProof,
+          });
+          if (applied.error) {
+            return NextResponse.json({ message: applied.error }, { status: 400 });
+          }
+          await conn.execute(
+            `UPDATE service_records SET installation_report = ? WHERE service_id = ?`,
+            [fileName, serviceId],
+          );
+        } else {
+          await conn.execute(
+            `UPDATE service_records
+             SET installation_report = ?
+             WHERE service_id = ?`,
+            [fileName, serviceId],
+          );
+        }
+      }
+      await conn.execute(`INSERT IGNORE INTO service_reports (service_id) VALUES (?)`, [serviceId]);
+    } else if (isInstallationByVideoMeta) {
+      if (hasInstallationByVideoPrefill(prefillAtStart)) {
+        return NextResponse.json(
+          { message: "By-video details were already saved for this service." },
+          { status: 409 },
         );
+      }
+      const reportFlow = String(formData.get("report_flow") || "").trim().toLowerCase();
+      if (reportFlow !== "video") {
+        return NextResponse.json({ message: "Invalid report flow." }, { status: 400 });
+      }
+      const saved = await saveInstallationReportByVideo(conn, serviceId, formData, {
+        existingProof: existingGoogleFeedbackProofForPrefill(existing, prefillAtStart),
+        createdBy,
+        saveAttachment: saveManualAttachment,
+      });
+      if (saved.error) {
+        return NextResponse.json({ message: saved.error }, { status: 400 });
       }
       await conn.execute(`INSERT IGNORE INTO service_reports (service_id) VALUES (?)`, [serviceId]);
     } else if (isGoogleFeedbackAction) {
@@ -510,9 +646,11 @@ export async function POST(request, context) {
     }
 
     const row = await loadService(conn, serviceId);
+    const prefill = await loadInstallationReportPrefill(conn, serviceId, { serviceRow: row });
+    const merged = mergeServiceRowWithPrefill(row, prefill);
     const product = await loadWarrantyProductForSerial(conn, row?.serial_number);
     return NextResponse.json({
-      ...payloadFromRow(row, product),
+      ...payloadFromRow(merged, product),
       viewer: {
         role: String(session.role ?? session.userRole ?? "").trim().toUpperCase(),
       },

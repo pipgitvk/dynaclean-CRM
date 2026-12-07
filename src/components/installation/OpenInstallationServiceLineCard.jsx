@@ -1,13 +1,32 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { FilePlus } from "lucide-react";
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import {
   OPEN_INSTALLATION_INLINE_STATUS_OPTIONS,
   installationSiteFromRecord,
+  serviceRecordStatusBadgeClass,
 } from "@/lib/serviceRecordStatusPermissions";
 import { OpenInstallationServiceReportButtons } from "@/components/installation/OpenInstallationReportButton";
 import { patchOpenInstallationRowService } from "@/components/installation/OpenInstallationStatusColumn";
+import MakeReportMethodPickerModal from "@/components/installation/MakeReportMethodPickerModal";
+
+const MAKE_REPORT_CLOSED_STATUSES = new Set(["COMPLETED", "WORKED", "CANCELLED"]);
+
+function lineStatus(line) {
+  return String(line?.status || "").trim().toUpperCase();
+}
+
+function lineCanMakeReport(line) {
+  if (line?.reportIds?.length) return false;
+  return !MAKE_REPORT_CLOSED_STATUSES.has(lineStatus(line));
+}
+
+function lineCanViewReport(line) {
+  return lineStatus(line) === "COMPLETED" && Boolean(line?.reportIds?.length);
+}
 
 function itemToServiceRecord(item, row) {
   const scheduled =
@@ -34,14 +53,7 @@ function itemToServiceRecord(item, row) {
 }
 
 function statusBadgeClass(status) {
-  const s = String(status || "").trim().toUpperCase();
-  if (s === "COMPLETED" || s === "WORKED") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-800";
-  }
-  if (s === "PLANNED" || s === "PENDING" || s === "IN PROGRESS") {
-    return "border-amber-200 bg-amber-50 text-amber-900";
-  }
-  return "border-slate-200 bg-slate-50 text-slate-700";
+  return serviceRecordStatusBadgeClass(status);
 }
 
 export function OpenInstallationServiceLineTableRow({
@@ -55,6 +67,8 @@ export function OpenInstallationServiceLineTableRow({
 }) {
   const detail = line.serviceDetail;
   const serviceId = line.serviceId;
+  const [methodPickerOpen, setMethodPickerOpen] = useState(false);
+  const canMakeReport = lineCanMakeReport(line);
 
   const handlePatch = (patch) => {
     onRowPatched?.(patchOpenInstallationRowService(row, serviceId, patch));
@@ -94,6 +108,7 @@ export function OpenInstallationServiceLineTableRow({
             role={role}
             serviceIdLabel={`ID: ${serviceId}`}
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
+            compactStatusPill
             onRecordUpdated={handlePatch}
           />
         ) : (
@@ -105,7 +120,7 @@ export function OpenInstallationServiceLineTableRow({
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 text-right">
-        {dashboardBase ? (
+        {dashboardBase && lineCanViewReport(line) ? (
           <OpenInstallationServiceReportButtons
             row={row}
             dashboardBase={dashboardBase}
@@ -114,6 +129,24 @@ export function OpenInstallationServiceLineTableRow({
             compactLabel
             labelPrefix="Report"
           />
+        ) : canMakeReport && dashboardBase ? (
+          <>
+            <button
+              type="button"
+              title="+ Make Report"
+              aria-label="Make report"
+              onClick={() => setMethodPickerOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+            >
+              <FilePlus className="h-4 w-4" aria-hidden />
+            </button>
+            <MakeReportMethodPickerModal
+              open={methodPickerOpen}
+              serviceId={serviceId}
+              dashboardBase={dashboardBase}
+              onClose={() => setMethodPickerOpen(false)}
+            />
+          </>
         ) : (
           <span className="text-slate-400">—</span>
         )}
@@ -172,7 +205,7 @@ export default function OpenInstallationServiceLineCard({
             </div>
           ) : null}
         </div>
-        {dashboardBase ? (
+        {dashboardBase && lineCanViewReport(line) ? (
           <OpenInstallationServiceReportButtons
             row={row}
             dashboardBase={dashboardBase}
@@ -194,6 +227,7 @@ export default function OpenInstallationServiceLineCard({
             role={role}
             serviceIdLabel={`ID: ${serviceId}`}
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
+            compactStatusPill
             onRecordUpdated={handlePatch}
           />
         ) : (

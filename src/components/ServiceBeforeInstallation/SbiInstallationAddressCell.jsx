@@ -30,8 +30,8 @@ export function SbiInstallationAddressCell({ row, showRelocationHistoryIcon = tr
             type="button"
             onClick={() => setHistoryOpen(true)}
             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-700 transition-colors hover:border-violet-300 hover:bg-violet-100 hover:text-violet-900"
-            aria-label={`View relocation addresses for ${row?.serial_number || "serial"}`}
-            title="Relocation addresses"
+            aria-label={`View site contact relocation history for ${row?.serial_number || "serial"}`}
+            title="Latest confirmed site contact"
           >
             <History className="h-3.5 w-3.5" aria-hidden />
           </button>

@@ -4,6 +4,8 @@ import { getSessionPayload } from "@/lib/auth";
 import { ensureServiceRecordsThirdPartyAssignColumns } from "@/lib/ensureServiceRecordsThirdPartyAssignColumns";
 import { ensureServiceRecordsEngineerAssignedByColumn } from "@/lib/ensureServiceRecordsEngineerAssignedByColumn";
 import { sqlTrimUtf8Eq, sqlTrimUtf8EqColumns } from "@/lib/sqlUtf8Compare";
+import { applyInstallationAssignSiteRelocation } from "@/lib/warrantyProductRelocationOnAssign";
+import { ensureServiceRecordsAssignFollowupModeColumn } from "@/lib/ensureOpenInstallationAssignColumns";
 
 function pickFirst(...values) {
   for (const value of values) {
@@ -20,7 +22,7 @@ async function resolveInstallationSite(conn, svc, body) {
   let site_contact = pickFirst(body.site_contact);
 
   const serial = pickFirst(svc?.serial_number);
-  if (serial && (!installation_address || !site_person || !site_email || !site_contact)) {
+  if (serial && (!installation_address || !site_person || !site_contact)) {
     const [wpRows] = await conn.execute(
       `SELECT installed_address, site_person, site_email, site_contact,
               contact, email, contact_person
@@ -39,7 +41,7 @@ async function resolveInstallationSite(conn, svc, body) {
     }
   }
 
-  if (!installation_address || !site_person || !site_email || !site_contact) {
+  if (!installation_address || !site_person || !site_contact) {
     try {
       const [orderRows] = await conn.execute(
         `SELECT
@@ -94,6 +96,9 @@ export async function POST(req) {
       site_person,
       site_email,
       site_contact,
+      site_person_designation,
+      followup_by,
+      open_installation_assign: openInstallationAssign,
     } = await req.json();
 
     if (!service_id || !assigned_to) {
@@ -119,13 +124,23 @@ export async function POST(req) {
       site_contact,
     };
 
+    const designation = pickFirst(site_person_designation);
+    const followupMode = String(followup_by || "")
+      .trim()
+      .toLowerCase();
+
     if (isInstallation) {
       site = await resolveInstallationSite(conn, svc, site);
       const missing = [];
       if (!site.installation_address) missing.push("installation_address");
       if (!site.site_person) missing.push("site_person");
-      if (!site.site_email) missing.push("site_email");
       if (!site.site_contact) missing.push("site_contact");
+      if (openInstallationAssign) {
+        if (!designation) missing.push("designation");
+        if (followupMode !== "call" && followupMode !== "message") {
+          missing.push("followup_by");
+        }
+      }
       if (missing.length) {
         return NextResponse.json(
           {
@@ -198,25 +213,42 @@ export async function POST(req) {
       );
     }
 
+    let relocation = { applied: false };
     if (isInstallation && svc?.serial_number) {
-      await conn.execute(
-        `UPDATE warranty_products
-         SET installed_address = ?, site_person = ?, site_contact = ?, site_email = ?
-         WHERE TRIM(serial_number) = TRIM(?)`,
-        [
-          site.installation_address,
-          site.site_person,
-          site.site_contact,
-          site.site_email,
-          svc.serial_number,
-        ],
-      );
+      relocation = await applyInstallationAssignSiteRelocation(conn, {
+        serial_number: svc.serial_number,
+        nextAddress: site.installation_address,
+        nextPerson: site.site_person,
+        nextContact: site.site_contact,
+        relocatedBy: engineerAssignedBy,
+        siteEmail: pickFirst(site_email, site.site_email),
+        siteDesignation: designation,
+        assignFollowupMode: followupMode,
+        recordFullAssignSnapshot: Boolean(openInstallationAssign),
+      });
+    }
+
+    if (
+      isInstallation &&
+      openInstallationAssign &&
+      (followupMode === "call" || followupMode === "message")
+    ) {
+      await ensureServiceRecordsAssignFollowupModeColumn(conn);
+      try {
+        await conn.execute(
+          `UPDATE service_records SET assign_followup_mode = ? WHERE service_id = ?`,
+          [followupMode, service_id],
+        );
+      } catch (err) {
+        console.warn("[service-status/assign] followup mode:", err?.message);
+      }
     }
 
     return NextResponse.json({
       success: true,
       message: "Assigned successfully",
       engineer_assigned_by: engineerAssignedBy,
+      relocation,
     });
   } catch (error) {
     console.error("Error assigning service:", error);

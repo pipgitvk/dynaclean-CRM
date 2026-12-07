@@ -17,6 +17,7 @@ import {
   buildPrefilledInstallationReportPdfPayload,
   installationReportPdfFilename,
 } from "@/lib/buildServiceReportPdfPayload";
+import { isInstallationByVideoMetaSaved } from "@/components/services/installationReportMakeShared";
 
 const RECORDING_DURATION = 45;
 
@@ -99,7 +100,6 @@ export default function InstallationCompletionVideoPage() {
   const [googleFeedbackFile, setGoogleFeedbackFile] = useState(null);
   const [existingGoogleFeedbackProof, setExistingGoogleFeedbackProof] = useState("");
   const [serviceEngineerOptions, setServiceEngineerOptions] = useState([]);
-
   const videoRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -167,7 +167,6 @@ export default function InstallationCompletionVideoPage() {
   }, [serviceId, load]);
 
   const showManualBackofficeFields = canShowInstallationManualBackofficeFields(viewerRole);
-
   useEffect(() => {
     if (!showManualBackofficeFields) {
       setServiceEngineerOptions([]);
@@ -467,6 +466,7 @@ export default function InstallationCompletionVideoPage() {
       : [];
   const hasUploadedVideo = Boolean(String(data?.steps?.video_completion || "").trim());
   const hasUploadedReport = uploadedReports.length > 0;
+  const byVideoPrefillDone = isInstallationByVideoMetaSaved(data?.service);
 
   return (
     <div className="mx-auto max-w-2xl p-4 sm:p-6">
@@ -483,7 +483,9 @@ export default function InstallationCompletionVideoPage() {
           Installation Completion Video
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          Save completion video or upload a manual report — either one opens the service report.
+          {byVideoPrefillDone
+            ? "By-video details are saved. Finish the manual service report below."
+            : "Save completion video or upload a manual report — either one opens the service report."}
         </p>
         {data?.service && (
           <div className="mt-4 grid gap-2 text-sm text-gray-700 sm:grid-cols-2">
@@ -563,6 +565,22 @@ export default function InstallationCompletionVideoPage() {
         </p>
       )}
 
+      {byVideoPrefillDone ? (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 shadow-sm sm:p-5">
+          <p className="text-sm text-blue-900">
+            On-site video and upload-report steps are not needed — you already completed the by-video
+            form.
+          </p>
+          <Link
+            href={reportHref}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-700"
+          >
+            <Pencil className="h-4 w-4" />
+            Continue to manual report
+          </Link>
+        </div>
+      ) : (
+      <>
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
         {hasUploadedVideo ? (
           <p className="text-sm font-medium text-emerald-700">Uploaded</p>
@@ -679,7 +697,8 @@ export default function InstallationCompletionVideoPage() {
         <>
         <h2 className="text-lg font-semibold text-gray-900">Print &amp; fill report</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Download the same installation report PDF as complete-service (customer &amp; product prefilled), fill on site, then upload scan/photo.
+          Download the same installation report PDF as complete-service (customer &amp; product
+          prefilled), fill on site, then upload scan/photo.
         </p>
         <div className="mt-4 space-y-3">
           <button
@@ -826,6 +845,8 @@ export default function InstallationCompletionVideoPage() {
         </>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

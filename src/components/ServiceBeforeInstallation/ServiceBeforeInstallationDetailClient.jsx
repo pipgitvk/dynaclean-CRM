@@ -94,16 +94,17 @@ import {
   parseUpcomingInstallationServiceDetails,
 } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
 import OpenInstallationStatusColumn from "@/components/installation/OpenInstallationStatusColumn";
-import {
-  OpenInstallationServiceReportButtons,
-  openInstallationMakeReportHref,
-} from "@/components/installation/OpenInstallationReportButton";
+import { OpenInstallationServiceReportButtons } from "@/components/installation/OpenInstallationReportButton";
 import OpenInstallationServicesModal from "@/components/installation/OpenInstallationServicesModal";
+import MakeReportMethodPickerModal from "@/components/installation/MakeReportMethodPickerModal";
 import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPendingOrderDetailsModal";
 import { parseOpenInstallationDispatchItems } from "@/lib/openInstallationDispatchItems";
 import {
   buildOpenInstallationServiceLineItems,
+  listOpenInstallationCompletedReportServiceIds,
+  listOpenInstallationReportIdsForService,
   listOpenInstallationSerialNumbers,
+  openInstallationRowHasCompletedInstallationReports,
 } from "@/lib/openInstallationServiceLineItems";
 import {
   openInstallationViewMoreBtnClass,
@@ -117,13 +118,17 @@ import {
   WarrantyInstallRequestModal,
 } from "@/components/warranty/WarrantyProductServiceModals";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
-import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
+import ServiceRecordAssignEngineerModal, {
+  ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
+} from "@/components/services/ServiceRecordAssignEngineerModal";
 import { canExportServiceBeforeInstallationCsv } from "@/lib/serviceBeforeInstallationRoles";
 import {
+  effectiveSiteContactForDisplay,
   sbiComplaintInstallationAddressText,
   sbiInstallationAddressText,
 } from "@/lib/serviceBeforeInstallationWpList";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
+import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -132,6 +137,11 @@ const OPEN_INSTALLATION_BUCKET_STORAGE_KEY = "sbi.openInstallationBucket";
 const OPEN_COMPLETIONS_BUCKET_STORAGE_KEY = "sbi.openCompletionsBucket";
 const WARRANTY_BUCKET_STORAGE_KEY = "sbi.warrantyBucket";
 const AMC_BUCKET_STORAGE_KEY = "sbi.amcBucket";
+
+const OPEN_INSTALLATION_TABLE_TEXT_CLASS =
+  "text-[11px] font-semibold leading-snug text-slate-800";
+
+const OPEN_INSTALLATION_DETAIL_CELL_CLASS = `min-w-[8rem] space-y-1.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`;
 
 function readStoredOpenInstallationBucket() {
   if (typeof window === "undefined") return "";
@@ -363,9 +373,37 @@ function formatDate(raw) {
   return formatCrmDatetimeForISTDisplay(raw) || formatCrmDateOnly(String(raw).slice(0, 10)) || "—";
 }
 
-function LastFollowupTableCell({ value, notes, className = "px-4 py-3.5" }) {
+function LastFollowupTableCell({
+  value,
+  notes,
+  className = "px-4 py-3.5",
+  screenshotStyle = false,
+}) {
   const formatted = formatFollowedAtDisplay(value);
   const remark = notes != null && String(notes).trim() !== "" ? String(notes).trim() : "";
+  if (screenshotStyle) {
+    return (
+      <td className={`align-top ${className}`}>
+        {!formatted && !remark ? (
+          <span className="text-[11px] text-slate-400">—</span>
+        ) : (
+          <div className={`min-w-[10rem] max-w-[14rem] ${OPEN_INSTALLATION_DETAIL_CELL_CLASS}`}>
+            {formatted ? (
+              <div className="font-semibold tabular-nums text-slate-800">{formatted}</div>
+            ) : null}
+            {remark ? (
+              <div
+                className="line-clamp-3 whitespace-pre-wrap break-words text-slate-800"
+                title={remark}
+              >
+                {remark}
+              </div>
+            ) : null}
+          </div>
+        )}
+      </td>
+    );
+  }
   if (!formatted && !remark) {
     return <td className={`min-w-[10.5rem] text-sm text-slate-400 ${className}`}>—</td>;
   }
@@ -422,13 +460,16 @@ function CompanyDetailBlock({ row }) {
 }
 
 function SiteContactDetailBlock({ row }) {
-  const hasAny = row.installed_address || row.site_person || row.site_contact || row.site_email;
+  const { site_person: displayPerson, site_contact: displayContact } =
+    effectiveSiteContactForDisplay(row);
+  const hasAny =
+    row.installed_address || displayPerson || displayContact || row.site_email;
   if (!hasAny) return <span className="text-slate-400">—</span>;
   return (
     <div className="min-w-[11rem] max-w-[16rem] space-y-0.5">
       <DetailField label="Address" value={row.installed_address} multiline />
-      <DetailField label="Person" value={row.site_person} />
-      <DetailField label="Contact" value={row.site_contact} />
+      <DetailField label="Person" value={displayPerson} />
+      <DetailField label="Contact" value={displayContact} />
       <DetailField label="Email" value={row.site_email} />
     </div>
   );
@@ -535,9 +576,11 @@ function RegistrationDateByCell({
   }
   if (screenshotStyle) {
     return (
-      <div className="space-y-0.5 text-[10px] leading-snug text-slate-800">
-        {date && date !== "—" ? <div>{date}</div> : null}
-        {by ? <div>{by}</div> : null}
+      <div className="space-y-1.5">
+        {date && date !== "—" ? (
+          <div className="tabular-nums text-slate-800">{date}</div>
+        ) : null}
+        {by ? <div className="font-semibold text-slate-800">{by}</div> : null}
       </div>
     );
   }
@@ -751,9 +794,15 @@ function OpenInstallationAssignedByEngineerCell({ row, screenshotStyle = false }
   const completedBy = openInstallationCompletedByEngineer(row);
   if (screenshotStyle) {
     return (
-      <div className="min-w-[8rem] space-y-0.5 leading-snug text-slate-800">
-        <div>Assigned {assignedBy || "—"}</div>
-        <div>Completed {completedBy || "—"}</div>
+      <div className={OPEN_INSTALLATION_DETAIL_CELL_CLASS}>
+        <div>
+          <span>Assigned </span>
+          <span className="font-semibold text-slate-800">{assignedBy || "—"}</span>
+        </div>
+        <div>
+          <span>Completed </span>
+          <span className="font-semibold text-slate-800">{completedBy || "—"}</span>
+        </div>
       </div>
     );
   }
@@ -802,15 +851,16 @@ const OPEN_INSTALLATION_COMPACT_PRODUCT_THRESHOLD = 3;
 
 function OpenInstallationDispatchItemLine({ it, itemKey }) {
   return (
-    <li key={itemKey} className="space-y-0.5">
+    <li key={itemKey}>
       {it.code ? (
         <span
-          className={`inline-flex rounded-md border px-1.5 py-0.5 text-[11px] font-bold leading-tight ${modelPillClass(it.code)}`}
+          className={`inline-flex rounded-md border px-1.5 py-0.5 text-[11px] font-semibold leading-tight ${modelPillClass(it.code)}`}
         >
           {it.code}
         </span>
+      ) : it.name ? (
+        <span className="text-[11px] font-semibold leading-tight text-slate-800">{it.name}</span>
       ) : null}
-      {it.name ? <p className="text-xs leading-snug text-slate-700">{it.name}</p> : null}
     </li>
   );
 }
@@ -838,7 +888,13 @@ function OpenInstallationModelSummary({ row }) {
   return <span className="text-xs font-medium text-slate-600">{label}</span>;
 }
 
-function OpenInstallationRowViewMore({ row, dashboardBase, userRole, onRowPatched }) {
+function OpenInstallationRowViewMore({
+  row,
+  dashboardBase,
+  userRole,
+  onRowPatched,
+  openInstallationBucket = "",
+}) {
   const [open, setOpen] = useState(false);
   if (!openInstallationRowHasExpandableDetails(row)) {
     return <span className="text-xs text-slate-400">—</span>;
@@ -864,6 +920,7 @@ function OpenInstallationRowViewMore({ row, dashboardBase, userRole, onRowPatche
         role={userRole}
         onRowPatched={onRowPatched}
         showStatusEditor
+        openInstallationBucket={openInstallationBucket}
       />
     </>
   );
@@ -1180,7 +1237,10 @@ function exportRowsCsv(rows, segment) {
         ]
           .filter(Boolean)
           .join(" | "),
-        [row.site_person, row.site_contact, row.site_email].filter(Boolean).join(" | "),
+        (() => {
+          const sc = effectiveSiteContactForDisplay(row);
+          return [sc.site_person, sc.site_contact, row.site_email].filter(Boolean).join(" | ");
+        })(),
         row.state,
         sbiInstallationAddressText(row),
         `Installation: ${formatDate(row.installation_date)} | Warranty end: ${formatDate(row.warranty_end_date)}`,
@@ -1625,8 +1685,8 @@ function WarrantyProductRows({
             </span>
           </td>
           {warrantyRecordsLayout ? (
-            <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-700">
-              {row.state?.trim() || "—"}
+            <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+              <SbiStateBadge state={row.state} />
             </td>
           ) : null}
           {warrantyRecordsLayout ? (
@@ -1720,7 +1780,9 @@ function WarrantyProductRows({
         <td className="px-4 py-3.5 align-top">
           <SiteContactDetailBlock row={row} />
         </td>
-        <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-700">{row.state?.trim() || "—"}</td>
+        <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+          <SbiStateBadge state={row.state} />
+        </td>
         <td className="min-w-[10rem] max-w-[18rem] px-4 py-3.5 align-top text-sm text-slate-700">
           <SbiInstallationAddressCell row={row} />
         </td>
@@ -1824,7 +1886,15 @@ function companyStateExport(row) {
 }
 
 function openInstallationContactPersonLabel(row) {
+  const latest = effectiveSiteContactForDisplay(row);
+  if (latest.site_person) return latest.site_person;
   return String(row.contact_person || row.client_name || "").trim();
+}
+
+function openInstallationContactPhoneLabel(row) {
+  const latest = effectiveSiteContactForDisplay(row);
+  if (latest.site_contact) return latest.site_contact;
+  return String(row.contact || "").trim();
 }
 
 function companyStateDeliveryExport(row) {
@@ -1869,7 +1939,7 @@ function OpenInstallationCompanyStateDeliveryCell({ row }) {
 function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
   const company = String(row.company_name || "").trim();
   const person = openInstallationContactPersonLabel(row);
-  const phone = String(row.contact || "").trim();
+  const phone = openInstallationContactPhoneLabel(row);
   const salesPerson = salesPersonLabel(row);
 
   if (!company && !person && !phone && (!salesPerson || screenshotStyle)) {
@@ -1878,15 +1948,19 @@ function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
 
   return (
     <div
-      className={`space-y-0.5 leading-snug ${
+      className={`${
         screenshotStyle
-          ? "min-w-[10rem] max-w-[13rem]"
-          : "min-w-[11rem] max-w-[17rem] space-y-1"
+          ? `min-w-[10rem] max-w-[13rem] space-y-1.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`
+          : "min-w-[11rem] max-w-[17rem] space-y-1 leading-snug"
       }`}
     >
-      {company ? <div className="font-semibold text-slate-900">{company}</div> : null}
+      {company ? (
+        <div className={screenshotStyle ? "text-slate-800" : "font-semibold text-slate-900"}>
+          {company}
+        </div>
+      ) : null}
       {person ? (
-        <div className="text-slate-700">
+        <div className={screenshotStyle ? "text-slate-800" : "text-slate-700"}>
           <span className="text-slate-500">
             {screenshotStyle ? "Contact person name: " : "Contact: "}
           </span>
@@ -1894,7 +1968,7 @@ function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
         </div>
       ) : null}
       {phone ? (
-        <div className="font-bold tabular-nums text-slate-800">
+        <div className={screenshotStyle ? "tabular-nums text-slate-800" : "font-bold tabular-nums text-slate-800"}>
           <span className="font-medium text-slate-500">
             {screenshotStyle ? "Contact no: " : "Phone: "}
           </span>
@@ -1911,7 +1985,7 @@ function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
 function OpenInstallationDeliveryAddressCell({ row }) {
   const address = String(row.delivery_address || "").trim();
   return address ? (
-    <div className="min-w-[10rem] max-w-[18rem] whitespace-pre-wrap leading-snug text-slate-700">
+    <div className={`min-w-[10rem] max-w-[18rem] whitespace-pre-wrap ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
       {address}
     </div>
   ) : (
@@ -1920,19 +1994,17 @@ function OpenInstallationDeliveryAddressCell({ row }) {
 }
 
 function OpenInstallationStateCell({ row }) {
-  const state = String(row.state || "").trim();
-  return state ? (
-    <span className="inline-flex rounded-lg bg-violet-100 px-2 py-1 font-semibold text-violet-800">
-      {state}
-    </span>
-  ) : (
-    <span className="text-slate-400">—</span>
+  return (
+    <SbiStateBadge
+      state={row.state}
+      className="text-[11px] font-semibold leading-snug"
+    />
   );
 }
 
 function openInstallationContactExport(row) {
   const person = openInstallationContactPersonLabel(row);
-  const phone = String(row.contact || "").trim();
+  const phone = openInstallationContactPhoneLabel(row);
   return [
     person ? `Contact Person: ${person}` : "",
     phone ? `Contact No: ${phone}` : "",
@@ -1943,7 +2015,7 @@ function openInstallationContactExport(row) {
 
 function OpenInstallationContactPersonCell({ row }) {
   const person = openInstallationContactPersonLabel(row);
-  const phone = String(row.contact || "").trim();
+  const phone = openInstallationContactPhoneLabel(row);
   if (!person && !phone) {
     return <span className="text-slate-400">—</span>;
   }
@@ -1967,18 +2039,30 @@ function OpenInstallationContactPersonCell({ row }) {
   );
 }
 
+function openInstallationExpectedDateClass(row) {
+  const bucket = String(row?.installation_status || "").trim().toLowerCase();
+  if (bucket === "overdue") return "font-semibold text-red-700";
+  if (bucket === "upcoming") return "font-semibold text-amber-800";
+  return "font-semibold text-violet-900";
+}
+
 function OpenInstallationDeliveryBlock({ row }) {
   const expected = getUpcomingInstallationExpectedDateDisplay(row);
   const actual = getUpcomingInstallationActualDeliveryDisplay(row);
+  const expValueClass = openInstallationExpectedDateClass(row);
+  const actValueClass = hasActualDeliveryDate(row)
+    ? "font-semibold text-emerald-700"
+    : "font-semibold text-slate-400";
+  const rowLabelClass = "font-semibold text-violet-900";
   return (
-    <div className="min-w-[8.5rem] space-y-0.5 text-xs leading-snug">
+    <div className={`min-w-[8.5rem] space-y-0.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
       <div>
-        <span className="font-semibold text-slate-500">Delivery-Exp: </span>
-        <span className={expected.className}>{expected.text}</span>
+        <span className={rowLabelClass}>Exp </span>
+        <span className={expValueClass}>{expected.text}</span>
       </div>
       <div>
-        <span className="font-semibold text-slate-500">Act: </span>
-        <span className={actual.className}>{actual.text}</span>
+        <span className={rowLabelClass}>Act </span>
+        <span className={actValueClass}>{actual.text}</span>
       </div>
     </div>
   );
@@ -1999,10 +2083,10 @@ function OpenInstallationOrderStatusBadge({ row }) {
   const delivered = openInstallationOrderDelivered(row);
   return (
     <span
-      className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+      className={`inline-flex rounded-lg border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${
         delivered
-          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-          : "border-slate-200 bg-slate-50 text-slate-700"
+          ? "border-emerald-300 bg-emerald-100 text-emerald-900"
+          : "border-sky-300 bg-sky-100 text-sky-900"
       }`}
     >
       {delivered ? "Delivered" : "Not delivered"}
@@ -2012,7 +2096,7 @@ function OpenInstallationOrderStatusBadge({ row }) {
 
 function OpenInstallationOrderDeliveryCell({ row }) {
   return (
-    <div className="min-w-[8.5rem] space-y-1">
+    <div className={`min-w-[8.5rem] space-y-1.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
       <OpenInstallationOrderStatusBadge row={row} />
       <OpenInstallationDeliveryBlock row={row} />
     </div>
@@ -2023,7 +2107,7 @@ function orderDeliveryExport(row) {
   const status = openInstallationOrderDelivered(row) ? "Delivered" : "Not delivered";
   const exp = getUpcomingInstallationExpectedDateDisplay(row).text;
   const act = getUpcomingInstallationActualDeliveryDisplay(row).text;
-  return [status, `Delivery-Exp: ${exp}`, `Act: ${act}`].join(" · ");
+  return [status, `Exp: ${exp}`, `Act: ${act}`].join(" · ");
 }
 
 function openInstallationPrimaryServiceId(row) {
@@ -2041,18 +2125,11 @@ function openInstallationPrimaryServiceId(row) {
   );
 }
 
-function openInstallationOrderMarkedDone(row) {
-  return (
-    Number(row?.order_installation_status) === 1 ||
-    Number(row?.installation_completed) === 1
-  );
-}
-
-/** INSTALLATION service still open — hide + Make Report when order or SR is completed. */
+/** INSTALLATION service still open — hide Make Report when SR is completed. */
 function openInstallationPendingServiceId(row) {
   const items = parseUpcomingInstallationServiceDetails(row?.service_details);
   const pending = items.find(
-    (it) => String(it.status || "").trim().toUpperCase() !== "COMPLETED",
+    (it) => !openInstallationServiceStatusClosedForMakeReport(it.status),
   );
   if (pending?.serviceId) return pending.serviceId;
   if (items.length) return "";
@@ -2061,15 +2138,29 @@ function openInstallationPendingServiceId(row) {
   const status = String(row?.status || row?.service_status || "")
     .trim()
     .toUpperCase();
-  if (status === "COMPLETED") return "";
+  if (openInstallationServiceStatusClosedForMakeReport(status)) return "";
   return fallback;
 }
 
-/** All open (non-COMPLETED) service IDs for an installation row. */
+const OPEN_INSTALLATION_MAKE_REPORT_CLOSED_STATUSES = new Set([
+  "COMPLETED",
+  "WORKED",
+  "CANCELLED",
+]);
+
+function openInstallationServiceStatusClosedForMakeReport(status) {
+  return OPEN_INSTALLATION_MAKE_REPORT_CLOSED_STATUSES.has(
+    String(status || "")
+      .trim()
+      .toUpperCase(),
+  );
+}
+
+/** All open (non-completed) service IDs for an installation row. */
 function openInstallationPendingServiceIds(row) {
   const items = parseUpcomingInstallationServiceDetails(row?.service_details);
   const pendingIds = items
-    .filter((it) => String(it.status || "").trim().toUpperCase() !== "COMPLETED")
+    .filter((it) => !openInstallationServiceStatusClosedForMakeReport(it.status))
     .map((it) => String(it.serviceId || "").trim())
     .filter(Boolean);
   if (pendingIds.length) return pendingIds;
@@ -2079,24 +2170,29 @@ function openInstallationPendingServiceIds(row) {
   const status = String(row?.status || row?.service_status || "")
     .trim()
     .toUpperCase();
-  if (status === "COMPLETED") return [];
+  if (openInstallationServiceStatusClosedForMakeReport(status)) return [];
   return [fallback];
 }
 
-function openInstallationShowMakeReportIcon(row) {
-  if (openInstallationOrderMarkedDone(row)) return false;
-  return Boolean(openInstallationPendingServiceId(row));
+/** Pending / open installation services that still need a saved installation_reports row. */
+function openInstallationMakeReportServiceIds(row) {
+  return openInstallationPendingServiceIds(row).filter(
+    (id) => listOpenInstallationReportIdsForService(row, id).length === 0,
+  );
 }
 
-/** Delivered pending: compact report icon opens services + report links in a modal. */
-function openInstallationShowReportsPopupIcon(row, bucket) {
-  if (normalizeOpenInstallationBucket(bucket) !== "delivered_pending") return false;
-  return buildOpenInstallationServiceLineItems(row).length > 0;
+function openInstallationShowMakeReportIcon(row) {
+  return openInstallationMakeReportServiceIds(row).length > 0;
+}
+
+/** View Report icon — only COMPLETED services that have an installation_reports row. */
+function openInstallationShowReportsPopupIcon(row) {
+  return openInstallationRowHasCompletedInstallationReports(row);
 }
 
 function OpenInstallationReportButtons({ row, dashboardBase, iconOnly = false }) {
   const [allOpen, setAllOpen] = useState(false);
-  const serviceIds = listUpcomingInstallationServiceIds(row);
+  const serviceIds = listOpenInstallationCompletedReportServiceIds(row);
   if (!serviceIds.length) return null;
   if (serviceIds.length === 1) {
     return (
@@ -2150,6 +2246,7 @@ function OpenInstallationReportButtons({ row, dashboardBase, iconOnly = false })
         row={row}
         dashboardBase={dashboardBase}
         showStatusEditor={false}
+        reportsOnly
       />
     </>
   );
@@ -2191,7 +2288,7 @@ function openInstallationServiceStatusExport(row) {
   return installed ? `installed ${installed}` : "";
 }
 
-function MakeReportServicePickerModal({ open, serviceIds, dashboardBase, onClose }) {
+function MakeReportServicePickerModal({ open, serviceIds, onClose, onSelectServiceId }) {
   if (!open) return null;
 
   return (
@@ -2219,16 +2316,17 @@ function MakeReportServicePickerModal({ open, serviceIds, dashboardBase, onClose
 
         <div className="flex flex-col gap-2 p-5">
           {serviceIds.map((id) => (
-            <Link
+            <button
               key={id}
-              href={openInstallationMakeReportHref(dashboardBase, id)}
+              type="button"
+              onClick={() => onSelectServiceId?.(id)}
               className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left hover:border-violet-300 hover:bg-violet-50"
             >
               <span className="font-mono text-sm font-semibold text-violet-800">
                 Service ID: {id}
               </span>
               <span className="text-xs font-medium text-violet-600">Open</span>
-            </Link>
+            </button>
           ))}
         </div>
 
@@ -2256,79 +2354,76 @@ function OpenInstallationActionCell({
   onAssignEngineer,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
-  const pendingServiceIds = openInstallationShowMakeReportIcon(row)
-    ? openInstallationPendingServiceIds(row)
-    : [];
+  const pendingServiceIds = openInstallationMakeReportServiceIds(row);
   const makeReportServiceId = pendingServiceIds[0] || "";
-  const reportHref = openInstallationMakeReportHref(dashboardBase, makeReportServiceId);
+  const canMakeReport = pendingServiceIds.length > 0;
   const assignServiceId = openInstallationPendingServiceId(row);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [methodPickerServiceId, setMethodPickerServiceId] = useState("");
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const [googleFeedbackOpen, setGoogleFeedbackOpen] = useState(false);
   const hasMultiplePending = pendingServiceIds.length > 1;
-  const showReportsPopup = openInstallationShowReportsPopupIcon(
-    row,
-    openInstallationBucket,
-  );
-  const hasReportServices =
-    buildOpenInstallationServiceLineItems(row).length > 0 ||
-    listUpcomingInstallationServiceIds(row).length > 0;
+
+  const openMakeReportForService = (serviceId) => {
+    setPickerOpen(false);
+    setMethodPickerServiceId(String(serviceId || "").trim());
+  };
+
+  const openMakeReportEntry = () => {
+    if (hasMultiplePending) {
+      setPickerOpen(true);
+      return;
+    }
+    if (makeReportServiceId) openMakeReportForService(makeReportServiceId);
+  };
+  const showReportsPopup = openInstallationShowReportsPopupIcon(row);
+  const hasCompletedReports = openInstallationRowHasCompletedInstallationReports(row);
+  const googleFeedbackYes =
+    String(row?.google_feedback_collected || "")
+      .trim()
+      .toLowerCase() === "yes";
 
   return (
     <>
       {screenshotStyle ? (
         <div className="grid min-w-[4.5rem] grid-cols-2 items-center gap-1.5">
-          <button
-            type="button"
-            title={hasReportServices ? "View installation reports" : "No installation reports available"}
-            aria-label="View installation reports"
-            disabled={!hasReportServices}
-            onClick={() => setReportsModalOpen(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition enabled:hover:bg-emerald-200 disabled:cursor-not-allowed"
-          >
-            <FileText className="h-4 w-4" aria-hidden />
-          </button>
-
-          {reportHref ? (
-            hasMultiplePending ? (
-              <button
-                type="button"
-                title="Make report"
-                aria-label="Choose service to make report"
-                onClick={() => setPickerOpen(true)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm transition hover:bg-rose-200"
-              >
-                <FilePlus className="h-4 w-4" aria-hidden />
-              </button>
-            ) : (
-              <Link
-                href={reportHref}
-                title="Make report"
-                aria-label="Make report"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm transition hover:bg-rose-200"
-              >
-                <FilePlus className="h-4 w-4" aria-hidden />
-              </Link>
-            )
-          ) : (
+          {hasCompletedReports ? (
             <button
               type="button"
-              title="Make report unavailable"
-              aria-label="Make report unavailable"
-              disabled
-              className="inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm"
+              title="View installation reports"
+              aria-label="View installation reports"
+              onClick={() => setReportsModalOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
+            >
+              <FileText className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+
+          {canMakeReport ? (
+            <button
+              type="button"
+              title="Make report"
+              aria-label="Make report"
+              onClick={openMakeReportEntry}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 text-rose-700 shadow-sm transition hover:bg-rose-200"
             >
               <FilePlus className="h-4 w-4" aria-hidden />
             </button>
-          )}
+          ) : null}
 
           {assignServiceId && onAssignEngineer ? (
             <button
               type="button"
               title="Assign engineer"
               aria-label={`Assign engineer for service ${assignServiceId}`}
-              onClick={() => onAssignEngineer({ ...row, service_id: assignServiceId })}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-800 shadow-sm transition hover:bg-indigo-200"
+              onClick={() =>
+                onAssignEngineer({
+                  ...row,
+                  service_id: assignServiceId,
+                  service_type: "INSTALLATION",
+                })
+              }
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 text-indigo-800 shadow-sm transition hover:bg-indigo-200"
             >
               <UserPlus className="h-4 w-4" aria-hidden />
             </button>
@@ -2380,15 +2475,17 @@ function OpenInstallationActionCell({
             </button>
           )}
 
-          <button
-            type="button"
-            title="Google feedback"
-            aria-label="View Google feedback"
-            onClick={() => setGoogleFeedbackOpen(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
-          >
-            <BarChart3 className="h-4 w-4" aria-hidden />
-          </button>
+          {googleFeedbackYes ? (
+            <button
+              type="button"
+              title="Google feedback"
+              aria-label="View Google feedback"
+              onClick={() => setGoogleFeedbackOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 shadow-sm transition hover:bg-emerald-200"
+            >
+              <BarChart3 className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
@@ -2404,36 +2501,43 @@ function OpenInstallationActionCell({
             <FileText className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
-        {reportHref ? (
-          hasMultiplePending ? (
-            <button
-              type="button"
-              title="+ Make Report"
-              aria-label="Choose service to make report"
-              onClick={() => setPickerOpen(true)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
-            >
-              <FilePlus className="h-4 w-4" aria-hidden />
-            </button>
-          ) : (
-            <Link
-              href={reportHref}
-              title="+ Make Report"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
-            >
-              <FilePlus className="h-4 w-4" aria-hidden />
-            </Link>
-          )
+        {canMakeReport ? (
+          <button
+            type="button"
+            title="+ Make Report"
+            aria-label="Make report"
+            onClick={openMakeReportEntry}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm transition hover:bg-violet-700"
+          >
+            <FilePlus className="h-4 w-4" aria-hidden />
+          </button>
         ) : null}
         {assignServiceId && onAssignEngineer ? (
           <button
             type="button"
             title="Assign engineer"
             aria-label={`Assign engineer for service ${assignServiceId}`}
-            onClick={() => onAssignEngineer({ ...row, service_id: assignServiceId })}
+            onClick={() =>
+              onAssignEngineer({
+                ...row,
+                service_id: assignServiceId,
+                service_type: "INSTALLATION",
+              })
+            }
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700"
           >
             <UserPlus className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
+        {googleFeedbackYes ? (
+          <button
+            type="button"
+            title="Google feedback"
+            aria-label="View Google feedback"
+            onClick={() => setGoogleFeedbackOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
+          >
+            <BarChart3 className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
       </div>
@@ -2463,8 +2567,14 @@ function OpenInstallationActionCell({
       <MakeReportServicePickerModal
         open={pickerOpen}
         serviceIds={pendingServiceIds}
-        dashboardBase={dashboardBase}
         onClose={() => setPickerOpen(false)}
+        onSelectServiceId={openMakeReportForService}
+      />
+      <MakeReportMethodPickerModal
+        open={Boolean(methodPickerServiceId)}
+        serviceId={methodPickerServiceId}
+        dashboardBase={dashboardBase}
+        onClose={() => setMethodPickerServiceId("")}
       />
 
       <OpenInstallationServicesModal
@@ -2474,6 +2584,7 @@ function OpenInstallationActionCell({
         row={row}
         dashboardBase={dashboardBase}
         showStatusEditor={false}
+        reportsOnly
       />
       {googleFeedbackOpen ? (
         <div
@@ -2526,7 +2637,7 @@ function openInstallationWarrantyProductsSearchTerm(row) {
 
 function OpenInstallationRegistrationBadge({ row, dashboardBase }) {
   const registered = Number(row.warranty_registered) === 1;
-  const badgeClass = `inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+  const badgeClass = `inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
     registered
       ? "border-emerald-200 bg-emerald-50 text-emerald-800"
       : "border-amber-200 bg-amber-50 text-amber-900"
@@ -2572,8 +2683,16 @@ function OpenInstallationRegistrationCell({ row, dashboardBase, screenshotStyle 
     `/${dashboardBase}/warranty/products?search=${encodeURIComponent(orderId)}`;
   const registerHref = openInstallationRegisterHref(dashboardBase, row);
   return (
-    <div className="min-w-[8rem] space-y-1.5">
-      {registered ? <RegistrationDateByCell row={row} screenshotStyle={screenshotStyle} /> : null}
+    <div
+      className={
+        screenshotStyle
+          ? OPEN_INSTALLATION_DETAIL_CELL_CLASS
+          : "min-w-[8rem] space-y-1.5"
+      }
+    >
+      {registered ? (
+        <RegistrationDateByCell row={row} screenshotStyle={screenshotStyle} />
+      ) : null}
       <OpenInstallationRegistrationBadge row={row} dashboardBase={dashboardBase} />
       {!registered && registerHref ? (
         <Link
@@ -2664,6 +2783,7 @@ function OpenInstallationRows({
             dashboardBase={dashboardBase}
             userRole={userRole}
             onRowPatched={onOpenInstallationRowPatch}
+            openInstallationBucket={openInstallationBucket}
           />
         ) : (
           <OpenInstallationStatusColumn
@@ -2671,6 +2791,8 @@ function OpenInstallationRows({
             role={userRole}
             onRowPatched={onOpenInstallationRowPatch}
             dashboardBase={dashboardBase}
+            openInstallationBucket={openInstallationBucket}
+            screenshotStyle={screenshotLayout}
           />
         )}
       </td>
@@ -2681,6 +2803,7 @@ function OpenInstallationRows({
         value={row.last_followup_at}
         notes={row.last_followup_notes}
         className={cellPadding}
+        screenshotStyle={screenshotLayout}
       />
     );
     const action = (
@@ -2698,7 +2821,7 @@ function OpenInstallationRows({
     );
     const cells = screenshotLayout
       ? [
-          <td key="dispatch-date" className="whitespace-nowrap px-3 py-3 align-top font-medium text-slate-800">
+          <td key="dispatch-date" className={`whitespace-nowrap px-3 py-3 align-top tabular-nums ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
             {dispatchLabel}
           </td>,
           references,
@@ -2812,23 +2935,25 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     segment === "open-completions" &&
     openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket);
   const th =
-    "px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500 bg-slate-50/95";
+    "px-4 py-3.5 text-left text-xs font-extrabold uppercase tracking-wide text-slate-900 bg-slate-50/95";
+  const thOpenInstallation =
+    "px-4 py-3.5 text-left text-[11px] font-extrabold uppercase tracking-wide text-slate-900";
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
       return (
         <tr>
-          <th className={th}>Dispatch Date</th>
-          <th className={th}>Order Details</th>
-          <th className={th}>Company / Contact</th>
-          <th className={th}>Delivery Address</th>
-          <th className={th}>Model</th>
-          <th className={th}>State</th>
-          <th className={th}>Delivery Status</th>
-          <th className={th}>Registration Details</th>
-          <th className={th}>Installation Status</th>
-          <th className={th}>Status</th>
-          <th className={th}>Last Follow-up</th>
-          <th className={th}>Action</th>
+          <th className={thOpenInstallation}>Dispatch Date</th>
+          <th className={thOpenInstallation}>Order Details</th>
+          <th className={thOpenInstallation}>Company / Contact</th>
+          <th className={thOpenInstallation}>Delivery Address</th>
+          <th className={thOpenInstallation}>Model</th>
+          <th className={thOpenInstallation}>State</th>
+          <th className={thOpenInstallation}>Delivery Status</th>
+          <th className={thOpenInstallation}>Registration Details</th>
+          <th className={thOpenInstallation}>Installation Status</th>
+          <th className={thOpenInstallation}>Status</th>
+          <th className={thOpenInstallation}>Last Follow-up</th>
+          <th className={thOpenInstallation}>Action</th>
         </tr>
       );
     }
@@ -3122,12 +3247,13 @@ export default function ServiceBeforeInstallationDetailClient({
   const [assignRecord, setAssignRecord] = useState(null);
 
   const handleWarrantyRowAction = useCallback((type, serial, row) => {
+    const siteContact = effectiveSiteContactForDisplay(row);
     setWarrantyRowModal({
       type: String(type || "").trim(),
       serial: String(serial || "").trim(),
       installationAddress: sbiComplaintInstallationAddressText(row),
-      sitePerson: String(row?.site_person || "").trim(),
-      siteContact: String(row?.site_contact || "").trim(),
+      sitePerson: siteContact.site_person,
+      siteContact: siteContact.site_contact,
     });
   }, []);
 
@@ -3625,8 +3751,8 @@ export default function ServiceBeforeInstallationDetailClient({
     [segment, appliedFilters, patchFeedbackCollected, applyListTotal],
   );
 
-  /** Completed installs — warranty not registered (header card). */
-  const fetchCompletedNotRegisteredKpiCount = useCallback(
+  /** Completed header cards — registered + not registered (one cached KPI API). */
+  const fetchCompletedRegistrationKpiCounts = useCallback(
     async (signal) => {
       if (segment !== "open-installation") return;
       const {
@@ -3635,30 +3761,47 @@ export default function ServiceBeforeInstallationDetailClient({
         ...countFilters
       } = appliedFilters;
       setNotRegisteredKpiLoading(true);
+      setCompletedKpiLoading(true);
       try {
-        const res = await axios.get(openInstallationTableCountApi("completed"), {
-          params: {
-            ...countFilters,
-            openInstallationBucket: "completed",
-            warrantyRegistration: "not_registered",
+        const res = await axios.get(
+          "/api/service-before-installation/open-installation/kpi",
+          {
+            params: { ...countFilters, completedRegistration: "1" },
+            signal,
+            timeout: 60_000,
           },
-          signal,
-          timeout: 12_000,
-        });
+        );
         if (res.data?.success) {
-          const n = Number(res.data.pagination?.total ?? 0);
-          patchBreakdownField("completed_not_registered", n);
+          const notReg = Number(res.data.completed_not_registered ?? 0);
+          const registered = Number(res.data.completed_installation ?? 0);
+          patchBreakdownField("completed_not_registered", notReg);
+          patchBreakdownField("completed_installation", registered);
           const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
+          const reg = String(appliedFilters.warrantyRegistration || "").trim();
           if (
             activeBucket === "completed" &&
             appliedFilters.warrantyRegistration === "not_registered"
           ) {
-            applyListTotal(n);
+            applyListTotal(notReg);
+          } else if (
+            activeBucket === "completed" &&
+            (reg === "registered" || reg === "")
+          ) {
+            applyListTotal(registered);
           }
         } else {
           setOpenInstallationBreakdown((prev) => {
-            if (prev.completed_not_registered != null) return prev;
-            const next = { ...prev, completed_not_registered: 0 };
+            if (
+              prev.completed_not_registered != null &&
+              prev.completed_installation != null
+            ) {
+              return prev;
+            }
+            const next = {
+              ...prev,
+              completed_not_registered: prev.completed_not_registered ?? 0,
+              completed_installation: prev.completed_installation ?? 0,
+            };
             openInstallationBreakdownRef.current = next;
             return next;
           });
@@ -3666,51 +3809,25 @@ export default function ServiceBeforeInstallationDetailClient({
       } catch (e) {
         if (e?.code !== "ERR_CANCELED") console.error(e);
         setOpenInstallationBreakdown((prev) => {
-          if (prev.completed_not_registered != null) return prev;
-          const next = { ...prev, completed_not_registered: 0 };
+          if (
+            prev.completed_not_registered != null &&
+            prev.completed_installation != null
+          ) {
+            return prev;
+          }
+          const next = {
+            ...prev,
+            completed_not_registered: prev.completed_not_registered ?? 0,
+            completed_installation: prev.completed_installation ?? 0,
+          };
           openInstallationBreakdownRef.current = next;
           return next;
         });
       } finally {
-        if (!signal?.aborted) setNotRegisteredKpiLoading(false);
-      }
-    },
-    [segment, appliedFilters, patchBreakdownField, applyListTotal],
-  );
-
-  /** Completed installs — warranty registered (Installation Completed KPI card). */
-  const fetchCompletedRegisteredKpiCount = useCallback(
-    async (signal) => {
-      if (segment !== "open-installation") return;
-      const {
-        openInstallationBucket: _bucket,
-        warrantyRegistration: _reg,
-        ...countFilters
-      } = appliedFilters;
-      setCompletedKpiLoading(true);
-      try {
-        const res = await axios.get(openInstallationTableCountApi("completed"), {
-          params: {
-            ...countFilters,
-            openInstallationBucket: "completed",
-            warrantyRegistration: "registered",
-          },
-          signal,
-          timeout: 12_000,
-        });
-        if (res.data?.success) {
-          const n = Number(res.data.pagination?.total ?? 0);
-          patchBreakdownField("completed_installation", n);
-          const activeBucket = String(appliedFilters.openInstallationBucket || "").trim();
-          const reg = String(appliedFilters.warrantyRegistration || "").trim();
-          if (activeBucket === "completed" && (reg === "registered" || reg === "")) {
-            applyListTotal(n);
-          }
+        if (!signal?.aborted) {
+          setNotRegisteredKpiLoading(false);
+          setCompletedKpiLoading(false);
         }
-      } catch (e) {
-        if (e?.code !== "ERR_CANCELED") console.error(e);
-      } finally {
-        if (!signal?.aborted) setCompletedKpiLoading(false);
       }
     },
     [segment, appliedFilters, patchBreakdownField, applyListTotal],
@@ -3785,10 +3902,8 @@ export default function ServiceBeforeInstallationDetailClient({
     kpiFetchedKeyRef.current = filterKey;
     setOpenInstallationKpiLoading(true);
     setDeliveryPendingKpiLoading(true);
-    setCompletedKpiLoading(true);
     setPlannedKpiLoading(true);
     setFeedbackCollectedKpiLoading(true);
-    setNotRegisteredKpiLoading(true);
 
     const { openInstallationBucket: _b, ...kpiFilters } = appliedFilters;
     const params = { ...kpiFilters, openInstallationBucket: "" };
@@ -3824,7 +3939,6 @@ export default function ServiceBeforeInstallationDetailClient({
         if (!signal.aborted && requestId === kpiRequestIdRef.current) {
           setOpenInstallationKpiLoading(false);
           setDeliveryPendingKpiLoading(false);
-          setCompletedKpiLoading(false);
         }
       }
     })();
@@ -3837,16 +3951,17 @@ export default function ServiceBeforeInstallationDetailClient({
       requestId,
     });
     void fetchFeedbackCollectedKpiCount(signal);
-    void fetchCompletedNotRegisteredKpiCount(signal);
-    void fetchCompletedRegisteredKpiCount(signal);
+    window.setTimeout(() => {
+      if (signal.aborted || requestId !== kpiRequestIdRef.current) return;
+      void fetchCompletedRegistrationKpiCounts(signal);
+    }, 400);
   }, [
     segment,
     openInstallationKpiFilterKey,
     appliedFilters,
     fetchOpenInstallationKpiCard,
     fetchFeedbackCollectedKpiCount,
-    fetchCompletedNotRegisteredKpiCount,
-    fetchCompletedRegisteredKpiCount,
+    fetchCompletedRegistrationKpiCounts,
   ]);
 
   const enrichOpenInstallationServiceColumns = useCallback(async (baseRows, listRequestId) => {
@@ -4875,7 +4990,7 @@ export default function ServiceBeforeInstallationDetailClient({
           onRequestTableFilterOptions={requestTableFilterOptions}
           className={
             segment === "open-installation"
-              ? "sbi-open-installation-filters mb-4 border-t-[3px] border-t-[#3f9166] shadow-[0_5px_20px_-12px_rgba(45,115,76,0.34)]"
+              ? "sbi-open-installation-filters mb-4"
               : "mb-5 shadow-[0_4px_20px_-10px_rgba(124,58,237,0.2)]"
           }
           value={draftFilters}
@@ -5136,8 +5251,10 @@ export default function ServiceBeforeInstallationDetailClient({
             }
           >
             <table
-              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket)} text-sm transition-opacity ${
-                segment === "open-installation" ? "sbi-open-installation-table" : ""
+              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket)} transition-opacity ${
+                segment === "open-installation"
+                  ? `sbi-open-installation-table ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`
+                  : "text-sm"
               } ${loading && rows.length > 0 ? "opacity-50" : ""}`}
             >
               <thead className="sticky top-0 z-10">
@@ -5299,6 +5416,13 @@ export default function ServiceBeforeInstallationDetailClient({
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}
+        assignFormVariant={
+          segment === "open-installation" &&
+          normalizeOpenInstallationBucket(openInstallationBucket) ===
+            "delivered_pending"
+            ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
+            : "default"
+        }
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {
           if (!assignRecord) return;

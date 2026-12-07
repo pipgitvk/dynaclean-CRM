@@ -31,10 +31,46 @@ export const U_ACTUALLY_DELIVERED_SQL = `(
 
 export const U_ORDER_INSTALLATION_DONE_SQL = `(COALESCE(u.order_installation_status, 0) = 1)`;
 
-export const U_INSTALLATION_COMPLETED_SQL = `(
-  COALESCE(u.installation_completed, 0) = 1
-  OR ${U_ORDER_INSTALLATION_DONE_SQL}
+/** At least one INSTALLATION service_record on the quote in COMPLETED status. */
+export const SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE = (quoteNumberColumn) => `EXISTS (
+  SELECT 1
+  FROM dispatch d_ic
+  INNER JOIN service_records sr_ic
+    ON ${sqlTrimUtf8EqColumns("sr_ic.serial_number", "d_ic.serial_no")}
+  WHERE ${sqlTrimUtf8EqColumns("d_ic.quote_number", quoteNumberColumn)}
+    AND UPPER(TRIM(COALESCE(sr_ic.service_type, ''))) = 'INSTALLATION'
+    AND UPPER(TRIM(COALESCE(sr_ic.status, ''))) = 'COMPLETED'
 )`;
+
+export const NO_INSTALLATION_SR_COMPLETED_SQL = `(${SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE("no.quote_number")})`;
+
+/** Completed open-installation order — CRM flag and/or INSTALLATION SR COMPLETED on quote. */
+export const NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL = `(
+  COALESCE(no.installation_status, 0) = 1
+  OR ${NO_INSTALLATION_SR_COMPLETED_SQL}
+)`;
+
+export const U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL = `(
+  COALESCE(u.installation_completed, 0) = 1
+  OR ${SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE("u.quote_number")}
+)`;
+
+/** At least one INSTALLATION service_record on the quote in PENDING status. */
+export const SQL_INSTALLATION_SR_PENDING_ON_QUOTE = (quoteNumberColumn) => `EXISTS (
+  SELECT 1
+  FROM dispatch d_ip
+  INNER JOIN service_records sr_ip
+    ON ${sqlTrimUtf8EqColumns("sr_ip.serial_number", "d_ip.serial_no")}
+  WHERE ${sqlTrimUtf8EqColumns("d_ip.quote_number", quoteNumberColumn)}
+    AND UPPER(TRIM(COALESCE(sr_ip.service_type, ''))) = 'INSTALLATION'
+    AND UPPER(TRIM(COALESCE(sr_ip.status, ''))) = 'PENDING'
+)`;
+
+export const NO_INSTALLATION_SR_PENDING_SQL = `(${SQL_INSTALLATION_SR_PENDING_ON_QUOTE("no.quote_number")})`;
+export const U_INSTALLATION_PENDING_SR_SQL = `(${SQL_INSTALLATION_SR_PENDING_ON_QUOTE("u.quote_number")})`;
+
+/** Inner query alias `u` — `installation_completed` is MAX(COMPLETED INSTALLATION SR) on quote. */
+export const U_INSTALLATION_COMPLETED_SQL = `(COALESCE(u.installation_completed, 0) = 1)`;
 
 /** Open-installation list / KPI total — still-pending on neworder only */
 export const U_OPEN_INSTALLATION_ORDER_SQL = `(COALESCE(u.order_installation_status, 0) = 0)`;
@@ -50,11 +86,11 @@ export const U_DELIVERY_PENDING_AFTER_DISPATCH_SQL = `(
   AND NOT ${SQL_QUOTE_HAS_TEMP_DISPATCH_SERIAL("u.quote_number")}
 )`;
 
-/** Open + delivered + installation not done. Temp placeholder serials are excluded. */
+/** Open + delivered + order installation still open. Temp placeholder serials are excluded. */
 export const U_DELIVERED_INSTALLATION_PENDING_SQL = `(
   ${U_OPEN_INSTALLATION_ORDER_SQL}
   AND ${U_ACTUALLY_DELIVERED_SQL}
-  AND NOT ${U_INSTALLATION_COMPLETED_SQL}
+  AND NOT ${U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL}
   AND NOT ${SQL_QUOTE_HAS_TEMP_DISPATCH_SERIAL("u.quote_number")}
 )`;
 

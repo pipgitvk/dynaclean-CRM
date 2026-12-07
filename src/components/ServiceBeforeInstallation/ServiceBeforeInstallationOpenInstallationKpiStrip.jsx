@@ -50,7 +50,7 @@ export default function ServiceBeforeInstallationOpenInstallationKpiStrip({
   }, [openInstallationBucket, warrantyRegistration]);
 
   return (
-    <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 lg:gap-3">
+    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {cards.map((card) => {
         const pick = COUNT_BY_CARD_ID[card.id];
         const value = pick ? pick(totals) : null;
@@ -82,12 +82,7 @@ export default function ServiceBeforeInstallationOpenInstallationKpiStrip({
               onCardSelect
                 ? () => {
                     const next = openInstallationBucketFromKpiCardId(card.id);
-                    const current = String(openInstallationBucket || "").trim();
                     if (!next) return;
-                    if (next === current) {
-                      if (next === "completed") onCardSelect(next);
-                      return;
-                    }
                     onCardSelect(next);
                   }
                 : undefined

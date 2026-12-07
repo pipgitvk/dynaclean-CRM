@@ -1,0 +1,1 @@
+export { default } from "../../../user-dashboard/installation-report-upload/[service_id]/page";

@@ -18,6 +18,8 @@ import {
   plannedDateForInput,
   resolveServiceAssignFields,
   serviceAssignTargetFromRecord,
+  serviceRecordStatusBadgeClass,
+  serviceRecordStatusBadgeFocusClass,
   serviceRecordStatusDisplayLabel,
   thirdPartyIdFromRecord,
   wantsServiceAssign,
@@ -33,6 +35,7 @@ export default function ServiceRecordStatusInlineCell({
   serviceIdLabel,
   statusOptions,
   compactStatusPill = false,
+  screenshotStyle = false,
 }) {
   const inlineOptions = useMemo(
     () =>
@@ -73,28 +76,21 @@ export default function ServiceRecordStatusInlineCell({
   const isPending = normalizedStatus === "PENDING";
   const isPlanned = normalizedStatus === "PLANNED";
   const isPendingByCustomer = normalizedStatus === "PENDING BY CUSTOMER";
-  const isPendingByUs =
-    normalizedStatus === "PENDING BY US" || normalizedStatus === "PENDING FOR SPARES";
-  const compactStatusColor = isPending
-    ? "bg-amber-200 text-amber-900"
-    : isPlanned
-      ? "bg-violet-200 text-violet-900"
-      : isPendingByCustomer
-        ? "bg-rose-200 text-rose-900"
-        : isPendingByUs
-          ? "bg-orange-200 text-orange-900"
-          : normalizedStatus === "COMPLETED"
-            ? "bg-emerald-200 text-emerald-900"
-            : "bg-slate-200 text-slate-800";
-  const compactStatusFocus = isPending
-    ? "focus:ring-amber-400"
-    : isPlanned
-      ? "focus:ring-violet-400"
-      : isPendingByCustomer
-        ? "focus:ring-rose-400"
-        : isPendingByUs
-          ? "focus:ring-orange-400"
-          : "focus:ring-slate-400";
+  const openInstallationPendingPill =
+    compactStatusPill && normalizedStatus === "PENDING";
+  const statusBadgeClass = openInstallationPendingPill
+    ? "border-violet-200 bg-violet-100 text-violet-950"
+    : serviceRecordStatusBadgeClass(status);
+  const statusBadgeFocus = openInstallationPendingPill
+    ? "focus:ring-violet-400"
+    : serviceRecordStatusBadgeFocusClass(status);
+  const pillTextClass = compactStatusPill
+    ? "text-[11px] font-semibold uppercase tracking-wide"
+    : "text-[10px] font-extrabold";
+  const statusPillClass = `inline-flex w-fit rounded-full border px-3 py-1 ${pillTextClass} ${statusBadgeClass}`;
+  const statusSelectPillClass = compactStatusPill
+    ? `w-fit min-w-[7rem] max-w-full cursor-pointer rounded-full border px-3 py-1 pr-7 ${pillTextClass} focus:outline-none focus:ring-2 ${statusBadgeClass} ${statusBadgeFocus}`
+    : `w-full rounded-full border px-3 py-1.5 text-[10px] font-extrabold focus:outline-none focus:ring-2 ${statusBadgeClass} ${statusBadgeFocus}`;
 
   const patchLocal = (patch) => {
     setLocalRecord((prev) => ({ ...prev, ...patch }));
@@ -338,20 +334,27 @@ export default function ServiceRecordStatusInlineCell({
 
   const formatDate = (value) => formatCrmDateOnly(value, "");
 
+  const rootClass = screenshotStyle
+    ? "min-w-[8rem] max-w-[11rem]"
+    : "min-w-[8.5rem] max-w-[12rem]";
+
   return (
-    <div className="min-w-[8.5rem] max-w-[12rem]">
+    <div className={rootClass}>
       {serviceIdLabel ? (
-        <p className="mb-1 text-[10px] font-semibold text-slate-500">{serviceIdLabel}</p>
+        <p
+          className={
+            screenshotStyle
+              ? "mb-1 text-[11px] font-semibold tabular-nums leading-snug text-slate-800"
+              : "mb-1 text-[10px] font-semibold text-slate-500"
+          }
+        >
+          {serviceIdLabel}
+        </p>
       ) : null}
 
       {canEdit && (isPending || isPlanned) ? (
         <div className="flex flex-col gap-1.5">
-          <select
-            className={
-              compactStatusPill
-                ? `w-full rounded-full border-0 px-3 py-1.5 text-[10px] font-extrabold focus:outline-none focus:ring-2 ${compactStatusColor} ${compactStatusFocus}`
-                : "w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-violet-400"
-            }
+          <select className={statusSelectPillClass}
             value={status}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => handleInlinePendingStatusChange(e.target.value)}
@@ -377,13 +380,7 @@ export default function ServiceRecordStatusInlineCell({
         </div>
       ) : (
         <div className="flex flex-col gap-1">
-          <span
-            className={
-              compactStatusPill
-                ? `inline-flex w-fit rounded-full px-3 py-1 text-[10px] font-extrabold ${compactStatusColor}`
-                : "text-xs font-semibold text-slate-800"
-            }
-          >
+          <span className={statusPillClass}>
             {serviceRecordStatusDisplayLabel(status)}
           </span>
           {isPlanned && r.planned_date ? (

@@ -240,9 +240,9 @@ export default function ViewServiceReport({ params }) {
     url: String(quickStepData?.[step.key]?.url || "").trim(),
   })).filter((step) => step.done || step.url);
 
-  const installationLayout = isInstallationReportLayout(
-    report?.complaint_summary
-  );
+  const installationLayout =
+    isInstallationReportLayout(report?.complaint_summary) ||
+  String(report?.service_type || "").trim().toUpperCase() === "INSTALLATION";
   const showLegacyInstallationExtras = Boolean(
     report &&
       report.service_type === "INSTALLATION" &&
@@ -257,10 +257,13 @@ export default function ViewServiceReport({ params }) {
           : `/api/service-records/${service_id}`;
         const res = await fetch(apiUrl, { cache: "no-store" });
         const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || `Failed to load report (${res.status})`);
+        }
         setReport(data.record || {});
         setQuickReport(data.quickReport || null);
         setProduct(data.product || {});
-        setInstall(data.install || {});
+        setInstall(data.installationReport || data.install || {});
         console.log("this is the data:", data);
         if (data.install) {
           const transformedTrainees = transformTraineeData(data.install);
@@ -721,7 +724,13 @@ export default function ViewServiceReport({ params }) {
                 />
                 <ReadRow
                   label="Report ID"
-                  value={report.report_db_id || reportId || "—"}
+                  value={
+                    report.installation_report_id ||
+                    report.report_db_id ||
+                    reportId ||
+                    install?.id ||
+                    "—"
+                  }
                 />
                 <ReadRow label="Customer Name" value={product.customer_name} />
                 <ReadRow label="Address" value={product.customer_address} />

@@ -4,6 +4,7 @@ import { parseSbiFiltersFromSearchParams } from "@/lib/serviceBeforeInstallation
 import {
   countOpenInstallationKpiBucket,
   fetchOpenInstallationCardsBreakdown,
+  fetchOpenInstallationCompletedRegistrationCounts,
   withDefaultOpenInstallationItemType,
 } from "@/lib/serviceBeforeInstallationQueries";
 
@@ -22,6 +23,15 @@ export async function GET(request) {
       parseSbiFiltersFromSearchParams(searchParams),
     );
     const { openInstallationBucket: _b, ...kpiFilters } = filters;
+
+    if (searchParams.get("completedRegistration") === "1") {
+      const counts = await fetchOpenInstallationCompletedRegistrationCounts(kpiFilters);
+      return NextResponse.json({
+        success: true,
+        completed_not_registered: counts.completed_not_registered,
+        completed_installation: counts.completed_installation,
+      });
+    }
 
     const kpiBucket = String(
       searchParams.get("kpiBucket") || searchParams.get("bucket") || "",

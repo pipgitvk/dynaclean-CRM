@@ -4,6 +4,7 @@ import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 import { syncInstallationOrderStatusForSerial } from "@/lib/syncInstalledOrdersFromServiceReports";
+import { ensureInstallationReportPrefillTables } from "@/lib/ensureInstallationReportPrefillTables";
 import { v4 as uuidv4 } from "uuid";
 
 export const maxDuration = 120;
@@ -36,6 +37,111 @@ async function sendCompletionEmailInBackground({
 }
 
 // Helper to save base64 signature
+async function upsertInstallationReport(
+  conn,
+  serviceId,
+  status,
+  reportFields,
+  engineerSignPath,
+  customerSignPath,
+) {
+  let traineeNames = "";
+  let traineeDepartments = "";
+  let traineeContacts = "";
+
+  if (reportFields.trainees) {
+    try {
+      const traineeArr = JSON.parse(reportFields.trainees);
+      traineeNames = traineeArr.map((t) => t.name).join(",");
+      traineeDepartments = traineeArr.map((t) => t.designation).join(",");
+      traineeContacts = traineeArr.map((t) => t.contact).join(",");
+    } catch (err) {
+      console.error("❌ Failed to parse trainees JSON:", err);
+    }
+  }
+
+  const customerNameValue = reportFields.customer_name || "N/A";
+  const installValues = [
+    serviceId,
+    new Date().toISOString().split("T")[0],
+    status,
+    reportFields.defects_on_inspection,
+    reportFields.engineer_remarks,
+    traineeNames,
+    traineeDepartments,
+    traineeContacts,
+    reportFields.service_rate,
+    reportFields.feedback,
+    reportFields.authorised_person_name,
+    engineerSignPath || "",
+    reportFields.authorised_person_designation,
+    reportFields.authorised_person_mobile,
+    customerNameValue,
+    customerNameValue,
+    customerSignPath || "",
+    reportFields.customer_designation,
+    reportFields.customer_mobile,
+  ];
+
+  const [[existingInstall]] = await conn.execute(
+    `SELECT id FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
+    [serviceId],
+  );
+
+  if (existingInstall?.id) {
+    await conn.execute(
+      `UPDATE installation_reports SET
+          installation_date = ?,
+          status = ?,
+          defects_on_inspection = ?,
+          engineer_remarks = ?,
+          trainee_names = ?,
+          trainee_departments = ?,
+          trainee_contacts = ?,
+          service_rating = ?,
+          customer_feedback = ?,
+          authorized_person_name = ?,
+          authorized_person_sign = ?,
+          authorized_person_designation = ?,
+          authorized_person_mobile = ?,
+          customer_name = ?,
+          customer_name1 = ?,
+          customer_sign = ?,
+          customer_designation = ?,
+          customer_mobile = ?
+        WHERE id = ?`,
+      [...installValues.slice(1), existingInstall.id],
+    );
+    return existingInstall.id;
+  }
+
+  const [installInsert] = await conn.execute(
+    `INSERT INTO installation_reports (
+        service_id,
+        installation_date,
+        status,
+        defects_on_inspection,
+        engineer_remarks,
+        trainee_names,
+        trainee_departments,
+        trainee_contacts,
+        service_rating,
+        customer_feedback,
+        authorized_person_name,
+        authorized_person_sign,
+        authorized_person_designation,
+        authorized_person_mobile,
+        customer_name,
+        customer_name1,
+        customer_sign,
+        customer_designation,
+        customer_mobile
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    installValues,
+  );
+  return installInsert.insertId;
+}
+
 const saveSignature = async (dataUrl, serviceId, type) => {
   if (!dataUrl || !dataUrl.startsWith("data:image")) {
     console.log(`[saveSignature] ⚠️ No data provided for ${type}`);
@@ -73,6 +179,7 @@ export async function POST(request, context) {
   let conn;
   try {
     conn = await getDbConnection();
+    await ensureInstallationReportPrefillTables(conn);
     console.log("✅ Connected to DB");
 
     const formData = await request.formData();
@@ -96,6 +203,32 @@ export async function POST(request, context) {
         { status: "error", message: "Completion date is required for COMPLETED status" },
         { status: 400 }
       );
+    }
+
+    const serviceTypeNorm = String(serviceType || "").trim().toUpperCase();
+    const isInstallation = serviceTypeNorm === "INSTALLATION";
+
+    if (status === "COMPLETED" && isInstallation) {
+      const [[outcomeRow]] = await conn.execute(
+        `SELECT sr.installation_outcome, bv.installation_outcome AS video_outcome
+         FROM service_records sr
+         LEFT JOIN installation_report_by_video bv ON bv.service_id = sr.service_id
+         WHERE sr.service_id = ?`,
+        [serviceId],
+      );
+      const blockedOutcome = String(
+        outcomeRow?.video_outcome || outcomeRow?.installation_outcome || "",
+      ).toLowerCase();
+      if (blockedOutcome === "incompleted") {
+        return NextResponse.json(
+          {
+            status: "error",
+            message:
+              "Installation is marked incompleted. Change installation status before completing the service.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     // --- Location fields
@@ -318,7 +451,49 @@ export async function POST(request, context) {
       console.error("Error sqlState:", err.sqlState);
     }
 
+    if (isInstallation) {
+      try {
+        await upsertInstallationReport(
+          conn,
+          serviceId,
+          status,
+          reportFields,
+          engineerSignPath,
+          customerSignPath,
+        );
+      } catch (installErr) {
+        console.error("❌ installation_reports save failed:", installErr);
+        if (status === "COMPLETED") {
+          return NextResponse.json(
+            {
+              status: "error",
+              message:
+                "Installation report could not be saved. Complete the report before marking the service completed.",
+            },
+            { status: 400 },
+          );
+        }
+      }
+    }
+
     if (status === "COMPLETED") {
+      if (isInstallation) {
+        const [[reportRow]] = await conn.execute(
+          `SELECT id FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
+          [serviceId],
+        );
+        if (!reportRow?.id) {
+          return NextResponse.json(
+            {
+              status: "error",
+              message:
+                "Installation report data is required before the service can be marked completed.",
+            },
+            { status: 400 },
+          );
+        }
+      }
+
       Object.assign(updateRecordFields, {
         completion_remark: completionRemark,
         completed_date: completedDate,
@@ -352,11 +527,18 @@ export async function POST(request, context) {
       );
       console.log("✅ service_records updated | Affected Rows:", recordUpdate.affectedRows);
 
-      // Ensure status is explicitly set to COMPLETED
       const [statusUpdate] = await conn.execute(
-        `UPDATE service_records SET status = 'COMPLETED' WHERE service_id = ?`,
-        [serviceId]
+        `UPDATE service_records SET status = 'COMPLETED'${
+          isInstallation ? ", installation_outcome = 'completed'" : ""
+        } WHERE service_id = ?`,
+        [serviceId],
       );
+      if (isInstallation) {
+        await conn.execute(
+          `UPDATE installation_report_by_video SET installation_outcome = 'completed' WHERE service_id = ?`,
+          [serviceId],
+        );
+      }
       console.log("🔁 Explicit status update to COMPLETED | Affected Rows:", statusUpdate.affectedRows);
     } else {
       console.log("ℹ️ Status is not COMPLETED — updating status/images only");
@@ -389,129 +571,6 @@ export async function POST(request, context) {
       }
     } else {
       console.log("ℹ️ No location data provided, skipping warranty_products update");
-    }
-
-    // === Installation-specific insert
-    if (serviceType === "INSTALLATION") {
-      try {
-        console.log("🚀 INSTALLATION detected — preparing installation_reports insert...");
-
-        let traineeNames = "";
-        let traineeDepartments = "";
-        let traineeContacts = "";
-
-        if (reportFields.trainees) {
-          try {
-            const traineeArr = JSON.parse(reportFields.trainees);
-            console.log("👩‍💻 Parsed trainees array:", traineeArr);
-
-            traineeNames = traineeArr.map((t) => t.name).join(",");
-            traineeDepartments = traineeArr.map((t) => t.designation).join(",");
-            traineeContacts = traineeArr.map((t) => t.contact).join(",");
-
-            console.log("📊 Trainee parsed values:", {
-              traineeNames,
-              traineeDepartments,
-              traineeContacts,
-            });
-          } catch (err) {
-            console.error("❌ Failed to parse trainees JSON:", err);
-          }
-        } else {
-          console.log("⚠️ No trainees provided in formData");
-        }
-
-        const customerNameValue = reportFields.customer_name || "N/A";
-
-        const installValues = [
-          serviceId,
-          new Date().toISOString().split("T")[0],
-          status,
-          reportFields.defects_on_inspection,
-          reportFields.engineer_remarks,
-          traineeNames,
-          traineeDepartments,
-          traineeContacts,
-          reportFields.service_rate,
-          reportFields.feedback,
-          reportFields.authorised_person_name,
-          engineerSignPath || "",
-          reportFields.authorised_person_designation,
-          reportFields.authorised_person_mobile,
-          customerNameValue,
-          customerNameValue,
-          customerSignPath || "",
-          reportFields.customer_designation,
-          reportFields.customer_mobile,
-        ];
-
-        console.log("🛠️ Saving installation_reports with:", installValues);
-
-        // Idempotent save: update the latest existing row for this service if one exists,
-        // otherwise insert a new row. Prevents duplicate installation_reports rows on re-submit.
-        const [[existingInstall]] = await conn.execute(
-          `SELECT id FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
-          [serviceId]
-        );
-
-        if (existingInstall?.id) {
-          const [installUpdate] = await conn.execute(
-            `UPDATE installation_reports SET
-                installation_date = ?,
-                status = ?,
-                defects_on_inspection = ?,
-                engineer_remarks = ?,
-                trainee_names = ?,
-                trainee_departments = ?,
-                trainee_contacts = ?,
-                service_rating = ?,
-                customer_feedback = ?,
-                authorized_person_name = ?,
-                authorized_person_sign = ?,
-                authorized_person_designation = ?,
-                authorized_person_mobile = ?,
-                customer_name = ?,
-                customer_name1 = ?,
-                customer_sign = ?,
-                customer_designation = ?,
-                customer_mobile = ?
-              WHERE id = ?`,
-            [...installValues.slice(1), existingInstall.id]
-          );
-          console.log("✅ installation_reports updated | id:", existingInstall.id, "| Affected Rows:", installUpdate.affectedRows);
-        } else {
-          const [installInsert] = await conn.execute(
-            `INSERT INTO installation_reports (
-                service_id,
-                installation_date,
-                status,
-                defects_on_inspection,
-                engineer_remarks,
-                trainee_names,
-                trainee_departments,
-                trainee_contacts,
-                service_rating,
-                customer_feedback,
-                authorized_person_name,
-                authorized_person_sign,
-                authorized_person_designation,
-                authorized_person_mobile,
-                customer_name,
-                customer_name1,
-                customer_sign,
-                customer_designation,
-                customer_mobile
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            installValues
-          );
-          console.log("✅ installation_reports inserted | Affected Rows:", installInsert.affectedRows);
-        }
-      } catch (installErr) {
-        console.error("❌ Error inserting installation_reports:", installErr);
-        console.error("Error code:", installErr.code);
-        console.error("Error message:", installErr.message);
-        console.error("Error sqlState:", installErr.sqlState);
-      }
     }
 
     let completionEmailPayload = null;

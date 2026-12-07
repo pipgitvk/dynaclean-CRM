@@ -1,3 +1,9 @@
+export const INSTALLATION_OUTCOME_OPTIONS = [
+  { value: "", label: "Select" },
+  { value: "completed", label: "Completed" },
+  { value: "incompleted", label: "Incompleted" },
+];
+
 export const GOOGLE_FEEDBACK_COLLECTED_YES_NO = [
   { value: "", label: "Select" },
   { value: "yes", label: "Yes" },
@@ -81,6 +87,15 @@ function normalizeYmd(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 }
 
+export function normalizeInstallationOutcome(raw) {
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (v === "completed" || v === "complete") return "completed";
+  if (v === "incompleted" || v === "incomplete" || v === "not_completed") return "incompleted";
+  return "";
+}
+
 export function parseInstallationManualMetaFromForm(formData) {
   const googleFeedbackCollected = normalizeGoogleFeedbackCollectedYesNo(
     formData.get("google_feedback_collected"),
@@ -93,6 +108,9 @@ export function parseInstallationManualMetaFromForm(formData) {
   } else if (googleFeedbackCollected === "yes" && !googleFeedbackCollection) {
     googleFeedbackCollection = "";
   }
+  const installationOutcome = normalizeInstallationOutcome(
+    formData.get("installation_outcome"),
+  );
   return {
     installationCompletionDate: normalizeYmd(
       formData.get("installation_completion_date"),
@@ -102,5 +120,26 @@ export function parseInstallationManualMetaFromForm(formData) {
     ).trim(),
     googleFeedbackCollected,
     googleFeedbackCollection,
+    installationOutcome,
   };
+}
+
+/** Append shared installation meta fields to a multipart POST body. */
+export function appendInstallationManualMetaToFormData(formData, meta) {
+  if (!meta || !formData) return;
+  if (meta.installationCompletionDate) {
+    formData.append("installation_completion_date", meta.installationCompletionDate);
+  }
+  if (meta.completedByServiceEngineer) {
+    formData.append("completed_by_service_engineer", meta.completedByServiceEngineer);
+  }
+  if (meta.googleFeedbackCollected) {
+    formData.append("google_feedback_collected", meta.googleFeedbackCollected);
+  }
+  if (meta.googleFeedbackCollection) {
+    formData.append("google_feedback_collection", meta.googleFeedbackCollection);
+  }
+  if (meta.installationOutcome) {
+    formData.append("installation_outcome", meta.installationOutcome);
+  }
 }

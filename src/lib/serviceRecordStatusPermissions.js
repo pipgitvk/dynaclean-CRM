@@ -26,6 +26,44 @@ export function serviceRecordStatusDisplayLabel(status) {
   return raw || "—";
 }
 
+/** Open Installation KPI card colours for status badges (PENDING → amber / Delivered). */
+export function serviceRecordStatusBadgeClass(status) {
+  const key = String(status || "").trim().toUpperCase();
+  if (key === "PENDING") {
+    return "border-amber-300 bg-amber-100 text-amber-900";
+  }
+  if (key === "PLANNED") {
+    return "border-violet-300 bg-violet-100 text-violet-900";
+  }
+  if (key === "COMPLETED" || key === "WORKED") {
+    return "border-emerald-300 bg-emerald-100 text-emerald-900";
+  }
+  if (key === "PENDING BY CUSTOMER") {
+    return "border-rose-300 bg-rose-100 text-rose-900";
+  }
+  if (key === "PENDING BY US" || key === "PENDING FOR SPARES") {
+    return "border-orange-300 bg-orange-100 text-orange-900";
+  }
+  if (key === "IN PROGRESS") {
+    return "border-sky-300 bg-sky-100 text-sky-900";
+  }
+  if (key === "CANCELLED") {
+    return "border-slate-300 bg-slate-100 text-slate-600";
+  }
+  return "border-slate-300 bg-slate-100 text-slate-800";
+}
+
+export function serviceRecordStatusBadgeFocusClass(status) {
+  const key = String(status || "").trim().toUpperCase();
+  if (key === "PENDING") return "focus:ring-amber-400";
+  if (key === "PLANNED") return "focus:ring-violet-400";
+  if (key === "COMPLETED" || key === "WORKED") return "focus:ring-emerald-400";
+  if (key === "PENDING BY CUSTOMER") return "focus:ring-rose-400";
+  if (key === "PENDING BY US" || key === "PENDING FOR SPARES") return "focus:ring-orange-400";
+  if (key === "IN PROGRESS") return "focus:ring-sky-400";
+  return "focus:ring-slate-400";
+}
+
 export function plannedDateForInput(value) {
   if (!value) return "";
   const s = String(value).trim();
@@ -119,15 +157,41 @@ export function installationSiteFromRecord(record = {}) {
       record.email,
     ),
     site_contact: firstNonEmpty(record.site_contact, record.contact),
+    site_person_designation: firstNonEmpty(
+      record.site_person_designation,
+      record.contact_person_designation,
+      record.designation,
+    ),
+    followup_by: firstNonEmpty(record.assign_followup_mode, record.followup_by),
   };
+}
+
+/** Open-installation delivered bucket — editable assign form (email optional). */
+export function openInstallationDeliveredAssignSiteComplete(site) {
+  const mode = String(site?.followup_by || "")
+    .trim()
+    .toLowerCase();
+  return Boolean(
+    firstNonEmpty(site?.installation_address) &&
+      firstNonEmpty(site?.site_person) &&
+      firstNonEmpty(site?.site_contact) &&
+      firstNonEmpty(site?.site_person_designation) &&
+      (mode === "call" || mode === "message"),
+  );
 }
 
 export function installationSiteComplete(site) {
   return Boolean(
     firstNonEmpty(site?.installation_address) &&
       firstNonEmpty(site?.site_person) &&
-      firstNonEmpty(site?.site_email) &&
       firstNonEmpty(site?.site_contact),
+  );
+}
+
+/** Both confirm fields required before installation assign. */
+export function installationSiteConfirmComplete(confirm) {
+  return Boolean(
+    firstNonEmpty(confirm?.site_person) && firstNonEmpty(confirm?.site_contact),
   );
 }
 
@@ -232,16 +296,17 @@ export async function assignServiceRecordEngineer(
     third_party_engineer_id: thirdPartyEngineerId || null,
   };
   const site = installationSite || {};
-  if (
-    site.installation_address ||
-    site.site_person ||
-    site.site_email ||
-    site.site_contact
-  ) {
-    body.installation_address = site.installation_address || "";
-    body.site_person = site.site_person || "";
-    body.site_email = site.site_email || "";
-    body.site_contact = site.site_contact || "";
+  if (installationSite != null && typeof installationSite === "object") {
+    body.installation_address = installationSite.installation_address ?? "";
+    body.site_person = installationSite.site_person ?? "";
+    body.site_email = installationSite.site_email ?? "";
+    body.site_contact = installationSite.site_contact ?? "";
+    body.site_person_designation =
+      installationSite.site_person_designation ?? "";
+    body.followup_by = installationSite.followup_by ?? "";
+    if (installationSite.open_installation_assign) {
+      body.open_installation_assign = true;
+    }
   }
   const res = await fetch("/api/service-status/assign", {
     method: "POST",

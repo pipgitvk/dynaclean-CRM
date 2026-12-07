@@ -1,0 +1,1 @@
+export { default } from "../../../user-dashboard/installation-report-by-video/[service_id]/page";

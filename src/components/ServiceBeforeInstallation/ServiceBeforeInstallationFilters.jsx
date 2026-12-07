@@ -10,6 +10,15 @@ import { INDIAN_STATES } from "@/lib/indianStates";
 const filterSelectClass =
   "rounded-xl border-slate-200 py-2.5 text-slate-800 focus:border-violet-300 focus:ring-violet-500/20";
 
+const OPEN_INSTALLATION_SEARCH_PLACEHOLDER =
+  "Customer, order, service ID, company, serial, model, invoice";
+
+const oiFilterLabelClass = "mb-1 block text-xs font-semibold text-slate-600";
+const oiFilterInputClass =
+  "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-300 focus:outline-none focus:ring-1 focus:ring-slate-300/60";
+const oiFilterSelectClass =
+  "rounded-md border-slate-200 py-2 text-sm text-slate-800 focus:border-slate-300 focus:ring-slate-300/60";
+
 const SEARCH_PLACEHOLDER = {
   serviceRecord:
     "Search customer ID, service ID, serial, company, model, engineer, status…",
@@ -52,6 +61,8 @@ function TableDistinctNameFilterSelect({
   onChange,
   onRequestOptions,
   className = "xl:col-span-3",
+  labelClassName,
+  selectClassName,
 }) {
   const options = useMemo(() => {
     const base = [{ value: "", label: placeholder }];
@@ -62,11 +73,13 @@ function TableDistinctNameFilterSelect({
     return [...base, ...sorted.map((name) => ({ value: name, label: name }))];
   }, [names, value, placeholder]);
 
+  const labelCls =
+    labelClassName ?? "mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800";
+  const selectCls = selectClassName ?? filterSelectClass;
+
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
-        {label}
-      </span>
+      <span className={labelCls}>{label}</span>
       <SearchableSelect
         options={options}
         value={value || ""}
@@ -74,7 +87,7 @@ function TableDistinctNameFilterSelect({
         onOpen={onRequestOptions}
         placeholder={placeholder}
         searchPlaceholder={`Search ${label.toLowerCase()}…`}
-        className={`w-full min-w-0 ${filterSelectClass}`}
+        className={`w-full min-w-0 ${selectCls}`}
       />
     </label>
   );
@@ -148,6 +161,8 @@ function InstCompletedByFilterSelect({
   onChange,
   extraNames = [],
   className = "xl:col-span-3",
+  labelClassName,
+  selectClassName,
 }) {
   const [engineers, setEngineers] = useState([]);
 
@@ -178,18 +193,20 @@ function InstCompletedByFilterSelect({
     return [...base, ...sorted.map((name) => ({ value: name, label: name }))];
   }, [engineers, extraNames, value]);
 
+  const labelCls =
+    labelClassName ?? "mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800";
+  const selectCls = selectClassName ?? filterSelectClass;
+
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
-        Inst completed by
-      </span>
+      <span className={labelCls}>Inst completed by</span>
       <SearchableSelect
         options={options}
         value={value || ""}
         onChange={onChange}
         placeholder="All users"
         searchPlaceholder="Search user…"
-        className={`w-full min-w-0 ${filterSelectClass}`}
+        className={`w-full min-w-0 ${selectCls}`}
       />
     </label>
   );
@@ -345,41 +362,61 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
   );
 }
 
-function FilterInput({ label, placeholder, value, onChange, className = "xl:col-span-3" }) {
+function FilterInput({
+  label,
+  placeholder,
+  value,
+  onChange,
+  className = "xl:col-span-3",
+  labelClassName,
+  inputClassName,
+}) {
+  const labelCls =
+    labelClassName ?? "mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800";
+  const inputCls =
+    inputClassName ??
+    "w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20";
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
-        {label}
-      </span>
+      <span className={labelCls}>{label}</span>
       <input
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+        className={inputCls}
       />
     </label>
   );
 }
 
-function WarrantyRegistrationFilterSelect({ value, onChange, className = "xl:col-span-3" }) {
+function WarrantyRegistrationFilterSelect({
+  value,
+  onChange,
+  className = "xl:col-span-3",
+  label = "Reg status",
+  labelClassName,
+  selectClassName,
+  placeholder = "All (Registered & not)",
+}) {
   const options = [
-    { value: "", label: "All (Registered & not)" },
+    { value: "", label: placeholder },
     { value: "registered", label: "Registered" },
     { value: "not_registered", label: "Not registered" },
   ];
+  const labelCls =
+    labelClassName ?? "mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800";
+  const selectCls = selectClassName ?? filterSelectClass;
   return (
     <label className={`block min-w-0 sm:col-span-1 ${className}`}>
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
-        Reg status
-      </span>
+      <span className={labelCls}>{label}</span>
       <SearchableSelect
         options={options}
         value={value || ""}
         onChange={onChange}
-        placeholder="All (Registered & not)"
+        placeholder={placeholder}
         searchPlaceholder="Search…"
-        className={`w-full min-w-0 ${filterSelectClass}`}
+        className={`w-full min-w-0 ${selectCls}`}
       />
     </label>
   );
@@ -422,10 +459,137 @@ export default function ServiceBeforeInstallationFilters({
   const draft = value || EMPTY_SBI_FILTERS;
   const kind = getSegmentFilterKind(segment);
   const isOpenInstallation = segment === "open-installation";
+  const isOpenInstallationFilters =
+    segment === "open-installation" || segment === "overdue-delayed-installation";
 
   const setField = (key) => (val) => {
     onChange?.({ ...draft, [key]: val });
   };
+
+  if (isOpenInstallationFilters) {
+    return (
+      <div className={className}>
+        <div className="space-y-3">
+          <label className="block min-w-0">
+            <span className={oiFilterLabelClass}>Search</span>
+            <input
+              type="search"
+              value={draft.search}
+              onChange={(e) => setField("search")(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onApply?.();
+              }}
+              placeholder={OPEN_INSTALLATION_SEARCH_PLACEHOLDER}
+              className={oiFilterInputClass}
+            />
+          </label>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <label className="block min-w-0">
+              <span className={oiFilterLabelClass}>From</span>
+              <TypeableDateFilterInput
+                value={draft.from}
+                onChange={setField("from")}
+                wrapperClassName="relative flex w-full min-w-0 items-stretch"
+                className={`${oiFilterInputClass} pl-3`}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className={oiFilterLabelClass}>To</span>
+              <TypeableDateFilterInput
+                value={draft.to}
+                onChange={setField("to")}
+                wrapperClassName="relative flex w-full min-w-0 items-stretch"
+                className={`${oiFilterInputClass} pl-3`}
+              />
+            </label>
+            <FilterInput
+              label="Model"
+              placeholder="Model number"
+              value={draft.model}
+              onChange={setField("model")}
+              className="min-w-0"
+              labelClassName={oiFilterLabelClass}
+              inputClassName={oiFilterInputClass}
+            />
+            <FilterInput
+              label="State"
+              placeholder="Order state"
+              value={draft.state}
+              onChange={setField("state")}
+              className="min-w-0"
+              labelClassName={oiFilterLabelClass}
+              inputClassName={oiFilterInputClass}
+            />
+            <WarrantyRegistrationFilterSelect
+              value={draft.warrantyRegistration}
+              onChange={setField("warrantyRegistration")}
+              className="min-w-0"
+              label="Registration"
+              labelClassName={oiFilterLabelClass}
+              selectClassName={oiFilterSelectClass}
+              placeholder="All (registered and not)"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <TableDistinctNameFilterSelect
+              label="Sales person"
+              placeholder="All sales persons"
+              names={tableFilterOptions?.salesPersons || []}
+              value={draft.salesPerson}
+              onChange={setField("salesPerson")}
+              onRequestOptions={onRequestTableFilterOptions}
+              className="min-w-0 xl:col-span-1"
+              labelClassName={oiFilterLabelClass}
+              selectClassName={oiFilterSelectClass}
+            />
+            <InstCompletedByFilterSelect
+              value={draft.instCompletedBy}
+              onChange={setField("instCompletedBy")}
+              extraNames={
+                tableFilterOptions?.instCompletedBys?.length
+                  ? tableFilterOptions.instCompletedBys
+                  : [
+                      ...(tableFilterOptions?.serviceEngineers || []),
+                      ...(tableFilterOptions?.thirdPartyEngineers || []),
+                    ]
+              }
+              className="min-w-0 xl:col-span-1"
+              labelClassName={oiFilterLabelClass}
+              selectClassName={oiFilterSelectClass}
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onApply?.()}
+            className="inline-flex items-center justify-center rounded-md bg-[#3d8b5f] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#347a53] disabled:opacity-60"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                Loading…
+              </>
+            ) : (
+              "Apply filters"
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onClear?.()}
+            className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const row1Field =
     isOpenInstallation

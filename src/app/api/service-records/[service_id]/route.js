@@ -85,6 +85,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
+import { ensureWarrantySitePersonDesignationColumn } from "@/lib/ensureOpenInstallationAssignColumns";
 
 export const dynamic = "force-dynamic";
 
@@ -197,47 +198,64 @@ export async function GET(request, context) {
     );
     const quickReport = quickReportRows[0] || null;
 
-    // ✅ Get installation report (if exists)
-    const [installationRows] = await db.query(
-      `SELECT * FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
-      [serviceRecord.service_id],
-    );
-
-    const installationData = installationRows.length > 0 ? installationRows[0] : null;
-
+    let installationData = null;
     let reportRow = null;
+
     if (reportId) {
-      const [specificReportRows] = await db.query(
+      const [specificServiceReportRows] = await db.query(
         `SELECT * FROM service_reports WHERE id = ? AND service_id = ? LIMIT 1`,
-        [reportId, serviceId]
+        [reportId, serviceId],
       );
-      reportRow = specificReportRows[0] || null;
-      if (!reportRow) {
+      reportRow = specificServiceReportRows[0] || null;
+
+      const [specificInstallationRows] = await db.query(
+        `SELECT * FROM installation_reports WHERE id = ? AND service_id = ? LIMIT 1`,
+        [reportId, serviceId],
+      );
+      if (specificInstallationRows[0]) {
+        installationData = specificInstallationRows[0];
+      }
+
+      if (!reportRow && !installationData) {
         return NextResponse.json(
           { error: "Service report not found" },
-          { status: 404, headers: noStoreHeaders }
+          { status: 404, headers: noStoreHeaders },
         );
       }
     } else {
       const [latestReportRows] = await db.query(
         `SELECT * FROM service_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
-        [serviceId]
+        [serviceId],
       );
       reportRow = latestReportRows[0] || null;
     }
 
+    if (!installationData) {
+      const [installationRows] = await db.query(
+        `SELECT * FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
+        [serviceRecord.service_id],
+      );
+      installationData = installationRows.length > 0 ? installationRows[0] : null;
+    }
+
     const mergedRecord = mergeServiceReportRow(serviceRecord, reportRow);
+    if (installationData?.id != null) {
+      mergedRecord.report_db_id = installationData.id;
+      mergedRecord.installation_report_id = installationData.id;
+    }
 
     // ✅ Get warranty product details using serial number
     const serialNumber = serviceRecord.serial_number;
     let warrantyProduct = {};
 
     if (serialNumber) {
+      await ensureWarrantySitePersonDesignationColumn(db);
       const [warrantyRows] = await db.query(
         `SELECT product_name, model, customer_name, email, contact, 
                 customer_address, installed_address, installation_date, 
                 invoice_number, invoice_date,
-                contact_person, site_person
+                contact_person, site_person, site_contact, site_email,
+                site_person_designation
          FROM warranty_products 
          WHERE serial_number = ?`,
         [serialNumber]
@@ -252,7 +270,15 @@ export async function GET(request, context) {
         record: mergedRecord,
         product: warrantyProduct,
         install: installationData,
+        installationReport: installationData,
         quickReport,
+        reportSource: installationData && String(reportId) === String(installationData.id)
+          ? "installation_reports"
+          : reportRow
+            ? "service_reports"
+            : installationData
+              ? "installation_reports"
+              : null,
         fetchedAt: Date.now(),
         // Flat fields for legacy service-report / update pages
         ...mergedRecord,

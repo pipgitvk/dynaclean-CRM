@@ -1,4 +1,3 @@
-import { sqlTrimUtf8EqColumns } from "@/lib/sqlUtf8Compare";
 import {
   NO_ACTUALLY_DELIVERED_SQL,
   NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
@@ -29,18 +28,8 @@ export function buildNeworderOpenInstallationBucketWhereSql(openInstallationBuck
     return "";
   }
   if (b === "completed") {
-    return `AND (
-      COALESCE(no.installation_status, 0) = 1
-      OR EXISTS (
-        SELECT 1
-        FROM dispatch d_ob
-        INNER JOIN service_records sr_ob
-          ON ${sqlTrimUtf8EqColumns("sr_ob.serial_number", "d_ob.serial_no")}
-        WHERE ${sqlTrimUtf8EqColumns("d_ob.quote_number", "no.quote_number")}
-          AND UPPER(TRIM(COALESCE(sr_ob.service_type, ''))) = 'INSTALLATION'
-          AND UPPER(TRIM(COALESCE(sr_ob.status, ''))) = 'COMPLETED'
-      )
-    )`;
+    // Quote set comes from INSTALLATION COMPLETED service_records join/prefilter.
+    return "";
   }
   return "";
 }

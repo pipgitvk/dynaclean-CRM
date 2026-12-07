@@ -91,7 +91,8 @@ export async function enrichWarrantyRowsRelocationHistory(conn, rows) {
   if (!serials.length) return rows;
 
   const [relocationRows] = await conn.execute(
-    `SELECT serial_number, previous_address, relocate_address, site_person, site_contact, relocated_at
+    `SELECT serial_number, previous_address, relocate_address, site_person, site_contact,
+            relocated_by, relocated_at
      FROM warranty_product_relocation_history
      WHERE serial_number IN (${inClausePlaceholders(serials.length)})
      ORDER BY relocated_at ASC, id ASC`,
@@ -110,10 +111,107 @@ export async function enrichWarrantyRowsRelocationHistory(conn, rows) {
   return rows;
 }
 
-export function rowHasRelocationDetails(row) {
-  const relocate = String(row?.relocate_address ?? "").trim();
+export function relocationHistoryContactEntries(row) {
   const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
-  return Boolean(relocate) || history.length > 0;
+  return history.filter(
+    (item) =>
+      String(item?.site_person ?? "").trim() ||
+      String(item?.site_contact ?? "").trim(),
+  );
+}
+
+/** Most recent assign/confirm site contact (by relocated_at, then last row). */
+export function latestRelocationSiteContact(row) {
+  const entries = relocationHistoryContactEntries(row);
+  if (!entries.length) return null;
+  return entries.reduce((best, item) => {
+    const t = item.relocated_at ? new Date(item.relocated_at).getTime() : 0;
+    const bt = best?.relocated_at ? new Date(best.relocated_at).getTime() : 0;
+    if (!best || t >= bt) return item;
+    return best;
+  }, null);
+}
+
+/** Table/UI: show latest confirmed contact when present, else warranty registration. */
+export function effectiveSiteContactForDisplay(row) {
+  const latest = latestRelocationSiteContact(row);
+  if (latest) {
+    return {
+      site_person: String(latest.site_person ?? "").trim(),
+      site_contact: String(latest.site_contact ?? "").trim(),
+    };
+  }
+  return {
+    site_person: String(row?.site_person ?? "").trim(),
+    site_contact: String(row?.site_contact ?? "").trim(),
+  };
+}
+
+export function rowHasRelocationDetails(row) {
+  return relocationHistoryContactEntries(row).length > 0;
+}
+
+function parseSerialList(serialField) {
+  return String(serialField || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Open-installation rows: wp site fields + relocation history from dispatch serials. */
+export async function enrichOpenInstallationRowsWithWarrantySiteContact(conn, rows) {
+  if (!rows?.length) return rows || [];
+  const serials = [
+    ...new Set(rows.flatMap((row) => parseSerialList(row.serial_number))),
+  ];
+  if (!serials.length) return rows;
+
+  const placeholders = serials.map(() => "?").join(", ");
+  const [wpRows] = await conn.execute(
+    `SELECT serial_number, site_person, site_contact
+     FROM warranty_products
+     WHERE TRIM(serial_number) IN (${placeholders})`,
+    serials,
+  );
+  if (!wpRows?.length) return rows;
+
+  await enrichWarrantyRowsRelocationHistory(conn, wpRows);
+
+  const wpBySerial = new Map();
+  for (const wp of wpRows) {
+    wpBySerial.set(String(wp.serial_number || "").trim(), wp);
+  }
+
+  return rows.map((row) => {
+    const rowSerials = parseSerialList(row.serial_number);
+    if (!rowSerials.length) return row;
+
+    let site_person = "";
+    let site_contact = "";
+    const relocation_history = [];
+
+    for (const serial of rowSerials) {
+      const wp = wpBySerial.get(serial);
+      if (!wp) continue;
+      if (!site_person && String(wp.site_person || "").trim()) {
+        site_person = String(wp.site_person).trim();
+        site_contact = String(wp.site_contact || "").trim();
+      }
+      const hist = Array.isArray(wp.relocation_history) ? wp.relocation_history : [];
+      relocation_history.push(...hist);
+    }
+
+    if (!site_person && !site_contact && !relocation_history.length) {
+      return row;
+    }
+
+    return {
+      ...row,
+      site_person: site_person || row.site_person,
+      site_contact: site_contact || row.site_contact,
+      relocation_history,
+    };
+  });
 }
 
 export async function fetchSimpleWarrantyProductPage(conn, where, baseParams, limit, skip) {

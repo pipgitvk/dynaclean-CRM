@@ -29,6 +29,7 @@ export const SBI_CARD_ICONS = {
   "open-installation-delivered-pending": PackageCheck,
   "open-installation-overdue-delayed": AlertTriangle,
   "open-installation-delivery-pending": Truck,
+  "open-installation-planned": CalendarClock,
   "open-installation-completed": CheckCircle2,
   "open-installation-feedback-collected": MessageCircle,
   "open-installation-no-feedback": MessageCircleOff,
@@ -86,11 +87,11 @@ export const SBI_SPARK_SEED = {
 const COMPACT_TITLES = {
   "overdue-delayed-installation": "Overdue (No Follow-up)",
   "open-installation-overdue-delayed": "Overdue (No Follow-up)",
-  "open-installation-delivery-pending": "On the Way",
+  "open-installation-delivery-pending": "On the way",
   "open-installation-delivered-pending": "Delivered",
-  "open-installation-planned": "Installation Planned",
-  "open-installation-completed": "Installation Completed",
-  "open-installation-feedback-collected": "Google Feedback",
+  "open-installation-planned": "Installation planned",
+  "open-installation-completed": "Installation completed",
+  "open-installation-feedback-collected": "Google feedback",
   "oc-pending-spares": "Pending by Us",
   "oc-pending-customer": "Pending by Customer",
   "oc-pending-48h": "No Follow-up > 48h",
@@ -264,19 +265,32 @@ export default function ServiceBeforeInstallationKpiCard({
     variant === "compact" && card.id.startsWith("open-installation-");
   const hubLinkCard = Boolean(isHub && card.hubLinkCard);
   const openInstallationTint = {
-    "open-installation-delivery-pending": "from-white via-white to-blue-100/90",
-    "open-installation-delivered-pending": "from-white via-white to-amber-100/90",
-    "open-installation-planned": "from-white via-white to-violet-100/90",
-    "open-installation-completed": "from-white via-white to-emerald-100/90",
-    "open-installation-feedback-collected": "from-white via-white to-rose-100/90",
+    "open-installation-delivery-pending": "from-sky-50/80 via-white to-blue-50/40",
+    "open-installation-delivered-pending": "from-amber-50/80 via-white to-orange-50/50",
+    "open-installation-planned": "from-violet-50/80 via-white to-indigo-50/40",
+    "open-installation-completed": "from-emerald-50/80 via-white to-teal-50/40",
+    "open-installation-feedback-collected": "from-rose-50/80 via-white to-pink-50/40",
   }[card.id];
-  const openInstallationAccent = {
-    "open-installation-delivery-pending": "border-t-blue-500",
+  const openInstallationTopAccent = {
+    "open-installation-delivery-pending": "border-t-sky-500",
     "open-installation-delivered-pending": "border-t-amber-500",
     "open-installation-planned": "border-t-violet-600",
     "open-installation-completed": "border-t-emerald-500",
     "open-installation-feedback-collected": "border-t-rose-500",
   }[card.id];
+  const openInstallationActiveBorder = {
+    "open-installation-delivery-pending":
+      "z-[1] border-2 border-sky-500 bg-sky-50/30 shadow-[0_4px_14px_-6px_rgba(14,165,233,0.45)]",
+    "open-installation-delivered-pending":
+      "z-[1] border-2 border-amber-500 bg-amber-50/35 shadow-[0_4px_14px_-6px_rgba(245,158,11,0.45)]",
+    "open-installation-planned":
+      "z-[1] border-2 border-violet-600 bg-violet-50/35 shadow-[0_4px_14px_-6px_rgba(124,58,237,0.4)]",
+    "open-installation-completed":
+      "z-[1] border-2 border-emerald-500 bg-emerald-50/30 shadow-[0_4px_14px_-6px_rgba(16,185,129,0.4)]",
+    "open-installation-feedback-collected":
+      "z-[1] border-2 border-rose-500 bg-rose-50/30 shadow-[0_4px_14px_-6px_rgba(244,63,94,0.4)]",
+  }[card.id];
+  const openInstallationIdleBorder = `border border-slate-200/90 border-t-[3px] ${openInstallationTopAccent}`;
 
   const compactHover =
     onClick || card.href
@@ -284,30 +298,34 @@ export default function ServiceBeforeInstallationKpiCard({
       : "";
   const shell = isHub
     ? `min-h-[12.5rem] border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${card.surface}`
-    : `min-h-[9.25rem] border shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.25rem] ${card.surface}${compactHover} ${
-        isOpenInstallationCompact ? `border-t-[3px] ${openInstallationAccent}` : ""
-      }`;
+    : isOpenInstallationCompact
+      ? `relative min-h-[8.5rem] rounded-lg bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.12)] sm:min-h-[9rem]${compactHover} ${
+          active ? openInstallationActiveBorder : openInstallationIdleBorder
+        }`
+      : `min-h-[9.25rem] border shadow-[0_10px_28px_-14px_rgba(15,23,42,0.18)] backdrop-blur-sm sm:min-h-[9.25rem] ${card.surface}${compactHover}`;
 
   const activeRing =
-    card.id === "registered-installation-pending" ||
-    card.id === "open-installation-delivered-pending"
-      ? "ring-2 ring-amber-500/75 ring-offset-2 ring-offset-amber-50/60"
-      : card.id === "registered-installation-completed" ||
-          card.id === "open-installation-completed"
-        ? "ring-2 ring-emerald-500/75 ring-offset-2 ring-offset-emerald-50/60"
-        : card.id === "open-installation-delivery-pending"
-          ? "ring-2 ring-sky-500/75 ring-offset-2 ring-offset-sky-50/60"
-          : card.id === "open-installation-planned"
-            ? "ring-2 ring-violet-500/75 ring-offset-2 ring-offset-violet-50/60"
-            : card.id === "open-installation-overdue-delayed"
-              ? "ring-2 ring-rose-500/75 ring-offset-2 ring-offset-rose-50/60"
-              : card.id === "open-installation-feedback-collected" ||
-              card.id === "open-installation-no-feedback"
-            ? "ring-2 ring-rose-500/75 ring-offset-2 ring-offset-rose-50/60"
-            : card.id === "aw-expired" || card.id === "aa-expired"
-              ? "ring-2 ring-red-500/75 ring-offset-2 ring-offset-red-50/60"
-              : "ring-2 ring-violet-500/75 ring-offset-2 ring-offset-violet-50/60";
-  const className = `group relative block overflow-hidden rounded-lg ${shell} ${active ? activeRing : ""} ${outerClassName}`;
+    isOpenInstallationCompact
+      ? ""
+      : card.id === "registered-installation-pending" ||
+          card.id === "open-installation-delivered-pending"
+        ? "ring-2 ring-amber-500/75 ring-offset-2 ring-offset-amber-50/60"
+        : card.id === "registered-installation-completed" ||
+            card.id === "open-installation-completed"
+          ? "ring-2 ring-emerald-500/75 ring-offset-2 ring-offset-emerald-50/60"
+          : card.id === "open-installation-delivery-pending"
+            ? "ring-2 ring-sky-500/75 ring-offset-2 ring-offset-sky-50/60"
+            : card.id === "open-installation-planned"
+              ? "ring-2 ring-violet-500/75 ring-offset-2 ring-offset-violet-50/60"
+              : card.id === "open-installation-overdue-delayed"
+                ? "ring-2 ring-rose-500/75 ring-offset-2 ring-offset-rose-50/60"
+                : card.id === "open-installation-feedback-collected" ||
+                    card.id === "open-installation-no-feedback"
+                  ? "ring-2 ring-rose-500/75 ring-offset-2 ring-offset-rose-50/60"
+                  : card.id === "aw-expired" || card.id === "aa-expired"
+                    ? "ring-2 ring-red-500/75 ring-offset-2 ring-offset-red-50/60"
+                    : "ring-2 ring-violet-500/75 ring-offset-2 ring-offset-violet-50/60";
+  const className = `group relative block overflow-hidden ${isOpenInstallationCompact ? "rounded-lg" : "rounded-lg"} ${shell} ${active ? activeRing : ""} ${outerClassName}`;
 
   const inner = (
     <>
@@ -317,7 +335,12 @@ export default function ServiceBeforeInstallationKpiCard({
           aria-hidden
         />
       ) : null}
-      <div className={`absolute rounded-full blur-3xl ${card.glow} ${isHub ? "-left-10 -top-10 h-28 w-28" : "-left-8 -top-8 h-24 w-24 blur-2xl"}`} aria-hidden />
+      {!isOpenInstallationCompact ? (
+        <div
+          className={`absolute rounded-full blur-3xl ${card.glow} ${isHub ? "-left-10 -top-10 h-28 w-28" : "-left-8 -top-8 h-24 w-24 blur-2xl"}`}
+          aria-hidden
+        />
+      ) : null}
       {isHub ? (
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/90 via-white/40 to-transparent"
@@ -368,6 +391,41 @@ export default function ServiceBeforeInstallationKpiCard({
             </div>
           )}
         </div>
+      ) : isOpenInstallationCompact ? (
+        <div className="relative z-10 flex min-h-[8.5rem] flex-col p-3.5 sm:min-h-[9rem] sm:p-4">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div
+              className={`shrink-0 rounded-lg p-2 text-white shadow-sm ${card.iconSurface}`}
+            >
+              <Icon className="h-4 w-4 sm:h-[1.125rem] sm:w-[1.125rem]" strokeWidth={2.25} aria-hidden />
+            </div>
+            <h2 className="line-clamp-2 pt-0.5 text-sm font-bold leading-snug text-slate-900">
+              {title}
+            </h2>
+          </div>
+          <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+            <div className="min-w-0 flex-1 pr-1">
+              <span className="block text-[1.65rem] font-bold leading-none tabular-nums tracking-tight text-slate-900 sm:text-[1.85rem]">
+                {waiting ? "…" : formatSbiNum(displayTotal)}
+              </span>
+              {card.countCaption ? (
+                <p className="mt-1.5 line-clamp-2 text-[11px] font-medium leading-snug text-slate-500">
+                  <CountCaptionText text={card.countCaption} />
+                </p>
+              ) : null}
+            </div>
+            {!waiting && hasNumber ? (
+              <div className="pointer-events-none shrink-0 self-end">
+                <SummarySparkline
+                  color={card.chartColor}
+                  value={displayTotal}
+                  seed={seed}
+                  size="compact"
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : (
         <>
           {!waiting && hasNumber ? (
@@ -415,7 +473,9 @@ export default function ServiceBeforeInstallationKpiCard({
         </>
       )}
 
-      <SbiCardWave color={card.chartColor} gradientId={`sbi-wave-${card.id}`} tall={isHub} />
+      {!isOpenInstallationCompact ? (
+        <SbiCardWave color={card.chartColor} gradientId={`sbi-wave-${card.id}`} tall={isHub} />
+      ) : null}
     </>
   );
 

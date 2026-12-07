@@ -133,30 +133,161 @@ export default function UpcomingInstallationReferenceIds({
   const serialHidden =
     serials.length > LIST_PREVIEW_COUNT ? serials.length - LIST_PREVIEW_COUNT : 0;
 
-  return (
-    <div
-      className={`space-y-1 text-xs ${
-        screenshotStyle ? "min-w-[7.5rem] text-[10px] leading-snug" : ""
-      } ${className}`}
-    >
-      <div>
-        {screenshotStyle ? (
-          <span className="inline-flex rounded-md border border-indigo-300 bg-white px-2 py-1">
-            {invoiceBody}
+  const serviceListModals = (
+    <>
+      <OpenInstallationServicesModal
+        isOpen={servicesModalOpen}
+        onClose={() => setServicesModalOpen(false)}
+        title={`Services (${serviceIds.length})`}
+        row={record}
+        dashboardBase={dashboardBase}
+        showStatusEditor={false}
+      />
+      <OpenInstallationServicesModal
+        isOpen={serialModalOpen}
+        onClose={() => setSerialModalOpen(false)}
+        title={`Serial numbers & services (${serials.length})`}
+        row={record}
+        dashboardBase={dashboardBase}
+        showStatusEditor={false}
+        showSerial
+      />
+    </>
+  );
+
+  if (screenshotStyle) {
+    const primaryServiceId = serviceIds[0] || "";
+    const primarySerial = serials[0] || "";
+    const serviceValueClass = "font-semibold text-rose-800 hover:underline";
+    const serviceValueClassStatic = "font-semibold text-rose-800";
+    const serialValueClass = "font-mono font-semibold text-rose-800 hover:underline";
+    const serialValueClassStatic = "font-mono font-semibold text-rose-800";
+
+    const invoicePillContent =
+      invoice === "—" ? (
+        <span className="text-slate-500">—</span>
+      ) : clickableInvoiceOrder && dashboardBase && invoiceFile ? (
+        <a
+          href={`/uploads/${invoiceFile}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-slate-800 hover:underline"
+        >
+          {invoice}
+        </a>
+      ) : clickableInvoiceOrder && dashboardBase ? (
+        <Link
+          href={`/${dashboardBase}/invoices/${encodeURIComponent(invoiceNum)}`}
+          className="font-semibold text-slate-800 hover:underline"
+        >
+          {invoice}
+        </Link>
+      ) : (
+        <span className="font-semibold text-slate-800">{invoice}</span>
+      );
+
+    const orderValue =
+      orderLabel === "—" ? (
+        <span className="text-slate-500">—</span>
+      ) : clickableInvoiceOrder && dashboardBase ? (
+        <Link
+          href={`/${dashboardBase}/order/view/${encodeURIComponent(orderId)}`}
+          className="font-semibold text-slate-800 hover:underline"
+        >
+          {orderLabel}
+        </Link>
+      ) : (
+        <span className="font-semibold text-slate-800">{orderLabel}</span>
+      );
+
+    return (
+      <div
+        className={`min-w-[9rem] space-y-1.5 text-[11px] font-semibold leading-snug text-slate-800 ${className}`}
+      >
+        <div>
+          <span className="inline-flex max-w-full rounded-full border border-indigo-300 bg-white px-2.5 py-1 shadow-sm">
+            {invoicePillContent}
           </span>
-        ) : (
+        </div>
+        <div className="text-slate-900">
+          <span className="font-semibold text-slate-800">Ord </span>
+          {orderValue}
+        </div>
+        {hideServiceAndSerialLists ? null : (
           <>
-            <span className="text-blue-600 font-bold">Inv:</span> {invoiceBody}
+            <div className="flex flex-wrap items-baseline gap-x-1 text-slate-900">
+              {serviceIdActions ? (
+                <span className="shrink-0">{serviceIdActions}</span>
+              ) : null}
+              <span className="font-semibold text-slate-800">Service </span>
+              {!primaryServiceId ? (
+                <span className="text-slate-500">—</span>
+              ) : dashboardBase ? (
+                <Link
+                  href={`/${dashboardBase}/complete-service/${encodeURIComponent(primaryServiceId)}`}
+                  className={serviceValueClass}
+                >
+                  {primaryServiceId}
+                </Link>
+              ) : (
+                <span className={serviceValueClassStatic}>{primaryServiceId}</span>
+              )}
+              {serviceHidden > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setServicesModalOpen(true)}
+                  className={`${openInstallationViewMoreBtnClassCompact} ml-1`}
+                  title={`View all ${serviceIds.length} services`}
+                >
+                  <Eye className="h-3 w-3" aria-hidden />
+                  <span>+{serviceHidden}</span>
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-1 text-slate-900">
+              <span className="font-semibold text-slate-800">S/N </span>
+              {!primarySerial ? (
+                <span className="text-slate-500">—</span>
+              ) : dashboardBase ? (
+                <Link
+                  href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(primarySerial)}`}
+                  className={serialValueClass}
+                >
+                  {primarySerial}
+                </Link>
+              ) : (
+                <span className={serialValueClassStatic}>{primarySerial}</span>
+              )}
+              {serialHidden > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setSerialModalOpen(true)}
+                  className={`${openInstallationViewMoreBtnClassCompact} ml-1 font-sans`}
+                  title={`View all ${serials.length} serial numbers`}
+                >
+                  <Eye className="h-3 w-3" aria-hidden />
+                  <span>+{serialHidden}</span>
+                </button>
+              ) : null}
+            </div>
           </>
         )}
+        {serviceListModals}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`space-y-1 text-xs ${className}`}>
+      <div>
+        <span className="font-bold text-blue-600">Inv:</span> {invoiceBody}
       </div>
       <div>
-        <span className="font-bold text-slate-700">{screenshotStyle ? "Ord" : "Ord:"}</span>{" "}
-        {orderBody}
+        <span className="font-bold text-slate-700">Ord:</span> {orderBody}
       </div>
       {hideQuote ? null : (
         <div>
-          <span className="text-cyan-700 font-bold">Quote:</span> {quoteNumber}
+          <span className="font-bold text-cyan-700">Quote:</span> {quoteNumber}
         </div>
       )}
       {hideServiceAndSerialLists ? null : (
@@ -166,9 +297,7 @@ export default function UpcomingInstallationReferenceIds({
               <span className="shrink-0">{serviceIdActions}</span>
             ) : null}
             <div className="min-w-0 flex-1">
-              <span className="font-bold text-orange-600">
-                {screenshotStyle ? "Service" : "service_id:"}
-              </span>
+              <span className="font-bold text-orange-600">service_id:</span>
               {serviceIds.length === 0 ? (
                 <span className="ml-1">—</span>
               ) : (
@@ -191,7 +320,7 @@ export default function UpcomingInstallationReferenceIds({
           </div>
 
           <div>
-            <span className="text-red-600 font-bold">S/N:</span>
+            <span className="font-bold text-red-600">S/N:</span>
             {serials.length === 0 ? (
               <span className="ml-1">—</span>
             ) : (
@@ -212,23 +341,7 @@ export default function UpcomingInstallationReferenceIds({
             )}
           </div>
 
-          <OpenInstallationServicesModal
-            isOpen={servicesModalOpen}
-            onClose={() => setServicesModalOpen(false)}
-            title={`Services (${serviceIds.length})`}
-            row={record}
-            dashboardBase={dashboardBase}
-            showStatusEditor={false}
-          />
-          <OpenInstallationServicesModal
-            isOpen={serialModalOpen}
-            onClose={() => setSerialModalOpen(false)}
-            title={`Serial numbers & services (${serials.length})`}
-            row={record}
-            dashboardBase={dashboardBase}
-            showStatusEditor={false}
-            showSerial
-          />
+          {serviceListModals}
         </>
       )}
     </div>

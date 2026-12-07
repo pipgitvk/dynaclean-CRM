@@ -14,6 +14,7 @@ import {
   parseUpcomingInstallationServiceDetails,
   serializeUpcomingInstallationServiceDetails,
 } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
+import { normalizeOpenInstallationBucket } from "@/lib/serviceBeforeInstallationFilters";
 
 const OPEN_INSTALLATION_STATUS_PREVIEW = 3;
 
@@ -80,19 +81,43 @@ function itemToServiceRecord(item, row) {
   };
 }
 
+function openInstallationStatusItemsForBucket(row, bucket) {
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const b = normalizeOpenInstallationBucket(bucket);
+  if (b === "completed") {
+    return items.filter(
+      (it) => String(it.status || "").trim().toUpperCase() === "COMPLETED",
+    );
+  }
+  if (b === "delivered_pending") {
+    return items.filter(
+      (it) => String(it.status || "").trim().toUpperCase() === "PENDING",
+    );
+  }
+  return items;
+}
+
 export default function OpenInstallationStatusColumn({
   row,
   role,
   onRowPatched,
   dashboardBase = "admin-dashboard",
+  openInstallationBucket = "",
+  screenshotStyle = false,
 }) {
   const [allStatusesOpen, setAllStatusesOpen] = useState(false);
-  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const items = openInstallationStatusItemsForBucket(row, openInstallationBucket);
   const orderInstallationDone = Number(row?.order_installation_status) === 1;
+  const bucketNorm = normalizeOpenInstallationBucket(openInstallationBucket);
+  const completedBucket = bucketNorm === "completed";
+  const pendingBucket = bucketNorm === "delivered_pending";
 
   const handlePatch = (serviceId, patch) => {
     onRowPatched?.(patchOpenInstallationRowService(row, serviceId, patch));
   };
+
+  const serviceIdLabelFor = (serviceId) =>
+    screenshotStyle ? `ID ${serviceId}` : `ID: ${serviceId}`;
 
   const renderStatusCells = (list) =>
     list.map((item) => (
@@ -100,8 +125,10 @@ export default function OpenInstallationStatusColumn({
         key={item.serviceId}
         record={itemToServiceRecord(item, row)}
         role={role}
-        serviceIdLabel={`ID: ${item.serviceId}`}
+        serviceIdLabel={serviceIdLabelFor(item.serviceId)}
         statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
+        compactStatusPill
+        screenshotStyle={screenshotStyle}
         onRecordUpdated={(patch) => handlePatch(item.serviceId, patch)}
       />
     ));
@@ -111,7 +138,7 @@ export default function OpenInstallationStatusColumn({
     const installedLabel =
       row.installed_date || row.completed_date || row.installation_date || null;
     if (!fallbackId) {
-      if (orderInstallationDone) {
+      if (orderInstallationDone && !completedBucket) {
         return (
           <div className="flex flex-col gap-1">
             <span className="inline-flex w-fit rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
@@ -125,6 +152,15 @@ export default function OpenInstallationStatusColumn({
           </div>
         );
       }
+      return <span className="text-xs text-slate-400">—</span>;
+    }
+    const fallbackStatus = String(row.status || "PENDING")
+      .trim()
+      .toUpperCase();
+    if (completedBucket && fallbackStatus !== "COMPLETED") {
+      return <span className="text-xs text-slate-400">—</span>;
+    }
+    if (pendingBucket && fallbackStatus !== "PENDING") {
       return <span className="text-xs text-slate-400">—</span>;
     }
     const rec = {
@@ -143,8 +179,10 @@ export default function OpenInstallationStatusColumn({
       <ServiceRecordStatusInlineCell
         record={rec}
         role={role}
-        serviceIdLabel={`ID: ${fallbackId}`}
+        serviceIdLabel={serviceIdLabelFor(fallbackId)}
         statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
+        compactStatusPill
+        screenshotStyle={screenshotStyle}
         onRecordUpdated={(patch) => handlePatch(fallbackId, patch)}
       />
     );
@@ -158,7 +196,7 @@ export default function OpenInstallationStatusColumn({
 
   return (
     <>
-      <div className="space-y-3">
+      <div className={screenshotStyle ? "space-y-2" : "space-y-3"}>
         {renderStatusCells(visibleItems)}
         {hasMore ? (
           <button
@@ -182,6 +220,7 @@ export default function OpenInstallationStatusColumn({
         role={role}
         onRowPatched={onRowPatched}
         showStatusEditor
+        openInstallationBucket={openInstallationBucket}
       />
     </>
   );

@@ -52,6 +52,7 @@ import {
 } from "@/lib/serviceBeforeInstallationFilterSql";
 import {
   enrichOrderDeliveryAddress,
+  enrichOpenInstallationRowsWithWarrantySiteContact,
   enrichWarrantyRowsRelocationHistory,
   enrichTotalRegisteredRows,
   fetchSimpleWarrantyProductPage,
@@ -60,11 +61,12 @@ import {
 import {
   U_DELIVERED_INSTALLATION_PENDING_SQL,
   U_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
-  U_INSTALLATION_COMPLETED_SQL,
+  U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
   U_INSTALLATION_PLANNED_SQL,
   U_NO_FEEDBACK_COLLECTED_SQL,
   NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
   NO_INSTALLATION_PLANNED_SQL,
+  NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
   NO_TEMP_DISPATCH_SERIAL_SQL,
   U_NO_TEMP_DISPATCH_SERIAL_SQL,
   SQL_SERVICE_RECORD_INSTALLATION_PLANNED,
@@ -97,7 +99,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v19-overdue-batch-followup";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v25-warranty-exists-completed-reg-kpi";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -134,29 +136,20 @@ function sqlQuoteHasAnyWarrantyRegistration(quoteNoColumn) {
   )`;
 }
 
-/** One-shot registered-quote set — same rule as table Registered badge (dispatch serial in warranty_products). */
+/** Warranty registered / not — per-row EXISTS (faster than DISTINCT subquery JOIN). */
 function sqlOpenInstallationWarrantyJoin(warrantyRegistration) {
   if (warrantyRegistration !== "registered" && warrantyRegistration !== "not_registered") {
     return { joinSql: "", extraWhere: "" };
   }
-  const sub = `(
-    SELECT DISTINCT ${sqlUtf8TrimExpr("d_wr.quote_number")} AS quote_key
-    FROM dispatch d_wr
-    INNER JOIN warranty_products wp_wr
-      ON ${sqlTrimUtf8EqColumns("wp_wr.serial_number", "d_wr.serial_no")}
-    WHERE d_wr.quote_number IS NOT NULL
-      AND ${sqlUtf8HasText("d_wr.quote_number")}
-      AND d_wr.serial_no IS NOT NULL
-      AND ${sqlUtf8HasText("d_wr.serial_no")}
-  ) oi_wr`;
-  const on = `oi_wr.quote_key = ${sqlUtf8TrimExpr("no.quote_number")}`;
+  const reg = sqlQuoteHasAnyWarrantyRegistration("no.quote_number");
   if (warrantyRegistration === "registered") {
-    return { joinSql: `\n    INNER JOIN ${sub} ON ${on}`, extraWhere: "" };
+    return { joinSql: "", extraWhere: ` AND ${reg}` };
   }
-  return {
-    joinSql: `\n    LEFT JOIN ${sub} ON ${on}`,
-    extraWhere: ` AND oi_wr.quote_key IS NULL`,
-  };
+  return { joinSql: "", extraWhere: ` AND NOT ${reg}` };
+}
+
+function openInstallationWarrantyFilterApplied(wr) {
+  return Boolean(wr?.joinSql || wr?.extraWhere);
 }
 
 function sqlQuoteHasProductOnQuotation(quoteColumn) {
@@ -203,11 +196,15 @@ function sqlOpenInstallationProductsJoin(dispatchStatus) {
  */
 function openInstallationNeworderJoinPlan(filters) {
   const f = parseSbiFilters(forceOpenInstallationProductsOnly(filters));
+  const bucket = String(f.openInstallationBucket || "").trim().toLowerCase();
   let joinSql = "";
   let extraWhere = sqlNeworderDispatchStatusWhere(f.dispatchStatus);
   const skipDispatchStatus = Boolean(extraWhere);
   const prodJoin = sqlOpenInstallationProductsJoin(f.dispatchStatus);
   if (prodJoin) joinSql += `\n    ${prodJoin}`;
+  if (bucket === "completed") {
+    extraWhere += ` AND ${NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL}`;
+  }
   const wr = sqlOpenInstallationWarrantyJoin(f.warrantyRegistration);
   if (wr.joinSql) joinSql += wr.joinSql;
   if (wr.extraWhere) extraWhere += wr.extraWhere;
@@ -217,7 +214,7 @@ function openInstallationNeworderJoinPlan(filters) {
     extraWhere,
     skipItemType: Boolean(prodJoin),
     skipDispatchStatus,
-    skipWarrantyRegistration: Boolean(wr.joinSql),
+    skipWarrantyRegistration: openInstallationWarrantyFilterApplied(wr),
   };
 }
 
@@ -494,7 +491,7 @@ function openInstallationBreakdownAggregateSql(inner, listFilter, extraSql) {
     0 AS overdue_delayed_installation,
     SUM(CASE WHEN ${U_DELIVERY_PENDING_AFTER_DISPATCH_SQL} THEN 1 ELSE 0 END) AS delivery_pending_after_dispatch,
     SUM(CASE WHEN ${U_INSTALLATION_PLANNED_SQL} THEN 1 ELSE 0 END) AS installation_planned,
-    SUM(CASE WHEN ${U_INSTALLATION_COMPLETED_SQL} THEN 1 ELSE 0 END) AS completed_installation,
+    SUM(CASE WHEN ${U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL} THEN 1 ELSE 0 END) AS completed_installation,
     SUM(CASE WHEN ${U_NO_FEEDBACK_COLLECTED_SQL} THEN 1 ELSE 0 END) AS no_feedback_collected
   FROM (${inner}) u WHERE 1=1 ${listFilter.sql}${extraSql}`;
 }
@@ -574,6 +571,13 @@ async function fetchOpenInstallationBreakdownLite(
   const baseOrderSql = `${merged.sql}${plan.extraWhere}`;
 
   const deliveredOnSql = DELIVERED_ON_SQL;
+  const mixedKeys = await resolveInstallationPendingOnInstalledQuoteKeys(conn);
+  let mixedPendingSql = "";
+  const sumParams = [...merged.params];
+  if (mixedKeys.length) {
+    mixedPendingSql = ` OR ${sqlUtf8TrimExpr("no.quote_number")} IN (${mixedKeys.map(() => "?").join(",")})`;
+    sumParams.push(...mixedKeys);
+  }
 
   const sumSql = `SELECT
        SUM(
@@ -584,7 +588,10 @@ async function fetchOpenInstallationBreakdownLite(
        ) AS total,
        SUM(
          CASE
-           WHEN COALESCE(no.installation_status, 0) = 0
+           WHEN (
+             COALESCE(no.installation_status, 0) = 0
+             ${mixedPendingSql}
+           )
             AND ${deliveredOnSql}
             AND ${NO_TEMP_DISPATCH_SERIAL_SQL}
            THEN 1 ELSE 0
@@ -593,14 +600,14 @@ async function fetchOpenInstallationBreakdownLite(
        0 AS overdue_delayed_installation,
        SUM(CASE WHEN ${NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL} THEN 1 ELSE 0 END) AS delivery_pending_after_dispatch,
        0 AS installation_planned,
-       SUM(CASE WHEN COALESCE(no.installation_status, 0) = 1 THEN 1 ELSE 0 END) AS completed_installation,
+       0 AS completed_installation,
        0 AS no_feedback_collected,
        0 AS feedback_collected
      FROM neworder no
      ${plan.joinSql}
      WHERE ${baseOrderSql}`;
 
-  const [sumRows] = await conn.execute(sumSql, merged.params);
+  const [sumRows] = await conn.execute(sumSql, sumParams);
   const row = sumRows?.[0] || null;
 
   const data = parseOpenInstallationBreakdownRow(row);
@@ -652,6 +659,45 @@ async function loadOpenInstallationLiteBreakdown(filters, { overdueDelayedOnly =
 export async function countOpenInstallationPlannedKpi(filters = {}) {
   const conn = await getDbConnection();
   return countInstallationPlannedServiceRecords(conn, filters);
+}
+
+/** Not registered + registered completed installs — one request, cached (header orange/green cards). */
+export async function fetchOpenInstallationCompletedRegistrationCounts(filters = {}) {
+  const kpiFilters = sbiFiltersForOpenInstallationKpi(
+    withDefaultOpenInstallationItemType(filters),
+  );
+  const cacheKey = `${openInstallationKpiCacheKey(kpiFilters, false)}:completed-warranty-split`;
+  const cached = OPEN_INSTALLATION_KPI_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < OPEN_INSTALLATION_KPI_TTL_MS) {
+    return cached.data;
+  }
+  const inflightKey = `${cacheKey}|inflight`;
+  const existing = OPEN_INSTALLATION_KPI_INFLIGHT.get(inflightKey);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const conn = await getDbConnection();
+    const base = {
+      ...kpiFilters,
+      openInstallationBucket: "completed",
+    };
+    const completed_not_registered = await countOpenInstallationNeworder(conn, {
+      ...base,
+      warrantyRegistration: "not_registered",
+    });
+    const completed_installation = await countOpenInstallationNeworder(conn, {
+      ...base,
+      warrantyRegistration: "registered",
+    });
+    const data = { completed_not_registered, completed_installation };
+    OPEN_INSTALLATION_KPI_CACHE.set(cacheKey, { at: Date.now(), data });
+    return data;
+  })().finally(() => {
+    OPEN_INSTALLATION_KPI_INFLIGHT.delete(inflightKey);
+  });
+
+  OPEN_INSTALLATION_KPI_INFLIGHT.set(inflightKey, promise);
+  return promise;
 }
 
 export async function fetchOpenInstallationBreakdown(
@@ -754,6 +800,53 @@ async function resolveInstallationPlannedQuoteKeys(conn, filters = {}) {
   return [...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean))];
 }
 
+const MIXED_PENDING_QUOTE_KEYS_TTL_MS = 60_000;
+let mixedPendingQuoteKeysCache = { at: 0, keys: null };
+let mixedPendingQuoteKeysInflight = null;
+
+/**
+ * Delivered orders marked installed on neworder that still have a PENDING INSTALLATION SR.
+ * Small set — used so 236029-style rows stay in pending without scanning every order.
+ */
+async function resolveInstallationPendingOnInstalledQuoteKeys(conn) {
+  if (
+    mixedPendingQuoteKeysCache.keys &&
+    Date.now() - mixedPendingQuoteKeysCache.at < MIXED_PENDING_QUOTE_KEYS_TTL_MS
+  ) {
+    return mixedPendingQuoteKeysCache.keys;
+  }
+  if (mixedPendingQuoteKeysInflight) return mixedPendingQuoteKeysInflight;
+
+  mixedPendingQuoteKeysInflight = (async () => {
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT ${sqlUtf8TrimExpr("no_p.quote_number")} AS quote_key
+       FROM service_records sr
+       INNER JOIN dispatch d
+         ON ${sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")}
+       INNER JOIN neworder no_p
+         ON ${sqlTrimUtf8EqColumns("no_p.quote_number", "d.quote_number")}
+       WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+         AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING'
+         AND COALESCE(no_p.installation_status, 0) = 1
+         AND (no_p.is_cancelled = 0 OR no_p.is_cancelled IS NULL)
+         AND (no_p.is_returned = 0 OR no_p.is_returned = 2 OR no_p.is_returned IS NULL)
+         AND no_p.delivered_on IS NOT NULL
+         AND TRIM(CAST(no_p.delivered_on AS CHAR)) NOT IN ('', '0000-00-00', '0000-00-00 00:00:00')
+         AND no_p.delivered_on > '1970-01-01'
+       LIMIT 4000`,
+    );
+    const keys = [
+      ...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean)),
+    ];
+    mixedPendingQuoteKeysCache = { at: Date.now(), keys };
+    return keys;
+  })().finally(() => {
+    mixedPendingQuoteKeysInflight = null;
+  });
+
+  return mixedPendingQuoteKeysInflight;
+}
+
 /** Row count on view_service_reports when Status = PLANNED (INSTALLATION only). */
 async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const kpiFilters = sbiFiltersForOpenInstallationKpi(filters);
@@ -787,7 +880,7 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const wr = sqlOpenInstallationWarrantyJoin(f.warrantyRegistration);
   const mergedNo = appendOpenInstallationNeworderExtraFilters(kpiFilters, noSql, noParams, {
     skipItemType: Boolean(itemJoin),
-    skipWarrantyRegistration: Boolean(wr.joinSql),
+    skipWarrantyRegistration: openInstallationWarrantyFilterApplied(wr),
   });
 
   const [[row]] = await conn.execute(
@@ -940,6 +1033,25 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
     const quoteKeys = await resolveInstallationPlannedQuoteKeys(conn, filters);
     return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
   }
+  if (parsed.openInstallationBucket === "delivered_pending") {
+    const mixedKeys = await resolveInstallationPendingOnInstalledQuoteKeys(conn);
+    if (mixedKeys.length) {
+      const placeholders = mixedKeys.map(() => "?").join(",");
+      return {
+        sql: `${base.sql} AND (
+          COALESCE(no.installation_status, 0) = 0
+          OR no.quote_number IN (${placeholders})
+        )`,
+        params: [...base.params, ...mixedKeys],
+        quoteKeys: mixedKeys,
+      };
+    }
+    return {
+      sql: `${base.sql} AND COALESCE(no.installation_status, 0) = 0`,
+      params: base.params,
+      quoteKeys: mixedKeys,
+    };
+  }
   if (overdueDelayedOnly || parsed.openInstallationBucket === "overdue_delayed") {
     const quoteKeys = await resolveOverdueDelayedNoFollowupQuoteKeys(conn, filters);
     return { ...appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys), quoteKeys };
@@ -1009,17 +1121,21 @@ function buildOpenInstallationNeworderWhereSql(
   `;
   const params = [];
 
-  if (bucket === "delivery_pending") {
-    sql += ` AND ${NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL}`;
+  const bucketWhere =
+    bucket === "completed" ||
+    bucket === "installation_planned" ||
+    bucket === "delivered_pending"
+      ? ""
+      : buildNeworderOpenInstallationBucketWhereSql(bucket);
+  if (bucketWhere) {
+    sql += ` ${bucketWhere}`;
   } else if (bucket === "delivered_pending") {
-    sql += ` AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL} AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
+    sql += ` AND ${DELIVERED_ON_SQL} AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
   } else if (bucket === "overdue_delayed") {
     // Quote keys from no-follow-up resolver (see buildOpenInstallationNeworderWhereWithQuotePrefilters).
-  } else if (bucket === "installation_planned") {
-    // Quote keys from PLANNED INSTALLATION service_records (see buildOpenInstallationNeworderWhereWithQuotePrefilters).
-  } else if (bucket === "completed") {
-    sql += ` AND COALESCE(no.installation_status, 0) = 1`;
-  } else {
+  } else if (bucket === "completed" || bucket === "installation_planned") {
+    // Completed: INNER JOIN INSTALLATION COMPLETED SRs. Planned: quote-key prefilter.
+  } else if (!bucket) {
     sql += ` AND COALESCE(no.installation_status, 0) = 0 AND no.delivery_date IS NOT NULL`;
   }
 
@@ -1291,6 +1407,13 @@ async function fetchOpenInstallationNeworderPage(
       }
       if (!deferServiceEnrich) {
         enriched = await enrichOpenInstallationRowsWithServices(conn, enriched);
+      }
+    }
+    if (!deferServiceEnrich && enriched.length) {
+      try {
+        enriched = await enrichOpenInstallationRowsWithWarrantySiteContact(conn, enriched);
+      } catch (err) {
+        console.warn("[sbi open-installation] warranty site contact skipped:", err?.message || err);
       }
     }
   }
@@ -1664,12 +1787,18 @@ export async function enrichOpenInstallationListServices(rows) {
   const withDispatch = await enrichOpenInstallationRowsWithDispatch(conn, rows);
   const withServices = await enrichOpenInstallationRowsWithServices(conn, withDispatch);
   const merged = mergeOpenInstallationParallelEnrichment(withDispatch, withServices);
+  let withSiteContact = merged;
   try {
-    await enrichRowsWithLastMachineFollowup(conn, merged, { machineIdField: null });
+    withSiteContact = await enrichOpenInstallationRowsWithWarrantySiteContact(conn, merged);
+  } catch (err) {
+    console.warn("[sbi open-installation enrich] warranty site contact skipped:", err?.message || err);
+  }
+  try {
+    await enrichRowsWithLastMachineFollowup(conn, withSiteContact, { machineIdField: null });
   } catch (err) {
     console.warn("[sbi open-installation enrich] last followup skipped:", err?.message || err);
   }
-  return merged;
+  return withSiteContact;
 }
 
 async function fetchUpcomingInstallationsPage(

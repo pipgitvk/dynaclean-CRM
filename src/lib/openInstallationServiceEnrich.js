@@ -1,5 +1,6 @@
 import { sqlTrimUtf8EqColumns, sqlUtf8TrimExpr } from "@/lib/sqlUtf8Compare";
 import {
+  INSTALLATION_REPORT_IDS_JOIN_ON_SR,
   INSTALLATION_REPORT_LATEST_JOIN_ON_SR,
   SERVICE_REPORT_IDS_JOIN_ON_SR,
   sqlInstallationReportEngineerPick,
@@ -167,11 +168,17 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
          DISTINCT CONCAT(sr2.service_id, ':', COALESCE(srp_ids.report_ids, ''))
          ORDER BY sr2.service_id
          SEPARATOR ';;'
-       ) AS service_report_ids
+       ) AS service_report_ids,
+       GROUP_CONCAT(
+         DISTINCT CONCAT(sr2.service_id, ':', COALESCE(ir_ids.report_ids, ''))
+         ORDER BY sr2.service_id
+         SEPARATOR ';;'
+       ) AS installation_report_ids
      FROM dispatch d2
      INNER JOIN service_records sr2
        ON ${sqlTrimUtf8EqColumns("sr2.serial_number", "d2.serial_no")}
      ${INSTALLATION_REPORT_LATEST_JOIN_ON_SR}
+     ${INSTALLATION_REPORT_IDS_JOIN_ON_SR}
      ${SERVICE_REPORT_IDS_JOIN_ON_SR}
      WHERE ${quoteKeyD2} IN (${placeholders})
        AND d2.serial_no IS NOT NULL
@@ -237,6 +244,9 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
     }
     if (hit.service_report_ids != null && String(hit.service_report_ids).trim() !== "") {
       next.service_report_ids = String(hit.service_report_ids).trim();
+    }
+    if (hit.installation_report_ids != null && String(hit.installation_report_ids).trim() !== "") {
+      next.installation_report_ids = String(hit.installation_report_ids).trim();
     }
     return next;
   });

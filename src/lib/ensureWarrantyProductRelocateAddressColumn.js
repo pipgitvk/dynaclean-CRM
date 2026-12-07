@@ -72,5 +72,24 @@ export async function ensureWarrantyProductRelocateAddressColumn(conn) {
     }
   }
 
+  for (const { name, ddl } of [
+    { name: "site_email", ddl: "VARCHAR(255) NULL" },
+    { name: "site_person_designation", ddl: "VARCHAR(255) NULL" },
+    { name: "assign_followup_mode", ddl: "VARCHAR(32) NULL" },
+  ]) {
+    if (!(await hasHistoryColumn(conn, name))) {
+      try {
+        await conn.execute(
+          `ALTER TABLE warranty_product_relocation_history
+             ADD COLUMN ${name} ${ddl}`,
+        );
+      } catch (error) {
+        if (!(await hasHistoryColumn(conn, name))) {
+          throw error;
+        }
+      }
+    }
+  }
+
   relocateAddressColumnReady = true;
 }

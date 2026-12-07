@@ -25,15 +25,10 @@ import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
+import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
-const STATE_BADGE_TINTS = [
-  "border-pink-300 bg-pink-100 text-pink-900",
-  "border-violet-300 bg-violet-100 text-violet-900",
-  "border-cyan-300 bg-cyan-100 text-cyan-900",
-  "border-amber-300 bg-amber-100 text-amber-900",
-];
 const STEP_VIDEOS = [
   { key: "video_360", label: "360°" },
   { key: "video_problem", label: "Problem" },
@@ -397,7 +392,6 @@ export function OpenCompletionsComplaintRows({
         const rowTints = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
         const tintIndex = (page * pageSize + idx) % rowTints.length;
         const rowTint = rowTints[tintIndex];
-        const stateBadgeTint = STATE_BADGE_TINTS[tintIndex];
         return (
           <tr
             key={row.service_id}
@@ -438,13 +432,7 @@ export function OpenCompletionsComplaintRows({
               <SbiInstallationAddressCell row={row} showRelocationHistoryIcon={false} />
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
-              {row.state?.trim() ? (
-                <span className={`inline-block rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold ${stateBadgeTint}`}>
-                  {row.state.trim()}
-                </span>
-              ) : (
-                <span className="text-slate-400">—</span>
-              )}
+              <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
             </td>
             <td className="min-w-[7rem] px-3 py-4 align-top">
               <OpenCompletionsAssignCell row={row} />

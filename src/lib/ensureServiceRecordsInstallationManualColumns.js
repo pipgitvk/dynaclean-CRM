@@ -23,6 +23,14 @@ const COLUMNS = [
     name: "google_feedback_proof",
     ddl: "ADD COLUMN google_feedback_proof VARCHAR(255) NULL COMMENT 'screenshot/PDF filename in attachments'",
   },
+  {
+    name: "installation_outcome",
+    ddl: "ADD COLUMN installation_outcome VARCHAR(20) NULL COMMENT 'completed or incompleted until full installation_reports saved'",
+  },
+  {
+    name: "installation_by_video_meta_at",
+    ddl: "ADD COLUMN installation_by_video_meta_at DATETIME NULL COMMENT 'by-video prefill step completed once'",
+  },
 ];
 
 export async function ensureServiceRecordsInstallationManualColumns(conn) {

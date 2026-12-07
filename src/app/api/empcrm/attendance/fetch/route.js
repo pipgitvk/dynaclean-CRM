@@ -126,6 +126,9 @@ export async function GET(request) {
     );
 
     const machineForUser = new Map();
+    );
+
+    const machineForUser = new Map();
     for (const [key, val] of machineByUserDate.entries()) {
       const pipe = key.indexOf("|");
       if (pipe < 0) continue;

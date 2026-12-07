@@ -95,8 +95,47 @@ export function parseOpenInstallationServiceReportIds(raw) {
   return map;
 }
 
+/** Saved `installation_reports.id` values for one service_id on this row. */
 export function listOpenInstallationReportIdsForService(row, serviceId) {
   const id = String(serviceId || "").trim();
   if (!id) return [];
-  return parseOpenInstallationServiceReportIds(row?.service_report_ids).get(id) || [];
+  return parseOpenInstallationServiceReportIds(row?.installation_report_ids).get(id) || [];
+}
+
+export function openInstallationRowHasInstallationReports(row) {
+  const map = parseOpenInstallationServiceReportIds(row?.installation_report_ids);
+  for (const ids of map.values()) {
+    if (ids.length > 0) return true;
+  }
+  return false;
+}
+
+function openInstallationServiceStatusForId(row, serviceId) {
+  const id = String(serviceId || "").trim();
+  const details = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const hit = details.find((it) => String(it.serviceId || "").trim() === id);
+  if (hit?.status && hit.status !== "—") {
+    return String(hit.status).trim().toUpperCase();
+  }
+  if (details.length) return "";
+  return String(row?.status || row?.service_status || "")
+    .trim()
+    .toUpperCase();
+}
+
+/** View Report: only COMPLETED installation SRs that have an installation_reports row. */
+export function listOpenInstallationCompletedReportServiceIds(row) {
+  const ids = listUpcomingInstallationServiceIds(row);
+  const fromDetails = parseUpcomingInstallationServiceDetails(row?.service_details)
+    .map((it) => String(it.serviceId || "").trim())
+    .filter(Boolean);
+  const serviceIds = ids.length ? ids : fromDetails;
+  return serviceIds.filter((id) => {
+    if (openInstallationServiceStatusForId(row, id) !== "COMPLETED") return false;
+    return listOpenInstallationReportIdsForService(row, id).length > 0;
+  });
+}
+
+export function openInstallationRowHasCompletedInstallationReports(row) {
+  return listOpenInstallationCompletedReportServiceIds(row).length > 0;
 }

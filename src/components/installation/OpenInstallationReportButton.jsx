@@ -31,12 +31,21 @@ export function openInstallationServiceReportHref(dashboardBase, serviceId, repo
   return `/${base}/complete-service/${encodeURIComponent(id)}`;
 }
 
-/** FilePlus “make report” — same destination as view_service_reports for INSTALLATION. */
+/** FilePlus “make report” — opens method picker; default on-site flow is installation-completion-video. */
 export function openInstallationMakeReportHref(dashboardBase, serviceId) {
+  return openInstallationMakeReportFlowHref(dashboardBase, serviceId, "site");
+}
+
+/** @param {"site"|"video"|"upload"} flow */
+export function openInstallationMakeReportFlowHref(dashboardBase, serviceId, flow) {
   const id = String(serviceId || "").trim();
   const base = String(dashboardBase || "").trim();
   if (!id || !base) return "";
-  return `/${base}/installation-completion-video/${encodeURIComponent(id)}`;
+  const f = String(flow || "site").trim().toLowerCase();
+  const enc = encodeURIComponent(id);
+  if (f === "video") return `/${base}/installation-report-by-video/${enc}`;
+  if (f === "upload") return `/${base}/installation-report-upload/${enc}`;
+  return `/${base}/installation-completion-video/${enc}`;
 }
 
 const openInstallationReportBtnClass =
@@ -96,7 +105,8 @@ export function OpenInstallationServiceReportButtons({
     Array.isArray(reportIdsProp) && reportIdsProp.length
       ? reportIdsProp
       : listOpenInstallationReportIdsForService(row, serviceId);
-  const items = reportIds.length ? reportIds : [""];
+  if (!reportIds.length) return null;
+  const items = reportIds;
   const many = items.length > 1;
 
   return (

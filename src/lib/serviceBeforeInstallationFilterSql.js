@@ -13,7 +13,7 @@ import {
   U_ACTUALLY_DELIVERED_SQL,
   U_DELIVERED_INSTALLATION_PENDING_SQL,
   U_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
-  U_INSTALLATION_COMPLETED_SQL,
+  U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
   U_OPEN_INSTALLATION_ORDER_SQL,
   U_INSTALLATION_PLANNED_SQL,
   U_NO_TEMP_DISPATCH_SERIAL_SQL,
@@ -385,7 +385,7 @@ export function buildUpcomingInstallationListFilterSql(
     } else if (f.openInstallationBucket === "installation_planned") {
       sql += ` AND ${U_INSTALLATION_PLANNED_SQL}`;
     } else if (f.openInstallationBucket === "completed") {
-      sql += ` AND ${U_INSTALLATION_COMPLETED_SQL}`;
+      sql += ` AND ${U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL}`;
     }
   }
 
