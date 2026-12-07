@@ -926,8 +926,8 @@ export async function PATCH(request) {
       });
     }
 
-    // Reporting manager can only approve their reportees' leaves, but SUPERADMIN can approve any
-    if (!isSuperAdmin && !reportees.includes(leave.username)) {
+    // Reporting manager can only approve their reportees' leaves, but SUPERADMIN/Accountant can approve any
+    if (!isSuperAdmin && !accountantAccess && !reportees.includes(leave.username)) {
       return NextResponse.json(
         { success: false, error: "Access denied. You can only approve leaves of your reportees." },
         { status: 403 }
