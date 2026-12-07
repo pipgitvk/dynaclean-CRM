@@ -2825,13 +2825,19 @@ function openInstallationRegisterHref(dashboardBase, row) {
   return `/${dashboardBase}/warranty?order_id=${encodeURIComponent(orderId)}&mode=order`;
 }
 
-function OpenInstallationRegistrationCell({ row, dashboardBase, screenshotStyle = false }) {
+function OpenInstallationRegistrationCell({
+  row,
+  dashboardBase,
+  screenshotStyle = false,
+  hideRegisterNow = false,
+}) {
   const registered = Number(row.warranty_registered) === 1;
   const orderId = String(row.order_id || "").trim();
   const productsHref =
     orderId &&
     `/${dashboardBase}/warranty/products?search=${encodeURIComponent(orderId)}`;
   const registerHref = openInstallationRegisterHref(dashboardBase, row);
+  const showRegisterNow = !registered && registerHref && !hideRegisterNow;
   return (
     <div
       className={
@@ -2844,7 +2850,7 @@ function OpenInstallationRegistrationCell({ row, dashboardBase, screenshotStyle 
         <RegistrationDateByCell row={row} screenshotStyle={screenshotStyle} />
       ) : null}
       <OpenInstallationRegistrationBadge row={row} dashboardBase={dashboardBase} />
-      {!registered && registerHref ? (
+      {showRegisterNow ? (
         <Link
           href={registerHref}
           className="inline-flex rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
@@ -2923,6 +2929,7 @@ function OpenInstallationRows({
           row={row}
           dashboardBase={dashboardBase}
           screenshotStyle={screenshotLayout}
+          hideRegisterNow={openInstallationBucket === "delivery_pending"}
         />
       </td>
     );
