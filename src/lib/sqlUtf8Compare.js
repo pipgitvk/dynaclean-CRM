@@ -21,7 +21,17 @@ export function sqlTrimUtf8Eq(columnExpr, param = "?") {
 
 /** SQL: two trimmed columns (utf8mb3 / utf8mb4 / mixed collation safe) */
 export function sqlTrimUtf8EqColumns(leftExpr, rightExpr) {
-  return `${utf8Trim(leftExpr)} = ${utf8Trim(rightExpr)}`;
+  const left = `${utf8Trim(leftExpr)} COLLATE ${UTF8_COLLATE}`;
+  const right = `${utf8Trim(rightExpr)} COLLATE ${UTF8_COLLATE}`;
+  return `${left} = ${right}`;
+}
+
+/**
+ * TRIM + shared collation without CONVERT (faster than full utf8mb4 convert joins).
+ * Use when both columns are utf8mb4 but collations differ (e.g. uca1400 vs general_ci).
+ */
+export function sqlTrimCollateEqColumns(leftExpr, rightExpr) {
+  return `TRIM(${leftExpr}) COLLATE ${UTF8_COLLATE} = TRIM(${rightExpr}) COLLATE ${UTF8_COLLATE}`;
 }
 
 /** SQL: column contains bound parameter (LIKE %?%) */

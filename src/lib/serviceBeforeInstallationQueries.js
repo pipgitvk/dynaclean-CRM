@@ -4,6 +4,7 @@ import {
   limitExpenseRowsToServiceEngineers,
 } from "@/lib/fetchExpenseDashboardRows";
 import {
+  sqlTrimCollateEqColumns,
   sqlTrimUtf8Eq,
   sqlTrimUtf8EqColumns,
   sqlUtf8HasText,
@@ -956,10 +957,10 @@ function isMysqlCollationError(err) {
 function mixedPendingQuoteKeysSql({ convert } = {}) {
   const serialJoin = convert
     ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
-    : "d.serial_no = sr.serial_number";
+    : sqlTrimCollateEqColumns("d.serial_no", "sr.serial_number");
   const quoteJoin = convert
     ? sqlTrimUtf8EqColumns("no_p.quote_number", "d.quote_number")
-    : "no_p.quote_number = d.quote_number";
+    : sqlTrimCollateEqColumns("no_p.quote_number", "d.quote_number");
   const quoteSelect = convert
     ? `${sqlUtf8TrimExpr("no_p.quote_number")} AS quote_key`
     : "TRIM(no_p.quote_number) AS quote_key";
@@ -1290,13 +1291,13 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const run = async (convert) => {
     const serialJoin = convert
       ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
-      : "d.serial_no = sr.serial_number";
+      : sqlTrimCollateEqColumns("d.serial_no", "sr.serial_number");
     const quoteJoin = convert
       ? sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")
-      : "no.quote_number = d.quote_number";
+      : sqlTrimCollateEqColumns("no.quote_number", "d.quote_number");
     const prodJoin = convert
       ? `INNER JOIN products_list pl ON ${sqlTrimUtf8EqColumns("pl.item_code", "d.item_code")}`
-      : "INNER JOIN products_list pl ON pl.item_code = d.item_code";
+      : `INNER JOIN products_list pl ON ${sqlTrimCollateEqColumns("pl.item_code", "d.item_code")}`;
     const [[row]] = await conn.execute(
       `SELECT COUNT(DISTINCT sr.service_id) AS cnt
        FROM service_records sr
