@@ -1,4 +1,8 @@
 import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
+import {
+  RELOCATION_CHANGE_SOURCES,
+  normalizeRelocationChangeSource,
+} from "@/lib/serviceBeforeInstallationWpList";
 
 export function normalizeAddressForComparison(value) {
   return String(value || "")
@@ -23,6 +27,7 @@ function buildHistoryEntry(row) {
     assign_followup_mode: row.assign_followup_mode ?? null,
     relocated_by: row.relocated_by ?? null,
     relocated_at: row.relocated_at ?? new Date().toISOString(),
+    change_source: normalizeRelocationChangeSource(row.change_source) || null,
   };
 }
 
@@ -43,6 +48,7 @@ export async function applyInstallationAssignSiteRelocation(
     siteDesignation = "",
     assignFollowupMode = "",
     recordFullAssignSnapshot = false,
+    changeSource = "",
   },
 ) {
   const serial = normText(serial_number);
@@ -88,14 +94,22 @@ export async function applyInstallationAssignSiteRelocation(
 
   const relocatedByName = normText(relocatedBy) || null;
   const historyRelocateAddress = nextAddr || previousAddress;
+  const historyChangeSource =
+    normalizeRelocationChangeSource(changeSource) ||
+    RELOCATION_CHANGE_SOURCES.INSTALLATION;
   let historyEntry = null;
 
-  if (recordFullAssignSnapshot || personChanged || contactChanged) {
+  if (
+    recordFullAssignSnapshot ||
+    addressChanged ||
+    personChanged ||
+    contactChanged
+  ) {
     await conn.execute(
       `INSERT INTO warranty_product_relocation_history
         (serial_number, previous_address, relocate_address, site_person, site_contact,
-         site_email, site_person_designation, assign_followup_mode, relocated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         site_email, site_person_designation, assign_followup_mode, relocated_by, change_source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         serial,
         previousAddress || null,
@@ -106,6 +120,7 @@ export async function applyInstallationAssignSiteRelocation(
         nextDesignation || null,
         nextFollowup || null,
         relocatedByName,
+        historyChangeSource,
       ],
     );
     historyEntry = buildHistoryEntry({
@@ -117,6 +132,7 @@ export async function applyInstallationAssignSiteRelocation(
       site_person_designation: nextDesignation || null,
       assign_followup_mode: nextFollowup || null,
       relocated_by: relocatedByName,
+      change_source: historyChangeSource,
     });
   }
 

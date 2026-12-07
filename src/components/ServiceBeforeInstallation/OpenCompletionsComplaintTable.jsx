@@ -15,7 +15,9 @@ import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCe
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
-import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
+import ServiceRecordAssignEngineerModal, {
+  ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
+} from "@/components/services/ServiceRecordAssignEngineerModal";
 import {
   FollowUpActionButtons,
   toFollowupTarget,
@@ -46,6 +48,11 @@ export function formatOpenCompletionsStatusLabel(status) {
 
 export function openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) {
   return normalizeOpenCompletionsBucket(openCompletionsBucket) === "google_feedback";
+}
+
+export function openCompletionsUsesInstallationAssignForm(openCompletionsBucket) {
+  const bucket = normalizeOpenCompletionsBucket(openCompletionsBucket);
+  return !bucket || bucket === "total_registered";
 }
 
 function openCompletionsShowMakeReportIcon(row) {
@@ -381,6 +388,7 @@ export function OpenCompletionsComplaintRows({
   onRowUpdated,
   showGoogleFeedbackColumn = false,
   hideSerialReportsLink = false,
+  openCompletionsBucket = "total_registered",
 }) {
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
@@ -429,7 +437,7 @@ export function OpenCompletionsComplaintRows({
               )}
             </td>
             <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 text-xs font-semibold leading-snug align-top">
-              <SbiInstallationAddressCell row={row} showRelocationHistoryIcon={false} />
+              <SbiInstallationAddressCell row={row} />
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
               <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
@@ -504,6 +512,11 @@ export function OpenCompletionsComplaintRows({
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}
+        assignFormVariant={
+          openCompletionsUsesInstallationAssignForm(openCompletionsBucket)
+            ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
+            : "default"
+        }
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {
           if (assignRecord?.service_id) {

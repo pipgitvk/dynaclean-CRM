@@ -176,8 +176,9 @@ export async function POST(req) {
         if (addressChanged || personChanged || contactChanged) {
           await dbConnection.execute(
             `INSERT INTO warranty_product_relocation_history
-              (serial_number, previous_address, relocate_address, site_person, site_contact, relocated_by)
-             VALUES (?, ?, ?, ?, ?, ?)`,
+              (serial_number, previous_address, relocate_address, site_person, site_contact,
+               relocated_by, change_source)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
             [
               serial_number,
               previousAddress || null,
@@ -185,6 +186,7 @@ export async function POST(req) {
               nextSitePerson || null,
               nextSiteContact || null,
               createdBy,
+              "COMPLAINT",
             ],
           );
           await dbConnection.execute(

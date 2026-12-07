@@ -3,6 +3,34 @@ import {
   sqlUtf8TrimExpr,
 } from "@/lib/sqlUtf8Compare";
 import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
+import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
+
+export const RELOCATION_CHANGE_SOURCES = {
+  INSTALLATION: "INSTALLATION",
+  COMPLAINT: "COMPLAINT",
+};
+
+export function normalizeRelocationChangeSource(value) {
+  const s = String(value || "").trim().toUpperCase();
+  if (s === RELOCATION_CHANGE_SOURCES.INSTALLATION) {
+    return RELOCATION_CHANGE_SOURCES.INSTALLATION;
+  }
+  if (s === RELOCATION_CHANGE_SOURCES.COMPLAINT) {
+    return RELOCATION_CHANGE_SOURCES.COMPLAINT;
+  }
+  return "";
+}
+
+export function relocationChangeSourceFromServiceType(serviceType) {
+  return normalizeRelocationChangeSource(serviceType);
+}
+
+export function relocationChangeSourceDisplayLabel(source) {
+  const normalized = normalizeRelocationChangeSource(source);
+  if (normalized === RELOCATION_CHANGE_SOURCES.INSTALLATION) return "Installation";
+  if (normalized === RELOCATION_CHANGE_SOURCES.COMPLAINT) return "Complaint";
+  return "";
+}
 
 export const WP_LIST_COLUMNS = `
        wp.id,
@@ -92,7 +120,7 @@ export async function enrichWarrantyRowsRelocationHistory(conn, rows) {
 
   const [relocationRows] = await conn.execute(
     `SELECT serial_number, previous_address, relocate_address, site_person, site_contact,
-            relocated_by, relocated_at
+            site_email, site_person_designation, relocated_by, relocated_at, change_source
      FROM warranty_product_relocation_history
      WHERE serial_number IN (${inClausePlaceholders(serials.length)})
      ORDER BY relocated_at ASC, id ASC`,
@@ -147,6 +175,33 @@ export function effectiveSiteContactForDisplay(row) {
   };
 }
 
+/** Site person block: name, contact, designation, email (omit empty fields in UI). */
+export function effectiveSiteContactDetailsForDisplay(row) {
+  const { site_person: name, site_contact: contact } = effectiveSiteContactForDisplay(row);
+  let designation = String(row?.site_person_designation ?? "").trim();
+  let email = String(row?.site_email ?? "").trim();
+
+  const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
+  let latestMeta = null;
+  for (const item of history) {
+    const hasMeta =
+      String(item?.site_person_designation ?? "").trim() ||
+      String(item?.site_email ?? "").trim();
+    if (!hasMeta) continue;
+    const t = item?.relocated_at ? new Date(item.relocated_at).getTime() : 0;
+    const bt = latestMeta?.relocated_at ? new Date(latestMeta.relocated_at).getTime() : 0;
+    if (!latestMeta || t >= bt) latestMeta = item;
+  }
+  if (latestMeta) {
+    const histDesignation = String(latestMeta.site_person_designation ?? "").trim();
+    const histEmail = String(latestMeta.site_email ?? "").trim();
+    if (histDesignation) designation = histDesignation;
+    if (histEmail) email = histEmail;
+  }
+
+  return { name, contact, designation, email };
+}
+
 function normalizeAddressForComparison(value) {
   return String(value || "")
     .trim()
@@ -168,6 +223,48 @@ export function relocationHistoryAddressChangeEntries(row) {
   return history.filter((item) =>
     addressesDiffer(item?.previous_address, item?.relocate_address),
   );
+}
+
+/** Full timeline for the history modal — every stored address change, no limit. */
+export function allDeliveryAddressChangeEntries(row) {
+  const fromHistory = relocationHistoryAddressChangeEntries(row);
+  if (fromHistory.length) return fromHistory;
+  const latest = latestDeliveryAddressChange(row);
+  return latest ? [latest] : [];
+}
+
+export async function fetchDeliveryAddressChangeHistory(conn, serialNumber) {
+  const serial = String(serialNumber || "").trim();
+  if (!serial) return [];
+
+  await ensureWarrantyProductRelocateAddressColumn(conn);
+
+  const [wpRows] = await conn.execute(
+    `SELECT installed_address, relocate_address, site_person, site_contact
+     FROM warranty_products
+     WHERE TRIM(serial_number) = TRIM(?)
+     LIMIT 1`,
+    [serial],
+  );
+  const wp = wpRows?.[0] || {};
+
+  const [historyRows] = await conn.execute(
+    `SELECT previous_address, relocate_address, site_person, site_contact,
+            relocated_by, relocated_at, change_source
+     FROM warranty_product_relocation_history
+     WHERE TRIM(serial_number) = TRIM(?)
+     ORDER BY relocated_at ASC, id ASC`,
+    [serial],
+  );
+
+  return allDeliveryAddressChangeEntries({
+    relocation_history: historyRows || [],
+    relocate_address: wp.relocate_address,
+    original_installed_address: wp.installed_address,
+    delivery_address: wp.installed_address,
+    site_person: wp.site_person,
+    site_contact: wp.site_contact,
+  });
 }
 
 export function latestDeliveryAddressChange(row) {
@@ -215,7 +312,7 @@ export async function enrichOpenInstallationRowsWithWarrantySiteContact(conn, ro
 
   const placeholders = serials.map(() => "?").join(", ");
   const [wpRows] = await conn.execute(
-    `SELECT serial_number, site_person, site_contact
+    `SELECT serial_number, site_person, site_contact, site_email, site_person_designation
      FROM warranty_products
      WHERE TRIM(serial_number) IN (${placeholders})`,
     serials,
@@ -235,6 +332,8 @@ export async function enrichOpenInstallationRowsWithWarrantySiteContact(conn, ro
 
     let site_person = "";
     let site_contact = "";
+    let site_email = "";
+    let site_person_designation = "";
     const relocation_history = [];
 
     for (const serial of rowSerials) {
@@ -243,12 +342,20 @@ export async function enrichOpenInstallationRowsWithWarrantySiteContact(conn, ro
       if (!site_person && String(wp.site_person || "").trim()) {
         site_person = String(wp.site_person).trim();
         site_contact = String(wp.site_contact || "").trim();
+        site_email = String(wp.site_email || "").trim();
+        site_person_designation = String(wp.site_person_designation || "").trim();
       }
       const hist = Array.isArray(wp.relocation_history) ? wp.relocation_history : [];
       relocation_history.push(...hist);
     }
 
-    if (!site_person && !site_contact && !relocation_history.length) {
+    if (
+      !site_person &&
+      !site_contact &&
+      !site_email &&
+      !site_person_designation &&
+      !relocation_history.length
+    ) {
       return row;
     }
 
@@ -256,6 +363,8 @@ export async function enrichOpenInstallationRowsWithWarrantySiteContact(conn, ro
       ...row,
       site_person: site_person || row.site_person,
       site_contact: site_contact || row.site_contact,
+      site_email: site_email || row.site_email,
+      site_person_designation: site_person_designation || row.site_person_designation,
       relocation_history,
     };
   });

@@ -85,6 +85,10 @@ function isInstallationAssignRecord(record) {
   );
 }
 
+function isComplaintAssignRecord(record) {
+  return String(record?.service_type || "").trim().toUpperCase() === "COMPLAINT";
+}
+
 export const ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED =
   "open_installation_delivered";
 
@@ -97,10 +101,11 @@ export default function ServiceRecordAssignEngineerModal({
 }) {
   const serviceId = record?.service_id;
   const isInstallation = isInstallationAssignRecord(record);
+  const serialNumber = String(record?.serial_number || "").trim();
   const openInstallationDeliveredForm =
     assignFormVariant === ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED &&
-    isInstallation;
-  const serialNumber = String(record?.serial_number || "").trim();
+    (isInstallation || (isComplaintAssignRecord(record) && serialNumber));
+  const showSiteDetailsSection = isInstallation || openInstallationDeliveredForm;
   const serviceTypeLabel = String(record?.service_type || "INSTALLATION").trim();
   const [assignTarget, setAssignTarget] = useState(SERVICE_ASSIGN_TARGET_NONE);
   const [assignEngineer, setAssignEngineer] = useState("NOT ASSIGNED");
@@ -161,7 +166,7 @@ export default function ServiceRecordAssignEngineerModal({
     let cancelled = false;
 
     (async () => {
-      if (isInstallationAssignRecord(record)) {
+      if (showSiteDetailsSection) {
         setSiteLoading(true);
         const seed = await fetchInstallationSiteSeed(serviceId, record);
         if (!cancelled) {
@@ -245,7 +250,7 @@ export default function ServiceRecordAssignEngineerModal({
     return () => {
       cancelled = true;
     };
-  }, [open, record, serviceId, openInstallationDeliveredForm]);
+  }, [open, record, serviceId, openInstallationDeliveredForm, showSiteDetailsSection]);
 
   const close = () => {
     if (submitting) return;
@@ -337,33 +342,31 @@ export default function ServiceRecordAssignEngineerModal({
       setError("Please select an engineer.");
       return;
     }
-    if (isInstallation) {
-      if (openInstallationDeliveredForm) {
-        if (
-          !siteLocked &&
-          !openInstallationDeliveredAssignSiteComplete(resolveOpenDeliveredInstallationSite())
-        ) {
-          setError(
-            deliveryAddressMode === "different"
-              ? "Updated delivery address, site person, contact, designation, and follow-up mode are required."
-              : "Delivery address, site person, contact, designation, and follow-up mode are required.",
-          );
-          return;
-        }
-      } else {
-        if (!installationSiteConfirmComplete(siteConfirm)) {
-          setError("Confirm site person name and contact number are required.");
-          return;
-        }
-        const installationSitePayload = {
-          ...siteForm,
-          site_person: siteConfirm.site_person,
-          site_contact: siteConfirm.site_contact,
-        };
-        if (!installationSiteComplete(installationSitePayload)) {
-          setError("Please fill the installation address.");
-          return;
-        }
+    if (openInstallationDeliveredForm) {
+      if (
+        !siteLocked &&
+        !openInstallationDeliveredAssignSiteComplete(resolveOpenDeliveredInstallationSite())
+      ) {
+        setError(
+          deliveryAddressMode === "different"
+            ? "Updated delivery address, site person, contact, designation, and follow-up mode are required."
+            : "Delivery address, site person, contact, designation, and follow-up mode are required.",
+        );
+        return;
+      }
+    } else if (isInstallation) {
+      if (!installationSiteConfirmComplete(siteConfirm)) {
+        setError("Confirm site person name and contact number are required.");
+        return;
+      }
+      const installationSitePayload = {
+        ...siteForm,
+        site_person: siteConfirm.site_person,
+        site_contact: siteConfirm.site_contact,
+      };
+      if (!installationSiteComplete(installationSitePayload)) {
+        setError("Please fill the installation address.");
+        return;
       }
     }
     const { assigned_to, third_party_engineer_id } = resolveServiceAssignFields(
@@ -375,20 +378,20 @@ export default function ServiceRecordAssignEngineerModal({
     setSubmitting(true);
     setError("");
     try {
-      const installationSite = isInstallation
-        ? openInstallationDeliveredForm
-          ? siteLocked
-            ? null
-            : {
-                ...resolveOpenDeliveredInstallationSite(),
-                open_installation_assign: true,
-              }
+      const installationSite = openInstallationDeliveredForm
+        ? siteLocked
+          ? null
           : {
+              ...resolveOpenDeliveredInstallationSite(),
+              open_installation_assign: true,
+            }
+        : isInstallation
+          ? {
               ...siteForm,
               site_person: siteConfirm.site_person,
               site_contact: siteConfirm.site_contact,
             }
-        : null;
+          : null;
       const data = await assignServiceRecordEngineer(
         serviceId,
         assigned_to,
@@ -403,7 +406,7 @@ export default function ServiceRecordAssignEngineerModal({
         assigned_to_type: tpIdNum ? "third_party" : "internal",
         engineer_assigned_by: data?.engineer_assigned_by,
       };
-      if (isInstallation && data?.relocation?.applied) {
+      if (openInstallationDeliveredForm && data?.relocation?.applied) {
         if (data.relocation.relocate_address != null) {
           patch.relocate_address = data.relocation.relocate_address;
         }
@@ -444,7 +447,7 @@ export default function ServiceRecordAssignEngineerModal({
     openInstallationDeliveredForm ? resolveOpenDeliveredInstallationSite() : siteForm,
   );
   const installationAssignReady =
-    !isInstallation ||
+    !showSiteDetailsSection ||
     (!siteLoading &&
       (openInstallationDeliveredForm
         ? siteLocked || openDeliveredReady
@@ -483,7 +486,7 @@ export default function ServiceRecordAssignEngineerModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {isInstallation ? (
+          {showSiteDetailsSection ? (
             <section
               className="mb-4 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5"
               aria-label="Site details"

@@ -76,6 +76,7 @@ export async function ensureWarrantyProductRelocateAddressColumn(conn) {
     { name: "site_email", ddl: "VARCHAR(255) NULL" },
     { name: "site_person_designation", ddl: "VARCHAR(255) NULL" },
     { name: "assign_followup_mode", ddl: "VARCHAR(32) NULL" },
+    { name: "change_source", ddl: "VARCHAR(32) NULL" },
   ]) {
     if (!(await hasHistoryColumn(conn, name))) {
       try {

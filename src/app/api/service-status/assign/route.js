@@ -5,6 +5,7 @@ import { ensureServiceRecordsThirdPartyAssignColumns } from "@/lib/ensureService
 import { ensureServiceRecordsEngineerAssignedByColumn } from "@/lib/ensureServiceRecordsEngineerAssignedByColumn";
 import { sqlTrimUtf8Eq, sqlTrimUtf8EqColumns } from "@/lib/sqlUtf8Compare";
 import { applyInstallationAssignSiteRelocation } from "@/lib/warrantyProductRelocationOnAssign";
+import { relocationChangeSourceFromServiceType } from "@/lib/serviceBeforeInstallationWpList";
 import { ensureServiceRecordsAssignFollowupModeColumn } from "@/lib/ensureOpenInstallationAssignColumns";
 
 function pickFirst(...values) {
@@ -119,6 +120,7 @@ export async function POST(req) {
     );
     const svc = svcRows?.[0];
     const isInstallation = svc?.service_type === "INSTALLATION";
+    const openInstallationDeliveredAssign = Boolean(openInstallationAssign);
     let site = {
       installation_address,
       site_person,
@@ -135,14 +137,22 @@ export async function POST(req) {
       .toLowerCase();
     const siteAlreadySaved =
       savedFollowup === "call" || savedFollowup === "message";
+    const usesDeliveredSiteFlow =
+      isInstallation ||
+      (openInstallationDeliveredAssign && Boolean(svc?.serial_number));
 
-    if (isInstallation && !siteAlreadySaved) {
-      site = await resolveInstallationSite(conn, svc, site);
+    if (usesDeliveredSiteFlow && !siteAlreadySaved) {
+      site = await resolveInstallationSite(conn, svc, {
+        installation_address,
+        site_person,
+        site_email,
+        site_contact,
+      });
       const missing = [];
       if (!site.installation_address) missing.push("installation_address");
       if (!site.site_person) missing.push("site_person");
       if (!site.site_contact) missing.push("site_contact");
-      if (openInstallationAssign) {
+      if (openInstallationDeliveredAssign) {
         if (!designation) missing.push("designation");
         if (followupMode !== "call" && followupMode !== "message") {
           missing.push("followup_by");
@@ -163,7 +173,10 @@ export async function POST(req) {
           { status: 400 },
         );
       }
-    } else if (isInstallation && String(assigned_to).trim().toUpperCase() === "NOT ASSIGNED") {
+    } else if (
+      usesDeliveredSiteFlow &&
+      String(assigned_to).trim().toUpperCase() === "NOT ASSIGNED"
+    ) {
       return NextResponse.json(
         { success: false, message: "Please select an engineer to assign." },
         { status: 400 },
@@ -226,7 +239,7 @@ export async function POST(req) {
     }
 
     let relocation = { applied: false };
-    if (isInstallation && svc?.serial_number && !siteAlreadySaved) {
+    if (usesDeliveredSiteFlow && svc?.serial_number && !siteAlreadySaved) {
       relocation = await applyInstallationAssignSiteRelocation(conn, {
         serial_number: svc.serial_number,
         nextAddress: site.installation_address,
@@ -236,9 +249,10 @@ export async function POST(req) {
         siteEmail: pickFirst(site_email, site.site_email),
         siteDesignation: designation,
         assignFollowupMode: followupMode,
-        recordFullAssignSnapshot: Boolean(openInstallationAssign),
+        recordFullAssignSnapshot: openInstallationDeliveredAssign,
+        changeSource: relocationChangeSourceFromServiceType(svc.service_type),
       });
-      if (openInstallationAssign && designation) {
+      if (openInstallationDeliveredAssign && designation) {
         try {
           await conn.execute(
             `UPDATE warranty_products
@@ -253,8 +267,7 @@ export async function POST(req) {
     }
 
     if (
-      isInstallation &&
-      openInstallationAssign &&
+      openInstallationDeliveredAssign &&
       !siteAlreadySaved &&
       (followupMode === "call" || followupMode === "message")
     ) {

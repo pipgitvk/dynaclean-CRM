@@ -127,6 +127,7 @@ import ServiceRecordAssignEngineerModal, {
 } from "@/components/services/ServiceRecordAssignEngineerModal";
 import { canExportServiceBeforeInstallationCsv } from "@/lib/serviceBeforeInstallationRoles";
 import {
+  effectiveSiteContactDetailsForDisplay,
   effectiveSiteContactForDisplay,
   sbiComplaintInstallationAddressText,
   sbiInstallationAddressText,
@@ -184,6 +185,13 @@ const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set([
   "delivered_pending",
   "delivery_pending",
 ]);
+
+function openInstallationShowsSiteContactDetailsColumn(segment, bucket) {
+  return (
+    segment === "open-installation" &&
+    normalizeOpenInstallationBucket(bucket) === "delivered_pending"
+  );
+}
 
 function openInstallationUsesCompactRefs(segment, bucket) {
   return (
@@ -1997,6 +2005,47 @@ function OpenInstallationDeliveryAddressCell({ row }) {
   );
 }
 
+function openInstallationSiteContactDetailsExport(row) {
+  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
+  return [
+    name ? `Name: ${name}` : "",
+    contact ? `Contact: ${contact}` : "",
+    designation ? `Designation: ${designation}` : "",
+    email ? `Email: ${email}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function OpenInstallationSiteContactDetailsCell({ row }) {
+  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
+  if (!name && !contact && !designation && !email) {
+    return <span className="text-slate-400">—</span>;
+  }
+  const line = (label, value) =>
+    value ? (
+      <div className="text-sm leading-snug text-slate-800">
+        <span className="text-xs font-semibold text-slate-500">{label}</span>
+        <span className="mx-1 text-slate-400">:</span>
+        <span
+          className={`font-medium text-slate-900 ${label === "Contact" ? "tabular-nums" : ""} ${label === "Email" ? "break-all" : ""}`}
+        >
+          {value}
+        </span>
+      </div>
+    ) : null;
+  return (
+    <div
+      className={`min-w-[9rem] max-w-[14rem] space-y-1 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}
+    >
+      {line("Name", name)}
+      {line("Contact", contact)}
+      {line("Designation", designation)}
+      {line("Email", email)}
+    </div>
+  );
+}
+
 function OpenInstallationStateCell({ row }) {
   return (
     <SbiStateBadge
@@ -2921,6 +2970,15 @@ function OpenInstallationRows({
         />
       </td>
     );
+    const showSiteContactDetails = openInstallationShowsSiteContactDetailsColumn(
+      segment,
+      openInstallationBucket,
+    );
+    const siteContactDetails = showSiteContactDetails ? (
+      <td key="site-contact-details" className={cellPadding}>
+        <OpenInstallationSiteContactDetailsCell row={row} />
+      </td>
+    ) : null;
     const cells = screenshotLayout
       ? [
           <td key="dispatch-date" className={`whitespace-nowrap px-3 py-3 align-top tabular-nums ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
@@ -2933,6 +2991,7 @@ function OpenInstallationRows({
           <td key="delivery-address" className={cellPadding}>
             <OpenInstallationDeliveryAddressCell row={row} />
           </td>,
+          siteContactDetails,
           model,
           <td key="state" className={cellPadding}>
             <OpenInstallationStateCell row={row} />
@@ -2984,7 +3043,7 @@ function OpenInstallationRows({
         key={row._lineKey || row.service_id || row.order_id || row.id || rowNum}
         className={`${zebra} hover:bg-violet-50/55 align-top`}
       >
-        {cells}
+        {cells.filter(Boolean)}
       </tr>
     );
   });
@@ -3042,12 +3101,19 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     "px-4 py-3.5 text-left text-[11px] font-extrabold uppercase tracking-wide text-slate-900";
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
+      const showSiteContactDetails = openInstallationShowsSiteContactDetailsColumn(
+        segment,
+        openInstallationBucket,
+      );
       return (
         <tr>
           <th className={thOpenInstallation}>Dispatch Date</th>
           <th className={thOpenInstallation}>Order Details</th>
           <th className={thOpenInstallation}>Company / Contact</th>
           <th className={thOpenInstallation}>Delivery Address</th>
+          {showSiteContactDetails ? (
+            <th className={thOpenInstallation}>Site Contact Details</th>
+          ) : null}
           <th className={thOpenInstallation}>Model</th>
           <th className={thOpenInstallation}>State</th>
           <th className={thOpenInstallation}>Delivery Status</th>
@@ -3206,6 +3272,7 @@ function TableBody({
         onMachineHistory={onMachineHistory}
         onRowUpdated={onOpenCompletionsRowPatch}
         showGoogleFeedbackColumn={showOpenCompletionsGoogleFeedback}
+        openCompletionsBucket={openCompletionsBucket}
       />
     );
   }
@@ -3228,22 +3295,39 @@ function TableBody({
   );
 }
 
-function colSpanForSegment(segment, openCompletionsBucket = "") {
+function colSpanForSegment(
+  segment,
+  openCompletionsBucket = "",
+  openInstallationBucket = "",
+) {
   if (segment === "total-registered") return 12;
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
   }
-  if (segment === "open-installation") return 12;
+  if (segment === "open-installation") {
+    return openInstallationShowsSiteContactDetailsColumn(segment, openInstallationBucket)
+      ? 13
+      : 12;
+  }
   if (segment === "overdue-delayed-installation") return 11;
   if (segment === "active-amc" || segment === "due-amc-expiring") return 8;
   return 10;
 }
 
-function tableMinWidthClass(segment, openCompletionsBucket = "") {
+function tableMinWidthClass(
+  segment,
+  openCompletionsBucket = "",
+  openInstallationBucket = "",
+) {
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
-    return segment === "open-installation" ? "min-w-[1480px]" : "min-w-[1380px]";
+    if (segment === "open-installation") {
+      return openInstallationShowsSiteContactDetailsColumn(segment, openInstallationBucket)
+        ? "min-w-[1580px]"
+        : "min-w-[1480px]";
+    }
+    return "min-w-[1380px]";
   }
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
@@ -4873,7 +4957,11 @@ export default function ServiceBeforeInstallationDetailClient({
   const pageWindow = useMemo(() => buildPageWindow(page, totalPages), [page, totalPages]);
   const openCompletionsBucket = appliedFilters.openCompletionsBucket || "";
   const openInstallationBucket = String(appliedFilters.openInstallationBucket || "").trim();
-  const colSpan = colSpanForSegment(segment, openCompletionsBucket);
+  const colSpan = colSpanForSegment(
+    segment,
+    openCompletionsBucket,
+    openInstallationBucket,
+  );
 
   const handleOpenInstallationRowPatch = useCallback((patchedRow) => {
     const key = patchedRow.order_id ?? patchedRow.id;
@@ -5426,7 +5514,7 @@ export default function ServiceBeforeInstallationDetailClient({
             }
           >
             <table
-              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket)} transition-opacity ${
+              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket, openInstallationBucket)} transition-opacity ${
                 segment === "open-installation"
                   ? `sbi-open-installation-table ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`
                   : "text-sm"
