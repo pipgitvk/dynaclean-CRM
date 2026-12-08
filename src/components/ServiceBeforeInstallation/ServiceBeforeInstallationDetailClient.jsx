@@ -4416,11 +4416,6 @@ export default function ServiceBeforeInstallationDetailClient({
         activeBucket,
         appliedFilters.warrantyRegistration,
       );
-      if (segment === "open-installation") {
-        if (kpiFetchedKeyRef.current !== openInstallationKpiFilterKey) {
-          void fetchOpenInstallationKpis();
-        }
-      }
       try {
         const { range: _range, ...listFilters } = appliedFilters;
         const listUrl =
@@ -4495,6 +4490,13 @@ export default function ServiceBeforeInstallationDetailClient({
       }
 
       if (signal.aborted || requestId !== rowsRequestIdRef.current) return;
+
+      if (
+        segment === "open-installation" &&
+        kpiFetchedKeyRef.current !== openInstallationKpiFilterKey
+      ) {
+        void fetchOpenInstallationKpis();
+      }
 
       // Prefer card totals; skip extra COUNT unless KPI still has not returned.
       const fromCards = openInstallationBucketRecordCount(
@@ -5044,8 +5046,12 @@ export default function ServiceBeforeInstallationDetailClient({
 
   useEffect(() => {
     if (segment !== "open-installation") return;
-    void fetchOpenInstallationKpis();
-  }, [segment, fetchOpenInstallationKpis]);
+    const timer = window.setTimeout(() => {
+      if (kpiFetchedKeyRef.current === openInstallationKpiFilterKey) return;
+      void fetchOpenInstallationKpis();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [segment, openInstallationKpiFilterKey, fetchOpenInstallationKpis]);
 
   useEffect(() => {
     if (segment !== "open-completions") return;

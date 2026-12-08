@@ -963,10 +963,10 @@ function isMysqlCollationError(err) {
 function mixedPendingQuoteKeysSql({ convert } = {}) {
   const serialJoin = convert
     ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
-    : sqlTrimCollateEqColumns("d.serial_no", "sr.serial_number");
+    : "d.serial_no = sr.serial_number";
   const quoteJoin = convert
     ? sqlTrimUtf8EqColumns("no_p.quote_number", "d.quote_number")
-    : sqlTrimCollateEqColumns("no_p.quote_number", "d.quote_number");
+    : "no_p.quote_number = d.quote_number";
   const quoteSelect = convert
     ? `${sqlUtf8TrimExpr("no_p.quote_number")} AS quote_key`
     : "TRIM(no_p.quote_number) AS quote_key";
@@ -1757,6 +1757,88 @@ async function excludeOpenInstallationTempSerialRows(conn, rows) {
   );
 }
 
+async function filterOpenInstallationRowsToProductQuotes(conn, rows) {
+  const quotes = [
+    ...new Set(rows.map((r) => String(r.quote_number || "").trim()).filter(Boolean)),
+  ];
+  if (!quotes.length) return rows;
+  const ph = quotes.map(() => "?").join(",");
+  let keys = new Set();
+  try {
+    const [found] = await conn.execute(
+      `SELECT DISTINCT TRIM(qi.quote_number) AS quote_key
+       FROM quotation_items qi
+       INNER JOIN products_list pl ON pl.item_code = qi.item_code
+       WHERE TRIM(qi.quote_number) IN (${ph})`,
+      quotes,
+    );
+    keys = new Set(
+      (found || []).map((r) => String(r.quote_key || "").trim().toLowerCase()).filter(Boolean),
+    );
+  } catch (err) {
+    if (!isMysqlCollationError(err)) throw err;
+    const [found] = await conn.execute(
+      `SELECT DISTINCT ${sqlUtf8TrimExpr("qi.quote_number")} AS quote_key
+       FROM quotation_items qi
+       INNER JOIN products_list pl ON ${sqlTrimUtf8EqColumns("pl.item_code", "qi.item_code")}
+       WHERE ${sqlUtf8TrimExpr("qi.quote_number")} IN (${ph})`,
+      quotes,
+    );
+    keys = new Set(
+      (found || []).map((r) => String(r.quote_key || "").trim().toLowerCase()).filter(Boolean),
+    );
+  }
+  return rows.filter((r) =>
+    keys.has(String(r.quote_number || "").trim().toLowerCase()),
+  );
+}
+
+/** First pages of Delivered: neworder only — no thousand-key IN() / mixed-pending CONVERT join. */
+async function fetchDeliveredPendingFastPage(
+  conn,
+  filters,
+  limit,
+  skip,
+  { deferServiceEnrich = true, deferDispatchEnrich = true } = {},
+) {
+  let sql = `
+    WHERE (no.is_cancelled = 0 OR no.is_cancelled IS NULL)
+      AND (no.is_returned = 0 OR no.is_returned = 2 OR no.is_returned IS NULL)
+      AND ${DELIVERED_ON_SQL}
+      AND COALESCE(no.installation_status, 0) = 0
+  `;
+  const extra = appendOpenInstallationNeworderExtraFilters(filters, sql, [], {
+    skipItemType: true,
+    skipDispatchStatus: true,
+    skipWarrantyRegistration: true,
+  });
+  const need = skip + limit;
+  const overscan = Math.min(250, Math.max(need * 5, need + 20));
+  const [rows] = await conn.execute(
+    `SELECT ${OPEN_INSTALLATION_LIST_SELECT}
+     FROM neworder no
+     ${extra.sql}
+     ORDER BY no.id DESC
+     LIMIT ?`,
+    [...extra.params, overscan],
+  );
+  let filtered = await excludeOpenInstallationTempSerialRows(conn, rows);
+  filtered = await filterOpenInstallationRowsToProductQuotes(conn, filtered);
+  const pageRows = filtered.slice(skip, skip + limit);
+  let enriched = pageRows;
+  if (!deferDispatchEnrich) {
+    enriched = await enrichOpenInstallationRowsWithDispatch(conn, enriched);
+  }
+  if (!deferServiceEnrich) {
+    enriched = await enrichOpenInstallationRowsWithServices(conn, enriched);
+  }
+  return {
+    total: undefined,
+    hasMore: filtered.length > skip + limit || rows.length >= overscan,
+    data: enriched,
+  };
+}
+
 async function fetchOpenInstallationNeworderPage(
   conn,
   filters,
@@ -1773,6 +1855,20 @@ async function fetchOpenInstallationNeworderPage(
   } = {},
 ) {
   const parsed = parseSbiFilters(withDefaultOpenInstallationItemType(filters));
+  const listBucket = String(parsed.openInstallationBucket || "").trim().toLowerCase();
+  if (
+    listBucket === "delivered_pending" &&
+    skipTotal &&
+    skip < 80 &&
+    !overdueDelayedOnly &&
+    !prebuiltWhere &&
+    !openInstallationNeedsFullListShape(filters)
+  ) {
+    return fetchDeliveredPendingFastPage(conn, filters, limit, skip, {
+      deferServiceEnrich,
+      deferDispatchEnrich,
+    });
+  }
   const plan = prebuiltWhere
     ? {
         joinSql: "",
@@ -1809,11 +1905,10 @@ async function fetchOpenInstallationNeworderPage(
     [...where.params, limit, skip],
   );
 
-  const bucket = String(parsed.openInstallationBucket || "").trim().toLowerCase();
   const withoutTemp =
-    bucket === "delivery_pending" ||
-    bucket === "delivered_pending" ||
-    bucket === "overdue_delayed"
+    listBucket === "delivery_pending" ||
+    listBucket === "delivered_pending" ||
+    listBucket === "overdue_delayed"
       ? await excludeOpenInstallationTempSerialRows(conn, rows)
       : rows;
 
