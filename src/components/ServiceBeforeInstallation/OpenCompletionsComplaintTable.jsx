@@ -8,7 +8,6 @@ import {
   FilePlus,
   History,
   UserPlus,
-  Video,
   X,
 } from "lucide-react";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
@@ -156,7 +155,6 @@ function OpenCompletionsActionsCell({
   onMachineFollowUp,
   onMachineHistory,
   onAssignEngineer,
-  onOpenStepVideos,
   hideSerialReportsLink = false,
 }) {
   const isCompletedBucket =
@@ -179,22 +177,16 @@ function OpenCompletionsActionsCell({
     includeCustomerFollowups: false,
   };
   const followTarget = toFollowupTarget(product);
-  const hasStepVideos = STEP_VIDEOS.some((step) => row[step.key]);
   const showMakeReport = openCompletionsShowMakeReportIcon(row);
   const showSerialReports =
     !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
 
   if (isCompletedBucket) {
-    const completedActionCount =
-      1 + (row.serial_number ? 1 : 0) + (hasStepVideos ? 1 : 0);
+    const completedActionCount = 1 + (row.serial_number ? 1 : 0);
     return (
       <div
         className={`inline-grid gap-2 py-0.5 ${
-          completedActionCount >= 3
-            ? "grid-cols-3"
-            : completedActionCount === 2
-              ? "grid-cols-2"
-              : "grid-cols-1"
+          completedActionCount >= 2 ? "grid-cols-2" : "grid-cols-1"
         }`}
       >
         <button
@@ -213,17 +205,6 @@ function OpenCompletionsActionsCell({
           >
             <Eye className="h-4 w-4" />
           </Link>
-        ) : null}
-        {hasStepVideos ? (
-          <button
-            type="button"
-            title="View step videos"
-            aria-label={`View step videos for service ${row.service_id}`}
-            className={actionBtn("bg-red-300 hover:bg-red-400")}
-            onClick={() => onOpenStepVideos?.(row)}
-          >
-            <Video className="h-4 w-4" />
-          </button>
         ) : null}
       </div>
     );
@@ -275,17 +256,6 @@ function OpenCompletionsActionsCell({
           >
             <Eye className="h-4 w-4" />
           </Link>
-        ) : null}
-        {hasStepVideos ? (
-          <button
-            type="button"
-            title="View step videos"
-            aria-label={`View step videos for service ${row.service_id}`}
-            className={actionBtn("bg-red-300 hover:bg-red-400")}
-            onClick={() => onOpenStepVideos?.(row)}
-          >
-            <Video className="h-4 w-4" />
-          </button>
         ) : null}
       </div>
       {reportOptionsOpen ? (
@@ -459,7 +429,6 @@ export function OpenCompletionsComplaintRows({
 }) {
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
-  const [videoRecord, setVideoRecord] = useState(null);
   const showLastSummaryColumn = openCompletionsShowsLastSummaryColumn(openCompletionsBucket);
 
   return (
@@ -573,7 +542,6 @@ export function OpenCompletionsComplaintRows({
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onAssignEngineer={setAssignRecord}
-                onOpenStepVideos={setVideoRecord}
                 hideSerialReportsLink={hideSerialReportsLink}
               />
             </td>
@@ -596,10 +564,6 @@ export function OpenCompletionsComplaintRows({
             onRowUpdated?.(assignRecord.service_id, patch);
           }
         }}
-      />
-      <OpenCompletionsStepVideosModal
-        row={videoRecord}
-        onClose={() => setVideoRecord(null)}
       />
     </>
   );

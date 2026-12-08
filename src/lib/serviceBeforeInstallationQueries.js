@@ -2427,6 +2427,40 @@ const OPEN_COMPLAINTS_SR_JOIN = `FROM service_records sr
   LEFT JOIN warranty_products wp
     ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci`;
 
+/** Open-completions table: one row per serial; extra complaints only on serial-reports. */
+function openComplaintsListSerialPartitionSql() {
+  return `CASE
+    WHEN ${sqlUtf8HasText("sr.serial_number")} THEN ${sqlUtf8TrimExpr("sr.serial_number")}
+    ELSE CONCAT('__empty__', CAST(sr.service_id AS CHAR))
+  END`;
+}
+
+function openComplaintsListDedupRowNumberSql() {
+  return `ROW_NUMBER() OVER (
+    PARTITION BY ${openComplaintsListSerialPartitionSql()}
+    ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+  )`;
+}
+
+const OPEN_COMPLAINTS_DEDUP_COUNT_JOIN = `FROM service_records sr
+  LEFT JOIN warranty_products wp
+    ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci`;
+
+async function countOpenComplaintsDedupedInWhere(conn, where, params) {
+  const dedupRn = openComplaintsListDedupRowNumberSql();
+  const [[countRow]] = await conn.execute(
+    `SELECT COUNT(*) AS cnt
+     FROM (
+       SELECT ${dedupRn} AS _oc_serial_rn
+       ${OPEN_COMPLAINTS_DEDUP_COUNT_JOIN}
+       ${where}
+     ) oc_dedup
+     WHERE oc_dedup._oc_serial_rn = 1`,
+    params,
+  );
+  return Number(countRow?.cnt || 0);
+}
+
 function parseOpenCompletionsComplaintKpiRow(row) {
   return {
     total_complaints_registered: Number(row?.total_complaints_registered || 0),
@@ -2451,12 +2485,6 @@ function openCompletionsListFilters(filters) {
   };
 }
 
-function normSerialKey(value) {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase();
-}
-
 async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { skipTotal = false } = {}) {
   await ensureServiceReportStepsTable();
   await ensureServiceRecordsCreatedByColumn(conn);
@@ -2473,10 +2501,18 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
       ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
     LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
 
+  const dedupRn = openComplaintsListDedupRowNumberSql();
+
   let total = 0;
   if (!skipTotal) {
     const [[countRow]] = await conn.execute(
-      `SELECT COUNT(*) AS cnt ${join} ${where}`,
+      `SELECT COUNT(*) AS cnt
+       FROM (
+         SELECT ${dedupRn} AS _oc_serial_rn
+         ${join}
+         ${where}
+       ) oc_dedup
+       WHERE oc_dedup._oc_serial_rn = 1`,
       baseParams,
     );
     total = Number(countRow?.cnt || 0);
@@ -2484,62 +2520,113 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
 
   const [rows] = await conn.execute(
     `SELECT
-       sr.service_id,
-       sr.serial_number,
-       sr.service_type,
-       sr.status,
-       sr.status_description,
-       sr.complaint_date,
-       sr.reg_date,
-       sr.planned_date,
-       sr.complaint_summary,
-       sr.assigned_to,
-       sr.assigned_to_type,
-       sr.assigned_to_id,
-       sr.third_party_engineer_id,
-       sr.engineer_assigned_by,
-       sr.created_by,
-       sr.completed_date,
-       sr.completed_by_service_engineer,
-       sr.pre_completion,
-       sr.after_completion,
-       sr.mail_sent,
-       sr.service_rating,
-       sr.final_feedback_on_call,
-       sr.service_followup_at,
-       sr.google_feedback_collected,
-       sr.google_feedback_collection,
-       sr.google_feedback_proof,
-       wp.id AS machine_id,
-       wp.customer_name,
-       wp.model,
-       wp.contact,
-       wp.email,
-       wp.state,
-       wp.invoice_number,
-       wp.relocate_address,
-       wp.installed_address AS original_installed_address,
-       wp.site_person,
-       COALESCE(NULLIF(TRIM(wp.site_contact), ''), NULLIF(TRIM(wp.contact), '')) AS site_contact,
-       wp.site_email,
-       wp.site_person_designation,
-       wp.contact_person,
-       wp.product_name,
-       srs.video_360,
-       srs.video_problem,
-       srs.video_damaged,
-       srs.video_completion,
-       (
-         SELECT COUNT(*)
-         FROM service_records sr_sc
-         WHERE UPPER(TRIM(COALESCE(sr_sc.service_type, ''))) = 'COMPLAINT'
-           AND CHAR_LENGTH(TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))) > 0
-           AND TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))
-             = TRIM(CONVERT(sr.serial_number USING utf8mb4))
-       ) AS serial_complaint_count
-     ${join}
-     ${where}
-     ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+       oc.service_id,
+       oc.serial_number,
+       oc.service_type,
+       oc.status,
+       oc.status_description,
+       oc.complaint_date,
+       oc.reg_date,
+       oc.planned_date,
+       oc.complaint_summary,
+       oc.assigned_to,
+       oc.assigned_to_type,
+       oc.assigned_to_id,
+       oc.third_party_engineer_id,
+       oc.engineer_assigned_by,
+       oc.created_by,
+       oc.completed_date,
+       oc.completed_by_service_engineer,
+       oc.pre_completion,
+       oc.after_completion,
+       oc.mail_sent,
+       oc.service_rating,
+       oc.final_feedback_on_call,
+       oc.service_followup_at,
+       oc.google_feedback_collected,
+       oc.google_feedback_collection,
+       oc.google_feedback_proof,
+       oc.machine_id,
+       oc.customer_name,
+       oc.model,
+       oc.contact,
+       oc.email,
+       oc.state,
+       oc.invoice_number,
+       oc.relocate_address,
+       oc.original_installed_address,
+       oc.site_person,
+       oc.site_contact,
+       oc.site_email,
+       oc.site_person_designation,
+       oc.contact_person,
+       oc.product_name,
+       oc.video_360,
+       oc.video_problem,
+       oc.video_damaged,
+       oc.video_completion,
+       oc.serial_complaint_count
+     FROM (
+       SELECT
+         sr.service_id,
+         sr.serial_number,
+         sr.service_type,
+         sr.status,
+         sr.status_description,
+         sr.complaint_date,
+         sr.reg_date,
+         sr.planned_date,
+         sr.complaint_summary,
+         sr.assigned_to,
+         sr.assigned_to_type,
+         sr.assigned_to_id,
+         sr.third_party_engineer_id,
+         sr.engineer_assigned_by,
+         sr.created_by,
+         sr.completed_date,
+         sr.completed_by_service_engineer,
+         sr.pre_completion,
+         sr.after_completion,
+         sr.mail_sent,
+         sr.service_rating,
+         sr.final_feedback_on_call,
+         sr.service_followup_at,
+         sr.google_feedback_collected,
+         sr.google_feedback_collection,
+         sr.google_feedback_proof,
+         wp.id AS machine_id,
+         wp.customer_name,
+         wp.model,
+         wp.contact,
+         wp.email,
+         wp.state,
+         wp.invoice_number,
+         wp.relocate_address,
+         wp.installed_address AS original_installed_address,
+         wp.site_person,
+         COALESCE(NULLIF(TRIM(wp.site_contact), ''), NULLIF(TRIM(wp.contact), '')) AS site_contact,
+         wp.site_email,
+         wp.site_person_designation,
+         wp.contact_person,
+         wp.product_name,
+         srs.video_360,
+         srs.video_problem,
+         srs.video_damaged,
+         srs.video_completion,
+         (
+           SELECT COUNT(*)
+           FROM service_records sr_sc
+           WHERE UPPER(TRIM(COALESCE(sr_sc.service_type, ''))) = 'COMPLAINT'
+             AND CHAR_LENGTH(TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))) > 0
+             AND TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))
+               = TRIM(CONVERT(sr.serial_number USING utf8mb4))
+         ) AS serial_complaint_count,
+         ${dedupRn} AS _oc_serial_rn
+       ${join}
+       ${where}
+     ) oc
+     WHERE oc._oc_serial_rn = 1
+     ORDER BY COALESCE(oc.complaint_date, oc.reg_date) DESC, oc.service_id DESC
      LIMIT ? OFFSET ?`,
     [...baseParams, limit, skip],
   );
@@ -2735,16 +2822,19 @@ export async function countOpenCompletionsComplaintSegment(filters = {}) {
   const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${bucketSql.sql} ${srFilter.sql}`;
   const baseParams = [...bucketSql.params, ...srFilter.params];
 
-  const [[countRow]] = await conn.execute(
-    `SELECT COUNT(*) AS cnt
-     FROM service_records sr
-     LEFT JOIN warranty_products wp
-       ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
-     ${where}`,
-    baseParams,
-  );
-  return Number(countRow?.cnt || 0);
+  return countOpenComplaintsDedupedInWhere(conn, where, baseParams);
 }
+
+const OPEN_COMPLAINTS_KPI_BUCKET_FIELDS = [
+  ["total_complaints_registered", "total_registered"],
+  ["pending_complaint", "pending"],
+  ["planned_complaint", "planned"],
+  ["completed_complaint", "completed"],
+  ["pending_by_customer", "pending_by_customer"],
+  ["pending_for_spares", "pending_for_spares"],
+  ["pending_over_48h_no_plan", "pending_over_48h_no_plan"],
+  ["google_feedback", "google_feedback"],
+];
 
 export async function fetchOpenCompletionsComplaintKpiBreakdown(conn, filters = {}) {
   const f = parseSbiFilters(filters);
@@ -2752,38 +2842,23 @@ export async function fetchOpenCompletionsComplaintKpiBreakdown(conn, filters = 
   const srFilter = buildServiceRecordFilterSql(kpiFilters, {
     dateExpr: "COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date)",
   });
-  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${srFilter.sql}`;
 
-  const [[row]] = await conn.execute(
-    `SELECT
-       COUNT(*) AS total_complaints_registered,
-       SUM(CASE WHEN UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING' THEN 1 ELSE 0 END) AS pending_complaint,
-       SUM(CASE WHEN UPPER(TRIM(COALESCE(sr.status, ''))) = 'PLANNED' THEN 1 ELSE 0 END) AS planned_complaint,
-       SUM(CASE WHEN UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_complaint,
-       SUM(CASE WHEN UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING BY CUSTOMER' THEN 1 ELSE 0 END) AS pending_by_customer,
-       SUM(CASE WHEN UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING FOR SPARES' THEN 1 ELSE 0 END) AS pending_for_spares,
-       0 AS pending_over_48h_no_plan,
-       SUM(CASE WHEN LOWER(TRIM(COALESCE(sr.google_feedback_collected, ''))) = 'yes' THEN 1 ELSE 0 END) AS google_feedback
-     ${OPEN_COMPLAINTS_SR_JOIN}
-     ${where}`,
-    [...srFilter.params],
+  const entries = await Promise.all(
+    OPEN_COMPLAINTS_KPI_BUCKET_FIELDS.map(async ([field, bucket]) => {
+      try {
+        const bucketSql = buildOpenCompletionsBucketWhereSql(bucket);
+        const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${bucketSql.sql} ${srFilter.sql}`;
+        const params = [...bucketSql.params, ...srFilter.params];
+        const cnt = await countOpenComplaintsDedupedInWhere(conn, where, params);
+        return [field, cnt];
+      } catch (err) {
+        console.warn(`[open-completions kpi] ${field} count skipped:`, err?.message || err);
+        return [field, 0];
+      }
+    }),
   );
 
-  const data = parseOpenCompletionsComplaintKpiRow(row);
-  try {
-    const bucketSql = buildOpenCompletionsBucketWhereSql("pending_over_48h_no_plan");
-    const [[noFollowRow]] = await conn.execute(
-      `SELECT COUNT(*) AS cnt
-       ${OPEN_COMPLAINTS_SR_JOIN}
-       ${where}
-       ${bucketSql.sql}`,
-      [...srFilter.params, ...bucketSql.params],
-    );
-    data.pending_over_48h_no_plan = Number(noFollowRow?.cnt || 0);
-  } catch (err) {
-    console.warn("[open-completions kpi] no-followup count skipped:", err?.message || err);
-  }
-  return data;
+  return parseOpenCompletionsComplaintKpiRow(Object.fromEntries(entries));
 }
 
 /** Open Installation — pending installation jobs from Service Records (view_service_reports). */

@@ -6,6 +6,8 @@ import { Eye, Video } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { serialReportModelName } from "@/lib/serialReportModelName";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
+import { engineerAssignedByLabel } from "@/lib/serviceRecordAssignment";
+import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
 import {
   OpenCompletionsStepVideosModal,
   serviceRecordHasStepVideos,
@@ -17,6 +19,15 @@ function formatCompletedDate(row) {
   const s = String(raw).trim();
   if (!s || s.startsWith("0000-00-00")) return "—";
   return formatCrmDateOnly(s) || s.slice(0, 10) || s;
+}
+
+function formatServiceTypeLabel(serviceType) {
+  const t = String(serviceType || "").trim();
+  if (!t) return "—";
+  const upper = t.toUpperCase();
+  if (upper === "COMPLAINT") return "Complaint";
+  if (upper === "INSTALLATION") return "Installation";
+  return t.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function viewActionBtnClass() {
@@ -33,13 +44,14 @@ const TH =
 const ROW_TINTS = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
 
 const HEADERS = [
+  ["Complaint Details", "bg-pink-200"],
   ["Completed Date", "bg-amber-200"],
-  ["Status", "bg-emerald-200"],
   ["Type", "bg-violet-200"],
-  ["Service Details", "bg-pink-200"],
-  ["Model", "bg-sky-200"],
-  ["Summary", "bg-green-200"],
-  ["Completed By", "bg-violet-200"],
+  ["Status", "bg-emerald-200"],
+  ["Model Name", "bg-sky-200"],
+  ["Complaint Summary", "bg-green-200"],
+  ["Assigned By", "bg-rose-200"],
+  ["Completed By", "bg-indigo-200"],
   ["Reports", "bg-fuchsia-200"],
 ];
 
@@ -64,22 +76,13 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
         const rowTint = ROW_TINTS[idx % ROW_TINTS.length];
         const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
         const model = serialReportModelName(row.product_name, row.model);
-        const summary =
-          String(row.complaint_summary || row.status_description || "").trim() || "—";
-        const isInstallation =
-          String(row.service_type || "").trim().toUpperCase() === "INSTALLATION";
-        const completedByRaw = isInstallation
-          ? String(row.completed_by_service_engineer || "").trim()
-          : String(row.assigned_to || "").trim();
-        const completedBy =
-          isInstallation && !completedByRaw ? "" : completedByRaw || "—";
-        const reportType = String(row.report_type || "Manual").trim();
-        const reportTypeClass =
-          reportType === "Service Report"
-            ? "bg-emerald-100 text-emerald-800"
-            : reportType === "Video Call"
-              ? "bg-violet-100 text-violet-800"
-              : "bg-slate-100 text-slate-700";
+        const summary = String(row.complaint_summary || "").trim() || "—";
+        const assignedBy = engineerAssignedByLabel(row);
+        const completedBy = String(row.completed_by_service_engineer || "").trim();
+        const serviceTypeClass =
+          String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
+            ? "border-teal-200 bg-teal-50 text-teal-900"
+            : "border-violet-200 bg-violet-50 text-violet-900";
         const hasStepVideos = serviceRecordHasStepVideos(row);
 
         return (
@@ -87,30 +90,28 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             key={row.service_id}
             className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
           >
+            <td className="min-w-[7rem] px-3 py-4 align-top">
+              <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
+                {displayComplaintDateForServiceRecord(row)}
+              </div>
+              <span className="mt-1 block font-mono text-sm font-extrabold text-orange-700">
+                {row.service_id}
+              </span>
+            </td>
             <td className="min-w-[6rem] whitespace-nowrap px-3 py-4 align-top text-xs font-semibold tabular-nums text-slate-700">
               {formatCompletedDate(row)}
+            </td>
+            <td className="min-w-[7rem] px-3 py-4 align-top">
+              <span
+                className={`inline-flex rounded-md border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${serviceTypeClass}`}
+              >
+                {formatServiceTypeLabel(row.service_type)}
+              </span>
             </td>
             <td className="min-w-[7rem] px-3 py-4 align-top">
               <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
                 {serviceRecordStatusDisplayLabel(row.status)}
               </span>
-            </td>
-            <td className="min-w-[8rem] px-3 py-4 align-top">
-              <span
-                className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-[10px] font-extrabold ${reportTypeClass}`}
-              >
-                {reportType}
-              </span>
-            </td>
-            <td className="min-w-[7rem] px-3 py-4 align-top">
-              <span className="block font-mono text-sm font-extrabold text-orange-700">
-                {row.service_id}
-              </span>
-              {row.service_type ? (
-                <span className="mt-2 inline-block rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-violet-900">
-                  {row.service_type}
-                </span>
-              ) : null}
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
               {model ? (
@@ -123,6 +124,9 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             </td>
             <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 align-top text-xs font-medium leading-snug text-slate-800">
               <span className="line-clamp-4 whitespace-pre-wrap break-words">{summary}</span>
+            </td>
+            <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-semibold text-slate-800 break-words">
+              {assignedBy ? assignedBy : <span className="text-slate-400">—</span>}
             </td>
             <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-semibold text-slate-800 break-words">
               {completedBy ? completedBy : <span className="text-slate-400">—</span>}

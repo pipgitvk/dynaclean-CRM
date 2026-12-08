@@ -131,7 +131,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[980px] w-full border-collapse text-left text-sm">
+              <table className="min-w-[1120px] w-full border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-10 bg-white">
                   <SerialReportsTableHead />
                 </thead>

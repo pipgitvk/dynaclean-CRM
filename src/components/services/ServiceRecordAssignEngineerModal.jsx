@@ -456,7 +456,7 @@ export default function ServiceRecordAssignEngineerModal({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
       <div
-        className="relative flex max-h-[min(90vh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl"
+        className="relative flex max-h-[min(92vh,780px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl sm:max-w-3xl"
         role="dialog"
         aria-labelledby="assign-service-title"
       >
@@ -527,7 +527,29 @@ export default function ServiceRecordAssignEngineerModal({
                     </div>
                   </div>
                   <div>
-                    <label className={labelClass}>Delivery address</label>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Delivery address
+                      </span>
+                      <label
+                        className={`inline-flex items-center gap-2 text-sm font-medium text-slate-700 ${
+                          siteLocked ? "cursor-not-allowed opacity-80" : "cursor-pointer"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                          checked={deliveryAddressMode === "different"}
+                          disabled={siteLocked}
+                          onChange={(e) =>
+                            handleDeliveryAddressModeChange(
+                              e.target.checked ? "different" : "same",
+                            )
+                          }
+                        />
+                        Different
+                      </label>
+                    </div>
                     <textarea
                       readOnly
                       tabIndex={-1}
@@ -542,23 +564,6 @@ export default function ServiceRecordAssignEngineerModal({
                       <p className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
                         Site details already saved — only assigned engineer can be changed.
                       </p>
-                      <div>
-                        <label className={labelClass}>
-                          Delivery address for installation
-                        </label>
-                        <input
-                          type="text"
-                          readOnly
-                          tabIndex={-1}
-                          className={readOnlyInputClass}
-                          value={
-                            deliveryAddressMode === "different"
-                              ? "Different"
-                              : "Same as delivery address"
-                          }
-                          aria-readonly="true"
-                        />
-                      </div>
                       {deliveryAddressMode === "different" ? (
                         <div>
                           <label className={labelClass}>Updated delivery address</label>
@@ -641,22 +646,6 @@ export default function ServiceRecordAssignEngineerModal({
                     </>
                   ) : (
                     <>
-                  <div>
-                    <label className={labelClass}>
-                      Delivery address for installation
-                      {requiredMark}
-                    </label>
-                    <select
-                      className={inputClass}
-                      value={deliveryAddressMode}
-                      onChange={(e) =>
-                        handleDeliveryAddressModeChange(e.target.value)
-                      }
-                    >
-                      <option value="same">Same as delivery address</option>
-                      <option value="different">Different</option>
-                    </select>
-                  </div>
                   {deliveryAddressMode === "different" ? (
                     <div>
                       <label className={labelClass}>
