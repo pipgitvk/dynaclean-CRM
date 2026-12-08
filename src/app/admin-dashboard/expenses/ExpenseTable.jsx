@@ -736,18 +736,60 @@ export default function ExpenseTable({
 
   const bucketHelpers = { statusOf, isBlankAmount, isBlankDate };
 
-  const rowMatchesTableContext = (row) => {
-    if (!rowMatchesSearchAndDate(row)) return false;
-    if (clickableSummaryCards && summaryBucket) {
-      return expenseSummaryBucketMatches(row, summaryBucket, bucketHelpers);
-    }
-    const matchesStatus =
-      !selectedStatus ||
+  const rowMatchesEmployee = (row) =>
+    !selectedEmployee ||
+    String(row.username || "").trim() === String(selectedEmployee).trim();
+
+  const rowMatchesCompletionTaskDate = (row) =>
+    !isSbiUi ||
+    expenseRowDateInFilterRange(
+      row.TravelDate,
+      completionTaskFromDate,
+      completionTaskToDate,
+    );
+
+  const rowMatchesApprovalStatusFilter = (row) => {
+    if (!selectedStatus) return true;
+    return (
       row.approval_status === selectedStatus ||
       (selectedStatus === "Pending approval" &&
         (row.approval_status === "Pending" ||
-          row.approval_status === "Pending approval"));
-    return matchesStatus;
+          row.approval_status === "Pending approval"))
+    );
+  };
+
+  const showSbiDetailFilters = isSbiUi && clickableSummaryCards;
+
+  const rowMatchesSbiDetailFieldFilters = (row) => {
+    if (!showSbiDetailFilters) return true;
+    if (selectedServiceType) {
+      if (normalizeServiceTypeKey(row) !== selectedServiceType.toLowerCase()) return false;
+    }
+    if (selectedExpenseMode) {
+      if (normalizeExpenseModeKey(row) !== selectedExpenseMode.toLowerCase()) return false;
+    }
+    if (selectedTravelMode && rowTravelModeValue(row) !== selectedTravelMode) return false;
+    return true;
+  };
+
+  /** Applied filter bar (search, dates, employee, SBI fields, status) — excludes summary card bucket. */
+  const rowMatchesAppliedFilterBar = (row) =>
+    rowMatchesSearchAndDate(row) &&
+    rowMatchesEmployee(row) &&
+    rowMatchesSbiDetailFieldFilters(row) &&
+    rowMatchesCompletionTaskDate(row) &&
+    rowMatchesApprovalStatusFilter(row);
+
+  const rowMatchesTableContext = (row) => {
+    if (!rowMatchesAppliedFilterBar(row)) return false;
+    if (
+      clickableSummaryCards &&
+      summaryBucket &&
+      summaryBucket !== EXPENSE_SUMMARY_BUCKET_TOTAL
+    ) {
+      return expenseSummaryBucketMatches(row, summaryBucket, bucketHelpers);
+    }
+    return true;
   };
 
   const toggleSummaryCard = (bucketId) => {
@@ -777,7 +819,9 @@ export default function ExpenseTable({
   };
 
   const employeePoolRows = clickableSummaryCards
-    ? tableRows.filter(rowMatchesSearchAndDate)
+    ? tableRows.filter(
+        (row) => rowMatchesSearchAndDate(row) && rowMatchesEmployee(row),
+      )
     : tableRows.filter(rowMatchesTableContext);
 
   const employees = useMemo(() => {
@@ -803,38 +847,7 @@ export default function ExpenseTable({
     if (isInactiveExpenseEmployee(row)) employeeInactiveByUsername.set(key, true);
   }
 
-  const showSbiDetailFilters = isSbiUi && clickableSummaryCards;
-
-  const rowMatchesSbiDetailFieldFilters = (row) => {
-    if (!showSbiDetailFilters) return true;
-    if (selectedServiceType) {
-      if (normalizeServiceTypeKey(row) !== selectedServiceType.toLowerCase()) return false;
-    }
-    if (selectedExpenseMode) {
-      if (normalizeExpenseModeKey(row) !== selectedExpenseMode.toLowerCase()) return false;
-    }
-    if (selectedTravelMode && rowTravelModeValue(row) !== selectedTravelMode) return false;
-    return true;
-  };
-
-  const filteredRows = tableRows.filter((row) => {
-    const matchesEmployee =
-      !selectedEmployee ||
-      String(row.username || "").trim() === String(selectedEmployee).trim();
-    const matchesCompletionTaskDate =
-      !isSbiUi ||
-      expenseRowDateInFilterRange(
-        row.TravelDate,
-        completionTaskFromDate,
-        completionTaskToDate,
-      );
-    return (
-      rowMatchesTableContext(row) &&
-      matchesEmployee &&
-      rowMatchesSbiDetailFieldFilters(row) &&
-      matchesCompletionTaskDate
-    );
-  });
+  const filteredRows = tableRows.filter((row) => rowMatchesTableContext(row));
 
   const isDirector = (role || "").toUpperCase() === "DIRECTOR";
 
@@ -905,12 +918,7 @@ export default function ExpenseTable({
   };
 
   const summaryRows = clickableSummaryCards
-    ? tableRows.filter((row) => {
-        const matchesEmployee =
-          !selectedEmployee ||
-          String(row.username || "").trim() === String(selectedEmployee).trim();
-        return rowMatchesSearchAndDate(row) && matchesEmployee;
-      })
+    ? tableRows.filter((row) => rowMatchesAppliedFilterBar(row))
     : filteredRows;
 
   const {
