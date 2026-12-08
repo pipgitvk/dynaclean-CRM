@@ -82,6 +82,7 @@ import {
   openCompletionsShowsGoogleFeedbackColumn,
   openCompletionsShowsLastSummaryColumn,
   openCompletionsTableColumnCount,
+  openCompletionsUsesCompletedTableLayout,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
 import {
   MachineFollowupTableHead,
@@ -3150,6 +3151,7 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
       <OpenCompletionsComplaintTableHead
         showGoogleFeedbackColumn={showOpenCompletionsGoogleFeedback}
         showLastSummaryColumn={openCompletionsShowsLastSummaryColumn(openCompletionsBucket)}
+        openCompletionsBucket={openCompletionsBucket}
       />
     );
   }
@@ -3344,6 +3346,9 @@ function tableMinWidthClass(
     return "min-w-[1380px]";
   }
   if (segment === "open-completions") {
+    if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) {
+      return "min-w-[1280px]";
+    }
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
       ? "min-w-[1700px]"
       : "min-w-[1600px]";

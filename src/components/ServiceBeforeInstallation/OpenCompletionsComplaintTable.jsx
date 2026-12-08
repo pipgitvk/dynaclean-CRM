@@ -27,6 +27,8 @@ import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceR
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiSiteContactDetailsCell from "@/components/ServiceBeforeInstallation/SbiSiteContactDetailsCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
+import UpcomingInstallationReferenceIds from "@/components/installation/UpcomingInstallationReferenceIds";
+import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
@@ -56,14 +58,80 @@ export function openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) 
 }
 
 /** Completed KPI table — summary lives on serial-reports (view) page only. */
+export function openCompletionsUsesCompletedTableLayout(openCompletionsBucket) {
+  return normalizeOpenCompletionsBucket(openCompletionsBucket) === "completed";
+}
+
 export function openCompletionsShowsLastSummaryColumn(openCompletionsBucket) {
-  return normalizeOpenCompletionsBucket(openCompletionsBucket) !== "completed";
+  return !openCompletionsUsesCompletedTableLayout(openCompletionsBucket);
 }
 
 export function openCompletionsTableColumnCount(openCompletionsBucket) {
+  if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) return 8;
   let cols = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 12 : 11;
   if (!openCompletionsShowsLastSummaryColumn(openCompletionsBucket)) cols -= 1;
   return cols;
+}
+
+function formatOpenCompletionsCompletedDate(row) {
+  const raw = row?.completed_date;
+  if (raw == null || raw === "") return "—";
+  const s = String(raw).trim();
+  if (!s || s.startsWith("0000-00-00")) return "—";
+  return formatCrmDateOnly(s) || s.slice(0, 10) || s;
+}
+
+function formatOpenCompletionsServiceTypeLabel(serviceType) {
+  const t = String(serviceType || "").trim();
+  if (!t) return "—";
+  const upper = t.toUpperCase();
+  if (upper === "COMPLAINT") return "Complaint";
+  if (upper === "INSTALLATION") return "Installation";
+  return t.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function OpenCompletionsCompletedCompanyCell({ row }) {
+  const company = String(row.customer_name || "").trim() || "—";
+  const sitePerson = String(row.site_person || row.contact_person || "").trim();
+  const contact = String(row.contact || "").trim();
+  return (
+    <div className="min-w-[9rem] max-w-[14rem] space-y-1 text-sm">
+      <div className="font-semibold text-slate-900 break-words">{company}</div>
+      {sitePerson ? (
+        <div className="break-words text-xs text-black">
+          <span className="font-medium">Site Person:</span> {sitePerson}
+        </div>
+      ) : null}
+      {contact ? (
+        <div className="text-xs text-black">
+          <span className="font-medium">Contact:</span>{" "}
+          <strong className="font-extrabold">{contact}</strong>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function OpenCompletionsInstallationStatusCell({ row }) {
+  const serviceTypeClass =
+    String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
+      ? "border-teal-200 bg-teal-50 text-teal-900"
+      : "border-violet-200 bg-violet-50 text-violet-900";
+  const statusLabel = formatOpenCompletionsStatusLabel(row.status);
+  return (
+    <div className="min-w-[7rem] space-y-1.5">
+      <span
+        className={`inline-flex rounded-md border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${serviceTypeClass}`}
+      >
+        {formatOpenCompletionsServiceTypeLabel(row.service_type)}
+      </span>
+      <div>
+        <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
+          {statusLabel}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function openCompletionsUsesInstallationAssignForm(openCompletionsBucket) {
@@ -388,25 +456,43 @@ export function OpenCompletionsStepVideosModal({ row, onClose }) {
 export function OpenCompletionsComplaintTableHead({
   showGoogleFeedbackColumn = false,
   showLastSummaryColumn = true,
+  openCompletionsBucket = "",
 } = {}) {
-  const headers = [
-    ["Complaint Details", "bg-pink-200"],
-    ["Company", "bg-violet-200"],
-    ["Model", "bg-sky-200"],
-    ["Delivery Address", "bg-emerald-200"],
-    ["State", "bg-amber-200"],
-    ["Assigned By", "bg-rose-200"],
-    ["Status", "bg-indigo-200"],
-    ["Site Contact Details", "bg-teal-200"],
-    ...(showLastSummaryColumn ? [["Last Summary", "bg-green-200"]] : []),
-    ["Last Followed", "bg-orange-200"],
-    ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
-    ["Actions", "bg-fuchsia-200"],
-  ];
+  const completedLayout = openCompletionsUsesCompletedTableLayout(openCompletionsBucket);
+  const headers = completedLayout
+    ? [
+        ["Order Details", "bg-indigo-200"],
+        ["Company Details", "bg-violet-200"],
+        ["Delivery Address", "bg-emerald-200"],
+        ["Model", "bg-sky-200"],
+        ["State", "bg-amber-200"],
+        ["Installation Status", "bg-teal-200"],
+        ["Completed Date", "bg-orange-200"],
+        ["History", "bg-fuchsia-200"],
+      ]
+    : [
+        ["Complaint Details", "bg-pink-200"],
+        ["Company", "bg-violet-200"],
+        ["Model", "bg-sky-200"],
+        ["Delivery Address", "bg-emerald-200"],
+        ["State", "bg-amber-200"],
+        ["Assigned By", "bg-rose-200"],
+        ["Status", "bg-indigo-200"],
+        ["Site Contact Details", "bg-teal-200"],
+        ...(showLastSummaryColumn ? [["Last Summary", "bg-green-200"]] : []),
+        ["Last Followed", "bg-orange-200"],
+        ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
+        ["Actions", "bg-fuchsia-200"],
+      ];
   return (
     <tr>
       {headers.map(([label, color]) => (
-        <th key={label} className={`${TH} ${label === "Actions" ? "min-w-[11rem]" : ""}`}>
+        <th
+          key={label}
+          className={`${TH} ${
+            label === "Actions" || label === "History" ? "min-w-[6.5rem]" : ""
+          }`}
+        >
           <div className={`min-h-9 rounded-xl px-2.5 py-2.5 ${color}`}>{label}</div>
         </th>
       ))}
@@ -430,6 +516,7 @@ export function OpenCompletionsComplaintRows({
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
   const showLastSummaryColumn = openCompletionsShowsLastSummaryColumn(openCompletionsBucket);
+  const completedLayout = openCompletionsUsesCompletedTableLayout(openCompletionsBucket);
 
   return (
     <>
@@ -437,6 +524,60 @@ export function OpenCompletionsComplaintRows({
         const rowTints = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
         const tintIndex = (page * pageSize + idx) % rowTints.length;
         const rowTint = rowTints[tintIndex];
+        if (completedLayout) {
+          return (
+            <tr
+              key={row.service_id}
+              className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
+            >
+              <td className="min-w-[9rem] px-3 py-4 align-top">
+                <UpcomingInstallationReferenceIds
+                  record={row}
+                  dashboardBase={dashboardBase}
+                  hideServiceAndSerialLists
+                  hideQuote
+                  screenshotStyle
+                  clickableInvoiceOrder
+                />
+              </td>
+              <td className="min-w-[8rem] px-3 py-4 align-top">
+                <OpenCompletionsCompletedCompanyCell row={row} />
+              </td>
+              <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 text-xs font-semibold leading-snug align-top">
+                <SbiInstallationAddressCell row={row} />
+              </td>
+              <td className="min-w-[5rem] px-3 py-4 align-top">
+                {row.model ? (
+                  <span className="inline-block rounded-lg border border-blue-300 bg-blue-100 px-2.5 py-1.5 font-mono text-xs font-extrabold leading-tight text-blue-900">
+                    {row.model}
+                  </span>
+                ) : (
+                  <span className="text-slate-400">—</span>
+                )}
+              </td>
+              <td className="min-w-[5rem] px-3 py-4 align-top">
+                <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
+              </td>
+              <td className="min-w-[7rem] px-3 py-4 align-top">
+                <OpenCompletionsInstallationStatusCell row={row} />
+              </td>
+              <td className="min-w-[6rem] whitespace-nowrap px-3 py-4 align-top text-xs font-semibold tabular-nums text-slate-700">
+                {formatOpenCompletionsCompletedDate(row)}
+              </td>
+              <td className="min-w-[6.5rem] px-3 py-4 align-top">
+                <OpenCompletionsActionsCell
+                  row={row}
+                  dashboardBase={dashboardBase}
+                  openCompletionsBucket={openCompletionsBucket}
+                  onMachineFollowUp={onMachineFollowUp}
+                  onMachineHistory={onMachineHistory}
+                  onAssignEngineer={setAssignRecord}
+                  hideSerialReportsLink={hideSerialReportsLink}
+                />
+              </td>
+            </tr>
+          );
+        }
         return (
           <tr
             key={row.service_id}
