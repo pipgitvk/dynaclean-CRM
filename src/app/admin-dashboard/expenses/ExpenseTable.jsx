@@ -288,7 +288,18 @@ function createDefaultExpenseFilters({ sbi = false } = {}) {
     selectedServiceType: "",
     selectedExpenseMode: "",
     selectedTravelMode: "",
+    completionTaskFromDate: "",
+    completionTaskToDate: "",
   };
+}
+
+function expenseRowDateInFilterRange(value, fromDate, toDate) {
+  if (!fromDate && !toDate) return true;
+  if (!value || value === "0000-00-00" || value === "0000-00-00 00:00:00") return false;
+  if (!dayjs(value).isValid()) return false;
+  if (fromDate && dayjs(value).isBefore(dayjs(fromDate), "day")) return false;
+  if (toDate && dayjs(value).isAfter(dayjs(toDate), "day")) return false;
+  return true;
 }
 
 export default function ExpenseTable({
@@ -347,6 +358,8 @@ export default function ExpenseTable({
     selectedServiceType,
     selectedExpenseMode,
     selectedTravelMode,
+    completionTaskFromDate,
+    completionTaskToDate,
   } = activeFilters;
   const draftFilters = filterDraft;
 
@@ -649,14 +662,7 @@ export default function ExpenseTable({
       isSbiUi ||
       (clickableSummaryCards && summaryBucket === "pending_linked_statements");
     const rowDate = useSubmitTimestamp ? row.timestamp : row.TravelDate;
-    const matchesDateRange =
-      (!fromDate && !toDate) ||
-      (rowDate &&
-        rowDate !== "0000-00-00" &&
-        rowDate !== "0000-00-00 00:00:00" &&
-        dayjs(rowDate).isValid() &&
-        (!fromDate || !dayjs(rowDate).isBefore(dayjs(fromDate), "day")) &&
-        (!toDate || !dayjs(rowDate).isAfter(dayjs(toDate), "day")));
+    const matchesDateRange = expenseRowDateInFilterRange(rowDate, fromDate, toDate);
     return matchesSearch && matchesDateRange;
   };
 
@@ -743,10 +749,18 @@ export default function ExpenseTable({
     const matchesEmployee =
       !selectedEmployee ||
       String(row.username || "").trim() === String(selectedEmployee).trim();
+    const matchesCompletionTaskDate =
+      !isSbiUi ||
+      expenseRowDateInFilterRange(
+        row.TravelDate,
+        completionTaskFromDate,
+        completionTaskToDate,
+      );
     return (
       rowMatchesTableContext(row) &&
       matchesEmployee &&
-      rowMatchesSbiDetailFieldFilters(row)
+      rowMatchesSbiDetailFieldFilters(row) &&
+      matchesCompletionTaskDate
     );
   });
 
@@ -1298,7 +1312,7 @@ export default function ExpenseTable({
         <div
           className={
             showSbiDetailFilters
-              ? "flex flex-wrap items-center gap-2 sm:gap-2.5"
+              ? "flex flex-wrap items-end gap-2 sm:gap-2.5"
               : "contents"
           }
         >
@@ -1396,53 +1410,101 @@ export default function ExpenseTable({
             </div>
           ) : null}
           <div
-            className={`flex items-center gap-2 ${
-              showSbiDetailFilters ? "shrink-0" : "w-full sm:w-auto"
-            }`}
+            className={
+              isSbiUi
+                ? `flex shrink-0 flex-col gap-0.5 ${showSbiDetailFilters ? "" : "w-full sm:w-auto"}`
+                : `flex flex-wrap items-center gap-2 ${showSbiDetailFilters ? "shrink-0" : "w-full sm:w-auto"}`
+            }
+            role="group"
+            aria-label={
+              isSbiUi ? "Date of Submit Expense range" : "Travel date range"
+            }
           >
-            <span
-              className={
-                isSbiUi
-                  ? "shrink-0 text-xs font-semibold text-slate-500"
-                  : "hidden text-sm text-gray-500 sm:inline"
-              }
-            >
-              From:
-            </span>
-            <TypeableDateFilterInput
-              value={draftFilters.fromDate}
-              onChange={
-                isSbiUi ? handleCustomFromDate : (value) => patchFilter({ fromDate: value })
-              }
-              className={
-                isSbiUi
-                  ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
-                      showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
-                    }`
-                  : "w-full rounded-lg border px-4 py-2 sm:w-auto"
-              }
-            />
-            <span
-              className={
-                isSbiUi
-                  ? "shrink-0 text-xs font-semibold text-slate-500"
-                  : "hidden text-sm text-gray-500 sm:inline"
-              }
-            >
-              To:
-            </span>
-            <TypeableDateFilterInput
-              value={draftFilters.toDate}
-              onChange={isSbiUi ? handleCustomToDate : (value) => patchFilter({ toDate: value })}
-              className={
-                isSbiUi
-                  ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
-                      showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
-                    }`
-                  : "w-full rounded-lg border px-4 py-2 sm:w-auto"
-              }
-            />
+            {isSbiUi ? (
+              <span className="text-[10px] font-bold uppercase tracking-wide text-violet-800">
+                Submit expense
+              </span>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={
+                  isSbiUi
+                    ? "shrink-0 text-xs font-semibold text-slate-500"
+                    : "hidden text-sm text-gray-500 sm:inline"
+                }
+              >
+                From:
+              </span>
+              <TypeableDateFilterInput
+                value={draftFilters.fromDate}
+                onChange={
+                  isSbiUi ? handleCustomFromDate : (value) => patchFilter({ fromDate: value })
+                }
+                aria-label={
+                  isSbiUi ? "Date of Submit Expense from" : "Travel date from"
+                }
+                className={
+                  isSbiUi
+                    ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                        showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                      }`
+                    : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+                }
+              />
+              <span
+                className={
+                  isSbiUi
+                    ? "shrink-0 text-xs font-semibold text-slate-500"
+                    : "hidden text-sm text-gray-500 sm:inline"
+                }
+              >
+                To:
+              </span>
+              <TypeableDateFilterInput
+                value={draftFilters.toDate}
+                onChange={isSbiUi ? handleCustomToDate : (value) => patchFilter({ toDate: value })}
+                aria-label={isSbiUi ? "Date of Submit Expense to" : "Travel date to"}
+                className={
+                  isSbiUi
+                    ? `rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                        showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                      }`
+                    : "w-full rounded-lg border px-4 py-2 sm:w-auto"
+                }
+              />
+            </div>
           </div>
+          {isSbiUi ? (
+            <div
+              className={`flex shrink-0 flex-col gap-0.5 ${showSbiDetailFilters ? "" : "w-full sm:w-auto"}`}
+              role="group"
+              aria-label="Date of Completion Task range"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wide text-violet-800">
+                Completion task
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="shrink-0 text-xs font-semibold text-slate-500">From:</span>
+                <TypeableDateFilterInput
+                  value={draftFilters.completionTaskFromDate}
+                  onChange={(value) => patchFilter({ completionTaskFromDate: value })}
+                  aria-label="Date of Completion Task from"
+                  className={`rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                    showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                  }`}
+                />
+                <span className="shrink-0 text-xs font-semibold text-slate-500">To:</span>
+                <TypeableDateFilterInput
+                  value={draftFilters.completionTaskToDate}
+                  onChange={(value) => patchFilter({ completionTaskToDate: value })}
+                  aria-label="Date of Completion Task to"
+                  className={`rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
+                    showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
+                  }`}
+                />
+              </div>
+            </div>
+          ) : null}
           <div
             className={`flex flex-wrap items-center gap-2 ${
               showSbiDetailFilters ? "w-full sm:ml-auto sm:w-auto" : ""
