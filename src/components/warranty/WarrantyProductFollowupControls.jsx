@@ -42,6 +42,7 @@ export function useWarrantyProductFollowup(onSaved) {
       {historyTarget && (
         <HistoryModal
           serialNumber={historyTarget.serial_number}
+          machineId={historyTarget.machine_id ?? historyTarget.id}
           contact={historyTarget.contact}
           email={historyTarget.email}
           includeCustomerFollowups={!!historyTarget.includeCustomerFollowups}

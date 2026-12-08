@@ -396,6 +396,7 @@ export function FollowUpModal({ fu, onClose, onSaved, allowEditIdentity = false 
 
 export function HistoryModal({
   serialNumber,
+  machineId,
   onClose,
   onPreviewImage,
   contact,
@@ -408,7 +409,18 @@ export function HistoryModal({
   useEffect(() => {
     (async () => {
       try {
-        const qs = new URLSearchParams({ serial: serialNumber || "" });
+        const qs = new URLSearchParams();
+        if (serialNumber) qs.set("serial", serialNumber);
+        const mid =
+          machineId != null && String(machineId).trim() !== ""
+            ? String(machineId).trim()
+            : "";
+        if (mid) qs.set("machine_id", mid);
+        if (!serialNumber && !mid) {
+          setRecords([]);
+          setLoading(false);
+          return;
+        }
         if (includeCustomerFollowups) {
           qs.set("customer_followups", "1");
           if (contact) qs.set("contact", contact);
@@ -442,7 +454,7 @@ export function HistoryModal({
         setLoading(false);
       }
     })();
-  }, [serialNumber, contact, email, includeCustomerFollowups]);
+  }, [serialNumber, machineId, contact, email, includeCustomerFollowups]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-transparent">

@@ -1460,7 +1460,7 @@ function registeredProductHistoryPayload(row) {
     model: row.model,
     contact: row.contact,
     email: row.email,
-    includeCustomerFollowups: true,
+    includeCustomerFollowups: false,
   };
 }
 

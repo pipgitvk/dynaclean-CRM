@@ -39,6 +39,8 @@ export async function GET(req) {
     const limit      = parseInt(searchParams.get("limit") || "50");
     const search     = searchParams.get("search")      || "";
     const serial     = searchParams.get("serial")      || "";   // history mode
+    const machineIdRaw = searchParams.get("machine_id") || "";
+    const machineIdHist = parseInt(String(machineIdRaw).trim(), 10);
     const includeCustomerFollowups = searchParams.get("customer_followups") === "1";
     const contact    = searchParams.get("contact")     || "";
     const email      = searchParams.get("email")       || "";
@@ -55,20 +57,22 @@ export async function GET(req) {
 
     const pool = await getDbConnection();
 
-    /* ── HISTORY MODE: all rows for one serial number ── */
-    if (serial) {
+    /* ── HISTORY MODE: all rows for one serial / warranty product id ── */
+    if (serial || Number.isFinite(machineIdHist)) {
       const hCond   = [];
       const hParams = [];
-      hCond.push("serial_number = ?");
-      hParams.push(serial);
+      if (serial && Number.isFinite(machineIdHist)) {
+        hCond.push("(TRIM(serial_number) = TRIM(?) OR machine_id = ?)");
+        hParams.push(serial, machineIdHist);
+      } else if (serial) {
+        hCond.push("TRIM(serial_number) = TRIM(?)");
+        hParams.push(serial);
+      } else {
+        hCond.push("machine_id = ?");
+        hParams.push(machineIdHist);
+      }
 
-      if (includeCustomerFollowups) {
-        hCond.push(`EXISTS (
-          SELECT 1 FROM rep_list r
-          WHERE r.username = machines_followup.added_by
-            AND UPPER(TRIM(r.userRole)) = 'SERVICE SUPPORT'
-        )`);
-      } else if (!canViewAllHistory) {
+      if (!canViewAllHistory) {
         if (isServiceSupport) {
           hCond.push(sqlColumnInActiveServiceSupportUsers("added_by"));
         } else {
@@ -98,7 +102,7 @@ export async function GET(req) {
             lookupEmail = lookupEmail || wpRows[0]?.email || "";
           }
           customerHistory = await fetchCustomerFollowupsByContact(pool, lookupContact, lookupEmail, {
-            serviceSupportOnly: true,
+            serviceSupportOnly: !canViewAllHistory,
           });
         } catch (err) {
           console.error("Error fetching customer followups for history:", err);
