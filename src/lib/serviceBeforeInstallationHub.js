@@ -663,16 +663,17 @@ export function openInstallationTableCountApi(
 
 export function getServiceBeforeInstallationCards(dashboardBase) {
   const base = `/${dashboardBase}`;
-  const segmentCards = SERVICE_BEFORE_INSTALLATION_SEGMENTS.filter(
-    (c) => c.id !== "overdue-delayed-installation",
-  ).map((c) => ({
+  const toHubCard = (c) => ({
     ...c,
     subtitle: c.hubSubtitle || c.subtitle,
     href:
       c.id === "open-installation"
         ? `${base}/service-before-installation/open-installation?openInstallationBucket=delivered_pending`
         : `${base}/service-before-installation/${c.id}`,
-  }));
+  });
+  const segmentCards = SERVICE_BEFORE_INSTALLATION_SEGMENTS.filter(
+    (c) => c.id !== "overdue-delayed-installation" && c.id !== "machine-followup",
+  ).map(toHubCard);
   const linkCards = SERVICE_BEFORE_INSTALLATION_HUB_EXTRA_CARDS.map((c) => ({
     ...c,
     href:
@@ -680,7 +681,11 @@ export function getServiceBeforeInstallationCards(dashboardBase) {
         ? `${base}/service-before-installation/expense-approval-dashboard`
         : c.href || null,
   }));
-  return [...segmentCards, ...linkCards];
+  const machineFollowup = SERVICE_BEFORE_INSTALLATION_SEGMENTS.find(
+    (c) => c.id === "machine-followup",
+  );
+  const lastCards = machineFollowup ? [toHubCard(machineFollowup)] : [];
+  return [...segmentCards, ...linkCards, ...lastCards];
 }
 
 export function getSegmentMeta(segmentId) {

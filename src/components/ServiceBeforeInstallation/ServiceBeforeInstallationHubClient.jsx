@@ -108,6 +108,8 @@ export default function ServiceBeforeInstallationHubClient({
   const [counts, setCounts] = useState(initialCounts || {});
   const [prevCounts, setPrevCounts] = useState({});
   const [loading, setLoading] = useState(!initialCounts);
+  const [openInstallationLoading, setOpenInstallationLoading] = useState(!initialCounts);
+  const [machineFollowupLoading, setMachineFollowupLoading] = useState(!initialCounts);
   const [range, setRange] = useState(SBI_RANGE_SELECT.id);
   const skipInitialFetch = useRef(Boolean(initialCounts));
   const [customFrom, setCustomFrom] = useState(monthDefault.from);
@@ -121,8 +123,53 @@ export default function ServiceBeforeInstallationHubClient({
     customDraftRef.current = { from: customFrom, to: customTo };
   }, [customFrom, customTo]);
 
+  const loadMachineFollowupCount = useCallback((params) => {
+    setMachineFollowupLoading(true);
+    return axios
+      .get("/api/service-before-installation/machine-followup/kpi", {
+        params,
+        timeout: 20_000,
+      })
+      .then((mfRes) => {
+        const n = Number(mfRes.data?.breakdown?.machine_followup ?? mfRes.data?.total);
+        if (!mfRes.data?.success || !Number.isFinite(n)) return;
+        setCounts((prev) => ({ ...prev, machine_followup: n }));
+      })
+      .catch((err) => {
+        if (err?.code !== "ERR_CANCELED") {
+          console.warn("[sbi hub] machine-followup count skipped:", err?.message || err);
+        }
+      })
+      .finally(() => setMachineFollowupLoading(false));
+  }, []);
+
+  const loadOpenInstallationCount = useCallback((params) => {
+    setOpenInstallationLoading(true);
+    return axios
+      .get("/api/service-before-installation/open-installation/kpi", {
+        params,
+        timeout: 20_000,
+      })
+      .then((oiRes) => {
+        const n = Number(
+          oiRes.data?.openInstallationBreakdown?.delivered_installation_pending ??
+            oiRes.data?.delivered_installation_pending,
+        );
+        if (!oiRes.data?.success || !Number.isFinite(n)) return;
+        setCounts((prev) => ({ ...prev, delivered_installation_pending: n }));
+      })
+      .catch((err) => {
+        if (err?.code !== "ERR_CANCELED") {
+          console.warn("[sbi hub] open-installation count skipped:", err?.message || err);
+        }
+      })
+      .finally(() => setOpenInstallationLoading(false));
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setOpenInstallationLoading(true);
+    setMachineFollowupLoading(true);
     try {
       const params = { range };
       if (range === "custom") {
@@ -131,35 +178,39 @@ export default function ServiceBeforeInstallationHubClient({
       }
       const res = await axios.get("/api/service-before-installation/hub", {
         params,
-        timeout: 25_000,
+        timeout: 20_000,
       });
       if (res.data?.success) {
         setCounts(res.data.counts || {});
         setPrevCounts(res.data.prevCounts || {});
-        void axios
-          .get("/api/service-before-installation/machine-followup/kpi", {
-            params,
-            timeout: 20_000,
-          })
-          .then((mfRes) => {
-            const n = Number(
-              mfRes.data?.breakdown?.machine_followup ?? mfRes.data?.total,
-            );
-            if (!mfRes.data?.success || !Number.isFinite(n)) return;
-            setCounts((prev) => ({ ...prev, machine_followup: n }));
-          })
-          .catch((err) => {
-            if (err?.code !== "ERR_CANCELED") {
-              console.warn("[sbi hub] machine-followup count skipped:", err?.message || err);
-            }
-          });
+        setLoading(false);
+        const oiRaw = res.data.counts?.delivered_installation_pending;
+        const oiReady = oiRaw != null && oiRaw !== "" && Number.isFinite(Number(oiRaw));
+        if (oiReady) setOpenInstallationLoading(false);
+        const afterHub = oiReady
+          ? Promise.resolve()
+          : loadOpenInstallationCount(params);
+        void afterHub.finally(() => {
+          void loadMachineFollowupCount(params);
+        });
+      } else {
+        setLoading(false);
+        setOpenInstallationLoading(false);
+        setMachineFollowupLoading(false);
       }
     } catch (e) {
       console.error(e);
-    } finally {
       setLoading(false);
+      setOpenInstallationLoading(false);
+      setMachineFollowupLoading(false);
     }
-  }, [range, appliedCustom.from, appliedCustom.to]);
+  }, [
+    range,
+    appliedCustom.from,
+    appliedCustom.to,
+    loadOpenInstallationCount,
+    loadMachineFollowupCount,
+  ]);
 
   useEffect(() => {
     if (skipInitialFetch.current) {
@@ -174,20 +225,41 @@ export default function ServiceBeforeInstallationHubClient({
     const { from, to } = customDraftRef.current;
     setAppliedCustom({ from, to });
     setLoading(true);
+    setOpenInstallationLoading(true);
+    setMachineFollowupLoading(true);
+    const params = { range: "custom", from, to };
     axios
       .get("/api/service-before-installation/hub", {
-        params: { range: "custom", from, to },
-        timeout: 25_000,
+        params,
+        timeout: 20_000,
       })
       .then((res) => {
         if (res.data?.success) {
           setCounts(res.data.counts || {});
           setPrevCounts(res.data.prevCounts || {});
+          setLoading(false);
+          const oiRaw = res.data.counts?.delivered_installation_pending;
+          const oiReady = oiRaw != null && oiRaw !== "" && Number.isFinite(Number(oiRaw));
+          if (oiReady) setOpenInstallationLoading(false);
+          const afterHub = oiReady
+            ? Promise.resolve()
+            : loadOpenInstallationCount(params);
+          void afterHub.finally(() => {
+            void loadMachineFollowupCount(params);
+          });
+          return;
         }
+        setLoading(false);
+        setOpenInstallationLoading(false);
+        setMachineFollowupLoading(false);
       })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err) => {
+        console.error(err);
+        setLoading(false);
+        setOpenInstallationLoading(false);
+        setMachineFollowupLoading(false);
+      });
+  }, [loadOpenInstallationCount, loadMachineFollowupCount]);
 
   const changes = useMemo(() => {
     const out = {};
@@ -246,16 +318,27 @@ export default function ServiceBeforeInstallationHubClient({
         </header>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map((card) => (
-            <ServiceBeforeInstallationKpiCard
-              key={card.id}
-              card={card}
-              total={card.countKey != null ? counts[card.countKey] ?? 0 : null}
-              changePct={card.countKey != null ? changes[card.countKey] : null}
-              loading={card.hubLinkCard ? false : loading}
-              showTrend={!card.hubLinkCard}
-            />
-          ))}
+          {cards.map((card) => {
+            const raw = card.countKey != null ? counts[card.countKey] : null;
+            const hasNumber = raw != null && raw !== "" && Number.isFinite(Number(raw));
+            const cardLoading = card.hubLinkCard
+              ? false
+              : card.id === "machine-followup"
+                ? machineFollowupLoading || !hasNumber
+                : card.id === "open-installation"
+                  ? (openInstallationLoading || loading) && !hasNumber
+                  : loading && !hasNumber;
+            return (
+              <ServiceBeforeInstallationKpiCard
+                key={card.id}
+                card={card}
+                total={hasNumber ? Number(raw) : null}
+                changePct={card.countKey != null ? changes[card.countKey] : null}
+                loading={cardLoading}
+                showTrend={!card.hubLinkCard}
+              />
+            );
+          })}
         </div>
       </div>
     </div>

@@ -90,7 +90,9 @@ const OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT = new Map();
 const OVERDUE_NO_FOLLOWUP_KEYS_TTL_MS = 45_000;
 
 const HUB_COUNTS_CACHE = new Map();
-const HUB_COUNTS_TTL_MS = 45_000;
+const HUB_COUNTS_INFLIGHT = new Map();
+const HUB_COUNTS_TTL_MS = 120_000;
+const HUB_COUNTS_STALE_MS = 10 * 60_000;
 const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
@@ -949,9 +951,12 @@ function isMysqlCollationError(err) {
   return (
     code === "ER_CANT_AGGREGATE_2COLLATIONS" ||
     code === "ER_CANT_AGGREGATE_3COLLATIONS" ||
+    code === "ER_COLLATION_CHARSET_MISMATCH" ||
+    errno === 1253 ||
     errno === 1267 ||
     errno === 1271 ||
-    msg.includes("illegal mix of collations")
+    msg.includes("illegal mix of collations") ||
+    msg.includes("is not valid for character set")
   );
 }
 
@@ -1289,37 +1294,21 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
     skipWarrantyRegistration: true,
   });
 
-  const run = async (convert) => {
-    const serialJoin = convert
-      ? sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")
-      : sqlTrimCollateEqColumns("d.serial_no", "sr.serial_number");
-    const quoteJoin = convert
-      ? sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")
-      : sqlTrimCollateEqColumns("no.quote_number", "d.quote_number");
-    const prodJoin = convert
-      ? `INNER JOIN products_list pl ON ${sqlTrimUtf8EqColumns("pl.item_code", "d.item_code")}`
-      : `INNER JOIN products_list pl ON ${sqlTrimCollateEqColumns("pl.item_code", "d.item_code")}`;
-    const [[row]] = await conn.execute(
-      `SELECT COUNT(DISTINCT sr.service_id) AS cnt
-       FROM service_records sr
-       INNER JOIN dispatch d ON ${serialJoin}
-       INNER JOIN neworder no ON ${quoteJoin}
-       ${prodJoin}
-       WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
-         ${dateSql}
-         AND ${mergedNo.sql}`,
-      [...dateParams, ...mergedNo.params],
-    );
-    return Number(row?.cnt || 0);
-  };
-
-  try {
-    return await run(false);
-  } catch (err) {
-    if (!isMysqlCollationError(err)) throw err;
-    console.warn("[sbi planned kpi] native join collation fallback:", err?.message || err);
-    return run(true);
-  }
+  const serialJoin = sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number");
+  const quoteJoin = sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number");
+  const prodJoin = `INNER JOIN products_list pl ON ${sqlTrimUtf8EqColumns("pl.item_code", "d.item_code")}`;
+  const [[row]] = await conn.execute(
+    `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+     FROM service_records sr
+     INNER JOIN dispatch d ON ${serialJoin}
+     INNER JOIN neworder no ON ${quoteJoin}
+     ${prodJoin}
+     WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
+       ${dateSql}
+       AND ${mergedNo.sql}`,
+    [...dateParams, ...mergedNo.params],
+  );
+  return Number(row?.cnt || 0);
 }
 
 async function resolveInstCompletedByQuoteKeys(conn, name) {
@@ -2911,18 +2900,9 @@ export async function fetchActiveWarrantyKpiBreakdown(conn, filters = {}) {
   };
 }
 
-export async function fetchServiceBeforeInstallationHubCounts(
-  filters = {},
-  { viewerRole } = {},
-) {
+async function computeServiceBeforeInstallationHubCounts(filters, { viewerRole } = {}) {
   const f = parseSbiFilters(filters);
   const serviceEngineersOnly = limitExpenseRowsToServiceEngineers(viewerRole);
-  const cacheKey = JSON.stringify({ f, serviceEngineersOnly });
-  const cached = HUB_COUNTS_CACHE.get(cacheKey);
-  if (cached && Date.now() - cached.at < HUB_COUNTS_TTL_MS) {
-    return cached.data;
-  }
-
   const pool = await getDbConnection();
   const wpFilter = buildWpFilterSql(f);
   const srFilter = buildServiceRecordFilterSql(f, {
@@ -2938,7 +2918,6 @@ export async function fetchServiceBeforeInstallationHubCounts(
      FROM warranty_products wp
      WHERE 1=1 ${wpFilter.sql}`;
 
-  // Hub period filters rarely need warranty join — skipping TRIM serial join is a big win.
   const srSql = needsWp
     ? `SELECT COUNT(*) AS open_completions
        FROM service_records sr
@@ -2960,40 +2939,34 @@ export async function fetchServiceBeforeInstallationHubCounts(
      WHERE 1=1 ${amcFilter.sql}`;
 
   const t0 = Date.now();
-  const [
-    wpResult,
-    srResult,
-    amcResult,
-    upcomingTotals,
-    openInstallationBreakdown,
-    overdueDelayedCount,
-    expensePendingApproval,
-  ] = await Promise.all([
-      pool.execute(wpSql, wpFilter.params),
-      pool.execute(srSql, srFilter.params),
-      pool.execute(amcSql, amcFilter.params),
-      countUpcomingInstallationHubTotals(pool, f),
-      fetchOpenInstallationCardsBreakdown(f),
-      countOpenInstallationSegment("overdue-delayed-installation", f),
-      countExpensePendingApproval(pool, {
-        from: f.from,
-        to: f.to,
-        serviceEngineersOnly,
-      }),
-    ]);
+  const [wpResult, srResult, amcResult, expensePendingApproval] = await Promise.all([
+    pool.execute(wpSql, wpFilter.params),
+    pool.execute(srSql, srFilter.params),
+    pool.execute(amcSql, amcFilter.params),
+    countExpensePendingApproval(pool, {
+      from: f.from,
+      to: f.to,
+      serviceEngineersOnly,
+    }),
+  ]);
 
   const wpRow = wpResult[0]?.[0];
   const srRow = srResult[0]?.[0];
   const amcRow = amcResult[0]?.[0];
+  const oiCached = OPEN_INSTALLATION_KPI_CACHE.get(openInstallationKpiCacheKey(
+    sbiFiltersForOpenInstallationKpi(withDefaultOpenInstallationItemType(f)),
+    false,
+  ));
 
   const data = {
     total_registered: Number(wpRow?.total_registered || 0),
-    open_installation: upcomingTotals.open_installation,
-    delivered_installation_pending: Number(
-      openInstallationBreakdown?.delivered_installation_pending || 0,
-    ),
+    open_installation: null,
+    delivered_installation_pending:
+      oiCached?.data?.delivered_installation_pending != null
+        ? Number(oiCached.data.delivered_installation_pending)
+        : null,
     open_completions: Number(srRow?.open_completions || 0),
-    overdue_delayed_installation: Number(overdueDelayedCount || 0),
+    overdue_delayed_installation: null,
     active_warranty: Number(wpRow?.active_warranty || 0),
     due_warranty_expiry: Number(wpRow?.due_warranty_expiry || 0),
     active_amc: Number(amcRow?.active_amc || 0),
@@ -3003,11 +2976,45 @@ export async function fetchServiceBeforeInstallationHubCounts(
   };
 
   if (Date.now() - t0 > 800) {
-    console.warn(`[sbi hub] counts ${Date.now() - t0}ms`);
+    console.warn(`[sbi hub] fast counts ${Date.now() - t0}ms`);
+  }
+  return data;
+}
+
+export async function fetchServiceBeforeInstallationHubCounts(
+  filters = {},
+  { viewerRole } = {},
+) {
+  const f = parseSbiFilters(filters);
+  const serviceEngineersOnly = limitExpenseRowsToServiceEngineers(viewerRole);
+  const cacheKey = JSON.stringify({ f, serviceEngineersOnly });
+  const now = Date.now();
+  const cached = HUB_COUNTS_CACHE.get(cacheKey);
+  if (cached && now - cached.at < HUB_COUNTS_TTL_MS) {
+    return cached.data;
   }
 
-  HUB_COUNTS_CACHE.set(cacheKey, { at: Date.now(), data });
-  return data;
+  const run = () => {
+    const pending = computeServiceBeforeInstallationHubCounts(filters, { viewerRole })
+      .then((data) => {
+        HUB_COUNTS_CACHE.set(cacheKey, { at: Date.now(), data });
+        HUB_COUNTS_INFLIGHT.delete(cacheKey);
+        return data;
+      })
+      .catch((err) => {
+        HUB_COUNTS_INFLIGHT.delete(cacheKey);
+        throw err;
+      });
+    HUB_COUNTS_INFLIGHT.set(cacheKey, pending);
+    return pending;
+  };
+
+  if (cached && now - cached.at < HUB_COUNTS_STALE_MS) {
+    if (!HUB_COUNTS_INFLIGHT.has(cacheKey)) void run().catch(() => {});
+    return cached.data;
+  }
+  if (HUB_COUNTS_INFLIGHT.has(cacheKey)) return HUB_COUNTS_INFLIGHT.get(cacheKey);
+  return run();
 }
 
 export async function fetchServiceBeforeInstallationSegmentPage(segment, options = {}) {
