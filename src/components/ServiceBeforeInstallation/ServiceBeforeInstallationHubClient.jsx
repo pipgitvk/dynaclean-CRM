@@ -136,6 +136,23 @@ export default function ServiceBeforeInstallationHubClient({
       if (res.data?.success) {
         setCounts(res.data.counts || {});
         setPrevCounts(res.data.prevCounts || {});
+        void axios
+          .get("/api/service-before-installation/machine-followup/kpi", {
+            params,
+            timeout: 20_000,
+          })
+          .then((mfRes) => {
+            const n = Number(
+              mfRes.data?.breakdown?.machine_followup ?? mfRes.data?.total,
+            );
+            if (!mfRes.data?.success || !Number.isFinite(n)) return;
+            setCounts((prev) => ({ ...prev, machine_followup: n }));
+          })
+          .catch((err) => {
+            if (err?.code !== "ERR_CANCELED") {
+              console.warn("[sbi hub] machine-followup count skipped:", err?.message || err);
+            }
+          });
       }
     } catch (e) {
       console.error(e);

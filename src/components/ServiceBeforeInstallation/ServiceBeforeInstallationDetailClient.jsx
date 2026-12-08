@@ -44,6 +44,8 @@ import {
   getActiveAmcKpiMeta,
   getActiveWarrantyKpiMeta,
   getSegmentMeta,
+  MACHINE_FOLLOWUP_KPI_API,
+  MACHINE_FOLLOWUP_LIST_API,
   OPEN_INSTALLATION_OVERDUE_DASHBOARD_CARD,
   openCompletionsTableCountApi,
   openCompletionsTableListApi,
@@ -73,6 +75,7 @@ import ServiceBeforeInstallationOpenInstallationKpiStrip from "@/components/Serv
 import ServiceBeforeInstallationOpenCompletionsKpiSection from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationOpenCompletionsKpiSection";
 import ServiceBeforeInstallationActiveWarrantyKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationActiveWarrantyKpiStrip";
 import ServiceBeforeInstallationActiveAmcKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationActiveAmcKpiStrip";
+import ServiceBeforeInstallationMachineFollowupKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationMachineFollowupKpiStrip";
 import {
   OpenCompletionsComplaintRows,
   OpenCompletionsComplaintTableHead,
@@ -80,6 +83,11 @@ import {
   openCompletionsShowsLastSummaryColumn,
   openCompletionsTableColumnCount,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
+import {
+  MachineFollowupTableHead,
+  MachineFollowupTableRows,
+} from "@/components/ServiceBeforeInstallation/MachineFollowupTable";
+import { useMachineFollowupCustomerModals } from "@/components/ServiceBeforeInstallation/MachineFollowupCustomerModals";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
 import {
@@ -330,6 +338,7 @@ const SEGMENT_ICONS = {
   "due-warranty-expiry": CalendarClock,
   "active-amc": Shield,
   "due-amc-expiring": CalendarClock,
+  "machine-followup": MessageCircle,
 };
 
 const MODEL_PILL_CLASSES = [
@@ -3176,6 +3185,9 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
       </tr>
     );
   }
+  if (segment === "machine-followup") {
+    return <MachineFollowupTableHead />;
+  }
   if (segment === "total-registered") {
     return (
       <tr>
@@ -3225,6 +3237,8 @@ function TableBody({
   onWarrantyAction,
   onServiceHistory,
   ProductFollowupIcons,
+  onMachineFollowupFollowUp,
+  onMachineFollowupHistory,
   openCompletionsBucket = "",
   openInstallationBucket = "",
 }) {
@@ -3268,6 +3282,18 @@ function TableBody({
   if (segment === "active-amc" || segment === "due-amc-expiring") {
     return <AmcRows rows={rows} page={page} pageSize={pageSize} />;
   }
+  if (segment === "machine-followup") {
+    return (
+      <MachineFollowupTableRows
+        rows={rows}
+        dashboardBase={dashboardBase}
+        page={page}
+        pageSize={pageSize}
+        onFollowUp={onMachineFollowupFollowUp}
+        onHistory={onMachineFollowupHistory}
+      />
+    );
+  }
   return (
     <WarrantyProductRows
       rows={rows}
@@ -3289,6 +3315,7 @@ function colSpanForSegment(
   openCompletionsBucket = "",
   openInstallationBucket = "",
 ) {
+  if (segment === "machine-followup") return 9;
   if (segment === "total-registered") return 12;
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
@@ -3321,6 +3348,7 @@ function tableMinWidthClass(
       ? "min-w-[1700px]"
       : "min-w-[1600px]";
   }
+  if (segment === "machine-followup") return "min-w-[1240px]";
   if (segment === "total-registered") return "min-w-[1280px]";
   if (segment === "active-warranty") return "min-w-[1180px]";
   return "min-w-full";
@@ -3418,6 +3446,14 @@ export default function ServiceBeforeInstallationDetailClient({
   const canExportCsv = canExportServiceBeforeInstallationCsv(userRole);
   const { ProductFollowupIcons, followupModals, openMachineFollowUp, openMachineHistory } =
     useWarrantyProductFollowup();
+  const onMachineFollowupSavedRef = useRef(() => {});
+  const {
+    openFollowUp: openMachineFollowupFollowUp,
+    openHistory: openMachineFollowupHistory,
+    modals: machineFollowupCustomerModals,
+  } = useMachineFollowupCustomerModals({
+    onSaved: () => onMachineFollowupSavedRef.current(),
+  });
   const [warrantyRowModal, setWarrantyRowModal] = useState(null);
   const [serviceHistorySerial, setServiceHistorySerial] = useState(null);
   const [assignRecord, setAssignRecord] = useState(null);
@@ -3493,7 +3529,9 @@ export default function ServiceBeforeInstallationDetailClient({
     () => segment !== "active-amc" || Boolean(normalizeAmcBucket(initialAmcBucket)),
   );
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(
+    segment === "machine-followup" ? 50 : DEFAULT_PAGE_SIZE,
+  );
   const [rows, setRows] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, hasMore: false });
   const [tableFilterOptions, setTableFilterOptions] = useState(null);
@@ -3573,6 +3611,10 @@ export default function ServiceBeforeInstallationDetailClient({
   });
   const [activeWarrantyKpiLoading, setActiveWarrantyKpiLoading] = useState(
     () => segment === "active-warranty",
+  );
+  const [machineFollowupTotal, setMachineFollowupTotal] = useState(null);
+  const [machineFollowupKpiLoading, setMachineFollowupKpiLoading] = useState(
+    () => segment === "machine-followup",
   );
   const activeWarrantyBreakdownRef = useRef({
     active_warranty: null,
@@ -3848,8 +3890,15 @@ export default function ServiceBeforeInstallationDetailClient({
           nextTotal > 0
             ? page * pageSize + (rowsLen || pageSize) < nextTotal
             : prev.hasMore;
-        if (prev.total === nextTotal && prev.hasMore === nextHasMore) return prev;
-        return { total: nextTotal, hasMore: nextHasMore };
+        const nextPending = nextTotal <= 0;
+        if (
+          prev.total === nextTotal &&
+          prev.hasMore === nextHasMore &&
+          Boolean(prev.totalPending) === nextPending
+        ) {
+          return prev;
+        }
+        return { total: nextTotal, hasMore: nextHasMore, totalPending: nextPending };
       });
       setCountLoading(false);
     },
@@ -4296,6 +4345,48 @@ export default function ServiceBeforeInstallationDetailClient({
     }
   }, [segment, appliedFilters, applyListTotal]);
 
+  const machineFollowupKpiFilterKey = useMemo(() => {
+    if (segment !== "machine-followup") return "";
+    return `mf:${JSON.stringify(appliedFilters)}`;
+  }, [segment, appliedFilters]);
+
+  const fetchMachineFollowupKpis = useCallback(async () => {
+    if (segment !== "machine-followup") return;
+    const filterKey = machineFollowupKpiFilterKey;
+    if (kpiFetchedKeyRef.current === filterKey) return;
+
+    kpiFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    kpiFetchAbortRef.current = controller;
+
+    kpiFetchedKeyRef.current = filterKey;
+    setMachineFollowupKpiLoading(true);
+    setCountLoading(true);
+    try {
+      const res = await axios.get(MACHINE_FOLLOWUP_KPI_API, {
+        params: appliedFilters,
+        signal: controller.signal,
+        timeout: 20_000,
+      });
+      if (res.data?.success) {
+        const total = Number(res.data.breakdown?.machine_followup ?? res.data.total ?? 0);
+        setMachineFollowupTotal(Number.isFinite(total) ? total : 0);
+        applyListTotal(total);
+      }
+    } catch (e) {
+      if (e?.code === "ERR_CANCELED") {
+        kpiFetchedKeyRef.current = "";
+        return;
+      }
+      console.error(e);
+    } finally {
+      if (!controller.signal.aborted) {
+        setMachineFollowupKpiLoading(false);
+        setCountLoading(false);
+      }
+    }
+  }, [segment, appliedFilters, machineFollowupKpiFilterKey, applyListTotal]);
+
   const fetchRows = useCallback(async () => {
     const requestId = (rowsRequestIdRef.current += 1);
     rowsFetchAbortRef.current?.abort();
@@ -4615,6 +4706,44 @@ export default function ServiceBeforeInstallationDetailClient({
       return;
     }
 
+    if (segment === "machine-followup") {
+      try {
+        const res = await axios.get(MACHINE_FOLLOWUP_LIST_API, {
+          params: {
+            ...appliedFilters,
+            limit: pageSize,
+            skip: page * pageSize,
+          },
+          signal,
+          timeout: 45_000,
+        });
+        if (res.data?.success && requestId === rowsRequestIdRef.current) {
+          const data = res.data.data || [];
+          const pag = res.data.pagination || {};
+          const hasMoreFlag = Boolean(pag.hasMore) || data.length >= pageSize;
+          const knownTotal = listTotalRef.current || 0;
+          setRows(data);
+          setPagination({
+            total: knownTotal,
+            hasMore:
+              knownTotal > 0
+                ? page * pageSize + data.length < knownTotal
+                : hasMoreFlag,
+            totalPending: knownTotal <= 0,
+          });
+        }
+      } catch (e) {
+        if (e?.code === "ERR_CANCELED") return;
+        console.error(e);
+      } finally {
+        if (!signal.aborted && requestId === rowsRequestIdRef.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+        }
+      }
+      return;
+    }
+
     try {
       const res = await axios.get(`/api/service-before-installation/${segment}`, {
         params: {
@@ -4674,6 +4803,12 @@ export default function ServiceBeforeInstallationDetailClient({
     applyListTotal,
   ]);
 
+  useEffect(() => {
+    onMachineFollowupSavedRef.current = () => {
+      void fetchRows();
+    };
+  }, [fetchRows]);
+
   const handleExportCsv = useCallback(async () => {
     setExportingCsv(true);
     try {
@@ -4724,6 +4859,11 @@ export default function ServiceBeforeInstallationDetailClient({
         exportRows = await fetchAllRowsForSbiExport({
           listUrl: "/api/service-before-installation/active-amc",
           listFilters: { ...listFilters, amcBucket: activeBucket },
+        });
+      } else if (segment === "machine-followup") {
+        exportRows = await fetchAllRowsForSbiExport({
+          listUrl: MACHINE_FOLLOWUP_LIST_API,
+          listFilters: appliedFilters,
         });
       } else {
         exportRows = await fetchAllRowsForSbiExport({
@@ -4921,6 +5061,11 @@ export default function ServiceBeforeInstallationDetailClient({
     if (segment !== "active-amc") return;
     void fetchActiveAmcKpis();
   }, [segment, activeAmcKpiFilterKey, fetchActiveAmcKpis]);
+
+  useEffect(() => {
+    if (segment !== "machine-followup") return;
+    void fetchMachineFollowupKpis();
+  }, [segment, machineFollowupKpiFilterKey, fetchMachineFollowupKpis]);
 
   useEffect(() => {
     if (segment === "open-installation" && !openInstallationBucketReady) return;
@@ -5148,6 +5293,13 @@ export default function ServiceBeforeInstallationDetailClient({
             ) : null
           }
         />
+
+        {segment === "machine-followup" ? (
+          <ServiceBeforeInstallationMachineFollowupKpiStrip
+            total={machineFollowupTotal}
+            loading={machineFollowupKpiLoading}
+          />
+        ) : null}
 
         {segment === "open-completions" ? (
           <ServiceBeforeInstallationOpenCompletionsKpiSection
@@ -5570,6 +5722,8 @@ export default function ServiceBeforeInstallationDetailClient({
                         ? ProductFollowupIcons
                         : null
                     }
+                    onMachineFollowupFollowUp={openMachineFollowupFollowUp}
+                    onMachineFollowupHistory={openMachineFollowupHistory}
                   />
                 )}
               </tbody>
@@ -5662,7 +5816,7 @@ export default function ServiceBeforeInstallationDetailClient({
           </div>
         </div>
       </div>
-      {followupModals}
+      {segment === "machine-followup" ? machineFollowupCustomerModals : followupModals}
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}

@@ -76,6 +76,7 @@ import {
 import { enrichOpenInstallationRowsWithServices } from "@/lib/openInstallationServiceEnrich";
 import { mergeOpenInstallationParallelEnrichment } from "@/lib/openInstallationListEnrich";
 import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
+import { fetchMachineFollowupPage } from "@/lib/machineFollowupQueries";
 import {
   OVERDUE_DELAYED_INSTALLATION_DAYS,
   OVERDUE_DELAYED_QUOTE_SCAN_LIMIT,
@@ -2998,6 +2999,7 @@ export async function fetchServiceBeforeInstallationHubCounts(
     active_amc: Number(amcRow?.active_amc || 0),
     due_amc_expiring: Number(amcRow?.due_amc_expiring || 0),
     expense_pending_approval: Number(expensePendingApproval || 0),
+    machine_followup: null,
   };
 
   if (Date.now() - t0 > 800) {
@@ -3039,6 +3041,12 @@ export async function fetchServiceBeforeInstallationSegmentPage(segment, options
       includeBreakdown: options.includeOpenInstallationBreakdown !== false,
       skipTotal: Boolean(options.skipTotal),
       deferServiceEnrich: options.deferServiceEnrich !== false,
+    });
+  }
+
+  if (segment === "machine-followup") {
+    return fetchMachineFollowupPage(conn, filters, safeLimit, safeSkip, {
+      skipTotal: Boolean(options.skipTotal),
     });
   }
 
@@ -3483,7 +3491,7 @@ async function fetchOpenInstallationFilterOptions(conn) {
 
 /** Distinct sales / engineer names for open-installation list filters. */
 export async function fetchServiceBeforeInstallationSegmentFilterOptions(segment, filters = {}) {
-  if (segment === "total-registered") {
+  if (segment === "total-registered" || segment === "machine-followup") {
     return fetchTotalRegisteredFilterOptions();
   }
   if (segment === "active-warranty" || segment === "due-warranty-expiry") {

@@ -120,6 +120,19 @@ export const SERVICE_BEFORE_INSTALLATION_SEGMENTS = [
     chartColor: "#7c3aed",
   },
   {
+    id: "machine-followup",
+    title: "Machine Followup",
+    subtitle: "One row per customer (registered machines)",
+    countCaption: "Customers with registered machines",
+    countKey: "machine_followup",
+    accent: "from-cyan-500 to-blue-600",
+    surface:
+      "bg-white/90 backdrop-blur-xl border-cyan-200/45 shadow-[0_8px_30px_-8px_rgba(6,182,212,0.28)]",
+    glow: "bg-cyan-400/25",
+    iconSurface: "bg-gradient-to-br from-cyan-500 to-blue-600",
+    chartColor: "#06b6d4",
+  },
+  {
     id: "open-installation",
     title: "Open Installation",
     detailTitle: "Installation Management Dashboard",
@@ -210,6 +223,16 @@ const LEGACY_SBI_SEGMENT_IDS = new Set(["due-amc-expiring", "due-warranty-expiry
 export function isServiceBeforeInstallationSegment(id) {
   const v = String(id || "").trim();
   return SEGMENT_SET.has(v) || LEGACY_SBI_SEGMENT_IDS.has(v);
+}
+
+export const MACHINE_FOLLOWUP_KPI_API =
+  "/api/service-before-installation/machine-followup/kpi";
+export const MACHINE_FOLLOWUP_LIST_API =
+  "/api/service-before-installation/machine-followup/list";
+
+export function getMachineFollowupDetailKpiCards() {
+  const meta = getSegmentMeta("machine-followup");
+  return meta ? [{ ...meta, href: null }] : [];
 }
 
 export function getTotalRegisteredDetailKpiCards(dashboardBase) {

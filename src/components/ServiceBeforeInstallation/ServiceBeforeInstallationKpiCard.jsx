@@ -55,6 +55,7 @@ export const SBI_CARD_ICONS = {
   "active-amc": Shield,
   "due-amc-expiring": CalendarClock,
   "expense-approval-dashboard": ReceiptIndianRupee,
+  "machine-followup": MessageCircle,
 };
 
 export const SBI_SPARK_SEED = {
@@ -82,6 +83,7 @@ export const SBI_SPARK_SEED = {
   "active-amc": 19,
   "due-amc-expiring": 23,
   "expense-approval-dashboard": 31,
+  "machine-followup": 14,
 };
 
 const COMPACT_TITLES = {
@@ -100,6 +102,7 @@ const COMPACT_TITLES = {
   "oc-planned": "Planned",
   "oc-completed": "Completed",
   "oc-google-feedback": "Google Feedback",
+  "machine-followup": "Machine Followup",
 };
 
 export function formatSbiNum(n) {

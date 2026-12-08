@@ -594,7 +594,7 @@ export default function ServiceBeforeInstallationFilters({
   const row1Field =
     isOpenInstallation
       ? "col-span-full xl:col-span-5"
-      : segment === "total-registered"
+      : segment === "total-registered" || segment === "machine-followup"
       ? "col-span-full sm:col-span-2 xl:col-span-4"
       : "col-span-full sm:col-span-2 xl:col-span-6";
   const row1CustomerId = "col-span-full sm:col-span-1 xl:col-span-2";
@@ -604,7 +604,7 @@ export default function ServiceBeforeInstallationFilters({
   const row2Field = isOpenInstallation ? "xl:col-span-1" : "xl:col-span-3";
 
   const searchPlaceholder =
-    segment === "total-registered"
+    segment === "total-registered" || segment === "machine-followup"
       ? "Search serial, model, invoice, company, contact, order, engineer…"
       : SEARCH_PLACEHOLDER[kind] || SEARCH_PLACEHOLDER.warranty;
 
@@ -634,7 +634,7 @@ export default function ServiceBeforeInstallationFilters({
           />
         </label>
 
-        {segment === "total-registered" ? (
+        {segment === "total-registered" || segment === "machine-followup" ? (
           <FilterInput
             label="Customer ID"
             placeholder="Customer ID…"

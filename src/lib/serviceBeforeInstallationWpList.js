@@ -635,6 +635,8 @@ async function enrichCustomerIds(conn, phones, emails, rows) {
   }
 
   for (const row of rows) {
+    const existing = Number(row.customer_id);
+    if (Number.isFinite(existing) && existing > 0) continue;
     row.customer_id =
       byPhone.get(normKey(row.contact)) ?? byEmail.get(normKey(row.email)) ?? null;
   }

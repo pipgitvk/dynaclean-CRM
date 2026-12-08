@@ -11,6 +11,7 @@ import {
   fetchServiceBeforeInstallationSegmentPage,
   fetchServiceBeforeInstallationSegmentFilterOptions,
 } from "@/lib/serviceBeforeInstallationQueries";
+import { countMachineFollowupCustomers } from "@/lib/machineFollowupQueries";
 
 export async function GET(request, { params }) {
   try {
@@ -76,7 +77,9 @@ export async function GET(request, { params }) {
 
     if (countOnly) {
       let total = 0;
-      if (segment === "open-installation" || segment === "overdue-delayed-installation") {
+      if (segment === "machine-followup") {
+        total = await countMachineFollowupCustomers(filters);
+      } else if (segment === "open-installation" || segment === "overdue-delayed-installation") {
         total = await countOpenInstallationSegment(segment, filters);
       } else {
         const conn = await getDbConnection();
@@ -127,7 +130,7 @@ export async function GET(request, { params }) {
         limit,
         skip,
         hasMore,
-        totalPending: false,
+        totalPending: skipTotal && (total == null || total === ""),
       },
     });
   } catch (error) {

@@ -1,0 +1,598 @@
+import { getDbConnection } from "@/lib/db";
+import {
+  buildWpFilterSql,
+  resolveCustomerIdWpMatchKeys,
+} from "@/lib/serviceBeforeInstallationFilterSql";
+import {
+  effectiveTotalRegisteredCustomerId,
+  parseSbiFilters,
+} from "@/lib/serviceBeforeInstallationFilters";
+import { ensureFollowupMachineTable } from "@/lib/ensureFollowupMachineTable";
+
+const CUSTOMER_HAS_ID = `c.customer_id IS NOT NULL AND c.customer_id > 0`;
+
+const WP_LIST_SLIM = `
+       wp.id,
+       wp.serial_number,
+       wp.customer_name,
+       wp.model,
+       wp.product_name,
+       wp.contact,
+       wp.email,
+       wp.state,
+       wp.invoice_number,
+       wp.created_by AS registered_by`;
+
+const COUNT_CACHE_TTL_MS = 3 * 60_000;
+const COUNT_STALE_MS = 15 * 60_000;
+const countCache = new Map();
+const countInflight = new Map();
+
+function inPlaceholders(n) {
+  return Array(n).fill("?").join(", ");
+}
+
+function normKey(value) {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
+}
+
+function phoneKeys(value) {
+  const t = String(value ?? "").trim();
+  if (!t) return [];
+  const digits = t.replace(/\D/g, "");
+  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  return [...new Set([t, digits, last10].filter(Boolean))];
+}
+
+function countCacheKey(filters) {
+  const f = parseSbiFilters(filters);
+  return JSON.stringify({
+    search: f.search || "",
+    customerId: f.customerId || "",
+    model: f.model || "",
+    state: f.state || "",
+    serial: f.serial || "",
+    from: f.from || "",
+    to: f.to || "",
+    salesPerson: f.salesPerson || "",
+    serviceEngineer: f.serviceEngineer || "",
+    thirdPartyEngineer: f.thirdPartyEngineer || "",
+  });
+}
+
+async function machineFollowupWpFilter(conn, filters) {
+  const f = parseSbiFilters(filters);
+  let customerIdMatchKeys = null;
+  const customerId = effectiveTotalRegisteredCustomerId(filters);
+  if (customerId) {
+    customerIdMatchKeys = await resolveCustomerIdWpMatchKeys(conn, customerId);
+  }
+  return buildWpFilterSql(f, { totalRegisteredList: true, customerIdMatchKeys });
+}
+
+/**
+ * Index-friendly phone/email match.
+ * CONVERT only on warranty_products (probe side) so customers.phone / email indexes stay usable.
+ */
+function customerMatchUnionSql(wpFilterSql, { distinctCustomer = false } = {}) {
+  const select = distinctCustomer
+    ? "SELECT c.customer_id"
+    : "SELECT c.customer_id, wp.id AS wp_id";
+  const union = distinctCustomer ? "UNION" : "UNION ALL";
+  return `
+    ${select}
+    FROM warranty_products wp
+    STRAIGHT_JOIN customers c ON c.phone = CONVERT(wp.contact USING utf8mb4)
+    WHERE ${CUSTOMER_HAS_ID}
+      AND wp.contact IS NOT NULL AND wp.contact <> ''
+      ${wpFilterSql}
+    ${union}
+    ${select}
+    FROM warranty_products wp
+    STRAIGHT_JOIN customers c ON c.email = CONVERT(wp.email USING utf8mb4)
+    WHERE ${CUSTOMER_HAS_ID}
+      AND wp.email IS NOT NULL AND wp.email <> ''
+      ${wpFilterSql}
+  `;
+}
+
+function machineFollowupCountSql(wpFilterSql, convertProbe = false) {
+  const phoneEq = convertProbe
+    ? "c.phone = CONVERT(phones.phone USING utf8mb4)"
+    : "c.phone = phones.phone";
+  const emailEq = convertProbe
+    ? "c.email = CONVERT(emails.email USING utf8mb4)"
+    : "c.email = emails.email";
+  return `
+    SELECT COUNT(*) AS cnt
+    FROM (
+      SELECT c.customer_id
+      FROM (
+        SELECT DISTINCT TRIM(wp.contact) AS phone
+        FROM warranty_products wp
+        WHERE wp.contact IS NOT NULL AND TRIM(wp.contact) <> ''
+          ${wpFilterSql}
+      ) phones
+      INNER JOIN customers c ON ${phoneEq}
+      WHERE ${CUSTOMER_HAS_ID}
+      UNION
+      SELECT c.customer_id
+      FROM (
+        SELECT DISTINCT TRIM(wp.email) AS email
+        FROM warranty_products wp
+        WHERE wp.email IS NOT NULL AND TRIM(wp.email) <> ''
+          ${wpFilterSql}
+      ) emails
+      INNER JOIN customers c ON ${emailEq}
+      WHERE ${CUSTOMER_HAS_ID}
+    ) mf_c`;
+}
+
+async function computeMachineFollowupCount(filters = {}) {
+  const conn = await getDbConnection();
+  const wpFilter = await machineFollowupWpFilter(conn, filters);
+  const params = [...wpFilter.params, ...wpFilter.params];
+  try {
+    const [[row]] = await conn.execute(machineFollowupCountSql(wpFilter.sql, false), params);
+    return Number(row?.cnt || 0);
+  } catch (err) {
+    const msg = String(err?.message || err);
+    if (!/collation|charset|convert/i.test(msg)) throw err;
+    const [[row]] = await conn.execute(machineFollowupCountSql(wpFilter.sql, true), params);
+    return Number(row?.cnt || 0);
+  }
+}
+
+function rememberCount(key, value) {
+  countCache.set(key, { value, at: Date.now() });
+  if (countCache.size > 40) {
+    const oldest = countCache.keys().next().value;
+    countCache.delete(oldest);
+  }
+  return value;
+}
+
+export async function countMachineFollowupCustomers(filters = {}) {
+  const key = countCacheKey(filters);
+  const now = Date.now();
+  const hit = countCache.get(key);
+  if (hit && now - hit.at < COUNT_CACHE_TTL_MS) {
+    return hit.value;
+  }
+
+  const run = () => {
+    const pending = computeMachineFollowupCount(filters)
+      .then((value) => {
+        rememberCount(key, value);
+        countInflight.delete(key);
+        return value;
+      })
+      .catch((err) => {
+        countInflight.delete(key);
+        throw err;
+      });
+    countInflight.set(key, pending);
+    return pending;
+  };
+
+  if (hit && now - hit.at < COUNT_STALE_MS) {
+    if (!countInflight.has(key)) void run().catch(() => {});
+    return hit.value;
+  }
+
+  if (countInflight.has(key)) return countInflight.get(key);
+  return run();
+}
+
+async function fetchWpDetails(conn, wpIds) {
+  const ids = [...new Set(wpIds.map((id) => Number(id)).filter((id) => id > 0))];
+  if (!ids.length) return [];
+  const [rows] = await conn.execute(
+    `SELECT ${WP_LIST_SLIM}
+     FROM warranty_products wp
+     WHERE wp.id IN (${inPlaceholders(ids.length)})`,
+    ids,
+  );
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  return { rows, byId };
+}
+
+async function fetchMachineCounts(conn, customerIds, wpFilter) {
+  const ids = [...new Set(customerIds.map((id) => Number(id)).filter((id) => id > 0))];
+  if (!ids.length) return new Map();
+  const [customers] = await conn.execute(
+    `SELECT c.customer_id, c.phone, c.email
+     FROM customers c
+     WHERE c.customer_id IN (${inPlaceholders(ids.length)})`,
+    ids,
+  );
+  const phones = [
+    ...new Set(customers.map((c) => String(c.phone ?? "").trim()).filter(Boolean)),
+  ];
+  const emails = [
+    ...new Set(customers.map((c) => String(c.email ?? "").trim()).filter(Boolean)),
+  ];
+  const byPhone = new Map();
+  const byEmail = new Map();
+  for (const c of customers) {
+    const id = Number(c.customer_id);
+    if (!id) continue;
+    for (const key of phoneKeys(c.phone)) {
+      const k = normKey(key);
+      if (k && !byPhone.has(k)) byPhone.set(k, id);
+    }
+    const email = normKey(c.email);
+    if (email && !byEmail.has(email)) byEmail.set(email, id);
+  }
+
+  const clauses = [];
+  const params = [];
+  if (phones.length) {
+    clauses.push(`wp.contact IN (${inPlaceholders(phones.length)})`);
+    params.push(...phones);
+  }
+  if (emails.length) {
+    clauses.push(`wp.email IN (${inPlaceholders(emails.length)})`);
+    params.push(...emails);
+  }
+  if (!clauses.length) return new Map();
+
+  const [wpRows] = await conn.execute(
+    `SELECT wp.id, wp.contact, wp.email
+     FROM warranty_products wp
+     WHERE (${clauses.join(" OR ")}) ${wpFilter.sql}`,
+    [...params, ...wpFilter.params],
+  );
+
+  const agg = new Map();
+  for (const row of wpRows) {
+    const cid = customerIdFromWpRow(row, byPhone, byEmail);
+    if (!cid) continue;
+    const cur = agg.get(cid) || { machine_count: 0, wp_id: 0 };
+    cur.machine_count += 1;
+    const wpId = Number(row.id) || 0;
+    if (wpId > cur.wp_id) cur.wp_id = wpId;
+    agg.set(cid, cur);
+  }
+  return agg;
+}
+
+async function enrichDispatchLite(conn, rows) {
+  const serials = [
+    ...new Set(rows.map((r) => String(r.serial_number ?? "").trim()).filter(Boolean)),
+  ];
+  const invoices = [
+    ...new Set(rows.map((r) => String(r.invoice_number ?? "").trim()).filter(Boolean)),
+  ];
+
+  for (const row of rows) {
+    if (row.order_id === undefined) row.order_id = null;
+    if (row.order_sales_person === undefined) {
+      row.order_sales_person = row.registered_by ?? null;
+    }
+    if (row.delivery_address === undefined) row.delivery_address = null;
+    if (row.delivery_date === undefined) row.delivery_date = null;
+  }
+
+  if (serials.length) {
+    const [dispatchRows] = await conn.execute(
+      `SELECT
+         d.serial_no,
+         no.created_by,
+         no.order_id,
+         no.delivery_location AS delivery_address,
+         DATE_FORMAT(NULLIF(no.delivery_date, '0000-00-00'), '%Y-%m-%d') AS delivery_date
+       FROM dispatch d
+       INNER JOIN neworder no ON no.quote_number = d.quote_number
+       WHERE d.serial_no IN (${inPlaceholders(serials.length)})
+       ORDER BY no.id DESC`,
+      serials,
+    );
+    const seen = new Set();
+    const bySerial = new Map();
+    for (const r of dispatchRows) {
+      const key = normKey(r.serial_no);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      bySerial.set(key, r);
+    }
+    for (const row of rows) {
+      const hit = bySerial.get(normKey(row.serial_number));
+      if (!hit) continue;
+      const name = String(hit.created_by || "").trim();
+      const orderId = String(hit.order_id ?? "").trim();
+      const deliveryAddress = String(hit.delivery_address || "").trim();
+      if (name) row.order_sales_person = name;
+      if (orderId) row.order_id = orderId;
+      if (deliveryAddress) row.delivery_address = deliveryAddress;
+      if (hit.delivery_date) row.delivery_date = hit.delivery_date;
+    }
+  }
+
+  const missingInvoice = rows.filter(
+    (row) =>
+      String(row.invoice_number || "").trim() &&
+      (!String(row.order_id || "").trim() || !String(row.delivery_address || "").trim()),
+  );
+  if (!invoices.length || !missingInvoice.length) return;
+
+  const [invRows] = await conn.execute(
+    `SELECT
+       no.invoice_number,
+       no.created_by,
+       no.order_id,
+       no.delivery_location AS delivery_address,
+       DATE_FORMAT(NULLIF(no.delivery_date, '0000-00-00'), '%Y-%m-%d') AS delivery_date
+     FROM neworder no
+     WHERE no.invoice_number IN (${inPlaceholders(invoices.length)})
+     ORDER BY no.id DESC`,
+    invoices,
+  );
+  const byInvoice = new Map();
+  for (const r of invRows) {
+    const key = normKey(r.invoice_number);
+    if (!key || byInvoice.has(key)) continue;
+    byInvoice.set(key, r);
+  }
+  for (const row of rows) {
+    const hit = byInvoice.get(normKey(row.invoice_number));
+    if (!hit) continue;
+    if (!String(row.order_sales_person || "").trim() && hit.created_by) {
+      row.order_sales_person = String(hit.created_by).trim();
+    }
+    if (!String(row.order_id || "").trim() && hit.order_id) {
+      row.order_id = String(hit.order_id).trim();
+    }
+    if (!String(row.delivery_address || "").trim() && hit.delivery_address) {
+      row.delivery_address = String(hit.delivery_address).trim();
+    }
+    if (!row.delivery_date && hit.delivery_date) {
+      row.delivery_date = hit.delivery_date;
+    }
+  }
+}
+
+async function enrichFollowupMachineMeta(conn, rows) {
+  if (!rows?.length) return;
+  await ensureFollowupMachineTable();
+  const customerIds = [
+    ...new Set(
+      rows
+        .map((r) => Number(r.customer_id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  ];
+  if (!customerIds.length) return;
+
+  const ph = inPlaceholders(customerIds.length);
+  const [fmRows] = await conn.execute(
+    `SELECT fm.customer_id, fm.next_followup_date, fm.last_followup_action, fm.last_followup_at, fm.notes
+     FROM followup_machine fm
+     INNER JOIN (
+       SELECT customer_id, MAX(id) AS id
+       FROM followup_machine
+       WHERE customer_id IN (${ph})
+       GROUP BY customer_id
+     ) latest ON latest.id = fm.id`,
+    customerIds,
+  );
+  const byCustomer = new Map();
+  for (const r of fmRows) {
+    byCustomer.set(Number(r.customer_id), r);
+  }
+
+  for (const row of rows) {
+    const fm = byCustomer.get(Number(row.customer_id));
+    if (!fm) continue;
+    if (fm.next_followup_date) row.next_followup_date = fm.next_followup_date;
+    if (fm.last_followup_action) {
+      row.last_followup_action = fm.last_followup_action;
+    } else if (fm.notes) {
+      row.last_followup_action = String(fm.notes).trim();
+    }
+    if (fm.last_followup_at) row.last_followup_at = fm.last_followup_at;
+  }
+}
+
+async function lookupCustomersByContact(conn, phones, emails) {
+  const phoneVariants = [
+    ...new Set(phones.flatMap((p) => phoneKeys(p))),
+  ];
+  const emailVariants = [
+    ...new Set(emails.map((e) => String(e ?? "").trim().toLowerCase()).filter(Boolean)),
+  ];
+  const clauses = [];
+  const params = [];
+  if (phoneVariants.length) {
+    clauses.push(`c.phone IN (${inPlaceholders(phoneVariants.length)})`);
+    params.push(...phoneVariants);
+  }
+  if (emailVariants.length) {
+    clauses.push(`LOWER(TRIM(c.email)) IN (${inPlaceholders(emailVariants.length)})`);
+    params.push(...emailVariants);
+  }
+  if (!clauses.length) return { byPhone: new Map(), byEmail: new Map() };
+
+  const [customers] = await conn.execute(
+    `SELECT c.customer_id, c.phone, c.email
+     FROM customers c
+     WHERE ${CUSTOMER_HAS_ID}
+       AND (${clauses.join(" OR ")})`,
+    params,
+  );
+  const byPhone = new Map();
+  const byEmail = new Map();
+  for (const c of customers) {
+    const id = Number(c.customer_id);
+    if (!id) continue;
+    for (const key of phoneKeys(c.phone)) {
+      const k = normKey(key);
+      if (k && !byPhone.has(k)) byPhone.set(k, id);
+    }
+    const email = normKey(c.email);
+    if (email && !byEmail.has(email)) byEmail.set(email, id);
+  }
+  return { byPhone, byEmail };
+}
+
+function customerIdFromWpRow(row, byPhone, byEmail) {
+  for (const key of phoneKeys(row.contact)) {
+    const id = byPhone.get(normKey(key));
+    if (id) return id;
+  }
+  return byEmail.get(normKey(row.email)) || 0;
+}
+
+/** Newest warranty rows first; scan until this page is filled (+1 to know hasMore). */
+async function fetchFastCustomerPage(conn, wpFilter, limit, skip) {
+  const need = skip + limit + 1;
+  const batch = 500;
+  const maxBatches = 400;
+  const seen = new Map();
+  let wpSkip = 0;
+  let exhausted = false;
+
+  for (let i = 0; i < maxBatches && seen.size < need; i += 1) {
+    const [wpRows] = await conn.execute(
+      `SELECT wp.id AS wp_id, wp.contact, wp.email
+       FROM warranty_products wp
+       WHERE 1=1 ${wpFilter.sql}
+       ORDER BY wp.id DESC
+       LIMIT ? OFFSET ?`,
+      [...wpFilter.params, batch, wpSkip],
+    );
+    if (!wpRows.length) {
+      exhausted = true;
+      break;
+    }
+    wpSkip += wpRows.length;
+
+    const phones = [
+      ...new Set(wpRows.map((r) => String(r.contact ?? "").trim()).filter(Boolean)),
+    ];
+    const emails = [
+      ...new Set(wpRows.map((r) => String(r.email ?? "").trim()).filter(Boolean)),
+    ];
+    const { byPhone, byEmail } = await lookupCustomersByContact(conn, phones, emails);
+
+    for (const row of wpRows) {
+      const cid = customerIdFromWpRow(row, byPhone, byEmail);
+      if (!cid || seen.has(cid)) continue;
+      seen.set(cid, Number(row.wp_id) || 0);
+      if (seen.size >= need) break;
+    }
+
+    if (wpRows.length < batch) {
+      exhausted = true;
+      break;
+    }
+  }
+
+  const all = [...seen.entries()].map(([customer_id, wp_id]) => ({ customer_id, wp_id }));
+  return {
+    customers: all.slice(skip, skip + limit),
+    hasMore: all.length > skip + limit || (!exhausted && all.length >= skip + limit),
+  };
+}
+
+async function fetchGroupedCustomerPage(conn, wpFilter, limit, skip) {
+  const [rows] = await conn.execute(
+    `SELECT customer_id, MAX(wp_id) AS wp_id, COUNT(DISTINCT wp_id) AS machine_count
+     FROM (
+       ${customerMatchUnionSql(wpFilter.sql)}
+     ) matched
+     GROUP BY customer_id
+     ORDER BY wp_id DESC
+     LIMIT ? OFFSET ?`,
+    [...wpFilter.params, ...wpFilter.params, limit, skip],
+  );
+  return rows.map((r) => ({
+    customer_id: Number(r.customer_id),
+    wp_id: Number(r.wp_id),
+    machine_count: Number(r.machine_count || 0),
+  }));
+}
+
+async function assembleRows(conn, pageCustomers, wpFilter) {
+  if (!pageCustomers.length) return [];
+  const counts = pageCustomers[0].machine_count
+    ? null
+    : await fetchMachineCounts(
+        conn,
+        pageCustomers.map((r) => r.customer_id),
+        wpFilter,
+      );
+
+  const wpIds = pageCustomers.map((r) => {
+    const fromCount = counts?.get(r.customer_id)?.wp_id;
+    return fromCount || r.wp_id;
+  });
+  const { byId } = await fetchWpDetails(conn, wpIds);
+
+  const rows = [];
+  for (const item of pageCustomers) {
+    const wpId = counts?.get(item.customer_id)?.wp_id || item.wp_id;
+    const wp = byId.get(wpId);
+    if (!wp) continue;
+    const machineCount =
+      item.machine_count || counts?.get(item.customer_id)?.machine_count || 1;
+    rows.push({
+      ...wp,
+      customer_id: item.customer_id,
+      machine_count: machineCount,
+      order_id: null,
+      order_sales_person: wp.registered_by ?? null,
+      delivery_address: null,
+      delivery_date: null,
+    });
+  }
+  return rows;
+}
+
+export async function fetchMachineFollowupPage(
+  conn,
+  filters,
+  limit,
+  skip,
+  { skipTotal = false } = {},
+) {
+  const wpFilter = await machineFollowupWpFilter(conn, filters);
+
+  let total = null;
+  if (!skipTotal) {
+    total = await countMachineFollowupCustomers(filters);
+  }
+
+  let pageCustomers;
+  let hasMore;
+  if (skipTotal) {
+    const fast = await fetchFastCustomerPage(conn, wpFilter, limit, skip);
+    pageCustomers = fast.customers;
+    hasMore = fast.hasMore;
+  } else {
+    const grouped = await fetchGroupedCustomerPage(conn, wpFilter, limit + 1, skip);
+    hasMore = grouped.length > limit;
+    pageCustomers = grouped.slice(0, limit);
+  }
+
+  const rows = await assembleRows(conn, pageCustomers, wpFilter);
+  await enrichDispatchLite(conn, rows);
+  await enrichFollowupMachineMeta(conn, rows);
+
+  if (total != null) {
+    hasMore = skip + rows.length < total;
+  }
+
+  return {
+    total: total ?? undefined,
+    data: rows,
+    hasMore,
+  };
+}
+
+export async function fetchMachineFollowupPageStandalone(filters, limit, skip, options = {}) {
+  const conn = await getDbConnection();
+  return fetchMachineFollowupPage(conn, filters, limit, skip, options);
+}
