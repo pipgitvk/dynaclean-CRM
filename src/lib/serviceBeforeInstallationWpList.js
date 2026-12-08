@@ -169,9 +169,12 @@ export function effectiveSiteContactForDisplay(row) {
       site_contact: String(latest.site_contact ?? "").trim(),
     };
   }
+  const site_contact = String(
+    row?.site_contact ?? row?.contact ?? "",
+  ).trim();
   return {
-    site_person: String(row?.site_person ?? "").trim(),
-    site_contact: String(row?.site_contact ?? "").trim(),
+    site_person: String(row?.site_person ?? row?.contact_person ?? "").trim(),
+    site_contact,
   };
 }
 
@@ -179,7 +182,7 @@ export function effectiveSiteContactForDisplay(row) {
 export function effectiveSiteContactDetailsForDisplay(row) {
   const { site_person: name, site_contact: contact } = effectiveSiteContactForDisplay(row);
   let designation = String(row?.site_person_designation ?? "").trim();
-  let email = String(row?.site_email ?? "").trim();
+  let email = String(row?.site_email ?? row?.email ?? "").trim();
 
   const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
   let latestMeta = null;

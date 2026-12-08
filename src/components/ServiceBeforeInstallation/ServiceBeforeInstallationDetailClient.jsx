@@ -128,8 +128,10 @@ import {
   assignFormVariantForServiceRecord,
 } from "@/lib/serviceRecordStatusPermissions";
 import { canExportServiceBeforeInstallationCsv } from "@/lib/serviceBeforeInstallationRoles";
+import SbiSiteContactDetailsCell, {
+  siteContactDetailsExportLine,
+} from "@/components/ServiceBeforeInstallation/SbiSiteContactDetailsCell";
 import {
-  effectiveSiteContactDetailsForDisplay,
   effectiveSiteContactForDisplay,
   sbiComplaintInstallationAddressText,
   sbiInstallationAddressText,
@@ -188,11 +190,8 @@ const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set([
   "delivery_pending",
 ]);
 
-function openInstallationShowsSiteContactDetailsColumn(segment, bucket) {
-  return (
-    segment === "open-installation" &&
-    normalizeOpenInstallationBucket(bucket) === "delivered_pending"
-  );
+function segmentShowsSiteContactDetailsColumn(segment) {
+  return segment === "open-installation" || segment === "open-completions";
 }
 
 function openInstallationUsesCompactRefs(segment, bucket) {
@@ -1053,8 +1052,10 @@ function exportRowsCsv(rows, segment) {
       "Serial",
       "Customer",
       "Model",
+      "Delivery Address",
       "Type",
       "Status",
+      "Site Contact Details",
       "Assigned By",
       "Service Engineer",
       "Complaint Date",
@@ -1070,6 +1071,7 @@ function exportRowsCsv(rows, segment) {
       "Registration Details",
       "Installation Status",
       "Status",
+      "Site Contact Details",
       "Last Follow-up",
       "Action",
     ],
@@ -1129,8 +1131,10 @@ function exportRowsCsv(rows, segment) {
         row.serial_number,
         row.customer_name,
         row.model,
+        sbiComplaintInstallationAddressText(row),
         row.service_type,
         row.status,
+        siteContactDetailsExportLine(row),
         engineerAssignedByLabel(row),
         formatAssignedEngineer(row.assigned_to),
         formatDate(row.planned_date || row.complaint_date),
@@ -1167,6 +1171,7 @@ function exportRowsCsv(rows, segment) {
           .filter(Boolean)
           .join(" · "),
         serviceRecordStatusDisplayLabel(row.status) || row.status,
+        siteContactDetailsExportLine(row),
         [
           formatFollowedAtDisplay(row.last_followup_at),
           String(row.last_followup_notes || "").trim(),
@@ -2004,47 +2009,6 @@ function OpenInstallationDeliveryAddressCell({ row }) {
     </div>
   ) : (
     <span className="text-slate-400">—</span>
-  );
-}
-
-function openInstallationSiteContactDetailsExport(row) {
-  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
-  return [
-    name ? `Name: ${name}` : "",
-    contact ? `Contact: ${contact}` : "",
-    designation ? `Designation: ${designation}` : "",
-    email ? `Email: ${email}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function OpenInstallationSiteContactDetailsCell({ row }) {
-  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
-  if (!name && !contact && !designation && !email) {
-    return <span className="text-slate-400">—</span>;
-  }
-  const line = (label, value) =>
-    value ? (
-      <div className="text-sm leading-snug text-slate-800">
-        <span className="text-xs font-semibold text-slate-500">{label}</span>
-        <span className="mx-1 text-slate-400">:</span>
-        <span
-          className={`font-medium text-slate-900 ${label === "Contact" ? "tabular-nums" : ""} ${label === "Email" ? "break-all" : ""}`}
-        >
-          {value}
-        </span>
-      </div>
-    ) : null;
-  return (
-    <div
-      className={`min-w-[9rem] max-w-[14rem] space-y-1 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}
-    >
-      {line("Name", name)}
-      {line("Contact", contact)}
-      {line("Designation", designation)}
-      {line("Email", email)}
-    </div>
   );
 }
 
@@ -2979,13 +2943,13 @@ function OpenInstallationRows({
         />
       </td>
     );
-    const showSiteContactDetails = openInstallationShowsSiteContactDetailsColumn(
-      segment,
-      openInstallationBucket,
-    );
+    const showSiteContactDetails = segmentShowsSiteContactDetailsColumn(segment);
     const siteContactDetails = showSiteContactDetails ? (
       <td key="site-contact-details" className={cellPadding}>
-        <OpenInstallationSiteContactDetailsCell row={row} />
+        <SbiSiteContactDetailsCell
+          row={row}
+          wrapClassName={`min-w-[9rem] max-w-[14rem] space-y-1 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}
+        />
       </td>
     ) : null;
     const cells = screenshotLayout
@@ -3000,7 +2964,6 @@ function OpenInstallationRows({
           <td key="delivery-address" className={cellPadding}>
             <OpenInstallationDeliveryAddressCell row={row} />
           </td>,
-          siteContactDetails,
           model,
           <td key="state" className={cellPadding}>
             <OpenInstallationStateCell row={row} />
@@ -3011,6 +2974,7 @@ function OpenInstallationRows({
             <OpenInstallationAssignedByEngineerCell row={row} screenshotStyle />
           </td>,
           status,
+          siteContactDetails,
           followup,
           action,
         ]
@@ -3110,25 +3074,22 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     "px-4 py-3.5 text-left text-[11px] font-extrabold uppercase tracking-wide text-slate-900";
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
-      const showSiteContactDetails = openInstallationShowsSiteContactDetailsColumn(
-        segment,
-        openInstallationBucket,
-      );
+      const showSiteContactDetails = segmentShowsSiteContactDetailsColumn(segment);
       return (
         <tr>
           <th className={thOpenInstallation}>Dispatch Date</th>
           <th className={thOpenInstallation}>Order Details</th>
           <th className={thOpenInstallation}>Company / Contact</th>
           <th className={thOpenInstallation}>Delivery Address</th>
-          {showSiteContactDetails ? (
-            <th className={thOpenInstallation}>Site Contact Details</th>
-          ) : null}
           <th className={thOpenInstallation}>Model</th>
           <th className={thOpenInstallation}>State</th>
           <th className={thOpenInstallation}>Delivery Status</th>
           <th className={thOpenInstallation}>Registration Details</th>
           <th className={thOpenInstallation}>Installation Status</th>
           <th className={thOpenInstallation}>Status</th>
+          {showSiteContactDetails ? (
+            <th className={thOpenInstallation}>Site Contact Details</th>
+          ) : null}
           <th className={thOpenInstallation}>Last Follow-up</th>
           <th className={thOpenInstallation}>Action</th>
         </tr>
@@ -3313,12 +3274,11 @@ function colSpanForSegment(
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
   if (segment === "open-completions") {
-    return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
+    const base = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
+    return base + 1;
   }
   if (segment === "open-installation") {
-    return openInstallationShowsSiteContactDetailsColumn(segment, openInstallationBucket)
-      ? 13
-      : 12;
+    return segmentShowsSiteContactDetailsColumn(segment) ? 13 : 12;
   }
   if (segment === "overdue-delayed-installation") return 11;
   if (segment === "active-amc" || segment === "due-amc-expiring") return 8;
@@ -3332,7 +3292,7 @@ function tableMinWidthClass(
 ) {
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
-      return openInstallationShowsSiteContactDetailsColumn(segment, openInstallationBucket)
+      return segmentShowsSiteContactDetailsColumn(segment)
         ? "min-w-[1580px]"
         : "min-w-[1480px]";
     }
@@ -3340,8 +3300,8 @@ function tableMinWidthClass(
   }
   if (segment === "open-completions") {
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
-      ? "min-w-[1580px]"
-      : "min-w-[1480px]";
+      ? "min-w-[1700px]"
+      : "min-w-[1600px]";
   }
   if (segment === "total-registered") return "min-w-[1280px]";
   if (segment === "active-warranty") return "min-w-[1180px]";

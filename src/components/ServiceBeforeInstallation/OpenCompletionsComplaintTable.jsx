@@ -26,6 +26,7 @@ import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
+import SbiSiteContactDetailsCell from "@/components/ServiceBeforeInstallation/SbiSiteContactDetailsCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 
 const TH =
@@ -360,6 +361,7 @@ export function OpenCompletionsComplaintTableHead({
     ["State", "bg-amber-200"],
     ["Assigned", "bg-rose-200"],
     ["Status", "bg-indigo-200"],
+    ["Site Contact Details", "bg-teal-200"],
     ["Last Summary", "bg-green-200"],
     ["Last Followed", "bg-orange-200"],
     ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
@@ -450,6 +452,12 @@ export function OpenCompletionsComplaintRows({
                 role={userRole}
                 onRecordUpdated={(patch) => onRowUpdated?.(row.service_id, patch)}
                 compactStatusPill
+              />
+            </td>
+            <td className="min-w-[9rem] max-w-[14rem] px-3 py-4 align-top">
+              <SbiSiteContactDetailsCell
+                row={row}
+                textClassName="text-xs font-semibold leading-snug text-slate-800"
               />
             </td>
             <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 align-top text-xs leading-snug text-slate-800">
