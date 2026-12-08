@@ -23,6 +23,7 @@ import {
   collectHierarchyCustomerIds,
   collectFollowupCustomerIds,
   fetchCustomerFollowupHistory,
+  fetchCustomerIdsSharingPhone,
 } from "@/lib/customerHierarchyFollowups";
 import {
   customerOrderMatchParams,
@@ -122,7 +123,10 @@ export default async function CustomerPage({ params, searchParams }) {
     siblingContacts,
     childContacts,
   });
-  const showFollowupContactColumn = hierarchyCustomerIds.length > 1;
+  const samePhoneCustomerIds = await fetchCustomerIdsSharingPhone(conn, customer.phone);
+  const followupMergedByPhone = samePhoneCustomerIds.length > 1;
+  const showFollowupContactColumn =
+    hierarchyCustomerIds.length > 1 || followupMergedByPhone;
   const fups = await fetchCustomerFollowupHistory(conn, {
     customerIds: followupCustomerIds,
     phone: customer.phone,
@@ -549,10 +553,21 @@ export default async function CustomerPage({ params, searchParams }) {
             >
               Follow-up History
             </h2>
+            {followupMergedByPhone ? (
+              <p className="mb-3 text-sm text-slate-600">
+                Same phone number has multiple customer IDs (
+                <span className="font-semibold tabular-nums">
+                  {samePhoneCustomerIds.sort((a, b) => a - b).join(", ")}
+                </span>
+                ) — follow-ups are merged; <span className="font-medium">Customer ID</span>{" "}
+                column shows which record each note belongs to.
+              </p>
+            ) : null}
             <FollowUpHistory
               entries={fups}
               cust_analysis_external={cust_analysis_external}
               userRole={userRole}
+              mergedByPhone={followupMergedByPhone}
             />
           </section>
         </div>

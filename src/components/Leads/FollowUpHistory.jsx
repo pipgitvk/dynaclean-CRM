@@ -350,6 +350,8 @@ export default function FollowUpHistory({
   entries = [],
   cust_analysis_external,
   userRole = "",
+  /** Same phone → multiple customer_id rows; first column highlights ID per follow-up. */
+  mergedByPhone = false,
 }) {
   const isServiceSupport = userRole === "SERVICE SUPPORT";
   const isGEM = isGemRole(userRole);
@@ -378,9 +380,9 @@ export default function FollowUpHistory({
       .filter(Boolean),
   );
 
-  const showNameColumn = entries.some(
-    (entry) => entry.contact_name || entry.contact_label,
-  );
+  const showNameColumn = mergedByPhone
+    ? entries.some((entry) => entry.customer_id != null && entry.customer_id !== "")
+    : entries.some((entry) => entry.contact_name || entry.contact_label);
 
   const nameOptions = useMemo(() => {
     const map = new Map();
@@ -388,13 +390,21 @@ export default function FollowUpHistory({
       const id = entry.customer_id;
       if (!id) continue;
       const name = getContactDisplayName(entry);
+      if (mergedByPhone) {
+        map.set(String(id), name || `Customer ${id}`);
+        continue;
+      }
       if (!name) continue;
       map.set(String(id), name);
     }
     return [...map.entries()]
       .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [entries]);
+      .sort((a, b) =>
+        mergedByPhone
+          ? Number(a.id) - Number(b.id)
+          : a.name.localeCompare(b.name),
+      );
+  }, [entries, mergedByPhone]);
 
   const [nameFilter, setNameFilter] = useState("all");
 
@@ -456,12 +466,16 @@ export default function FollowUpHistory({
                   value={nameFilter}
                   onChange={(e) => setNameFilter(e.target.value)}
                   className="w-full min-w-[120px] max-w-[180px] rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 normal-case"
-                  aria-label="Filter by name"
+                  aria-label={mergedByPhone ? "Filter by customer ID" : "Filter by name"}
                 >
-                  <option value="all">All Names</option>
+                  <option value="all">
+                    {mergedByPhone ? "All customer IDs" : "All Names"}
+                  </option>
                   {nameOptions.map((option) => (
                     <option key={option.id} value={option.id}>
-                      {option.name} ({option.id})
+                      {mergedByPhone
+                        ? `ID ${option.id}${option.name ? ` — ${option.name}` : ""}`
+                        : `${option.name} (${option.id})`}
                     </option>
                   ))}
                 </select>
@@ -524,14 +538,29 @@ export default function FollowUpHistory({
                   >
                     {showNameColumn && (
                       <td className={`px-3 py-2 text-gray-700 align-top ${cellBg}`}>
-                        <div className="font-medium text-gray-800">
-                          {getContactDisplayName(entry) || "-"}
-                        </div>
-                        {entry.customer_id ? (
-                          <div className="text-xs text-gray-500">
-                            ID: {entry.customer_id}
-                          </div>
-                        ) : null}
+                        {mergedByPhone && entry.customer_id ? (
+                          <>
+                            <div className="font-semibold tabular-nums text-gray-900">
+                              ID {entry.customer_id}
+                            </div>
+                            {getContactDisplayName(entry) ? (
+                              <div className="text-xs text-gray-500 mt-0.5">
+                                {getContactDisplayName(entry)}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-medium text-gray-800">
+                              {getContactDisplayName(entry) || "-"}
+                            </div>
+                            {entry.customer_id ? (
+                              <div className="text-xs text-gray-500">
+                                ID: {entry.customer_id}
+                              </div>
+                            ) : null}
+                          </>
+                        )}
                       </td>
                     )}
                     <td className={`px-3 py-2 align-top ${cellBg}`}>
