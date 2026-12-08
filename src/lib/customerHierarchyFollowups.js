@@ -1,5 +1,49 @@
 import { isSalesRole } from "@/lib/isSalesRole";
 import { sqlServiceSupportFollowedByScope } from "@/lib/serviceSupportTeamScope";
+import {
+  customerPhoneDigitsLast10,
+  phoneMatchBlock,
+  phoneMatchSqlParams,
+} from "@/lib/customerFollowupByContact";
+
+/**
+ * Same IDs as view-customer Contact Hierarchy (parent, siblings, direct members).
+ */
+export async function fetchContactHierarchyCustomerIds(conn, customerId) {
+  const ids = new Set();
+  const add = (id) => {
+    const n = Number(id);
+    if (Number.isFinite(n) && n > 0) ids.add(n);
+  };
+
+  const cid = Number(customerId);
+  if (!Number.isFinite(cid) || cid <= 0) return [];
+
+  add(cid);
+
+  const [selfRows] = await conn.execute(
+    `SELECT parent_customer_id FROM customers WHERE customer_id = ? LIMIT 1`,
+    [cid],
+  );
+  const parentId = selfRows[0]?.parent_customer_id;
+
+  if (parentId != null && parentId !== "") {
+    add(parentId);
+    const [siblingRows] = await conn.execute(
+      `SELECT customer_id FROM customers WHERE parent_customer_id = ?`,
+      [parentId],
+    );
+    for (const row of siblingRows || []) add(row.customer_id);
+  }
+
+  const [childRows] = await conn.execute(
+    `SELECT customer_id FROM customers WHERE parent_customer_id = ?`,
+    [cid],
+  );
+  for (const row of childRows || []) add(row.customer_id);
+
+  return [...ids];
+}
 
 export function collectHierarchyCustomerIds({
   customerId,
@@ -21,15 +65,59 @@ export function collectHierarchyCustomerIds({
   return [...ids];
 }
 
+/** All customer_id rows on `customers` that share the same phone (last 10 digits). */
+export async function fetchCustomerIdsSharingPhone(conn, phone) {
+  const phoneDigits = customerPhoneDigitsLast10(phone);
+  if (phoneDigits.length < 10) return [];
+
+  const [rows] = await conn.execute(
+    `SELECT customer_id
+     FROM customers
+     WHERE ${phoneMatchBlock("phone")}`,
+    phoneMatchSqlParams(phoneDigits),
+  );
+
+  return [...new Set(
+    (rows || [])
+      .map((r) => Number(r.customer_id))
+      .filter((id) => Number.isFinite(id) && id > 0),
+  )];
+}
+
+/** Parent/child hierarchy + every customer record with the same phone number. */
+export async function collectFollowupCustomerIds(
+  conn,
+  { customerId, phone, parentContact = null, siblingContacts = [], childContacts = [] },
+) {
+  const hierarchy = collectHierarchyCustomerIds({
+    customerId,
+    parentContact,
+    siblingContacts,
+    childContacts,
+  });
+  const samePhone = await fetchCustomerIdsSharingPhone(conn, phone);
+  return [...new Set([...hierarchy, ...samePhone])];
+}
+
 export async function fetchCustomerFollowupHistory(
   conn,
-  { customerIds, userRole = "", username = "" },
+  {
+    customerIds,
+    phone,
+    userRole = "",
+    username = "",
+    /** When false, same-phone merges do not show extra customer_id / name columns. */
+    includeContactLabel: includeContactLabelOpt,
+  },
 ) {
   const ids = [...new Set(customerIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))];
-  if (!ids.length) return [];
+  const phoneDigits = customerPhoneDigitsLast10(phone);
+  const matchByContact = phoneDigits.length >= 10;
+  if (!ids.length && !matchByContact) return [];
 
   const placeholders = ids.map(() => "?").join(", ");
-  const includeContactLabel = ids.length > 1;
+  const includeContactLabel =
+    includeContactLabelOpt !== undefined ? Boolean(includeContactLabelOpt) : ids.length > 1;
   const selectFields = includeContactLabel
     ? `cf.next_followup_date, cf.service_next_followup, cf.gem_next_followup,
        cf.followed_date, cf.followed_by, cf.notes, cf.comm_mode, cf.time_stamp,
@@ -45,9 +133,18 @@ export async function fetchCustomerFollowupHistory(
   if (includeContactLabel) {
     sql += " LEFT JOIN customers c ON c.customer_id = cf.customer_id";
   }
-  sql += ` WHERE cf.customer_id IN (${placeholders})`;
 
-  const params = [...ids];
+  const scope = [];
+  const params = [];
+  if (ids.length) {
+    scope.push(`cf.customer_id IN (${placeholders})`);
+    params.push(...ids);
+  }
+  if (matchByContact) {
+    scope.push(phoneMatchBlock("cf.contact"));
+    params.push(...phoneMatchSqlParams(phoneDigits));
+  }
+  sql += ` WHERE (${scope.join(" OR ")})`;
 
   if (userRole === "SERVICE SUPPORT") {
     sql += ` AND ${sqlServiceSupportFollowedByScope()}`;
@@ -82,12 +179,16 @@ export async function fetchCustomerFollowupHistory(
 }
 
 /** TL_followups rows shaped like customers_followup for FollowUpHistory. */
-export async function fetchCustomerTLFollowupHistory(conn, { customerIds }) {
+export async function fetchCustomerTLFollowupHistory(
+  conn,
+  { customerIds, includeContactLabel: includeContactLabelOpt },
+) {
   const ids = [...new Set(customerIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))];
   if (!ids.length) return [];
 
   const placeholders = ids.map(() => "?").join(", ");
-  const includeContactLabel = ids.length > 1;
+  const includeContactLabel =
+    includeContactLabelOpt !== undefined ? Boolean(includeContactLabelOpt) : ids.length > 1;
   const selectFields = includeContactLabel
     ? `tlf.next_followup_date, tlf.followed_date, tlf.followed_by, tlf.notes,
        tlf.multi_tag, tlf.created_at, tlf.customer_id,
@@ -119,7 +220,10 @@ export async function fetchCustomerTLFollowupHistory(conn, { customerIds }) {
       customer_id: row.customer_id,
       followup_source: "TL",
     };
-    if (!includeContactLabel) return base;
+    if (!includeContactLabel) {
+      const { customer_id: _cid, ...withoutId } = base;
+      return withoutId;
+    }
     const contactName = String(row.contact_name || "").trim();
     return {
       ...base,

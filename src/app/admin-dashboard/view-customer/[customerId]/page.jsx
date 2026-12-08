@@ -21,6 +21,7 @@ import { isDashboardEmbedPage, withEmbedQuery } from "@/lib/dashboardEmbed";
 import { customerPartyLedgerHref } from "@/lib/customerPartyLedger";
 import {
   collectHierarchyCustomerIds,
+  collectFollowupCustomerIds,
   fetchCustomerFollowupHistory,
 } from "@/lib/customerHierarchyFollowups";
 import {
@@ -114,8 +115,18 @@ export default async function CustomerPage({ params, searchParams }) {
     siblingContacts,
     childContacts,
   });
+  const followupCustomerIds = await collectFollowupCustomerIds(conn, {
+    customerId,
+    phone: customer.phone,
+    parentContact,
+    siblingContacts,
+    childContacts,
+  });
+  const showFollowupContactColumn = hierarchyCustomerIds.length > 1;
   const fups = await fetchCustomerFollowupHistory(conn, {
-    customerIds: hierarchyCustomerIds,
+    customerIds: followupCustomerIds,
+    phone: customer.phone,
+    includeContactLabel: showFollowupContactColumn,
     userRole,
     username,
   });

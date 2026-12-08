@@ -16,6 +16,7 @@ import {
 } from "@/lib/serviceSupportTeamScope";
 import {
   attachHeaderFollowupFields,
+  dedupeCustomersByPhoneForSearch,
   latestEmployeeFollowupsByCustomerIds,
   latestTlFollowupsByCustomerIds,
 } from "@/lib/customerHeaderSearchFollowup";
@@ -235,14 +236,16 @@ export async function GET(req) {
         latestEmployeeFollowupsByCustomerIds(conn, ids),
         latestTlFollowupsByCustomerIds(conn, ids),
       ]);
-      rowsForResponse = customerRows.map((c) => {
-        const key = String(c.customer_id);
-        return attachHeaderFollowupFields(
-          c,
-          tlById.get(key),
-          empById.get(key),
-        );
-      });
+      rowsForResponse = dedupeCustomersByPhoneForSearch(
+        customerRows.map((c) => {
+          const key = String(c.customer_id);
+          return attachHeaderFollowupFields(
+            c,
+            tlById.get(key),
+            empById.get(key),
+          );
+        }),
+      );
     }
 
     // Apply contacted time filter in application layer

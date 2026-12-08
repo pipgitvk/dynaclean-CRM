@@ -1,7 +1,51 @@
+import { customerPhoneDigitsLast10 } from "@/lib/customerFollowupByContact";
+
 function followupTimeMs(value) {
   if (!value) return NaN;
   const t = new Date(value).getTime();
   return Number.isNaN(t) ? NaN : t;
+}
+
+function headerSearchRowFollowupMs(row) {
+  return followupTimeMs(
+    row?.last_followup_at ??
+      row?.last_note_at ??
+      row?.tl_followed_date ??
+      row?.latest_followed_date,
+  );
+}
+
+function pickBetterHeaderSearchDuplicate(a, b) {
+  const aMs = headerSearchRowFollowupMs(a);
+  const bMs = headerSearchRowFollowupMs(b);
+  if (!Number.isNaN(aMs) && !Number.isNaN(bMs) && aMs !== bMs) {
+    return aMs > bMs ? a : b;
+  }
+  if (!Number.isNaN(aMs) && Number.isNaN(bMs)) return a;
+  if (Number.isNaN(aMs) && !Number.isNaN(bMs)) return b;
+  return Number(a?.customer_id) >= Number(b?.customer_id) ? a : b;
+}
+
+/** One search result per phone (last 10 digits); keeps row with latest follow-up. */
+export function dedupeCustomersByPhoneForSearch(rows) {
+  const byKey = new Map();
+  const order = [];
+
+  for (const row of rows || []) {
+    if (!row) continue;
+    const digits = customerPhoneDigitsLast10(row.phone);
+    const key =
+      digits.length >= 10 ? `phone:${digits}` : `id:${row.customer_id ?? order.length}`;
+
+    if (!byKey.has(key)) {
+      byKey.set(key, row);
+      order.push(key);
+      continue;
+    }
+    byKey.set(key, pickBetterHeaderSearchDuplicate(byKey.get(key), row));
+  }
+
+  return order.map((key) => byKey.get(key));
 }
 
 /**

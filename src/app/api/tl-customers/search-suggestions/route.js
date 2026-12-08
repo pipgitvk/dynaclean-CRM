@@ -3,6 +3,7 @@ import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import {
   attachHeaderFollowupFields,
+  dedupeCustomersByPhoneForSearch,
   latestEmployeeFollowupsByCustomerIds,
   latestTlFollowupsByCustomerIds,
 } from "@/lib/customerHeaderSearchFollowup";
@@ -109,7 +110,10 @@ export async function GET(req) {
       };
     });
 
-    return NextResponse.json({ success: true, suggestions });
+    return NextResponse.json({
+      success: true,
+      suggestions: dedupeCustomersByPhoneForSearch(suggestions),
+    });
   } catch (err) {
     console.error("tl-customers search-suggestions:", err);
     return NextResponse.json(

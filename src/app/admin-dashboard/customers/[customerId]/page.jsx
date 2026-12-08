@@ -8,6 +8,7 @@ import { userHasModuleKey } from "@/lib/userModuleAccessServer";
 import CustomerCrmDashboard from "@/components/Customers/CustomerCrmDashboard";
 import {
   collectHierarchyCustomerIds,
+  collectFollowupCustomerIds,
   fetchCustomerFollowupHistory,
 } from "@/lib/customerHierarchyFollowups";
 import { pickLatestNextFollowupDate } from "@/lib/customerFollowupDisplay";
@@ -95,8 +96,17 @@ export default async function AdminCustomerCrmPage({ params }) {
     siblingContacts,
     childContacts,
   });
+  const followupCustomerIds = await collectFollowupCustomerIds(conn, {
+    customerId,
+    phone: customer.phone,
+    parentContact,
+    siblingContacts,
+    childContacts,
+  });
   const fups = await fetchCustomerFollowupHistory(conn, {
-    customerIds: hierarchyCustomerIds,
+    customerIds: followupCustomerIds,
+    phone: customer.phone,
+    includeContactLabel: hierarchyCustomerIds.length > 1,
     userRole,
     username,
   });

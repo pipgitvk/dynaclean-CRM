@@ -2,8 +2,20 @@ function phoneSegmentMatch(col, n) {
   return `RIGHT(REGEXP_REPLACE(TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(REPLACE(${col}, '/', ','), ',', ${n}), ',', -1)), '[^0-9]', ''), 10) = ?`;
 }
 
-function phoneMatchBlock(col) {
+export function phoneMatchBlock(col) {
   return `(${[1, 2, 3, 4, 5].map((n) => phoneSegmentMatch(col, n)).join(" OR ")})`;
+}
+
+export function customerPhoneDigitsLast10(phone) {
+  return String(phone ?? "")
+    .replace(/\D/g, "")
+    .slice(-10);
+}
+
+/** Five placeholders for {@link phoneMatchBlock}. */
+export function phoneMatchSqlParams(phoneDigits) {
+  const d = String(phoneDigits ?? "");
+  return [d, d, d, d, d];
 }
 
 /**

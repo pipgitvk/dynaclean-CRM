@@ -13,6 +13,7 @@ import {
   salesLeadSourcesDiffer,
 } from "@/lib/salesLeadSourceOptions";
 import { customerPhoneLast10Sql } from "@/lib/metaLeadCustomerPhoneMatch";
+import { fetchContactHierarchyCustomerIds } from "@/lib/customerHierarchyFollowups";
 
 export async function GET(request, { params }) {
   const { customerId } = await params;
@@ -224,8 +225,32 @@ export async function PATCH(request, { params }) {
       return changed;
     };
 
+    const hierarchyIds = await fetchContactHierarchyCustomerIds(conn, customerId);
+    const targetsById = new Map();
+    const addTargetRow = (row) => {
+      if (row?.customer_id == null) return;
+      targetsById.set(Number(row.customer_id), row);
+    };
+    addTargetRow(prev);
+    for (const row of duplicateCustomers) addTargetRow(row);
+
+    const missingHierarchyIds = hierarchyIds.filter((id) => !targetsById.has(Number(id)));
+    if (missingHierarchyIds.length > 0) {
+      const placeholders = missingHierarchyIds.map(() => "?").join(", ");
+      const [hierarchyRows] = await conn.execute(
+        `SELECT customer_id, first_name, last_name, phone, email, company, address, date_created,
+          lead_source, sales_representative, assigned_to, service_lead_source${
+            gemLeadSourceColumn ? ", gem_lead_source" : ""
+          }
+         FROM customers
+         WHERE customer_id IN (${placeholders})`,
+        missingHierarchyIds,
+      );
+      for (const row of hierarchyRows || []) addTargetRow(row);
+    }
+
     let anyChange = false;
-    for (const target of [prev, ...duplicateCustomers]) {
+    for (const target of targetsById.values()) {
       if (await applyAssignmentsToCustomer(target)) anyChange = true;
     }
 

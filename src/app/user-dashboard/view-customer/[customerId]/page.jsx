@@ -15,6 +15,7 @@ import { isSalesRole } from "@/lib/isSalesRole";
 import { customerPartyLedgerHref } from "@/lib/customerPartyLedger";
 import {
   collectHierarchyCustomerIds,
+  collectFollowupCustomerIds,
   fetchCustomerFollowupHistory,
   fetchCustomerTLFollowupHistory,
   mergeFollowupHistories,
@@ -219,13 +220,24 @@ export default async function CustomerPage({ params }) {
     siblingContacts,
     childContacts,
   });
+  const followupCustomerIds = await collectFollowupCustomerIds(conn, {
+    customerId,
+    phone: customer.phone,
+    parentContact,
+    siblingContacts,
+    childContacts,
+  });
+  const showFollowupContactColumn = hierarchyCustomerIds.length > 1;
   const employeeFups = await fetchCustomerFollowupHistory(conn, {
-    customerIds: hierarchyCustomerIds,
+    customerIds: followupCustomerIds,
+    phone: customer.phone,
+    includeContactLabel: showFollowupContactColumn,
     userRole,
     username,
   });
   const tlFups = await fetchCustomerTLFollowupHistory(conn, {
-    customerIds: hierarchyCustomerIds,
+    customerIds: followupCustomerIds,
+    includeContactLabel: showFollowupContactColumn,
   });
   const fups = mergeFollowupHistories(employeeFups, tlFups);
 
