@@ -171,6 +171,7 @@ function buildExpenseRowSearchText(row) {
 
 /** SBI — submit on/after this date (inclusive), approved, statement not linked */
 const SBI_PENDING_LINK_STATEMENTS_FROM_DATE = "2026-05-10";
+const EXPENSE_SUMMARY_BUCKET_TOTAL = "total";
 
 function expenseSubmitOnOrAfterSbiLinkCutoff(row) {
   const ts = row?.timestamp;
@@ -264,6 +265,14 @@ function ExpenseSummaryCard({
   return <div className={shell}>{inner}</div>;
 }
 
+function getCurrentMonthDateRange() {
+  const ref = dayjs();
+  return {
+    fromDate: ref.startOf("month").format("YYYY-MM-DD"),
+    toDate: ref.endOf("month").format("YYYY-MM-DD"),
+  };
+}
+
 function getLastMonthDateRange() {
   const ref = dayjs().subtract(1, "month");
   return {
@@ -272,13 +281,8 @@ function getLastMonthDateRange() {
   };
 }
 
-function createDefaultExpenseFilters({ sbi = false } = {}) {
-  const { fromDate, toDate } = sbi
-    ? getLastMonthDateRange()
-    : {
-        fromDate: dayjs().startOf("month").format("YYYY-MM-DD"),
-        toDate: dayjs().endOf("month").format("YYYY-MM-DD"),
-      };
+function createDefaultExpenseFilters({ sbi: _sbi = false } = {}) {
+  const { fromDate, toDate } = getCurrentMonthDateRange();
   return {
     searchQuery: "",
     fromDate,
@@ -293,12 +297,31 @@ function createDefaultExpenseFilters({ sbi = false } = {}) {
   };
 }
 
+/** Calendar day for filters (avoids UTC shift on DB date/datetime strings). */
+function toExpenseFilterDay(value) {
+  if (value == null || value === "" || value === "0000-00-00" || value === "0000-00-00 00:00:00") {
+    return null;
+  }
+  const raw = String(value).trim();
+  const isoDate = raw.match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
+  if (isoDate) {
+    const d = dayjs(isoDate, "YYYY-MM-DD", true);
+    return d.isValid() ? d : null;
+  }
+  const d = dayjs(raw);
+  return d.isValid() ? d.startOf("day") : null;
+}
+
 function expenseRowDateInFilterRange(value, fromDate, toDate) {
-  if (!fromDate && !toDate) return true;
-  if (!value || value === "0000-00-00" || value === "0000-00-00 00:00:00") return false;
-  if (!dayjs(value).isValid()) return false;
-  if (fromDate && dayjs(value).isBefore(dayjs(fromDate), "day")) return false;
-  if (toDate && dayjs(value).isAfter(dayjs(toDate), "day")) return false;
+  const from = String(fromDate || "").trim();
+  const to = String(toDate || "").trim();
+  if (!from && !to) return true;
+  const rowDay = toExpenseFilterDay(value);
+  if (!rowDay) return false;
+  const fromDay = from ? toExpenseFilterDay(from) : null;
+  const toDay = to ? toExpenseFilterDay(to) : null;
+  if (fromDay && rowDay.isBefore(fromDay, "day")) return false;
+  if (toDay && rowDay.isAfter(toDay, "day")) return false;
   return true;
 }
 
@@ -366,13 +389,32 @@ export default function ExpenseTable({
   const patchFilter = useCallback(
     (patch, { applyNow = false } = {}) => {
       const shouldApply = applyNow || !filtersRequireApply;
+      const completionDateTouched =
+        isSbiUi &&
+        (("completionTaskFromDate" in patch &&
+          String(patch.completionTaskFromDate || "").trim()) ||
+          ("completionTaskToDate" in patch &&
+            String(patch.completionTaskToDate || "").trim()));
       setFilterDraft((prev) => {
-        const next = { ...prev, ...patch };
+        let next = { ...prev, ...patch };
+        const hasCompletionDates =
+          String(next.completionTaskFromDate || "").trim() ||
+          String(next.completionTaskToDate || "").trim();
+        const submitDatePatched =
+          ("fromDate" in patch && String(patch.fromDate || "").trim()) ||
+          ("toDate" in patch && String(patch.toDate || "").trim());
+        if (isSbiUi && hasCompletionDates) {
+          next = { ...next, fromDate: "", toDate: "" };
+        }
+        if (isSbiUi && submitDatePatched) {
+          next = { ...next, completionTaskFromDate: "", completionTaskToDate: "" };
+        }
         if (shouldApply) setFilterApplied(next);
         return next;
       });
+      if (completionDateTouched) setDatePeriodMode("custom");
     },
-    [filtersRequireApply],
+    [filtersRequireApply, isSbiUi],
   );
 
   const filtersDirty = useMemo(() => {
@@ -380,11 +422,19 @@ export default function ExpenseTable({
     return JSON.stringify(filterDraft) !== JSON.stringify(filterApplied);
   }, [filterDraft, filterApplied, filtersRequireApply]);
 
+  /** SBI approval: table uses applied filters until user clicks Apply. */
+  const filterPatchOpts = useMemo(
+    () => (filtersRequireApply ? {} : { applyNow: true }),
+    [filtersRequireApply],
+  );
+
   /** SBI header period: today | lastMonth | custom */
   const [datePeriodMode, setDatePeriodMode] = useState(() =>
-    isSbiUi ? "lastMonth" : "month",
+    isSbiUi ? "currentMonth" : "month",
   );
-  const [summaryBucket, setSummaryBucket] = useState(null);
+  const [summaryBucket, setSummaryBucket] = useState(() =>
+    clickableSummaryCards ? EXPENSE_SUMMARY_BUCKET_TOTAL : null,
+  );
   const [selectedExpenseIds, setSelectedExpenseIds] = useState(new Set());
 
   // Function to update URL search params
@@ -397,6 +447,20 @@ export default function ExpenseTable({
     }
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }, [searchParams, pathname, router]);
+
+  const syncSummaryBucketInUrl = useCallback(
+    (bucket) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (!bucket || bucket === EXPENSE_SUMMARY_BUCKET_TOTAL) {
+        params.delete("bucket");
+      } else {
+        params.set("bucket", bucket);
+      }
+      const qs = params.toString();
+      router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [searchParams, pathname, router],
+  );
 
   const applyDraftFilters = useCallback(() => {
     setFilterApplied(filterDraft);
@@ -414,9 +478,6 @@ export default function ExpenseTable({
       setFilterDraft(filters);
       setFilterApplied(filters);
     }
-    if (stored && "summaryBucket" in stored) {
-      setSummaryBucket(stored.summaryBucket ?? null);
-    }
     if (stored?.datePeriodMode) {
       const mode =
         stored.datePeriodMode === "month" ? "lastMonth" : stored.datePeriodMode;
@@ -429,16 +490,9 @@ export default function ExpenseTable({
     if (!filtersRequireApply || !sbiFiltersHydrated) return;
     writeSbiExpenseApprovalFilters({
       filters: filterApplied,
-      summaryBucket,
       datePeriodMode,
     });
-  }, [
-    filterApplied,
-    summaryBucket,
-    datePeriodMode,
-    filtersRequireApply,
-    sbiFiltersHydrated,
-  ]);
+  }, [filterApplied, datePeriodMode, filtersRequireApply, sbiFiltersHydrated]);
 
   // Sync with URL search params (deep-link username only; SBI keeps stored filters otherwise)
   useEffect(() => {
@@ -451,17 +505,21 @@ export default function ExpenseTable({
           fromDate: "",
           toDate: "",
         },
-        { applyNow: true },
+        filterPatchOpts,
       );
     } else if (!filtersRequireApply) {
-      patchFilter({ selectedEmployee: "" }, { applyNow: true });
+      patchFilter({ selectedEmployee: "" }, filterPatchOpts);
     }
-  }, [searchParams, patchFilter, filtersRequireApply, sbiFiltersHydrated]);
+  }, [searchParams, patchFilter, filtersRequireApply, sbiFiltersHydrated, filterPatchOpts]);
 
   useEffect(() => {
     if (filtersRequireApply && !sbiFiltersHydrated) return;
+    if (!clickableSummaryCards) return;
     const bucket = String(initialSummaryBucket || "").trim();
-    if (!clickableSummaryCards || !bucket) return;
+    if (!bucket || bucket === EXPENSE_SUMMARY_BUCKET_TOTAL) {
+      setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
+      return;
+    }
     setSummaryBucket(bucket);
     if (bucket === "pending_linked_statements" && isSbiUi) {
       setDatePeriodMode("custom");
@@ -470,7 +528,7 @@ export default function ExpenseTable({
           fromDate: SBI_PENDING_LINK_STATEMENTS_FROM_DATE,
           toDate: "",
         },
-        { applyNow: true },
+        filterPatchOpts,
       );
     }
   }, [
@@ -480,6 +538,7 @@ export default function ExpenseTable({
     patchFilter,
     filtersRequireApply,
     sbiFiltersHydrated,
+    filterPatchOpts,
   ]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -658,11 +717,20 @@ export default function ExpenseTable({
 
   const rowMatchesSearchAndDate = (row) => {
     const matchesSearch = expenseRowMatchesSearch(row, searchQuery);
-    const useSubmitTimestamp =
-      isSbiUi ||
-      (clickableSummaryCards && summaryBucket === "pending_linked_statements");
-    const rowDate = useSubmitTimestamp ? row.timestamp : row.TravelDate;
-    const matchesDateRange = expenseRowDateInFilterRange(rowDate, fromDate, toDate);
+    const submitDateFilterActive =
+      String(fromDate || "").trim() || String(toDate || "").trim();
+    const completionDateFilterActive =
+      isSbiUi &&
+      (String(completionTaskFromDate || "").trim() ||
+        String(completionTaskToDate || "").trim());
+    let matchesDateRange = true;
+    if (submitDateFilterActive && !(isSbiUi && completionDateFilterActive)) {
+      const useSubmitTimestamp =
+        isSbiUi ||
+        (clickableSummaryCards && summaryBucket === "pending_linked_statements");
+      const rowDate = useSubmitTimestamp ? row.timestamp : row.TravelDate;
+      matchesDateRange = expenseRowDateInFilterRange(rowDate, fromDate, toDate);
+    }
     return matchesSearch && matchesDateRange;
   };
 
@@ -683,8 +751,10 @@ export default function ExpenseTable({
   };
 
   const toggleSummaryCard = (bucketId) => {
-    if (bucketId === "total") {
-      setSummaryBucket(null);
+    if (bucketId === EXPENSE_SUMMARY_BUCKET_TOTAL) {
+      setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
+      patchFilter({ selectedStatus: "" }, filterPatchOpts);
+      syncSummaryBucketInUrl(EXPENSE_SUMMARY_BUCKET_TOTAL);
       return;
     }
     const activating = summaryBucket !== bucketId;
@@ -696,12 +766,14 @@ export default function ExpenseTable({
           toDate: dayjs().format("YYYY-MM-DD"),
           selectedStatus: "",
         },
-        { applyNow: true },
+        filterPatchOpts,
       );
     } else {
-      patchFilter({ selectedStatus: "" }, { applyNow: true });
+      patchFilter({ selectedStatus: "" }, filterPatchOpts);
     }
-    setSummaryBucket(activating ? bucketId : null);
+    const nextBucket = activating ? bucketId : EXPENSE_SUMMARY_BUCKET_TOTAL;
+    setSummaryBucket(nextBucket);
+    syncSummaryBucketInUrl(nextBucket);
   };
 
   const employeePoolRows = clickableSummaryCards
@@ -991,15 +1063,26 @@ export default function ExpenseTable({
 
   // Reset all filters
   const handleReset = () => {
-    const defaults = createDefaultExpenseFilters({ sbi: isSbiUi });
+    const defaults = {
+      ...createDefaultExpenseFilters({ sbi: isSbiUi }),
+      fromDate: "",
+      toDate: "",
+      completionTaskFromDate: "",
+      completionTaskToDate: "",
+    };
     setFilterDraft(defaults);
     setFilterApplied(defaults);
-    updateQueryParam("username", "");
-    if (clickableSummaryCards) setSummaryBucket(null);
-    setDatePeriodMode(isSbiUi ? "lastMonth" : "month");
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("username");
+    params.delete("bucket");
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
+    setDatePeriodMode("custom");
     if (filtersRequireApply) clearSbiExpenseApprovalFilters();
   };
 
+  const currentMonthLabel = useMemo(() => dayjs().format("MMM YYYY"), []);
   const lastMonthLabel = useMemo(
     () => dayjs().subtract(1, "month").format("MMM YYYY"),
     [],
@@ -1007,30 +1090,42 @@ export default function ExpenseTable({
 
   const handleDatePeriodModeChange = (mode) => {
     setDatePeriodMode(mode);
-    if (clickableSummaryCards) setSummaryBucket(null);
+    if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
 
     const today = dayjs().format("YYYY-MM-DD");
     if (mode === "today") {
-      patchFilter({ fromDate: today, toDate: today }, { applyNow: true });
+      patchFilter({ fromDate: today, toDate: today }, filterPatchOpts);
+      return;
+    }
+    if (mode === "currentMonth") {
+      patchFilter(getCurrentMonthDateRange(), filterPatchOpts);
       return;
     }
     if (mode === "lastMonth") {
-      patchFilter(getLastMonthDateRange(), { applyNow: true });
+      patchFilter(getLastMonthDateRange(), filterPatchOpts);
       return;
     }
     // custom — keep existing from/to; user sets them in the filter bar
   };
 
   const handleCustomFromDate = (value) => {
-    patchFilter({ fromDate: value });
+    patchFilter({ fromDate: value }, filterPatchOpts);
     setDatePeriodMode("custom");
-    if (clickableSummaryCards) setSummaryBucket(null);
+    if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
   };
 
   const handleCustomToDate = (value) => {
-    patchFilter({ toDate: value });
+    patchFilter({ toDate: value }, filterPatchOpts);
     setDatePeriodMode("custom");
-    if (clickableSummaryCards) setSummaryBucket(null);
+    if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
+  };
+
+  const handleCompletionTaskFromDate = (value) => {
+    patchFilter({ completionTaskFromDate: value }, filterPatchOpts);
+  };
+
+  const handleCompletionTaskToDate = (value) => {
+    patchFilter({ completionTaskToDate: value }, filterPatchOpts);
   };
 
   const closeModal = () => {
@@ -1121,6 +1216,7 @@ export default function ExpenseTable({
               aria-label="Date period"
             >
               <option value="today">Today</option>
+              <option value="currentMonth">This month ({currentMonthLabel})</option>
               <option value="lastMonth">Last month ({lastMonthLabel})</option>
               <option value="custom">Custom date</option>
             </select>
@@ -1147,7 +1243,7 @@ export default function ExpenseTable({
               amount={totalAmount}
               caption={`${totalCount} uploaded by engineers`}
               clickable={clickableSummaryCards}
-              active={false}
+              active={summaryBucket === EXPENSE_SUMMARY_BUCKET_TOTAL}
               onClick={() => toggleSummaryCard("total")}
             />
             <ExpenseSbiSummaryCard
@@ -1215,7 +1311,7 @@ export default function ExpenseTable({
               caption={`${totalCount} uploaded by employees`}
               borderClass="border-blue-600"
               clickable={clickableSummaryCards}
-              active={false}
+              active={summaryBucket === EXPENSE_SUMMARY_BUCKET_TOTAL}
               onClick={() => toggleSummaryCard("total")}
             />
             <ExpenseSummaryCard
@@ -1387,7 +1483,7 @@ export default function ExpenseTable({
                 value={draftFilters.selectedStatus}
                 onChange={(e) => {
                   patchFilter({ selectedStatus: e.target.value });
-                  if (clickableSummaryCards) setSummaryBucket(null);
+                  if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
                 }}
                 className={
                   isSbiUi
@@ -1487,7 +1583,7 @@ export default function ExpenseTable({
                 <span className="shrink-0 text-xs font-semibold text-slate-500">From:</span>
                 <TypeableDateFilterInput
                   value={draftFilters.completionTaskFromDate}
-                  onChange={(value) => patchFilter({ completionTaskFromDate: value })}
+                  onChange={handleCompletionTaskFromDate}
                   aria-label="Date of Completion Task from"
                   className={`rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
                     showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
@@ -1496,7 +1592,7 @@ export default function ExpenseTable({
                 <span className="shrink-0 text-xs font-semibold text-slate-500">To:</span>
                 <TypeableDateFilterInput
                   value={draftFilters.completionTaskToDate}
-                  onChange={(value) => patchFilter({ completionTaskToDate: value })}
+                  onChange={handleCompletionTaskToDate}
                   aria-label="Date of Completion Task to"
                   className={`rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm shadow-sm ${
                     showSbiDetailFilters ? "w-[9.5rem] max-w-full" : "w-full sm:w-auto"
@@ -1584,7 +1680,7 @@ export default function ExpenseTable({
                 value: draftFilters.selectedStatus,
                 onChange: (val) => {
                   patchFilter({ selectedStatus: val });
-                  if (clickableSummaryCards) setSummaryBucket(null);
+                  if (clickableSummaryCards) setSummaryBucket(EXPENSE_SUMMARY_BUCKET_TOTAL);
                 },
                 options: SBI_APPROVAL_STATUS_FILTER_OPTIONS,
                 allLabel: "All status",
