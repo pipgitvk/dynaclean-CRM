@@ -19,7 +19,10 @@ import {
   serviceAssignTargetFromRecord,
   thirdPartyIdFromRecord,
   wantsServiceAssign,
+  ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
 } from "@/lib/serviceRecordStatusPermissions";
+
+export { ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED };
 
 function firstFilled(...values) {
   for (const value of values) {
@@ -88,9 +91,6 @@ function isInstallationAssignRecord(record) {
 function isComplaintAssignRecord(record) {
   return String(record?.service_type || "").trim().toUpperCase() === "COMPLAINT";
 }
-
-export const ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED =
-  "open_installation_delivered";
 
 export default function ServiceRecordAssignEngineerModal({
   open,

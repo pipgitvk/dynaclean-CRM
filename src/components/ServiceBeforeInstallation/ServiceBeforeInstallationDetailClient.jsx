@@ -122,9 +122,11 @@ import {
   WarrantyInstallRequestModal,
 } from "@/components/warranty/WarrantyProductServiceModals";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
-import ServiceRecordAssignEngineerModal, {
+import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
+import {
   ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
-} from "@/components/services/ServiceRecordAssignEngineerModal";
+  assignFormVariantForServiceRecord,
+} from "@/lib/serviceRecordStatusPermissions";
 import { canExportServiceBeforeInstallationCsv } from "@/lib/serviceBeforeInstallationRoles";
 import {
   effectiveSiteContactDetailsForDisplay,
@@ -5691,7 +5693,7 @@ export default function ServiceBeforeInstallationDetailClient({
           normalizeOpenInstallationBucket(openInstallationBucket) ===
             "delivered_pending"
             ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
-            : "default"
+            : assignFormVariantForServiceRecord(assignRecord)
         }
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {

@@ -30,32 +30,16 @@ import {
 import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
 import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
+import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
 import {
   SERVICE_ASSIGN_TARGET_INTERNAL,
   SERVICE_ASSIGN_TARGET_NONE,
   SERVICE_ASSIGN_TARGET_THIRD_PARTY,
+  assignFormVariantForServiceRecord,
   resolveServiceAssignFields,
   serviceAssignTargetFromRecord,
   wantsServiceAssign,
 } from "@/lib/serviceRecordStatusPermissions";
-
-/** Installation assign: hide site fields when all four are already on warranty. */
-function installationSiteDetailsSubmitted(record) {
-  if (!record) return false;
-  const installation_address = String(
-    record.installed_address_from_wp || record.installed_address || "",
-  ).trim();
-  const site_person = String(
-    record.site_person || record.contact_person_from_wp || "",
-  ).trim();
-  const site_email = String(
-    record.site_email_from_wp || record.site_email || record.email || "",
-  ).trim();
-  const site_contact = String(record.site_contact || record.contact || "").trim();
-  return Boolean(
-    installation_address && site_person && site_email && site_contact,
-  );
-}
 
 function ServiceRecordCompanyCell({ record }) {
   const company = String(record.customer_name || "").trim() || "N/A";
@@ -180,22 +164,9 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
   );
   const [inlinePlannedDateSavingId, setInlinePlannedDateSavingId] = useState(null);
 
-  // Assign modal state
-  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-  const [assignServiceId, setAssignServiceId] = useState(null);
   const [assignRecord, setAssignRecord] = useState(null);
-  const [assignSiteForm, setAssignSiteForm] = useState({
-    installation_address: "",
-    site_person: "",
-    site_email: "",
-    site_contact: "",
-  });
-  const [assignEngineer, setAssignEngineer] = useState("NOT ASSIGNED");
-  const [assignThirdPartyId, setAssignThirdPartyId] = useState("");
   const [engineers, setEngineers] = useState([]);
   const [thirdPartyEngineers, setThirdPartyEngineers] = useState([]);
-  const [isAssignSubmitting, setIsAssignSubmitting] = useState(false);
-  const [assignError, setAssignError] = useState("");
   const [machineRegModal, setMachineRegModal] = useState({
     open: false,
     serial: "",
@@ -1209,83 +1180,8 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
     }
   };
 
-  const openAssignModal = async (record) => {
-    setAssignServiceId(record.service_id);
+  const openAssignModal = (record) => {
     setAssignRecord(record);
-    setAssignSiteForm({
-      installation_address:
-        record.installed_address_from_wp ||
-        record.installed_address ||
-        "",
-      site_person: record.site_person || record.contact_person_from_wp || "",
-      site_email:
-        record.site_email_from_wp || record.site_email || record.email || "",
-      site_contact: record.site_contact || record.contact || "",
-    });
-    setAssignEngineer(record.assigned_to || "NOT ASSIGNED");
-    setAssignThirdPartyId(thirdPartyIdFromRecord(record));
-    setAssignError("");
-    setIsAssignModalOpen(true);
-    try {
-      const { internalNames, thirdPartyEngineers } =
-        await fetchActiveEngineerOptions(record);
-      setEngineers(internalNames);
-      setThirdPartyEngineers(thirdPartyEngineers);
-    } catch {
-      setEngineers([]);
-      setThirdPartyEngineers([]);
-    }
-  };
-
-  const closeAssignModal = () => {
-    if (isAssignSubmitting) return;
-    setIsAssignModalOpen(false);
-    setAssignRecord(null);
-    setAssignError("");
-  };
-
-  const handleAssignSubmit = async () => {
-    const isInstallation =
-      String(assignRecord?.service_type || "").toUpperCase() === "INSTALLATION";
-    if (!assignServiceId || !assignEngineer) {
-      setAssignError("Please select an engineer.");
-      return;
-    }
-    if (isInstallation) {
-      if (String(assignEngineer).trim().toUpperCase() === "NOT ASSIGNED") {
-        setAssignError("Please select a user to assign.");
-        return;
-      }
-      const siteAlreadySaved = installationSiteDetailsSubmitted(assignRecord);
-      const { installation_address, site_person, site_email, site_contact } =
-        assignSiteForm;
-      if (
-        !siteAlreadySaved &&
-        (!installation_address?.trim() ||
-          !site_person?.trim() ||
-          !site_email?.trim() ||
-          !site_contact?.trim())
-      ) {
-        setAssignError("Please fill all installation site fields.");
-        return;
-      }
-    }
-    setIsAssignSubmitting(true);
-    setAssignError("");
-    try {
-      await assignServiceRecord(
-        assignServiceId,
-        assignEngineer,
-        assignThirdPartyId,
-        isInstallation ? assignSiteForm : null,
-      );
-      setIsAssignModalOpen(false);
-      setAssignRecord(null);
-    } catch (err) {
-      setAssignError(err.message || "Something went wrong.");
-    } finally {
-      setIsAssignSubmitting(false);
-    }
   };
 
   // Pie chart data — always from full records, unaffected by filters
@@ -2400,166 +2296,19 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
         </div>
       )}
 
-      {/* Assign Modal */}
-      {isAssignModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-sm">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 relative">
-            <button
-              type="button"
-              onClick={closeAssignModal}
-              className="absolute top-3 right-3 text-gray-400 hover:text-gray-700"
-              aria-label="Close"
-            >
-              ✕
-            </button>
-            <h3 className="text-lg font-semibold text-gray-800 mb-4">
-              Assign Service (ID: {assignServiceId})
-            </h3>
-            <div className="space-y-4">
-              {String(assignRecord?.service_type || "").toUpperCase() ===
-                "INSTALLATION" &&
-                installationSiteDetailsSubmitted(assignRecord) && (
-                  <p className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-                    Installation site details are already saved — assign engineer below.
-                  </p>
-                )}
-              {String(assignRecord?.service_type || "").toUpperCase() ===
-                "INSTALLATION" &&
-                !installationSiteDetailsSubmitted(assignRecord) && (
-                <>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
-                      Installation Address
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      placeholder="Enter complete address"
-                      value={assignSiteForm.installation_address}
-                      onChange={(e) =>
-                        setAssignSiteForm((p) => ({
-                          ...p,
-                          installation_address: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
-                      Site Person Name
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      value={assignSiteForm.site_person}
-                      onChange={(e) =>
-                        setAssignSiteForm((p) => ({
-                          ...p,
-                          site_person: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
-                      Site Person Email
-                    </label>
-                    <input
-                      type="email"
-                      className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      value={assignSiteForm.site_email}
-                      onChange={(e) =>
-                        setAssignSiteForm((p) => ({
-                          ...p,
-                          site_email: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-1">
-                      Site Person Contact
-                    </label>
-                    <input
-                      type="tel"
-                      className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      value={assignSiteForm.site_contact}
-                      onChange={(e) =>
-                        setAssignSiteForm((p) => ({
-                          ...p,
-                          site_contact: e.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </>
-              )}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Assign To (Internal)
-                </label>
-                <select
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                  value={assignEngineer}
-                  onChange={(e) => setAssignEngineer(e.target.value)}
-                >
-                  <option value="NOT ASSIGNED">NOT ASSIGNED</option>
-                  {engineers.length > 0 ? (
-                    engineers.map((eng) => (
-                      <option key={eng} value={eng}>{eng}</option>
-                    ))
-                  ) : (
-                    <option disabled>Loading...</option>
-                  )}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Third Party Engineer
-                </label>
-                <select
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                  value={assignThirdPartyId}
-                  onChange={(e) => setAssignThirdPartyId(e.target.value)}
-                >
-                  <option value="">— Not assigned —</option>
-                  {thirdPartyEngineers.length > 0 ? (
-                    thirdPartyEngineers.map((eng) => (
-                      <option key={eng.engineer_id} value={String(eng.engineer_id)}>
-                        {eng.name}
-                        {eng.state ? ` (${eng.state})` : ""}
-                      </option>
-                    ))
-                  ) : (
-                    <option disabled>No third-party engineers found</option>
-                  )}
-                </select>
-              </div>
-              {assignError && (
-                <p className="text-sm text-red-600">{assignError}</p>
-              )}
-              <div className="flex justify-end gap-2 mt-4">
-                <button
-                  type="button"
-                  onClick={closeAssignModal}
-                  className="px-4 py-2 text-sm rounded-md border border-gray-300 text-gray-700 bg-white hover:bg-gray-50"
-                  disabled={isAssignSubmitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAssignSubmit}
-                  className="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
-                  disabled={isAssignSubmitting}
-                >
-                  {isAssignSubmitting ? "Assigning..." : "Assign"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ServiceRecordAssignEngineerModal
+        open={Boolean(assignRecord)}
+        record={assignRecord}
+        assignFormVariant={assignFormVariantForServiceRecord(assignRecord)}
+        onClose={() => setAssignRecord(null)}
+        onAssigned={(patch) => {
+          const sid = assignRecord?.service_id;
+          if (!sid) return;
+          setRecords((prev) =>
+            prev.map((r) => (r.service_id === sid ? { ...r, ...patch } : r)),
+          );
+        }}
+      />
       <MachineRegistrationModal
         isOpen={machineRegModal.open}
         serialNumber={machineRegModal.serial}

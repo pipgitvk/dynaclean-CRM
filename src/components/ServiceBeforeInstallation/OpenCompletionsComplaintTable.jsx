@@ -15,9 +15,8 @@ import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCe
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
-import ServiceRecordAssignEngineerModal, {
-  ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
-} from "@/components/services/ServiceRecordAssignEngineerModal";
+import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
+import { assignFormVariantForServiceRecord } from "@/lib/serviceRecordStatusPermissions";
 import {
   FollowUpActionButtons,
   toFollowupTarget,
@@ -512,11 +511,7 @@ export function OpenCompletionsComplaintRows({
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}
-        assignFormVariant={
-          openCompletionsUsesInstallationAssignForm(openCompletionsBucket)
-            ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
-            : "default"
-        }
+        assignFormVariant={assignFormVariantForServiceRecord(assignRecord)}
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {
           if (assignRecord?.service_id) {

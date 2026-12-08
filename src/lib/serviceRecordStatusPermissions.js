@@ -328,3 +328,16 @@ export async function assignServiceRecordEngineer(
   }
   return res.json().catch(() => ({}));
 }
+
+/** Same site + engineer fields as Open Installation → delivered_pending assign. */
+export const ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED =
+  "open_installation_delivered";
+
+export function assignFormVariantForServiceRecord(record) {
+  const type = String(record?.service_type || "").trim().toUpperCase();
+  const serial = String(record?.serial_number || "").trim();
+  if (serial && (type === "COMPLAINT" || type === "INSTALLATION")) {
+    return ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED;
+  }
+  return "default";
+}
