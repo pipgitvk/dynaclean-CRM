@@ -39,16 +39,16 @@ export default function SerialReportsMetaCards({
   return (
     <section
       className="mb-5 overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-sky-50 shadow-sm"
-      aria-label="Serial and complaint summary"
+      aria-label="Serial and service summary"
     >
       <div className="flex items-center gap-3 border-b border-violet-100 bg-white/70 px-4 py-3.5">
         <div className="rounded-xl bg-violet-100 p-2 text-violet-700">
           <Layers className="h-5 w-5" aria-hidden />
         </div>
         <div>
-          <h2 className="text-sm font-extrabold text-slate-900">Machine & Complaint Summary</h2>
+          <h2 className="text-sm font-extrabold text-slate-900">Machine &amp; service summary</h2>
           <p className="mt-0.5 text-xs font-medium text-slate-500">
-            Customer, delivery, and complaint details
+            Customer, delivery, and completed service records
           </p>
         </div>
       </div>
@@ -59,11 +59,11 @@ export default function SerialReportsMetaCards({
         <SummaryField label="Serial number" value={serialNumber} loading={loading} />
         <SummaryField label="Model name" value={modelLine} loading={loading} />
         <SummaryField
-          label="No. of Complaints Completed"
+          label="Completed records"
           value={count}
           loading={loading}
           numeric
-          note="Completed complaints only"
+          note="Complaints and installations"
         />
       </dl>
     </section>

@@ -91,10 +91,11 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900 md:text-2xl">
-              Complaints for this serial
+              Complaints &amp; installation for this serial
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Only completed complaints are shown. Use Reports to open a service report.
+              Completed complaints and installations. Use Reports to open a service report or
+              step videos when available.
             </p>
           </div>
           <Link
@@ -118,7 +119,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
         <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
           {loading ? (
             <div className="py-16 text-center text-sm font-medium text-slate-500">
-              Loading complaints…
+              Loading service history…
             </div>
           ) : error ? (
             <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -126,7 +127,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
             </div>
           ) : reports.length === 0 ? (
             <div className="py-16 text-center text-sm text-slate-500">
-              No completed complaints for this serial.
+              No completed complaints or installations for this serial.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -143,7 +144,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
 
           {!loading && !error && reports.length > 0 ? (
             <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-sm font-semibold text-slate-700 sm:px-5">
-              {reports.length} completed complaint{reports.length === 1 ? "" : "s"}
+              {reports.length} completed record{reports.length === 1 ? "" : "s"}
             </div>
           ) : null}
         </div>

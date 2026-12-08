@@ -2571,7 +2571,12 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
 
 const SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL = `AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'`;
 
-/** Completed complaints for one serial (serial-reports page). */
+/** Serial-reports page: completed complaints + installations for one serial. */
+const SERIAL_REPORTS_SERVICE_TYPES_SQL = `(
+  UPPER(TRIM(COALESCE(sr.service_type, ''))) IN ('COMPLAINT', 'INSTALLATION')
+)`;
+
+/** Completed complaints + installations for one serial (serial-reports page). */
 export async function fetchSerialComplaintsHistory(serialNumber) {
   const serial = String(serialNumber || "").trim();
   if (!serial) {
@@ -2589,7 +2594,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
     LEFT JOIN warranty_products wp
       ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
     LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
-  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
+  const where = `WHERE ${SERIAL_REPORTS_SERVICE_TYPES_SQL} ${SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
   const baseParams = [serial];
   const limit = 200;
 
@@ -2655,7 +2660,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
        0 AS serial_complaint_count
      ${join}
      ${where}
-     ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+     ORDER BY COALESCE(sr.completed_date, sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
      LIMIT ?`,
     [...baseParams, limit],
   );
@@ -2663,7 +2668,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
   try {
     await enrichRowsWithLastMachineFollowup(conn, rows);
   } catch (err) {
-    console.warn("[sbi serial-complaints] last followup enrich skipped:", err?.message || err);
+    console.warn("[sbi serial-reports] last followup enrich skipped:", err?.message || err);
   }
   try {
     await enrichOrderDeliveryAddress(conn, rows);

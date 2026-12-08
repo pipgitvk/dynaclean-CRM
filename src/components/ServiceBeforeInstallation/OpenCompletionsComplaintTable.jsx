@@ -31,12 +31,18 @@ import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge"
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
-const STEP_VIDEOS = [
+export const SERVICE_REPORT_STEP_VIDEOS = [
   { key: "video_360", label: "360°" },
   { key: "video_problem", label: "Problem" },
   { key: "video_damaged", label: "Damaged" },
   { key: "video_completion", label: "Completion" },
 ];
+
+const STEP_VIDEOS = SERVICE_REPORT_STEP_VIDEOS;
+
+export function serviceRecordHasStepVideos(row) {
+  return STEP_VIDEOS.some((step) => row?.[step.key]);
+}
 
 function actionBtn(colorClass) {
   return `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 ${colorClass}`;
@@ -48,6 +54,17 @@ export function formatOpenCompletionsStatusLabel(status) {
 
 export function openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) {
   return normalizeOpenCompletionsBucket(openCompletionsBucket) === "google_feedback";
+}
+
+/** Completed KPI table — summary lives on serial-reports (view) page only. */
+export function openCompletionsShowsLastSummaryColumn(openCompletionsBucket) {
+  return normalizeOpenCompletionsBucket(openCompletionsBucket) !== "completed";
+}
+
+export function openCompletionsTableColumnCount(openCompletionsBucket) {
+  let cols = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 12 : 11;
+  if (!openCompletionsShowsLastSummaryColumn(openCompletionsBucket)) cols -= 1;
+  return cols;
 }
 
 export function openCompletionsUsesInstallationAssignForm(openCompletionsBucket) {
@@ -135,12 +152,15 @@ function OpenCompletionsAssignCell({ row }) {
 function OpenCompletionsActionsCell({
   row,
   dashboardBase,
+  openCompletionsBucket = "",
   onMachineFollowUp,
   onMachineHistory,
   onAssignEngineer,
   onOpenStepVideos,
   hideSerialReportsLink = false,
 }) {
+  const isCompletedBucket =
+    normalizeOpenCompletionsBucket(openCompletionsBucket) === "completed";
   const [reportOptionsOpen, setReportOptionsOpen] = useState(false);
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
@@ -163,6 +183,51 @@ function OpenCompletionsActionsCell({
   const showMakeReport = openCompletionsShowMakeReportIcon(row);
   const showSerialReports =
     !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
+
+  if (isCompletedBucket) {
+    const completedActionCount =
+      1 + (row.serial_number ? 1 : 0) + (hasStepVideos ? 1 : 0);
+    return (
+      <div
+        className={`inline-grid gap-2 py-0.5 ${
+          completedActionCount >= 3
+            ? "grid-cols-3"
+            : completedActionCount === 2
+              ? "grid-cols-2"
+              : "grid-cols-1"
+        }`}
+      >
+        <button
+          type="button"
+          title="Follow-up history"
+          className={actionBtn("bg-purple-300 hover:bg-purple-400")}
+          onClick={() => onMachineHistory?.(product)}
+        >
+          <History className="h-4 w-4" />
+        </button>
+        {row.serial_number ? (
+          <Link
+            href={serialReportsHref}
+            title="View serial complaints history"
+            className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+          >
+            <Eye className="h-4 w-4" />
+          </Link>
+        ) : null}
+        {hasStepVideos ? (
+          <button
+            type="button"
+            title="View step videos"
+            aria-label={`View step videos for service ${row.service_id}`}
+            className={actionBtn("bg-red-300 hover:bg-red-400")}
+            onClick={() => onOpenStepVideos?.(row)}
+          >
+            <Video className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -279,7 +344,7 @@ function OpenCompletionsActionsCell({
   );
 }
 
-function OpenCompletionsStepVideosModal({ row, onClose }) {
+export function OpenCompletionsStepVideosModal({ row, onClose }) {
   if (!row) return null;
   const videos = STEP_VIDEOS.filter((step) => row[step.key]);
   if (!videos.length) return null;
@@ -352,6 +417,7 @@ function OpenCompletionsStepVideosModal({ row, onClose }) {
 
 export function OpenCompletionsComplaintTableHead({
   showGoogleFeedbackColumn = false,
+  showLastSummaryColumn = true,
 } = {}) {
   const headers = [
     ["Complaint Details", "bg-pink-200"],
@@ -359,10 +425,10 @@ export function OpenCompletionsComplaintTableHead({
     ["Model", "bg-sky-200"],
     ["Delivery Address", "bg-emerald-200"],
     ["State", "bg-amber-200"],
-    ["Assigned", "bg-rose-200"],
+    ["Assigned By", "bg-rose-200"],
     ["Status", "bg-indigo-200"],
     ["Site Contact Details", "bg-teal-200"],
-    ["Last Summary", "bg-green-200"],
+    ...(showLastSummaryColumn ? [["Last Summary", "bg-green-200"]] : []),
     ["Last Followed", "bg-orange-200"],
     ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
     ["Actions", "bg-fuchsia-200"],
@@ -394,6 +460,7 @@ export function OpenCompletionsComplaintRows({
   const [machineSerial, setMachineSerial] = useState("");
   const [assignRecord, setAssignRecord] = useState(null);
   const [videoRecord, setVideoRecord] = useState(null);
+  const showLastSummaryColumn = openCompletionsShowsLastSummaryColumn(openCompletionsBucket);
 
   return (
     <>
@@ -460,11 +527,13 @@ export function OpenCompletionsComplaintRows({
                 textClassName="text-xs font-semibold leading-snug text-slate-800"
               />
             </td>
-            <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 align-top text-xs leading-snug text-slate-800">
-              <span className="line-clamp-4 whitespace-pre-wrap break-words font-medium">
-                {row.complaint_summary?.trim() || "—"}
-              </span>
-            </td>
+            {showLastSummaryColumn ? (
+              <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 align-top text-xs leading-snug text-slate-800">
+                <span className="line-clamp-4 whitespace-pre-wrap break-words font-medium">
+                  {row.complaint_summary?.trim() || "—"}
+                </span>
+              </td>
+            ) : null}
             <td className="min-w-[10rem] max-w-[14rem] px-3 py-4 text-xs align-top">
               {(() => {
                 const at = formatFollowedAtDisplay(row.last_followup_at);
@@ -500,6 +569,7 @@ export function OpenCompletionsComplaintRows({
               <OpenCompletionsActionsCell
                 row={row}
                 dashboardBase={dashboardBase}
+                openCompletionsBucket={openCompletionsBucket}
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onAssignEngineer={setAssignRecord}

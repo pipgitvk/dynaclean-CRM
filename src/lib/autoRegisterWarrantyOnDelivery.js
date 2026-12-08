@@ -7,7 +7,14 @@ import {
 import { STANDARD_WARRANTY_PERIOD_MONTHS } from "@/lib/warrantyDefaults";
 import { normalizeAutoWarrantyProductRow } from "@/lib/autoWarrantyFieldNormalize";
 
-export const AUTO_WARRANTY_REGISTERED_BY = "Automatic";
+/** Written to warranty_products.created_by on delivery auto-registration (Regst. By). */
+export const AUTO_WARRANTY_REGISTERED_BY = "System";
+
+/** Legacy rows may still have created_by = Automatic. */
+export function isAutoWarrantyRegisteredBy(value) {
+  const v = String(value ?? "").trim().toLowerCase();
+  return v === "system" || v === "automatic";
+}
 
 /**
  * Insert warranty_products for product dispatch lines on this order that are

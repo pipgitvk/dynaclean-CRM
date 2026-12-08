@@ -77,6 +77,8 @@ import {
   OpenCompletionsComplaintRows,
   OpenCompletionsComplaintTableHead,
   openCompletionsShowsGoogleFeedbackColumn,
+  openCompletionsShowsLastSummaryColumn,
+  openCompletionsTableColumnCount,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
@@ -90,6 +92,7 @@ import {
   engineerAssignedByLabel,
   isServiceRecordAssigned,
 } from "@/lib/serviceRecordAssignment";
+import { isAutoWarrantyRegisteredBy } from "@/lib/autoRegisterWarrantyOnDelivery";
 import UpcomingInstallationReferenceIds from "@/components/installation/UpcomingInstallationReferenceIds";
 import {
   listUpcomingInstallationServiceIds,
@@ -791,6 +794,14 @@ function openInstallationCompletedByEngineer(row) {
   return "";
 }
 
+function openInstallationRowStatusCompleted(row) {
+  return (
+    String(row?.status || row?.service_status || "")
+      .trim()
+      .toUpperCase() === "COMPLETED"
+  );
+}
+
 function assignedByEngineerExport(row) {
   const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openInstallationCompletedByEngineer(row);
@@ -805,21 +816,26 @@ function assignedByEngineerExport(row) {
 function OpenInstallationAssignedByEngineerCell({ row, screenshotStyle = false }) {
   const assignedBy = engineerAssignedByLabel(row);
   const completedBy = openInstallationCompletedByEngineer(row);
+  const showCompletedByLine =
+    openInstallationRowStatusCompleted(row) && Boolean(completedBy);
+
   if (screenshotStyle) {
     return (
       <div className={OPEN_INSTALLATION_DETAIL_CELL_CLASS}>
         <div>
-          <span>Assigned </span>
+          <span>Assigned By </span>
           <span className="font-semibold text-slate-800">{assignedBy || "—"}</span>
         </div>
-        <div>
-          <span>Completed </span>
-          <span className="font-semibold text-slate-800">{completedBy || "—"}</span>
-        </div>
+        {showCompletedByLine ? (
+          <div>
+            <span>Completed </span>
+            <span className="font-semibold text-slate-800">{completedBy}</span>
+          </div>
+        ) : null}
       </div>
     );
   }
-  if (!assignedBy && !completedBy) {
+  if (!assignedBy && (!showCompletedByLine || !completedBy)) {
     return <span className="text-slate-400">—</span>;
   }
   return (
@@ -832,11 +848,13 @@ function OpenInstallationAssignedByEngineerCell({ row, screenshotStyle = false }
         <span className="mx-1 text-slate-400">–</span>
         <span className="font-semibold text-slate-900">{assignedBy || "—"}</span>
       </div>
-      <div className="text-sm leading-snug text-slate-800">
-        <span className="text-xs font-semibold text-slate-500">Completed by</span>
-        <span className="mx-1 text-slate-400">–</span>
-        <span className="font-semibold text-slate-900">{completedBy || "—"}</span>
-      </div>
+      {showCompletedByLine ? (
+        <div className="text-sm leading-snug text-slate-800">
+          <span className="text-xs font-semibold text-slate-500">Completed by</span>
+          <span className="mx-1 text-slate-400">–</span>
+          <span className="font-semibold text-slate-900">{completedBy}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1603,7 +1621,7 @@ function RegisteredProductActionCell({
   if (!serial) return <span className="text-slate-300">—</span>;
 
   const installed = Boolean(String(row.installed_address || "").trim());
-  const isAutoRegistered = String(row.registered_by || "").trim().toLowerCase() === "automatic";
+  const isAutoRegistered = isAutoWarrantyRegisteredBy(row.registered_by);
   const btn =
     "block w-full min-w-[6.5rem] rounded-md px-2.5 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition-colors";
 
@@ -2517,7 +2535,7 @@ function OpenInstallationActionCell({
             </button>
           )}
 
-          {googleFeedbackYes || isCompletedBucket ? (
+          {googleFeedbackYes ? (
             <button
               type="button"
               title="Google feedback"
@@ -2583,7 +2601,7 @@ function OpenInstallationActionCell({
             <UserPlus className="h-4 w-4" aria-hidden />
           </button>
         ) : null}
-        {googleFeedbackYes || isCompletedBucket ? (
+        {googleFeedbackYes ? (
           <button
             type="button"
             title="Google feedback"
@@ -3122,6 +3140,7 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     return (
       <OpenCompletionsComplaintTableHead
         showGoogleFeedbackColumn={showOpenCompletionsGoogleFeedback}
+        showLastSummaryColumn={openCompletionsShowsLastSummaryColumn(openCompletionsBucket)}
       />
     );
   }
@@ -3274,8 +3293,7 @@ function colSpanForSegment(
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
   if (segment === "open-completions") {
-    const base = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 11 : 10;
-    return base + 1;
+    return openCompletionsTableColumnCount(openCompletionsBucket);
   }
   if (segment === "open-installation") {
     return segmentShowsSiteContactDetailsColumn(segment) ? 13 : 12;
