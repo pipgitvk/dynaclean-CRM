@@ -32,8 +32,10 @@ export default function GemBidDepartmentSection({
   iconClassName = "text-slate-400",
   /** When true, hide customer search — fill Customer ID and department fields manually. */
   manualCustomerOnly = false,
-  /** When true, every department field is mandatory (labels show * and inputs get required). */
+  /** When true, company and person name are mandatory (labels show * and inputs get required). */
   requireAll = false,
+  /** When true, designation, contact, and email are also mandatory. Default follows requireAll. */
+  requireDeptContactFields = undefined,
   /**
    * When true, search is powered by the dedicated `gem_customers` table.
    * The manual Customer ID input is hidden and the picked customer auto-fills fields.
@@ -43,7 +45,12 @@ export default function GemBidDepartmentSection({
   onGemCustomerSelect,
   onGemCustomerClear,
 }) {
+  const requireDeptExtras =
+    requireDeptContactFields !== undefined ? requireDeptContactFields : requireAll;
   const requiredMark = requireAll ? (
+    <span className="ml-0.5 text-amber-600">*</span>
+  ) : null;
+  const deptExtraRequiredMark = requireDeptExtras ? (
     <span className="ml-0.5 text-amber-600">*</span>
   ) : null;
   const themed = Boolean(inputClassName);
@@ -171,7 +178,7 @@ export default function GemBidDepartmentSection({
         <div>
           <label className={labelCls}>
             Designation
-            {requiredMark}
+            {deptExtraRequiredMark}
           </label>
           <div className="relative">
             <IconWrap icon={User} />
@@ -182,14 +189,14 @@ export default function GemBidDepartmentSection({
               onChange={onFieldChange}
               placeholder={themed ? "Enter designation" : "e.g. Manager"}
               className={inputCls(themed ? "pl-9" : "")}
-              required={requireAll}
+              required={requireDeptExtras}
             />
           </div>
         </div>
         <div>
           <label className={labelCls}>
             Contact
-            {requiredMark}
+            {deptExtraRequiredMark}
           </label>
           <div className="relative">
             <IconWrap icon={Phone} />
@@ -200,14 +207,14 @@ export default function GemBidDepartmentSection({
               onChange={onFieldChange}
               placeholder={themed ? "Enter phone or other contact" : "Phone or other contact"}
               className={inputCls(themed ? "pl-9" : "")}
-              required={requireAll}
+              required={requireDeptExtras}
             />
           </div>
         </div>
         <div className={themed ? "sm:col-span-2" : ""}>
           <label className={labelCls}>
             Email
-            {requiredMark}
+            {deptExtraRequiredMark}
           </label>
           <div className="relative">
             <IconWrap icon={Mail} />
@@ -218,7 +225,7 @@ export default function GemBidDepartmentSection({
               onChange={onFieldChange}
               placeholder={themed ? "Enter email address" : "Manual or from customer search"}
               className={inputCls(themed ? "pl-9" : "")}
-              required={requireAll}
+              required={requireDeptExtras}
             />
           </div>
         </div>

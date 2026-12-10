@@ -38,6 +38,18 @@ export async function findGemCustomerByCompanyContact(conn, company, contact) {
   return rows[0] || null;
 }
 
+/** When contact is missing, match on company + person name. */
+export async function findGemCustomerByCompanyPerson(conn, company, personName) {
+  const [rows] = await conn.execute(
+    `SELECT gem_customer_id, company_name, person_name, designation, contact, email
+     FROM gem_customers
+     WHERE company_name = ? AND person_name = ?
+     LIMIT 1`,
+    [company, personName],
+  );
+  return rows[0] || null;
+}
+
 /**
  * Creates the GEM customer when company + contact do not already exist.
  * Returns { customerId, customerCode, created }.
@@ -46,7 +58,9 @@ export async function upsertGemCustomer(
   conn,
   { company, personName, designation, contact, email, createdBy },
 ) {
-  const existing = await findGemCustomerByCompanyContact(conn, company, contact);
+  const existing = contact
+    ? await findGemCustomerByCompanyContact(conn, company, contact)
+    : await findGemCustomerByCompanyPerson(conn, company, personName);
   if (existing) {
     return {
       customerId: existing.gem_customer_id,
@@ -60,7 +74,7 @@ export async function upsertGemCustomer(
     `INSERT INTO gem_customers
       (company_name, person_name, designation, contact, email, created_by)
     VALUES (?, ?, ?, ?, ?, ?)`,
-    [company, personName, designation, contact, email, createdBy],
+    [company, personName, designation || null, contact || "", email || "", createdBy],
   );
 
   return {

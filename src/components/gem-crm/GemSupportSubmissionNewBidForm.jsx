@@ -369,19 +369,6 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       toast.error("Enter person name");
       return;
     }
-    if (!String(formData.dept_designation || "").trim()) {
-      toast.error("Enter designation");
-      return;
-    }
-    if (!String(formData.dept_contact || "").trim()) {
-      toast.error("Enter contact");
-      return;
-    }
-    if (!String(formData.dept_email || "").trim()) {
-      toast.error("Enter email");
-      return;
-    }
-
     if (bidNumberStatus === "exists") {
       toast.error("This bid number already exists.");
       return;
@@ -817,6 +804,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
             <GemBidDepartmentSection
               gemCustomerSearch
               requireAll
+              requireDeptContactFields={false}
               customerId={formData.customer_id}
               deptCompany={formData.dept_company}
               deptClientName={formData.dept_client_name}

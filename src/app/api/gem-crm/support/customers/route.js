@@ -110,22 +110,15 @@ export async function POST(req) {
     if (!clientName) {
       return NextResponse.json({ error: "Person name is required" }, { status: 400 });
     }
-    if (!designation) {
-      return NextResponse.json({ error: "Designation is required" }, { status: 400 });
-    }
-    if (!contactRaw) {
-      return NextResponse.json({ error: "Contact is required" }, { status: 400 });
-    }
-    if (!email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
-    }
-
-    const contact = normalizePhone(contactRaw);
-    if (contact.length !== 10) {
-      return NextResponse.json(
-        { error: "Invalid contact number (must be 10 digits)" },
-        { status: 400 },
-      );
+    let contact = "";
+    if (contactRaw) {
+      contact = normalizePhone(contactRaw);
+      if (contact.length !== 10) {
+        return NextResponse.json(
+          { error: "Invalid contact number (must be 10 digits)" },
+          { status: 400 },
+        );
+      }
     }
 
     const conn = await getDbConnection();
