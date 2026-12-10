@@ -118,9 +118,12 @@ export async function enrichWarrantyRowsRelocationHistory(conn, rows) {
   ];
   if (!serials.length) return rows;
 
+  await ensureWarrantyProductRelocateAddressColumn(conn);
+
   const [relocationRows] = await conn.execute(
     `SELECT serial_number, previous_address, relocate_address, site_person, site_contact,
-            site_email, site_person_designation, relocated_by, relocated_at, change_source
+            site_email, site_person_designation, assign_followup_mode,
+            relocated_by, relocated_at, change_source
      FROM warranty_product_relocation_history
      WHERE serial_number IN (${inClausePlaceholders(serials.length)})
      ORDER BY relocated_at ASC, id ASC`,
@@ -160,8 +163,73 @@ export function latestRelocationSiteContact(row) {
   }, null);
 }
 
+function isSubmittedAssignFollowup(value) {
+  const mode = String(value || "").trim().toLowerCase();
+  return mode === "call" || mode === "message";
+}
+
+/** Latest Assign-Service relocation row with follow-up saved (call / message). */
+export function latestSubmittedAssignEntry(row) {
+  const history = Array.isArray(row?.relocation_history) ? row.relocation_history : [];
+  let latest = null;
+  for (const item of history) {
+    if (!isSubmittedAssignFollowup(item?.assign_followup_mode)) continue;
+    const t = item?.relocated_at ? new Date(item.relocated_at).getTime() : 0;
+    const bt = latest?.relocated_at ? new Date(latest.relocated_at).getTime() : 0;
+    if (!latest || t >= bt) latest = item;
+  }
+  if (latest) return latest;
+  if (isSubmittedAssignFollowup(row?.assign_followup_mode)) {
+    return {
+      site_person: row?.site_person,
+      site_contact: row?.site_contact,
+      site_person_designation: row?.site_person_designation,
+      site_email: row?.site_email,
+      relocate_address: row?.relocate_address,
+      assign_followup_mode: row?.assign_followup_mode,
+    };
+  }
+  return null;
+}
+
+export function rowHasSubmittedOpenInstallationAssignSite(row) {
+  return latestSubmittedAssignEntry(row) != null;
+}
+
+/** Latest Assign-Service snapshot (follow-up saved). Empty if the form was never submitted. */
+export function latestSubmittedAssignSiteContact(row) {
+  const latest = latestSubmittedAssignEntry(row);
+  if (!latest) return null;
+  return {
+    site_person: String(latest.site_person ?? "").trim(),
+    site_contact: String(latest.site_contact ?? "").trim(),
+    site_person_designation: String(latest.site_person_designation ?? "").trim(),
+    site_email: String(latest.site_email ?? "").trim(),
+  };
+}
+
+/** Delivered-pending list: delivery/install address only after Assign Service submit. */
+export function effectiveOpenInstallationDeliveryAddressForDisplay(
+  row,
+  { submittedOnly = false } = {},
+) {
+  const orderDelivery = String(row?.delivery_address ?? "").trim();
+  if (!submittedOnly) return orderDelivery;
+  const submitted = latestSubmittedAssignEntry(row);
+  if (!submitted) return "";
+  const relocate = String(submitted.relocate_address ?? "").trim();
+  return relocate || orderDelivery;
+}
+
 /** Table/UI: show latest confirmed contact when present, else warranty registration. */
-export function effectiveSiteContactForDisplay(row) {
+export function effectiveSiteContactForDisplay(row, { submittedOnly = false } = {}) {
+  if (submittedOnly) {
+    const submitted = latestSubmittedAssignSiteContact(row);
+    return {
+      site_person: submitted?.site_person || "",
+      site_contact: submitted?.site_contact || "",
+    };
+  }
   const latest = latestRelocationSiteContact(row);
   if (latest) {
     return {
@@ -179,7 +247,19 @@ export function effectiveSiteContactForDisplay(row) {
 }
 
 /** Site person block: name, contact, designation, email (omit empty fields in UI). */
-export function effectiveSiteContactDetailsForDisplay(row) {
+export function effectiveSiteContactDetailsForDisplay(row, { submittedOnly = false } = {}) {
+  if (submittedOnly) {
+    const submitted = latestSubmittedAssignSiteContact(row);
+    if (!submitted) {
+      return { name: "", contact: "", designation: "", email: "" };
+    }
+    return {
+      name: submitted.site_person,
+      contact: submitted.site_contact,
+      designation: submitted.site_person_designation,
+      email: submitted.site_email,
+    };
+  }
   const { site_person: name, site_contact: contact } = effectiveSiteContactForDisplay(row);
   let designation = String(row?.site_person_designation ?? "").trim();
   let email = String(row?.site_email ?? row?.email ?? "").trim();
@@ -253,6 +333,7 @@ export async function fetchDeliveryAddressChangeHistory(conn, serialNumber) {
 
   const [historyRows] = await conn.execute(
     `SELECT previous_address, relocate_address, site_person, site_contact,
+            site_email, site_person_designation, assign_followup_mode,
             relocated_by, relocated_at, change_source
      FROM warranty_product_relocation_history
      WHERE TRIM(serial_number) = TRIM(?)

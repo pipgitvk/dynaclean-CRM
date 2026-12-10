@@ -144,6 +144,7 @@ import SbiSiteContactDetailsCell, {
   siteContactDetailsExportLine,
 } from "@/components/ServiceBeforeInstallation/SbiSiteContactDetailsCell";
 import {
+  effectiveOpenInstallationDeliveryAddressForDisplay,
   effectiveSiteContactForDisplay,
   sbiComplaintInstallationAddressText,
   sbiInstallationAddressText,
@@ -804,12 +805,55 @@ function openInstallationCompletedByEngineer(row) {
   return "";
 }
 
-function openInstallationRowStatusCompleted(row) {
-  return (
-    String(row?.status || row?.service_status || "")
-      .trim()
-      .toUpperCase() === "COMPLETED"
+function openInstallationServiceItemsForBucket(row, openInstallationBucket = "") {
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const bucket = normalizeOpenInstallationBucket(openInstallationBucket);
+  if (bucket === "delivered_pending") {
+    return items.filter(
+      (it) => String(it.status || "").trim().toUpperCase() === "PENDING",
+    );
+  }
+  if (bucket === "completed") {
+    return items.filter(
+      (it) => String(it.status || "").trim().toUpperCase() === "COMPLETED",
+    );
+  }
+  if (bucket === "installation_planned") {
+    return items.filter((it) => {
+      const s = String(it.status || "").trim().toUpperCase();
+      return s === "PLANNED" || s === "IN PROGRESS";
+    });
+  }
+  return items;
+}
+
+function assignedEngineerFromServiceItems(pool) {
+  const list = Array.isArray(pool) ? pool : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const assigned = list[i]?.assignedTo;
+    if (isServiceRecordAssigned(assigned)) return String(assigned).trim();
+  }
+  return "";
+}
+
+function openInstallationAssignedEngineerForDisplay(row, openInstallationBucket = "") {
+  const fromItems = assignedEngineerFromServiceItems(
+    openInstallationServiceItemsForBucket(row, openInstallationBucket),
   );
+  if (fromItems) return fromItems;
+  if (isServiceRecordAssigned(row?.assigned_to)) return String(row.assigned_to).trim();
+  if (isServiceRecordAssigned(row?.service_engineer)) {
+    return String(row.service_engineer).trim();
+  }
+  if (isServiceRecordAssigned(row?.third_party_engineer)) {
+    return String(row.third_party_engineer).trim();
+  }
+  return "";
+}
+
+/** Completed bucket: service engineer from COMPLETED installation SR `assigned_to`. */
+function openInstallationCompletedByAssignedTo(row) {
+  return openInstallationAssignedEngineerForDisplay(row, "completed");
 }
 
 function assignedByEngineerExport(row) {
@@ -823,48 +867,87 @@ function assignedByEngineerExport(row) {
     .join(" · ");
 }
 
-function OpenInstallationAssignedByEngineerCell({ row, screenshotStyle = false }) {
+function openInstallationInstallationStatusExport(row, openInstallationBucket = "") {
+  if (normalizeOpenInstallationBucket(openInstallationBucket) === "completed") {
+    const assignedBy = engineerAssignedByLabel(row);
+    const completedBy =
+      openInstallationCompletedByAssignedTo(row) ||
+      openInstallationCompletedByEngineer(row);
+    return [
+      assignedBy ? `Assigned By: ${assignedBy}` : "",
+      completedBy ? `Completed by: ${completedBy}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const assignedBy = engineerAssignedByLabel(row);
-  const completedBy = openInstallationCompletedByEngineer(row);
-  const showCompletedByLine =
-    openInstallationRowStatusCompleted(row) && Boolean(completedBy);
+  const assignedTo = openInstallationAssignedEngineerForDisplay(
+    row,
+    openInstallationBucket,
+  );
+  return [
+    assignedBy ? `Assigned By: ${assignedBy}` : "",
+    assignedTo ? `Assigned to: ${assignedTo}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function openInstallationInstallationStatusLines(row, openInstallationBucket = "") {
+  const isCompletedBucket =
+    normalizeOpenInstallationBucket(openInstallationBucket) === "completed";
+  const lines = [];
+  const assignedBy = engineerAssignedByLabel(row);
+  if (isCompletedBucket) {
+    const completedBy =
+      openInstallationCompletedByAssignedTo(row) ||
+      openInstallationCompletedByEngineer(row);
+    if (assignedBy) lines.push({ label: "Assigned By", value: assignedBy });
+    if (completedBy) lines.push({ label: "Completed by", value: completedBy });
+    return lines;
+  }
+  const assignedTo = openInstallationAssignedEngineerForDisplay(
+    row,
+    openInstallationBucket,
+  );
+  if (assignedBy) lines.push({ label: "Assigned By", value: assignedBy });
+  if (assignedTo) lines.push({ label: "Assigned to", value: assignedTo });
+  return lines;
+}
+
+function OpenInstallationAssignedByEngineerCell({
+  row,
+  screenshotStyle = false,
+  openInstallationBucket = "",
+}) {
+  const lines = openInstallationInstallationStatusLines(row, openInstallationBucket);
+
+  if (!lines.length) {
+    return <span className="text-slate-400">—</span>;
+  }
 
   if (screenshotStyle) {
     return (
       <div className={OPEN_INSTALLATION_DETAIL_CELL_CLASS}>
-        <div>
-          <span>Assigned By </span>
-          <span className="font-semibold text-slate-800">{assignedBy || "—"}</span>
-        </div>
-        {showCompletedByLine ? (
-          <div>
-            <span>Completed </span>
-            <span className="font-semibold text-slate-800">{completedBy}</span>
+        {lines.map((line) => (
+          <div key={line.label}>
+            <span>{line.label} </span>
+            <span className="font-semibold text-slate-800">{line.value}</span>
           </div>
-        ) : null}
+        ))}
       </div>
     );
   }
-  if (!assignedBy && (!showCompletedByLine || !completedBy)) {
-    return <span className="text-slate-400">—</span>;
-  }
+
   return (
     <div className="min-w-[8.5rem] max-w-[12rem] space-y-1.5">
-      <div
-        className="text-sm leading-snug text-slate-800"
-        title="User who assigned service engineer (engineer_assigned_by)"
-      >
-        <span className="text-xs font-semibold text-slate-500">Assigned By</span>
-        <span className="mx-1 text-slate-400">–</span>
-        <span className="font-semibold text-slate-900">{assignedBy || "—"}</span>
-      </div>
-      {showCompletedByLine ? (
-        <div className="text-sm leading-snug text-slate-800">
-          <span className="text-xs font-semibold text-slate-500">Completed by</span>
+      {lines.map((line) => (
+        <div key={line.label} className="text-sm leading-snug text-slate-800">
+          <span className="text-xs font-semibold text-slate-500">{line.label}</span>
           <span className="mx-1 text-slate-400">–</span>
-          <span className="font-semibold text-slate-900">{completedBy}</span>
+          <span className="font-semibold text-slate-900">{line.value}</span>
         </div>
-      ) : null}
+      ))}
     </div>
   );
 }
@@ -1072,7 +1155,7 @@ async function fetchAllRowsForSbiExport({
   return all;
 }
 
-function exportRowsCsv(rows, segment) {
+function exportRowsCsv(rows, segment, openInstallationBucket = "") {
   if (!rows.length) return;
   const headersBySegment = {
     "open-completions": [
@@ -1162,13 +1245,15 @@ function exportRowsCsv(rows, segment) {
         sbiComplaintInstallationAddressText(row),
         row.service_type,
         row.status,
-        siteContactDetailsExportLine(row),
+        siteContactDetailsExportLine(row, { submittedOnly: true }),
         engineerAssignedByLabel(row),
         formatAssignedEngineer(row.assigned_to),
         formatDate(row.planned_date || row.complaint_date),
       ];
     }
     if (segment === "open-installation") {
+      const assignSubmittedOnly =
+        openInstallationAssignSiteSubmittedOnly(openInstallationBucket);
       return [
         formatUpcomingInstallationYmd(row.dispatch_date),
         [
@@ -1187,19 +1272,16 @@ function exportRowsCsv(rows, segment) {
         ]
           .filter(Boolean)
           .join(" · "),
-        row.delivery_address,
+        effectiveOpenInstallationDeliveryAddressForDisplay(row, {
+          submittedOnly: assignSubmittedOnly,
+        }),
         openInstallationModelExport(row),
         row.state,
         orderDeliveryExport(row),
         registrationExport(row),
-        [
-          assignedByEngineerExport(row),
-          openInstallationServiceStatusExport(row),
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        openInstallationInstallationStatusExport(row, openInstallationBucket),
         serviceRecordStatusDisplayLabel(row.status) || row.status,
-        siteContactDetailsExportLine(row),
+        siteContactDetailsExportLine(row, { submittedOnly: assignSubmittedOnly }),
         [
           formatFollowedAtDisplay(row.last_followup_at),
           String(row.last_followup_notes || "").trim(),
@@ -1209,7 +1291,7 @@ function exportRowsCsv(rows, segment) {
         "",
       ];
     }
-    if (segment === "open-installation" || segment === "overdue-delayed-installation") {
+    if (segment === "overdue-delayed-installation") {
       return [
         formatUpcomingInstallationYmd(row.dispatch_date),
         [
@@ -2029,8 +2111,14 @@ function OpenInstallationCompanyContactCell({ row, screenshotStyle = false }) {
   );
 }
 
-function OpenInstallationDeliveryAddressCell({ row }) {
-  const address = String(row.delivery_address || "").trim();
+function openInstallationAssignSiteSubmittedOnly(openInstallationBucket) {
+  return normalizeOpenInstallationBucket(openInstallationBucket) === "delivered_pending";
+}
+
+function OpenInstallationDeliveryAddressCell({ row, submittedOnly = false }) {
+  const address = effectiveOpenInstallationDeliveryAddressForDisplay(row, {
+    submittedOnly,
+  });
   return address ? (
     <div className={`min-w-[10rem] max-w-[18rem] whitespace-pre-wrap ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
       {address}
@@ -2971,11 +3059,14 @@ function OpenInstallationRows({
         />
       </td>
     );
+    const assignSiteSubmittedOnly =
+      openInstallationAssignSiteSubmittedOnly(openInstallationBucket);
     const showSiteContactDetails = segmentShowsSiteContactDetailsColumn(segment);
     const siteContactDetails = showSiteContactDetails ? (
       <td key="site-contact-details" className={cellPadding}>
         <SbiSiteContactDetailsCell
           row={row}
+          submittedOnly={assignSiteSubmittedOnly}
           wrapClassName={`min-w-[9rem] max-w-[14rem] space-y-1 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}
         />
       </td>
@@ -2990,7 +3081,10 @@ function OpenInstallationRows({
             <OpenInstallationCompanyContactCell row={row} screenshotStyle />
           </td>,
           <td key="delivery-address" className={cellPadding}>
-            <OpenInstallationDeliveryAddressCell row={row} />
+            <OpenInstallationDeliveryAddressCell
+              row={row}
+              submittedOnly={assignSiteSubmittedOnly}
+            />
           </td>,
           model,
           <td key="state" className={cellPadding}>
@@ -2999,7 +3093,11 @@ function OpenInstallationRows({
           orderDelivery,
           registration,
           <td key="installation-status" className={cellPadding}>
-            <OpenInstallationAssignedByEngineerCell row={row} screenshotStyle />
+            <OpenInstallationAssignedByEngineerCell
+              row={row}
+              screenshotStyle
+              openInstallationBucket={openInstallationBucket}
+            />
           </td>,
           status,
           siteContactDetails,
@@ -3027,7 +3125,10 @@ function OpenInstallationRows({
             {salesPersonLabel(row) || "—"}
           </td>,
           <td key="assigned-by" className={cellPadding}>
-            <OpenInstallationAssignedByEngineerCell row={row} />
+            <OpenInstallationAssignedByEngineerCell
+              row={row}
+              openInstallationBucket={openInstallationBucket}
+            />
           </td>,
           model,
           orderDelivery,
@@ -3103,6 +3204,8 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
       const showSiteContactDetails = segmentShowsSiteContactDetailsColumn(segment);
+      const completedBucket =
+        normalizeOpenInstallationBucket(openInstallationBucket) === "completed";
       return (
         <tr>
           <th className={thOpenInstallation}>Dispatch Date</th>
@@ -3113,7 +3216,9 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
           <th className={thOpenInstallation}>State</th>
           <th className={thOpenInstallation}>Delivery Status</th>
           <th className={thOpenInstallation}>Registration Details</th>
-          <th className={thOpenInstallation}>Installation Status</th>
+          <th className={thOpenInstallation}>
+            {completedBucket ? "Assigned By / Completed by" : "Installation Status"}
+          </th>
           <th className={thOpenInstallation}>Status</th>
           {showSiteContactDetails ? (
             <th className={thOpenInstallation}>Site Contact Details</th>
@@ -4900,7 +5005,11 @@ export default function ServiceBeforeInstallationDetailClient({
         window.alert("No rows to export.");
         return;
       }
-      exportRowsCsv(exportRows, segment);
+      exportRowsCsv(
+        exportRows,
+        segment,
+        appliedFilters.openInstallationBucket,
+      );
     } catch (e) {
       console.error("[SBI CSV export]", e?.response?.data || e);
       window.alert("Export failed. Please try again.");

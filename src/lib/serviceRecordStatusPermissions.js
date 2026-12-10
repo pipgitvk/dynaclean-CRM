@@ -171,8 +171,7 @@ export function openInstallationAssignSiteAlreadySaved(site) {
   const mode = String(site?.followup_by || "")
     .trim()
     .toLowerCase();
-  if (mode === "call" || mode === "message") return true;
-  return openInstallationDeliveredAssignSiteComplete(site);
+  return mode === "call" || mode === "message";
 }
 
 /** Open-installation delivered bucket — editable assign form (email optional). */

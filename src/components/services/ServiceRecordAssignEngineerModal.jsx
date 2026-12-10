@@ -13,7 +13,6 @@ import {
   installationSiteComplete,
   installationSiteConfirmComplete,
   installationSiteFromRecord,
-  openInstallationAssignSiteAlreadySaved,
   openInstallationDeliveredAssignSiteComplete,
   resolveServiceAssignFields,
   serviceAssignTargetFromRecord,
@@ -46,31 +45,28 @@ async function fetchInstallationSiteSeed(serviceId, record) {
     const p = data.product || {};
     const snap = p.assign_snapshot || {};
     const rec = data.record || {};
+    const followup = firstFilled(
+      rec.assign_followup_mode,
+      snap.assign_followup_mode,
+    );
+    const submittedAssign = followup === "call" || followup === "message";
     return {
       ...installationSiteFromRecord({
-        ...record,
         service_type: rec.service_type || record?.service_type,
         installed_address: firstFilled(p.relocate_address, p.installed_address),
         installed_address_from_wp: p.installed_address,
-        site_person: firstFilled(snap.site_person, p.site_person),
-        contact_person_from_wp: p.contact_person,
-        site_email_from_wp: p.email,
-        site_email: firstFilled(snap.site_email, p.site_email, p.email),
-        site_contact: firstFilled(snap.site_contact, p.site_contact, p.contact),
-        contact_person: p.contact_person,
-        email: p.email,
-        contact: p.contact,
-        site_person_designation: firstFilled(
-          p.site_person_designation,
-          snap.site_person_designation,
-        ),
-        assign_followup_mode: firstFilled(
-          rec.assign_followup_mode,
-          snap.assign_followup_mode,
-        ),
+        site_person: submittedAssign ? firstFilled(snap.site_person) : "",
+        site_email: submittedAssign ? firstFilled(snap.site_email) : "",
+        site_contact: submittedAssign ? firstFilled(snap.site_contact) : "",
+        site_person_designation: submittedAssign
+          ? firstFilled(snap.site_person_designation)
+          : "",
+        assign_followup_mode: followup,
       }),
       delivery_address: firstFilled(record?.delivery_address, p.installed_address),
-      relocate_address: firstFilled(p.relocate_address, snap.relocate_address),
+      relocate_address: submittedAssign
+        ? firstFilled(p.relocate_address, snap.relocate_address)
+        : firstFilled(p.relocate_address),
       assigned_to: firstFilled(rec.assigned_to, record?.assigned_to, record?.service_engineer),
       assigned_to_type: rec.assigned_to_type || record?.assigned_to_type || "",
       assigned_to_id: rec.assigned_to_id ?? record?.assigned_to_id ?? null,
@@ -176,7 +172,19 @@ export default function ServiceRecordAssignEngineerModal({
               seed.installation_address,
             );
             setRegisteredDeliveryAddress(registered);
-            const alreadySaved = openInstallationAssignSiteAlreadySaved(seed);
+            const deliveredSiteForLock = {
+              installation_address: firstFilled(
+                seed.relocate_address,
+                seed.delivery_address,
+                seed.installation_address,
+              ),
+              site_person: seed.site_person,
+              site_contact: seed.site_contact,
+              site_person_designation: seed.site_person_designation,
+              followup_by: firstFilled(seed.assign_followup_mode, seed.followup_by),
+            };
+            const alreadySaved =
+              openInstallationDeliveredAssignSiteComplete(deliveredSiteForLock);
             setSiteLocked(alreadySaved);
             const assignedRecord = {
               ...record,

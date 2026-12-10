@@ -1,7 +1,10 @@
 import { effectiveSiteContactDetailsForDisplay } from "@/lib/serviceBeforeInstallationWpList";
 
-export function siteContactDetailsExportLine(row) {
-  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
+export function siteContactDetailsExportLine(row, options = {}) {
+  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(
+    row,
+    options,
+  );
   return [
     name ? `Name: ${name}` : "",
     contact ? `Contact: ${contact}` : "",
@@ -14,10 +17,13 @@ export function siteContactDetailsExportLine(row) {
 
 export default function SbiSiteContactDetailsCell({
   row,
+  submittedOnly = false,
   textClassName = "text-sm leading-snug text-slate-800",
   wrapClassName = "min-w-[9rem] max-w-[14rem] space-y-1",
 }) {
-  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row);
+  const { name, contact, designation, email } = effectiveSiteContactDetailsForDisplay(row, {
+    submittedOnly,
+  });
   if (!name && !contact && !designation && !email) {
     return <span className="text-slate-400">—</span>;
   }

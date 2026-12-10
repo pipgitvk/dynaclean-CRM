@@ -153,25 +153,50 @@ function openCompletionsShowSerialReportsIcon(row) {
   return Number(row?.serial_complaint_count ?? 0) > 1;
 }
 
-function OpenCompletionsCompanyCell({ row, dashboardBase }) {
+function OpenCompletionsComplaintDetailsCell({ row, dashboardBase, onSerialClick }) {
+  const orderId = String(row.order_id || "").trim();
+  return (
+  <div className="min-w-[7rem] space-y-1">
+    {orderId ? (
+      <div className="break-words text-xs font-bold text-slate-800">
+        <span className="font-semibold text-slate-500">Order ID</span>
+        <span className="mx-1 text-slate-400">:</span>
+        <Link
+          href={`/${dashboardBase}/order/${encodeURIComponent(orderId)}`}
+          className="font-extrabold text-violet-700 hover:underline"
+        >
+          {orderId}
+        </Link>
+      </div>
+    ) : null}
+    <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
+      {displayComplaintDateForServiceRecord(row)}
+    </div>
+    <span className="mt-1 block font-mono text-sm font-extrabold text-orange-700">
+      {row.service_id}
+    </span>
+    {row.serial_number ? (
+      <button
+        type="button"
+        onClick={() => onSerialClick?.(row.serial_number)}
+        className="mt-1 block max-w-[8rem] break-all text-left text-xs font-bold text-teal-700 underline decoration-dotted hover:text-teal-900"
+      >
+        {row.serial_number}
+      </button>
+    ) : (
+      <span className="mt-0.5 block text-xs text-slate-400">—</span>
+    )}
+  </div>
+  );
+}
+
+function OpenCompletionsCompanyCell({ row }) {
   const company = String(row.customer_name || "").trim() || "—";
   const sitePerson = String(row.site_person || row.contact_person || "").trim();
   const contact = String(row.contact || "").trim();
-  const orderId = String(row.order_id || "").trim();
   return (
     <div className="min-w-[9rem] max-w-[14rem] space-y-1 text-sm">
       <div className="font-semibold text-slate-900 break-words">{company}</div>
-      {orderId ? (
-        <div className="break-words text-xs font-bold text-slate-700">
-          <span>Order ID:</span>{" "}
-          <Link
-            href={`/${dashboardBase}/order/${encodeURIComponent(orderId)}`}
-            className="font-extrabold text-violet-700 hover:underline"
-          >
-            {orderId}
-          </Link>
-        </div>
-      ) : null}
       {sitePerson ? (
         <div className="break-words text-xs text-black">
           <span className="font-medium">Site Person:</span> {sitePerson}
@@ -459,6 +484,9 @@ export function OpenCompletionsComplaintTableHead({
   openCompletionsBucket = "",
 } = {}) {
   const completedLayout = openCompletionsUsesCompletedTableLayout(openCompletionsBucket);
+  const bucket = normalizeOpenCompletionsBucket(openCompletionsBucket);
+  const companyColumnLabel =
+    bucket === "total_registered" ? "Company Details" : "Company";
   const headers = completedLayout
     ? [
         ["Order Details", "bg-indigo-200"],
@@ -472,14 +500,14 @@ export function OpenCompletionsComplaintTableHead({
       ]
     : [
         ["Complaint Details", "bg-pink-200"],
-        ["Company", "bg-violet-200"],
+        [companyColumnLabel, "bg-violet-200"],
         ["Model", "bg-sky-200"],
         ["Delivery Address", "bg-emerald-200"],
         ["State", "bg-amber-200"],
         ["Assigned By", "bg-rose-200"],
         ["Status", "bg-indigo-200"],
         ["Site Contact Details", "bg-teal-200"],
-        ...(showLastSummaryColumn ? [["Last Summary", "bg-green-200"]] : []),
+        ...(showLastSummaryColumn ? [["Complaint Summary", "bg-green-200"]] : []),
         ["Last Followed", "bg-orange-200"],
         ...(showGoogleFeedbackColumn ? [["Google Feedback", "bg-cyan-200"]] : []),
         ["Actions", "bg-fuchsia-200"],
@@ -584,26 +612,14 @@ export function OpenCompletionsComplaintRows({
             className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
           >
             <td className="min-w-[7rem] px-3 py-4 align-top">
-              <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
-                {displayComplaintDateForServiceRecord(row)}
-              </div>
-              <span className="mt-1 block font-mono text-sm font-extrabold text-orange-700">
-                {row.service_id}
-              </span>
-              {row.serial_number ? (
-                <button
-                  type="button"
-                  onClick={() => setMachineSerial(row.serial_number)}
-                  className="mt-1 block max-w-[8rem] break-all text-left text-xs font-bold text-teal-700 underline decoration-dotted hover:text-teal-900"
-                >
-                  {row.serial_number}
-                </button>
-              ) : (
-                <span className="mt-0.5 block text-xs text-slate-400">—</span>
-              )}
+              <OpenCompletionsComplaintDetailsCell
+                row={row}
+                dashboardBase={dashboardBase}
+                onSerialClick={setMachineSerial}
+              />
             </td>
             <td className="min-w-[8rem] px-3 py-4 align-top">
-              <OpenCompletionsCompanyCell row={row} dashboardBase={dashboardBase} />
+              <OpenCompletionsCompanyCell row={row} />
             </td>
             <td className="min-w-[5rem] px-3 py-4 align-top">
               {row.model ? (
@@ -634,6 +650,7 @@ export function OpenCompletionsComplaintRows({
             <td className="min-w-[9rem] max-w-[14rem] px-3 py-4 align-top">
               <SbiSiteContactDetailsCell
                 row={row}
+                submittedOnly
                 textClassName="text-xs font-semibold leading-snug text-slate-800"
               />
             </td>
