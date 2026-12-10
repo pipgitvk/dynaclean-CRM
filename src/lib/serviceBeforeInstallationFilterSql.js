@@ -173,7 +173,7 @@ export function buildWpFilterSql(
 
   if (f.search) {
     const term = `%${f.search}%`;
-    const customerId = totalRegisteredList ? "" : exactCustomerIdFromSearch(f.search);
+    const customerId = exactCustomerIdFromSearch(f.search);
     const customerMatch = customerId
       ? customerIdScalarMatchSql("wp.contact", "wp.email", "wp.customer_name")
       : { sql: "", paramCount: 0 };

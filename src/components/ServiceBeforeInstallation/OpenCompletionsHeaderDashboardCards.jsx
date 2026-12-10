@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { AlertTriangle, MessageCircle, Siren, Users } from "lucide-react";
 import { OPEN_COMPLETIONS_COMPLAINT_KPI_CARDS } from "@/lib/serviceBeforeInstallationHub";
 import {
   formatSbiNum,
   SbiCardWave,
 } from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
+import RegisterComplaintSearchModal from "@/components/ServiceBeforeInstallation/RegisterComplaintSearchModal";
 
 function ThirdPartyEngineersHeaderCard({ dashboardBase = "admin-dashboard" }) {
   return (
@@ -35,10 +37,11 @@ function ThirdPartyEngineersHeaderCard({ dashboardBase = "admin-dashboard" }) {
   );
 }
 
-function OpenCompletionsRegisterComplaintCard({ dashboardBase = "admin-dashboard" }) {
+function OpenCompletionsRegisterComplaintCard({ onOpen }) {
   return (
-    <Link
-      href={`/${dashboardBase}/service-before-installation/total-registered`}
+    <button
+      type="button"
+      onClick={onOpen}
       className="relative flex min-h-[6.5rem] min-w-0 flex-1 basis-0 items-stretch overflow-hidden rounded-2xl border border-red-200/50 bg-gradient-to-br from-red-100 via-rose-50 to-white text-left shadow-sm transition-all duration-200 hover:-translate-y-px hover:from-red-200 hover:shadow-md sm:max-w-[19rem] sm:flex-none sm:basis-auto sm:min-w-[14rem]"
     >
       <div
@@ -54,11 +57,11 @@ function OpenCompletionsRegisterComplaintCard({ dashboardBase = "admin-dashboard
             Register complaint
           </h2>
           <p className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-snug text-red-800/80 sm:text-xs">
-            Registered product serial
+            Search by customer ID, mobile, serial, company
           </p>
         </div>
       </div>
-    </Link>
+    </button>
   );
 }
 
@@ -146,13 +149,22 @@ export default function OpenCompletionsHeaderDashboardCards({
   activeBucket = "",
   onSelect,
   dashboardBase = "admin-dashboard",
+  userRole = "",
+  onWarrantyAction,
+  onMachineHistory,
+  onServiceHistory,
+  ProductFollowupIcons,
 }) {
   const active = String(activeBucket || "").trim();
+  const [registerComplaintOpen, setRegisterComplaintOpen] = useState(false);
 
   return (
+  <>
     <div className="flex w-full min-w-0 flex-row flex-wrap items-stretch gap-3">
       <ThirdPartyEngineersHeaderCard dashboardBase={dashboardBase} />
-      <OpenCompletionsRegisterComplaintCard dashboardBase={dashboardBase} />
+      <OpenCompletionsRegisterComplaintCard
+        onOpen={() => setRegisterComplaintOpen(true)}
+      />
       {HEADER_CARDS.map((def) => {
         const card = OPEN_COMPLETIONS_COMPLAINT_KPI_CARDS.find((c) => c.id === def.id);
         if (!card) return null;
@@ -169,5 +181,16 @@ export default function OpenCompletionsHeaderDashboardCards({
         );
       })}
     </div>
+    <RegisterComplaintSearchModal
+      open={registerComplaintOpen}
+      onClose={() => setRegisterComplaintOpen(false)}
+      dashboardBase={dashboardBase}
+      userRole={userRole}
+      onWarrantyAction={onWarrantyAction}
+      onMachineHistory={onMachineHistory}
+      onServiceHistory={onServiceHistory}
+      ProductFollowupIcons={ProductFollowupIcons}
+    />
+  </>
   );
 }

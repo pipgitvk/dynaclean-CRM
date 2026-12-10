@@ -605,7 +605,7 @@ export default function ServiceBeforeInstallationFilters({
 
   const searchPlaceholder =
     segment === "total-registered" || segment === "machine-followup"
-      ? "Search serial, model, invoice, company, contact, order, engineer…"
+      ? "Search customer ID, mobile, serial, company name…"
       : SEARCH_PLACEHOLDER[kind] || SEARCH_PLACEHOLDER.warranty;
 
   return (

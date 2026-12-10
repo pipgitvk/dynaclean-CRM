@@ -5411,8 +5411,14 @@ export default function ServiceBeforeInstallationDetailClient({
                 loading={openCompletionsKpiLoading}
                 activeBucket={appliedFilters.openCompletionsBucket || "total_registered"}
                 onSelect={handleOpenCompletionsBucketSelect}
-                onRegisterComplaint={(serial) => handleWarrantyRowAction("complaint", serial)}
                 dashboardBase={dashboardBase}
+                userRole={userRole}
+                onWarrantyAction={handleWarrantyRowAction}
+                onMachineHistory={openMachineHistory}
+                onServiceHistory={(serial) =>
+                  setServiceHistorySerial(String(serial || "").trim())
+                }
+                ProductFollowupIcons={ProductFollowupIcons}
               />
             ) : segment === "open-installation" ? (
               <div className="flex w-full min-w-0 flex-row items-stretch justify-end gap-2">
@@ -6000,13 +6006,19 @@ export default function ServiceBeforeInstallationDetailClient({
       {warrantyRowModal?.type === "complaint" && warrantyRowModal.serial ? (
         <WarrantyComplaintModal
           serialNumber={warrantyRowModal.serial}
-          hideAssignToUser={segment === "total-registered"}
+          hideAssignToUser={
+            segment === "total-registered" || segment === "open-completions"
+          }
           hideAttachments={segment === "total-registered"}
-          showInstallationAddress={segment === "total-registered"}
+          showInstallationAddress={
+            segment === "total-registered" || segment === "open-completions"
+          }
           installationAddress={warrantyRowModal.installationAddress}
           sitePerson={warrantyRowModal.sitePerson}
           siteContact={warrantyRowModal.siteContact}
-          showRelocateAddress={segment === "total-registered"}
+          showRelocateAddress={
+            segment === "total-registered" || segment === "open-completions"
+          }
           onClose={() => setWarrantyRowModal(null)}
           onSuccess={() => {
             setWarrantyRowModal(null);
