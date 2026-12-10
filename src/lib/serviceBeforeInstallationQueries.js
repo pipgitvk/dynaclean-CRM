@@ -2910,6 +2910,7 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
        wp.site_person_designation,
        wp.contact_person,
        wp.product_name,
+       wp.created_by AS registered_by,
        srs.video_360,
        srs.video_problem,
        srs.video_damaged,

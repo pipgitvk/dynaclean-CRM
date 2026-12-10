@@ -235,7 +235,7 @@ function OpenCompletionsAssignCell({ row }) {
       ) : null}
       <div className="text-[11px] leading-snug">
         <span className="text-slate-500">Assigned to </span>
-        <span className="font-bold text-slate-800">{assignedTo || "—"}</span>
+        <span className="font-extrabold text-slate-900">{assignedTo || "—"}</span>
       </div>
     </div>
   );

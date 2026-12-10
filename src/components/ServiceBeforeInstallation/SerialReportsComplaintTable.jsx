@@ -6,7 +6,10 @@ import { Eye, Video } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { serialReportModelName } from "@/lib/serialReportModelName";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
-import { engineerAssignedByLabel } from "@/lib/serviceRecordAssignment";
+import {
+  serviceRecordAssignedByColumnDisplay,
+  serviceRecordCompletedByLabel,
+} from "@/lib/serviceRecordAssignment";
 import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
 import {
   OpenCompletionsStepVideosModal,
@@ -77,8 +80,8 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
         const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
         const model = serialReportModelName(row.product_name, row.model);
         const summary = String(row.complaint_summary || "").trim() || "—";
-        const assignedBy = engineerAssignedByLabel(row);
-        const completedBy = String(row.completed_by_service_engineer || "").trim();
+        const assignedByDisplay = serviceRecordAssignedByColumnDisplay(row);
+        const completedBy = serviceRecordCompletedByLabel(row);
         const serviceTypeClass =
           String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
             ? "border-teal-200 bg-teal-50 text-teal-900"
@@ -125,11 +128,20 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 align-top text-xs font-medium leading-snug text-slate-800">
               <span className="line-clamp-4 whitespace-pre-wrap break-words">{summary}</span>
             </td>
-            <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-semibold text-slate-800 break-words">
-              {assignedBy ? assignedBy : <span className="text-slate-400">—</span>}
+            <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm text-slate-800 break-words">
+              {assignedByDisplay.mode === "assigned" ? (
+                <span className="font-semibold">{assignedByDisplay.value}</span>
+              ) : assignedByDisplay.mode === "registered" ? (
+                <div className="text-[11px] leading-snug">
+                  <span className="text-slate-500">Registered by </span>
+                  <span className="font-extrabold text-slate-900">{assignedByDisplay.value}</span>
+                </div>
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
             </td>
-            <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-semibold text-slate-800 break-words">
-              {completedBy ? completedBy : <span className="text-slate-400">—</span>}
+            <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-extrabold text-slate-900 break-words">
+              {completedBy ? completedBy : <span className="font-normal text-slate-400">—</span>}
             </td>
             <td className="min-w-[6.5rem] px-3 py-4 align-top">
               <div className="inline-flex flex-wrap gap-2">

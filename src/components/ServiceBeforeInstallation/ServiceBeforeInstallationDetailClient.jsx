@@ -915,6 +915,12 @@ function openInstallationInstallationStatusLines(row, openInstallationBucket = "
   return lines;
 }
 
+function openInstallationInstallationStatusValueClass(label) {
+  return label === "Assigned to" || label === "Completed by"
+    ? "font-extrabold text-slate-900"
+    : "font-semibold text-slate-900";
+}
+
 function OpenInstallationAssignedByEngineerCell({
   row,
   screenshotStyle = false,
@@ -932,7 +938,9 @@ function OpenInstallationAssignedByEngineerCell({
         {lines.map((line) => (
           <div key={line.label}>
             <span>{line.label} </span>
-            <span className="font-semibold text-slate-800">{line.value}</span>
+            <span className={openInstallationInstallationStatusValueClass(line.label)}>
+              {line.value}
+            </span>
           </div>
         ))}
       </div>
@@ -945,7 +953,9 @@ function OpenInstallationAssignedByEngineerCell({
         <div key={line.label} className="text-sm leading-snug text-slate-800">
           <span className="text-xs font-semibold text-slate-500">{line.label}</span>
           <span className="mx-1 text-slate-400">–</span>
-          <span className="font-semibold text-slate-900">{line.value}</span>
+          <span className={openInstallationInstallationStatusValueClass(line.label)}>
+            {line.value}
+          </span>
         </div>
       ))}
     </div>
