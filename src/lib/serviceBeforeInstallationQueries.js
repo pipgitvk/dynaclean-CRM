@@ -60,6 +60,7 @@ import {
   fetchTotalRegisteredBasePage,
 } from "@/lib/serviceBeforeInstallationWpList";
 import {
+  NO_DELIVERED_INSTALLATION_PENDING_SQL,
   U_DELIVERED_INSTALLATION_PENDING_SQL,
   U_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
   U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL,
@@ -74,6 +75,7 @@ import {
   INSTALLATION_PENDING_AFTER_REGISTERED_SQL,
 } from "@/lib/serviceBeforeInstallationWpExpressions";
 import { enrichOpenInstallationRowsWithServices } from "@/lib/openInstallationServiceEnrich";
+import { openInstallationRowHasDeliveredPendingWork } from "@/lib/openInstallationEffectiveServiceStatus";
 import { mergeOpenInstallationParallelEnrichment } from "@/lib/openInstallationListEnrich";
 import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
 import { fetchMachineFollowupPage } from "@/lib/machineFollowupQueries";
@@ -103,7 +105,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v31-delivered-pending-exists";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v33-delivered-pending-fast";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -577,11 +579,11 @@ async function fetchOpenInstallationBreakdownLite(
     skipDispatchStatus: false,
   });
 
-  async function countMatching(extraSql) {
+  async function countMatching(extraSql, extraParams = []) {
     const [[row]] = await executeSqlCollationFallback(conn, (mode) => {
       const scoped = applyProductAndTempQuoteFilters(
         `${merged.sql} ${extraSql}`,
-        merged.params,
+        [...merged.params, ...extraParams],
         mode,
       );
       return {
@@ -592,12 +594,18 @@ async function fetchOpenInstallationBreakdownLite(
     return Number(row?.cnt || 0);
   }
 
+  const completedKeys = await resolveInstallationCompletedQuoteKeys(conn);
+  const completedNotInSql = completedKeys.length
+    ? ` AND ${sqlUtf8TrimExpr("no.quote_number")} NOT IN (${completedKeys.map(() => "?").join(",")})`
+    : "";
+
   const data = parseOpenInstallationBreakdownRow({
     total: await countMatching(
       `AND COALESCE(no.installation_status, 0) = 0 AND no.delivery_date IS NOT NULL`,
     ),
     delivered_installation_pending: await countMatching(
-      `AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL}`,
+      `AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL}${completedNotInSql}`,
+      completedKeys,
     ),
     delivery_pending_after_dispatch: await countMatching(`
       AND COALESCE(no.delivery_status, 0) = 0
@@ -1213,9 +1221,17 @@ function isMysqlQueryInterrupted(err) {
 }
 
 const COMPLETED_INSTALLATION_SR_WHERE = `UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
-       AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'
        AND sr.serial_number IS NOT NULL
-       AND TRIM(sr.serial_number) <> ''`;
+       AND TRIM(sr.serial_number) <> ''
+       AND (
+         UPPER(TRIM(COALESCE(sr.status, ''))) = 'COMPLETED'
+         OR EXISTS (
+           SELECT 1
+           FROM installation_reports ir
+           WHERE ir.service_id = sr.service_id
+             AND UPPER(TRIM(COALESCE(ir.status, ''))) = 'COMPLETED'
+         )
+       )`;
 
 async function fetchCompletedInstallationSerials(conn) {
   const [rows] = await conn.execute(
@@ -1534,9 +1550,9 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
     };
   }
   if (parsed.openInstallationBucket === "delivered_pending") {
+    const completedKeys = await resolveInstallationCompletedQuoteKeys(conn);
     return {
-      sql: `${base.sql} AND COALESCE(no.installation_status, 0) = 0`,
-      params: base.params,
+      ...appendQuoteKeysNotInSql(base.sql, base.params, completedKeys),
       quoteKeys: null,
       productTempExists: true,
     };
@@ -1620,7 +1636,7 @@ function buildOpenInstallationNeworderWhereSql(
   if (bucketWhere) {
     sql += ` ${bucketWhere}`;
   } else if (bucket === "delivered_pending") {
-    sql += ` AND ${DELIVERED_ON_SQL}`;
+    sql += ` AND ${NO_DELIVERED_INSTALLATION_PENDING_SQL}`;
   } else if (bucket === "delivery_pending") {
     sql += ` AND COALESCE(no.delivery_status, 0) = 0
       AND COALESCE(no.dispatch_status, 0) IN (1, 2)`;
@@ -1872,14 +1888,18 @@ async function fetchDeliveredPendingFastPage(
   let sql = `
     WHERE (no.is_cancelled = 0 OR no.is_cancelled IS NULL)
       AND (no.is_returned = 0 OR no.is_returned = 2 OR no.is_returned IS NULL)
-      AND ${DELIVERED_ON_SQL}
-      AND COALESCE(no.installation_status, 0) = 0
+      AND ${NO_DELIVERED_INSTALLATION_PENDING_SQL}
   `;
-  const extra = appendOpenInstallationNeworderExtraFilters(filters, sql, [], {
+  let extra = appendOpenInstallationNeworderExtraFilters(filters, sql, [], {
     skipItemType: true,
     skipDispatchStatus: true,
     skipWarrantyRegistration: true,
   });
+  extra = appendQuoteKeysNotInSql(
+    extra.sql,
+    extra.params,
+    await resolveInstallationCompletedQuoteKeys(conn),
+  );
   const need = skip + limit;
   const overscan = Math.min(250, Math.max(need * 5, need + 20));
   const [rows] = await conn.execute(
@@ -1899,6 +1919,7 @@ async function fetchDeliveredPendingFastPage(
   }
   if (!deferServiceEnrich) {
     enriched = await enrichOpenInstallationRowsWithServices(conn, enriched);
+    enriched = enriched.filter(openInstallationRowHasDeliveredPendingWork);
   }
   return {
     total: undefined,
@@ -2009,6 +2030,14 @@ async function fetchOpenInstallationNeworderPage(
         console.warn("[sbi open-installation] warranty site contact skipped:", err?.message || err);
       }
     }
+  }
+
+  if (
+    listBucket === "delivered_pending" &&
+    !deferServiceEnrich &&
+    enriched.length
+  ) {
+    enriched = enriched.filter(openInstallationRowHasDeliveredPendingWork);
   }
 
   if (enriched.length && !deferServiceEnrich) {

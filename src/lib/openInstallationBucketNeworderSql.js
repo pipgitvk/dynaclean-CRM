@@ -1,7 +1,6 @@
 import {
-  NO_ACTUALLY_DELIVERED_SQL,
+  NO_DELIVERED_INSTALLATION_PENDING_SQL,
   NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL,
-  NO_TEMP_DISPATCH_SERIAL_SQL,
 } from "@/lib/openInstallationKpiSql";
 import { NO_OVERDUE_DELAYED_INSTALLATION_SQL } from "@/lib/openInstallationOverdueDelayedSql";
 
@@ -18,7 +17,7 @@ export function buildNeworderOpenInstallationBucketWhereSql(openInstallationBuck
     return `AND ${NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL}`;
   }
   if (b === "delivered_pending") {
-    return `AND COALESCE(no.installation_status, 0) = 0 AND (${NO_ACTUALLY_DELIVERED_SQL}) AND ${NO_TEMP_DISPATCH_SERIAL_SQL}`;
+    return `AND ${NO_DELIVERED_INSTALLATION_PENDING_SQL}`;
   }
   if (b === "overdue_delayed") {
     return `AND ${NO_OVERDUE_DELAYED_INSTALLATION_SQL}`;

@@ -1,4 +1,5 @@
 import { parseOpenInstallationDispatchItems } from "@/lib/openInstallationDispatchItems";
+import { effectiveOpenInstallationServiceStatus } from "@/lib/openInstallationEffectiveServiceStatus";
 import {
   listUpcomingInstallationServiceIds,
   parseUpcomingInstallationServiceDetails,
@@ -65,12 +66,16 @@ export function buildOpenInstallationServiceLineItems(row) {
       fallbackName ||
       "—";
 
+    const rawStatus = detail.status && detail.status !== "—" ? detail.status : "PENDING";
     lines.push({
       serviceId,
       productCode: product.code || "",
       productName,
       serial,
-      status: detail.status && detail.status !== "—" ? detail.status : "PENDING",
+      status: effectiveOpenInstallationServiceStatus(row, {
+        serviceId,
+        status: rawStatus,
+      }),
       serviceDetail: { ...detail, serial },
       reportIds: listOpenInstallationReportIdsForService(row, serviceId),
     });
@@ -243,13 +248,15 @@ function openInstallationServiceStatusForId(row, serviceId) {
   const id = String(serviceId || "").trim();
   const details = parseUpcomingInstallationServiceDetails(row?.service_details);
   const hit = details.find((it) => String(it.serviceId || "").trim() === id);
-  if (hit?.status && hit.status !== "—") {
-    return String(hit.status).trim().toUpperCase();
+  if (hit) {
+    return effectiveOpenInstallationServiceStatus(row, hit);
   }
   if (details.length) return "";
-  return String(row?.status || row?.service_status || "")
-    .trim()
-    .toUpperCase();
+  return effectiveOpenInstallationServiceStatus(
+    row,
+    id,
+    row?.status || row?.service_status,
+  );
 }
 
 /** View Report: only COMPLETED installation SRs that have an installation_reports row. */

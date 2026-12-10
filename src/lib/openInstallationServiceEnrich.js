@@ -4,6 +4,7 @@ import {
   INSTALLATION_REPORT_LATEST_JOIN_ON_SR,
   SERVICE_REPORT_IDS_JOIN_ON_SR,
   sqlInstallationReportEngineerPick,
+  sqlSr2EffectiveInstallationStatus,
 } from "@/lib/openInstallationInstallReportSql";
 
 const INSTALLATION_SR_TYPE_SQL = `UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'`;
@@ -35,7 +36,7 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
          CONCAT_WS(
            '~',
            sr2.service_id,
-           COALESCE(sr2.status, ''),
+           ${sqlSr2EffectiveInstallationStatus("sr2")},
            COALESCE(
              DATE_FORMAT(sr2.planned_date, '%Y-%m-%d'),
              DATE_FORMAT(sr2.complaint_date, '%Y-%m-%d'),
@@ -175,6 +176,15 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
          ORDER BY sr2.service_id
          SEPARATOR ';;'
        ) AS installation_report_ids,
+       GROUP_CONCAT(
+         DISTINCT CONCAT(
+           sr2.service_id,
+           ':',
+           UPPER(TRIM(COALESCE(ir_latest.report_status, '')))
+         )
+         ORDER BY sr2.service_id
+         SEPARATOR ';;'
+       ) AS installation_report_status_by_service,
        SUBSTRING_INDEX(
          GROUP_CONCAT(
            CASE
@@ -266,6 +276,14 @@ export async function enrichOpenInstallationRowsWithServices(conn, rows) {
     }
     if (hit.installation_report_ids != null && String(hit.installation_report_ids).trim() !== "") {
       next.installation_report_ids = String(hit.installation_report_ids).trim();
+    }
+    if (
+      hit.installation_report_status_by_service != null &&
+      String(hit.installation_report_status_by_service).trim() !== ""
+    ) {
+      next.installation_report_status_by_service = String(
+        hit.installation_report_status_by_service,
+      ).trim();
     }
     if (hit.video_completion != null && String(hit.video_completion).trim() !== "") {
       next.video_completion = String(hit.video_completion).trim();

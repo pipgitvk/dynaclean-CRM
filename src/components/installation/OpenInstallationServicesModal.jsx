@@ -29,6 +29,11 @@ export default function OpenInstallationServicesModal({
     lines = lines.filter(
       (line) => String(line.status || "").trim().toUpperCase() === "PENDING",
     );
+  } else if (bucket === "installation_planned") {
+    lines = lines.filter((line) => {
+      const s = String(line.status || "").trim().toUpperCase();
+      return s === "PLANNED" || s === "IN PROGRESS";
+    });
   }
   if (reportsOnly) {
     lines = lines.filter(

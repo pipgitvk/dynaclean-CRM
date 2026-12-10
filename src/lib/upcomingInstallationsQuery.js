@@ -8,7 +8,9 @@ import { buildNeworderOpenInstallationBucketWhereSql } from "@/lib/openInstallat
 import { SR2_HAS_INSTALLATION_REPORT_SQL } from "@/lib/openInstallationNoReportSql";
 import {
   INSTALLATION_REPORT_LATEST_JOIN_ON_SR,
+  SR2_INSTALLATION_EFFECTIVELY_COMPLETED_MAX_SQL,
   sqlInstallationReportEngineerPick,
+  sqlSr2EffectiveInstallationStatus,
 } from "@/lib/openInstallationInstallReportSql";
 
 export { pendingNeworderPredicates } from "@/lib/upcomingInstallationOrderEligibility";
@@ -183,7 +185,7 @@ export function buildUpcomingInstallationsQuery({
           CONCAT_WS(
             '~',
             sr2.service_id,
-            COALESCE(sr2.status, ''),
+            ${sqlSr2EffectiveInstallationStatus("sr2")},
             COALESCE(
               DATE_FORMAT(sr2.planned_date, '%Y-%m-%d'),
               DATE_FORMAT(sr2.complaint_date, '%Y-%m-%d'),
@@ -201,7 +203,7 @@ export function buildUpcomingInstallationsQuery({
             THEN CONCAT_WS(
               '~',
               sr2.service_id,
-              COALESCE(sr2.status, ''),
+              ${sqlSr2EffectiveInstallationStatus("sr2")},
               COALESCE(
                 DATE_FORMAT(sr2.planned_date, '%Y-%m-%d'),
                 DATE_FORMAT(sr2.complaint_date, '%Y-%m-%d'),
@@ -327,14 +329,7 @@ export function buildUpcomingInstallationsQuery({
         ${SVC_INSTALLATION_TEAM_AGG_SQL}
         ${SVC_ENGINEER_ASSIGNED_BY_SQL}
         ${SVC_COMPLETED_BY_ENGINEER_SQL}
-        MAX(
-          CASE
-            WHEN UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'
-              AND UPPER(TRIM(COALESCE(sr2.status, ''))) = 'COMPLETED'
-            THEN 1
-            ELSE 0
-          END
-        ) AS installation_completed,
+        ${SR2_INSTALLATION_EFFECTIVELY_COMPLETED_MAX_SQL} AS installation_completed,
         MAX(
           CASE
             WHEN ${SR2_HAS_INSTALLATION_REPORT_SQL}
@@ -413,13 +408,7 @@ export function buildOpenInstallationKpiInnerQuery({
     LEFT JOIN (
       SELECT
         ${quoteKeyD2} AS quote_key,
-        MAX(
-          CASE
-            WHEN UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'
-              AND UPPER(TRIM(COALESCE(sr2.status, ''))) = 'COMPLETED'
-            THEN 1 ELSE 0
-          END
-        ) AS installation_completed,
+        ${SR2_INSTALLATION_EFFECTIVELY_COMPLETED_MAX_SQL} AS installation_completed,
         MAX(
           CASE
             WHEN ${SR2_HAS_INSTALLATION_REPORT_SQL}
@@ -430,6 +419,7 @@ export function buildOpenInstallationKpiInnerQuery({
       ${joinPendingOrderOnQuote("d2.quote_number", orderEligibility)}
       INNER JOIN service_records sr2
         ON ${sqlTrimUtf8EqColumns("sr2.serial_number", "d2.serial_no")}
+      ${INSTALLATION_REPORT_LATEST_JOIN_ON_SR}
       WHERE 1=1
         ${dispatchEligibleSql("d2", "no_p", orderEligibility)}
         AND UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'
@@ -495,14 +485,7 @@ export function buildOpenInstallationKpiInnerQuery({
         ${SVC_INSTALLATION_TEAM_AGG_SQL}
         ${SVC_ENGINEER_ASSIGNED_BY_SQL}
         ${SVC_COMPLETED_BY_ENGINEER_SQL}
-        MAX(
-          CASE
-            WHEN UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'
-              AND UPPER(TRIM(COALESCE(sr2.status, ''))) = 'COMPLETED'
-            THEN 1
-            ELSE 0
-          END
-        ) AS installation_completed,
+        ${SR2_INSTALLATION_EFFECTIVELY_COMPLETED_MAX_SQL} AS installation_completed,
         MAX(
           CASE
             WHEN ${SR2_HAS_INSTALLATION_REPORT_SQL}
@@ -514,6 +497,7 @@ export function buildOpenInstallationKpiInnerQuery({
       ${joinPendingOrderOnQuote("d2.quote_number", orderEligibility)}
       INNER JOIN service_records sr2
         ON ${sqlTrimUtf8EqColumns("sr2.serial_number", "d2.serial_no")}
+      ${INSTALLATION_REPORT_LATEST_JOIN_ON_SR}
       WHERE 1=1
         ${dispatchEligibleSql("d2", "no_p", orderEligibility)}
         AND UPPER(TRIM(COALESCE(sr2.service_type, ''))) = 'INSTALLATION'

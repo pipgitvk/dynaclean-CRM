@@ -15,6 +15,7 @@ import {
   serializeUpcomingInstallationServiceDetails,
 } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
 import { normalizeOpenInstallationBucket } from "@/lib/serviceBeforeInstallationFilters";
+import { effectiveOpenInstallationServiceStatus } from "@/lib/openInstallationEffectiveServiceStatus";
 
 const OPEN_INSTALLATION_STATUS_PREVIEW = 3;
 
@@ -64,9 +65,10 @@ function itemToServiceRecord(item, row) {
     item.completedDate && item.completedDate !== "—"
       ? item.completedDate
       : row.installed_date || row.completed_date || null;
+  const effectiveStatus = effectiveOpenInstallationServiceStatus(row, item);
   return {
     service_id: item.serviceId,
-    status: item.status && item.status !== "—" ? item.status : "PENDING",
+    status: effectiveStatus && effectiveStatus !== "—" ? effectiveStatus : "PENDING",
     planned_date: scheduled,
     completed_date: completed,
     status_description: item.statusDescription || "",
@@ -82,7 +84,10 @@ function itemToServiceRecord(item, row) {
 }
 
 function openInstallationStatusItemsForBucket(row, bucket) {
-  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details).map((it) => ({
+    ...it,
+    status: effectiveOpenInstallationServiceStatus(row, it),
+  }));
   const b = normalizeOpenInstallationBucket(bucket);
   if (b === "completed") {
     return items.filter(
@@ -93,6 +98,12 @@ function openInstallationStatusItemsForBucket(row, bucket) {
     return items.filter(
       (it) => String(it.status || "").trim().toUpperCase() === "PENDING",
     );
+  }
+  if (b === "installation_planned") {
+    return items.filter((it) => {
+      const s = String(it.status || "").trim().toUpperCase();
+      return s === "PLANNED" || s === "IN PROGRESS";
+    });
   }
   return items;
 }
@@ -154,9 +165,11 @@ export default function OpenInstallationStatusColumn({
       }
       return <span className="text-xs text-slate-400">—</span>;
     }
-    const fallbackStatus = String(row.status || "PENDING")
-      .trim()
-      .toUpperCase();
+    const fallbackStatus = effectiveOpenInstallationServiceStatus(
+      row,
+      fallbackId,
+      row.status || "PENDING",
+    );
     if (completedBucket && fallbackStatus !== "COMPLETED") {
       return <span className="text-xs text-slate-400">—</span>;
     }

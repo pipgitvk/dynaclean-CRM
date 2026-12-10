@@ -29,9 +29,16 @@ export const U_ACTUALLY_DELIVERED_SQL = `(
   AND DATE(u.delivered_on) > '1970-01-01'
 )`;
 
+/** Early filter on {@code neworder} before heavy aggregates (KPI bucket list). */
+export const NO_ACTUALLY_DELIVERED_SQL = `(
+  no.delivered_on IS NOT NULL
+  AND TRIM(CAST(no.delivered_on AS CHAR)) NOT IN ('', '0000-00-00', '0000-00-00 00:00:00')
+  AND DATE(no.delivered_on) > '1970-01-01'
+)`;
+
 export const U_ORDER_INSTALLATION_DONE_SQL = `(COALESCE(u.order_installation_status, 0) = 1)`;
 
-/** At least one INSTALLATION service_record on the quote in COMPLETED status. */
+/** At least one INSTALLATION SR completed on quote (SR status and/or installation_reports). */
 export const SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE = (quoteNumberColumn) => `EXISTS (
   SELECT 1
   FROM dispatch d_ic
@@ -39,7 +46,15 @@ export const SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE = (quoteNumberColumn) => `EX
     ON ${sqlTrimUtf8EqColumns("sr_ic.serial_number", "d_ic.serial_no")}
   WHERE ${sqlTrimUtf8EqColumns("d_ic.quote_number", quoteNumberColumn)}
     AND UPPER(TRIM(COALESCE(sr_ic.service_type, ''))) = 'INSTALLATION'
-    AND UPPER(TRIM(COALESCE(sr_ic.status, ''))) = 'COMPLETED'
+    AND (
+      UPPER(TRIM(COALESCE(sr_ic.status, ''))) = 'COMPLETED'
+      OR EXISTS (
+        SELECT 1
+        FROM installation_reports ir_done
+        WHERE ir_done.service_id = sr_ic.service_id
+          AND UPPER(TRIM(COALESCE(ir_done.status, ''))) = 'COMPLETED'
+      )
+    )
 )`;
 
 export const NO_INSTALLATION_SR_COMPLETED_SQL = `(${SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE("no.quote_number")})`;
@@ -55,7 +70,14 @@ export const U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL = `(
   OR ${SQL_INSTALLATION_SR_COMPLETED_ON_QUOTE("u.quote_number")}
 )`;
 
-/** At least one INSTALLATION service_record on the quote in PENDING status. */
+const INSTALLATION_REPORT_NOT_COMPLETED_ON_SR = (srAlias) => `NOT EXISTS (
+  SELECT 1
+  FROM installation_reports ir_pl_done
+  WHERE ir_pl_done.service_id = ${srAlias}.service_id
+    AND UPPER(TRIM(COALESCE(ir_pl_done.status, ''))) = 'COMPLETED'
+)`;
+
+/** PENDING INSTALLATION SR that is not completed on installation_reports. */
 export const SQL_INSTALLATION_SR_PENDING_ON_QUOTE = (quoteNumberColumn) => `EXISTS (
   SELECT 1
   FROM dispatch d_ip
@@ -64,6 +86,7 @@ export const SQL_INSTALLATION_SR_PENDING_ON_QUOTE = (quoteNumberColumn) => `EXIS
   WHERE ${sqlTrimUtf8EqColumns("d_ip.quote_number", quoteNumberColumn)}
     AND UPPER(TRIM(COALESCE(sr_ip.service_type, ''))) = 'INSTALLATION'
     AND UPPER(TRIM(COALESCE(sr_ip.status, ''))) = 'PENDING'
+    AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr_ip")}
 )`;
 
 export const NO_INSTALLATION_SR_PENDING_SQL = `(${SQL_INSTALLATION_SR_PENDING_ON_QUOTE("no.quote_number")})`;
@@ -86,12 +109,21 @@ export const U_DELIVERY_PENDING_AFTER_DISPATCH_SQL = `(
   AND NOT ${SQL_QUOTE_HAS_TEMP_DISPATCH_SERIAL("u.quote_number")}
 )`;
 
-/** Open + delivered + order installation still open. Temp placeholder serials are excluded. */
+/**
+ * Open + delivered + not already completed on the inner `u` flag.
+ * Report-completed quotes are excluded via quote-key prefilter (not correlated EXISTS).
+ */
 export const U_DELIVERED_INSTALLATION_PENDING_SQL = `(
   ${U_OPEN_INSTALLATION_ORDER_SQL}
   AND ${U_ACTUALLY_DELIVERED_SQL}
-  AND NOT ${U_OPEN_INSTALLATION_MARKED_COMPLETE_SQL}
+  AND NOT ${U_INSTALLATION_COMPLETED_SQL}
   AND NOT ${SQL_QUOTE_HAS_TEMP_DISPATCH_SERIAL("u.quote_number")}
+)`;
+
+/** Cheap neworder predicates — completed quotes excluded separately with cached keys. */
+export const NO_DELIVERED_INSTALLATION_PENDING_SQL = `(
+  COALESCE(no.installation_status, 0) = 0
+  AND ${NO_ACTUALLY_DELIVERED_SQL}
 )`;
 
 export function isTempSerialNumber(value) {
@@ -106,7 +138,7 @@ export function isTempSerialNumber(value) {
 /** Installation done on order but no installation report uploaded/saved on any INSTALLATION SR. */
 export const U_NO_FEEDBACK_COLLECTED_SQL = `(COALESCE(u.no_feedback_collected, 0) = 1)`;
 
-/** Any INSTALLATION service record on the order quote in PLANNED status. */
+/** INSTALLATION SR still PLANNED on quote — excludes rows completed via installation_reports. */
 export const SQL_INSTALLATION_PLANNED_ON_QUOTE = (quoteNumberColumn) => `EXISTS (
   SELECT 1
   FROM dispatch d_pl
@@ -115,6 +147,7 @@ export const SQL_INSTALLATION_PLANNED_ON_QUOTE = (quoteNumberColumn) => `EXISTS 
   WHERE ${sqlTrimUtf8EqColumns("d_pl.quote_number", quoteNumberColumn)}
     AND UPPER(TRIM(COALESCE(sr_pl.service_type, ''))) = 'INSTALLATION'
     AND UPPER(TRIM(COALESCE(sr_pl.status, ''))) = 'PLANNED'
+    AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr_pl")}
 )`;
 
 /**
@@ -125,17 +158,11 @@ export const U_INSTALLATION_PLANNED_SQL = `(${SQL_INSTALLATION_PLANNED_ON_QUOTE(
 
 export const NO_INSTALLATION_PLANNED_SQL = `(${SQL_INSTALLATION_PLANNED_ON_QUOTE("no.quote_number")})`;
 
-/** INSTALLATION + PLANNED — mirrors ServiceTable status filter (service-record rows). */
+/** INSTALLATION + PLANNED — not effectively completed on installation_reports. */
 export const SQL_SERVICE_RECORD_INSTALLATION_PLANNED = `(
   UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
   AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'PLANNED'
-)`;
-
-/** Early filter on {@code neworder} before heavy aggregates (KPI bucket list). */
-export const NO_ACTUALLY_DELIVERED_SQL = `(
-  no.delivered_on IS NOT NULL
-  AND TRIM(CAST(no.delivered_on AS CHAR)) NOT IN ('', '0000-00-00', '0000-00-00 00:00:00')
-  AND DATE(no.delivered_on) > '1970-01-01'
+  AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr")}
 )`;
 
 /** Dispatched (1 full / 2 partial) but delivery not marked done; skip undispatched + temp serials. */

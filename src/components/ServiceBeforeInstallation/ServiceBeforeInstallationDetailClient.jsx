@@ -101,6 +101,7 @@ import {
   engineerAssignedByLabel,
   isServiceRecordAssigned,
 } from "@/lib/serviceRecordAssignment";
+import { effectiveOpenInstallationServiceStatus } from "@/lib/openInstallationEffectiveServiceStatus";
 import { isAutoWarrantyRegisteredBy } from "@/lib/autoRegisterWarrantyOnDelivery";
 import UpcomingInstallationReferenceIds from "@/components/installation/UpcomingInstallationReferenceIds";
 import {
@@ -806,7 +807,10 @@ function openInstallationCompletedByEngineer(row) {
 }
 
 function openInstallationServiceItemsForBucket(row, openInstallationBucket = "") {
-  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details).map((it) => ({
+    ...it,
+    status: effectiveOpenInstallationServiceStatus(row, it),
+  }));
   const bucket = normalizeOpenInstallationBucket(openInstallationBucket);
   if (bucket === "delivered_pending") {
     return items.filter(
