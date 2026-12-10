@@ -106,23 +106,18 @@ export default function GemSupportPage() {
   const router = useRouter();
   const pathname = usePathname();
   const gemCrmBase = getGemCrmBasePath(pathname);
-  /** GEM / GEM PORTAL hub — submissions card only (for now). */
-  const gemHubLimited = gemCrmBase === "/gem-dashboard/gem-crm";
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState("month");
 
   useEffect(() => {
-    const paths = gemHubLimited
-      ? [`${gemCrmBase}/support/submissions`]
-      : [
-          `${gemCrmBase}/support/submissions`,
-          `${gemCrmBase}/l1-links-sales`,
-          `${gemCrmBase}/l1-links-direct`,
-          `${gemCrmBase}/payment-followups`,
-        ];
-    paths.forEach((p) => router.prefetch(p));
-  }, [gemCrmBase, gemHubLimited, router]);
+    [
+      `${gemCrmBase}/support/submissions`,
+      `${gemCrmBase}/l1-links-sales`,
+      `${gemCrmBase}/l1-links-direct`,
+      `${gemCrmBase}/payment-followups`,
+    ].forEach((p) => router.prefetch(p));
+  }, [gemCrmBase, router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -200,12 +195,7 @@ export default function GemSupportPage() {
           </label>
         </header>
 
-        <CardGrid
-          stats={stats}
-          loading={loading}
-          gemCrmBase={gemCrmBase}
-          gemHubLimited={gemHubLimited}
-        />
+        <CardGrid stats={stats} loading={loading} gemCrmBase={gemCrmBase} />
         {!loading && !stats ? (
           <p className="py-4 text-center text-sm text-slate-500">Counts could not be loaded.</p>
         ) : null}
@@ -214,7 +204,7 @@ export default function GemSupportPage() {
   );
 }
 
-function CardGrid({ stats, loading, gemCrmBase, gemHubLimited }) {
+function CardGrid({ stats, loading, gemCrmBase }) {
   return (
     <div className="grid auto-rows-fr grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-4 xl:gap-7 2xl:gap-8">
       <SupportStatCard
@@ -224,7 +214,6 @@ function CardGrid({ stats, loading, gemCrmBase, gemHubLimited }) {
         count={stats?.totalBidsSubmission}
         amount={stats?.totalBidsSubmissionAmount}
         icon={FileInput}
-        className={gemHubLimited ? "h-full w-full justify-self-start" : undefined}
         theme={{
           borderL: "border-l-4 border-l-violet-500",
           titleBar: "bg-violet-500",
@@ -237,8 +226,6 @@ function CardGrid({ stats, loading, gemCrmBase, gemHubLimited }) {
           button: "bg-violet-50 text-violet-800 hover:bg-violet-100",
         }}
       />
-      {gemHubLimited ? null : (
-      <>
       <SupportStatCard
         title="L1 links created (Sales)"
         href={`${gemCrmBase}/l1-links-sales`}
@@ -296,8 +283,6 @@ function CardGrid({ stats, loading, gemCrmBase, gemHubLimited }) {
           button: "bg-emerald-50 text-emerald-900 hover:bg-emerald-100",
         }}
       />
-      </>
-      )}
     </div>
   );
 }
