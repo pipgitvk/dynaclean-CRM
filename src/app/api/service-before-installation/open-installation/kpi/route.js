@@ -57,7 +57,10 @@ export async function GET(request) {
     const msg = String(error?.sqlMessage || error?.message || "");
     const timedOut =
       msg.toLowerCase().includes("max_statement_time") ||
-      msg.toLowerCase().includes("query execution was interrupted");
+      msg.toLowerCase().includes("query execution was interrupted") ||
+      msg.toLowerCase().includes("execution time limit") ||
+      Number(error?.errno) === 1969 ||
+      Number(error?.errno) === 3024;
     console.error("[open-installation/kpi]", error);
     return NextResponse.json(
       {

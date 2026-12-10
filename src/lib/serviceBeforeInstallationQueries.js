@@ -89,6 +89,12 @@ const OVERDUE_NO_FOLLOWUP_KEYS_CACHE = new Map();
 const OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT = new Map();
 const OVERDUE_NO_FOLLOWUP_KEYS_TTL_MS = 45_000;
 
+const PLANNED_QUOTE_KEYS_CACHE = new Map();
+const PLANNED_QUOTE_KEYS_INFLIGHT = new Map();
+const PLANNED_QUOTE_KEYS_TTL_MS = 60_000;
+const PLANNED_SR_SERIAL_LIMIT = 8000;
+const PLANNED_DISPATCH_SERIAL_CHUNK = 200;
+
 const HUB_COUNTS_CACHE = new Map();
 const HUB_COUNTS_INFLIGHT = new Map();
 const HUB_COUNTS_TTL_MS = 120_000;
@@ -875,34 +881,101 @@ export async function fetchOpenInstallationBreakdown(
  * Quotes where this user appears as installation assignee / completed-by / report engineer.
  * Start from service_records (selective) — avoids full open-installation join for table load.
  */
+function plannedQuoteKeysCacheKey(filters = {}) {
+  const f = parseSbiFilters(filters);
+  return JSON.stringify({ from: f.from || "", to: f.to || "" });
+}
+
+async function fetchDispatchQuoteKeysForPlannedSerials(conn, serials) {
+  const quoteKeys = new Set();
+  if (!serials.length) return quoteKeys;
+
+  for (let i = 0; i < serials.length; i += PLANNED_DISPATCH_SERIAL_CHUNK) {
+    const chunk = serials.slice(i, i + PLANNED_DISPATCH_SERIAL_CHUNK);
+    const placeholders = chunk.map(() => "?").join(",");
+    try {
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT TRIM(d.quote_number) AS quote_key
+         FROM dispatch d
+         WHERE TRIM(d.serial_no) IN (${placeholders})
+           AND d.quote_number IS NOT NULL
+           AND TRIM(d.quote_number) <> ''`,
+        chunk,
+      );
+      for (const row of rows || []) {
+        const k = String(row.quote_key || "").trim();
+        if (k) quoteKeys.add(k);
+      }
+    } catch (err) {
+      if (!isMysqlCollationError(err)) throw err;
+      const serialJoin = sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number");
+      const [rows] = await conn.execute(
+        `SELECT DISTINCT ${sqlUtf8TrimExpr("d.quote_number")} AS quote_key
+         FROM dispatch d
+         INNER JOIN (
+           SELECT DISTINCT TRIM(sr.serial_number) AS serial_number
+           FROM service_records sr
+           WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
+             AND TRIM(sr.serial_number) IN (${placeholders})
+         ) sr ON ${serialJoin}
+         WHERE d.quote_number IS NOT NULL
+           AND ${sqlUtf8TrimExpr("d.quote_number")} <> ''`,
+        chunk,
+      );
+      for (const row of rows || []) {
+        const k = String(row.quote_key || "").trim();
+        if (k) quoteKeys.add(k);
+      }
+    }
+  }
+  return quoteKeys;
+}
+
 /** Quote numbers for orders tied to PLANNED INSTALLATION SRs (view_service_reports parity). */
 async function resolveInstallationPlannedQuoteKeys(conn, filters = {}) {
-  const f = parseSbiFilters(filters);
-  let dateSql = "";
-  const dateParams = [];
-  if (f.from) {
-    dateSql += ` AND DATE(COALESCE(sr.planned_date, sr.complaint_date)) >= ?`;
-    dateParams.push(f.from);
+  const cacheKey = plannedQuoteKeysCacheKey(filters);
+  const cached = PLANNED_QUOTE_KEYS_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < PLANNED_QUOTE_KEYS_TTL_MS) {
+    return cached.keys;
   }
-  if (f.to) {
-    dateSql += ` AND DATE(COALESCE(sr.planned_date, sr.complaint_date)) <= ?`;
-    dateParams.push(f.to);
-  }
+  const inflight = PLANNED_QUOTE_KEYS_INFLIGHT.get(cacheKey);
+  if (inflight) return inflight;
 
-  const [rows] = await executeSqlCollationFallback(conn, (mode) => ({
-    sql: `SELECT DISTINCT TRIM(d.quote_number) AS quote_key
-     FROM service_records sr
-     INNER JOIN dispatch d
-       ON ${sqlEqColumns("d.serial_no", "sr.serial_number", mode)}
-     WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
-       AND d.quote_number IS NOT NULL
-       AND TRIM(d.quote_number) <> ''
-       ${dateSql}
-     LIMIT 5000`,
-    params: dateParams,
-  }));
+  const pending = (async () => {
+    const f = parseSbiFilters(filters);
+    let dateSql = "";
+    const dateParams = [];
+    if (f.from) {
+      dateSql += ` AND DATE(COALESCE(sr.planned_date, sr.complaint_date)) >= ?`;
+      dateParams.push(f.from);
+    }
+    if (f.to) {
+      dateSql += ` AND DATE(COALESCE(sr.planned_date, sr.complaint_date)) <= ?`;
+      dateParams.push(f.to);
+    }
 
-  return [...new Set((rows || []).map((r) => String(r.quote_key || "").trim()).filter(Boolean))];
+    const [srRows] = await conn.execute(
+      `SELECT DISTINCT TRIM(sr.serial_number) AS serial
+       FROM service_records sr
+       WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED}
+         AND sr.serial_number IS NOT NULL
+         AND TRIM(sr.serial_number) <> ''
+         ${dateSql}
+       LIMIT ${PLANNED_SR_SERIAL_LIMIT}`,
+      dateParams,
+    );
+    const serials = (srRows || [])
+      .map((r) => String(r.serial || "").trim())
+      .filter(Boolean);
+    const keys = [...await fetchDispatchQuoteKeysForPlannedSerials(conn, serials)];
+    PLANNED_QUOTE_KEYS_CACHE.set(cacheKey, { at: Date.now(), keys });
+    return keys;
+  })().finally(() => {
+    PLANNED_QUOTE_KEYS_INFLIGHT.delete(cacheKey);
+  });
+
+  PLANNED_QUOTE_KEYS_INFLIGHT.set(cacheKey, pending);
+  return pending;
 }
 
 const MIXED_PENDING_QUOTE_KEYS_TTL_MS = 60_000;
@@ -967,8 +1040,8 @@ function applyProductAndTempQuoteFilters(sql, params, mode = "native") {
   };
 }
 
-async function executeSqlCollationFallback(conn, makeQuery) {
-  const modes = ["native", "collate", "convert"];
+async function executeSqlCollationFallback(conn, makeQuery, options = {}) {
+  const modes = options.modes || ["native", "collate", "convert"];
   let lastErr;
   for (const mode of modes) {
     const query = makeQuery(mode);
@@ -976,6 +1049,7 @@ async function executeSqlCollationFallback(conn, makeQuery) {
       return await conn.execute(query.sql, query.params);
     } catch (err) {
       lastErr = err;
+      if (isMysqlQueryInterrupted(err)) throw err;
       if (!isMysqlCollationError(err)) throw err;
       console.warn(
         `[sbi open-installation] ${mode} collation fallback:`,
@@ -1290,19 +1364,22 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
       openInstallationBucket: "installation_planned",
     }),
   );
+  const plan = openInstallationNeworderJoinPlan(kpiFilters);
   const base = buildOpenInstallationNeworderWhereSql(kpiFilters, {
-    skipItemType: true,
-    skipWarrantyRegistration: true,
-    skipDispatchStatus: false,
+    skipItemType: plan.skipItemType,
+    skipWarrantyRegistration: plan.skipWarrantyRegistration,
+    skipDispatchStatus: plan.skipDispatchStatus,
   });
   const withKeys = appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys);
-  const [[row]] = await executeSqlCollationFallback(conn, (mode) => {
-    const scoped = applyProductAndTempQuoteFilters(withKeys.sql, withKeys.params, mode);
-    return {
-      sql: `SELECT COUNT(*) AS cnt FROM neworder no ${scoped.sql}`,
-      params: scoped.params,
-    };
-  });
+  if (plan.extraWhere) withKeys.sql += plan.extraWhere;
+  const [[row]] = await executeSqlCollationFallback(
+    conn,
+    () => ({
+      sql: `SELECT COUNT(*) AS cnt FROM neworder no ${plan.joinSql} ${withKeys.sql}`,
+      params: withKeys.params,
+    }),
+    { modes: ["native", "collate"] },
+  );
   return Number(row?.cnt || 0);
 }
 
