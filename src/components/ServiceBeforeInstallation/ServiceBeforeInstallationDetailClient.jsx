@@ -4072,7 +4072,7 @@ export default function ServiceBeforeInstallationDetailClient({
           {
             params: { ...kpiFilters, openInstallationBucket: "", kpiBucket: bucket },
             signal,
-            timeout: 12_000,
+            timeout: 25_000,
           },
         );
         if (requestId !== kpiRequestIdRef.current) return;
@@ -4104,6 +4104,22 @@ export default function ServiceBeforeInstallationDetailClient({
         }
       } catch (e) {
         if (e?.code !== "ERR_CANCELED") console.error(e);
+        const timedOut =
+          e?.code === "ECONNABORTED" ||
+          String(e?.message || "").toLowerCase().includes("timeout");
+        const listFallback =
+          timedOut &&
+          field === "installation_planned" &&
+          String(appliedFilters.openInstallationBucket || "").trim() ===
+            "installation_planned" &&
+          Number(listTotalRef.current || 0) > 0
+            ? Number(listTotalRef.current)
+            : null;
+        if (listFallback != null) {
+          patchBreakdownField(field, listFallback);
+          return;
+        }
+        if (timedOut) return;
         setOpenInstallationBreakdown((prev) => {
           if (prev[field] != null) return prev;
           const next = { ...prev, [field]: 0 };
@@ -4155,7 +4171,7 @@ export default function ServiceBeforeInstallationDetailClient({
         const res = await axios.get("/api/service-before-installation/open-installation/kpi", {
           params,
           signal,
-          timeout: 12_000,
+          timeout: 20_000,
         });
         if (requestId !== kpiRequestIdRef.current) return;
         if (res.data?.success && res.data.openInstallationBreakdown) {
