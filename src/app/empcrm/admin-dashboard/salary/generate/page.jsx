@@ -73,6 +73,8 @@ const GenerateSalaryPage = () => {
     const [formData, setFormData] = useState({
         working_days: 30,
         present_days: 0,
+        overtime_hours: 0,
+        overtime_amount: 0,
         status: 'draft'
     });
 
@@ -423,12 +425,27 @@ const GenerateSalaryPage = () => {
                     : null;
 
             if (existingRecord) {
+                const savedPayDays =
+                    existingRecord.present_days != null &&
+                    existingRecord.present_days !== ""
+                        ? Number(existingRecord.present_days)
+                        : null;
                 setFormData({
                     working_days: 30,
                     present_days:
-                        payDaysFromAttendance !== null
-                            ? payDaysFromAttendance
-                            : existingRecord.present_days,
+                        savedPayDays != null && Number.isFinite(savedPayDays)
+                            ? savedPayDays
+                            : payDaysFromAttendance ?? 0,
+                    overtime_hours:
+                        existingRecord.overtime_hours != null &&
+                        existingRecord.overtime_hours !== ""
+                            ? Number(existingRecord.overtime_hours) || 0
+                            : 0,
+                    overtime_amount:
+                        existingRecord.overtime_amount != null &&
+                        existingRecord.overtime_amount !== ""
+                            ? Number(existingRecord.overtime_amount) || 0
+                            : 0,
                     status: existingRecord.status || "draft",
                 });
                 toast.success("Loaded existing draft/record for this month");
@@ -437,6 +454,8 @@ const GenerateSalaryPage = () => {
                     ...prev,
                     working_days: 30,
                     present_days: payDaysFromAttendance ?? 0,
+                    overtime_hours: 0,
+                    overtime_amount: 0,
                     status: "draft",
                 }));
             }
@@ -451,11 +470,23 @@ const GenerateSalaryPage = () => {
     const calculateSalary = () => {
         if (!salaryStructure) return;
 
-        const { present_days } = formData;
+        const { present_days, overtime_hours, overtime_amount } = formData;
 
         // Basic Calcs
         const workingDays = 30;
         const presentDays = Number(present_days) || 0;
+        const structOvertimeRate = Number(salaryStructure.overtime_rate) || 0;
+        const overtimeHoursN = Number(overtime_hours) || 0;
+        const overtimeAmountFromForm =
+            overtime_amount !== "" &&
+            overtime_amount != null &&
+            Number.isFinite(Number(overtime_amount))
+                ? floorInr(Number(overtime_amount))
+                : null;
+        const overtimeAmount =
+            overtimeAmountFromForm != null
+                ? overtimeAmountFromForm
+                : floorInr(overtimeHoursN * structOvertimeRate);
 
         const effectiveGrossEarly = getEffectiveGrossSalary(salaryStructure);
         const lowGrossPfRuleEarly = isLowGrossPfMonthly(effectiveGrossEarly);
@@ -476,11 +507,13 @@ const GenerateSalaryPage = () => {
                 pf: 0,
                 esi: 0,
                 healthInsurance: 0,
-                totalEarnings: 0,
+                overtimeAmount,
+                overtimeHours: overtimeHoursN,
+                totalEarnings: overtimeAmount,
                 structureDeductions: [],
                 processedDeductions: processedDeductionsZero,
                 totalDeductions: 0,
-                netSalary: 0,
+                netSalary: overtimeAmount,
                 lowGrossPfRule: lowGrossPfRuleEarly,
             });
             return;
@@ -540,7 +573,8 @@ const GenerateSalaryPage = () => {
             transportAllowance +
             medicalAllowance +
             specialAllowance +
-            bonus;
+            bonus +
+            overtimeAmount;
 
         const {
             pf,
@@ -657,7 +691,8 @@ const GenerateSalaryPage = () => {
             pf,
             esi,
             healthInsurance,
-            overtimeAmount: 0,
+            overtimeAmount,
+            overtimeHours: overtimeHoursN,
             totalEarnings,
             structureDeductions,
             processedDeductions,
@@ -732,7 +767,7 @@ const GenerateSalaryPage = () => {
             dateOfJoining,
             workingDays: formData.working_days,
             presentDays: formData.present_days,
-            overtimeHours: null,
+            overtimeHours: Number(formData.overtime_hours) || 0,
             calculation,
         };
     }, [
@@ -741,6 +776,7 @@ const GenerateSalaryPage = () => {
         selectedMonth,
         formData.working_days,
         formData.present_days,
+        formData.overtime_hours,
         employees,
     ]);
 
@@ -787,7 +823,10 @@ const GenerateSalaryPage = () => {
                 username: selectedEmployee,
                 salary_month: selectedMonth,
                 ...formData,
-                overtime_hours: 0,
+                overtime_amount:
+                    calculation?.overtimeAmount != null
+                        ? calculation.overtimeAmount
+                        : Number(formData.overtime_amount) || 0,
             };
 
             const response = await fetch("/api/empcrm/salary/calculate", {
@@ -966,11 +1005,129 @@ const GenerateSalaryPage = () => {
                                 <input
                                     type="number"
                                     min={0}
+                                    max={30}
                                     step={0.5}
                                     value={formData.present_days}
-                                    disabled
-                                    className="w-full px-3 py-2 border rounded-md border-gray-200 bg-gray-100 text-gray-700 cursor-not-allowed"
+                                    disabled={isLocked}
+                                    onChange={(e) => {
+                                        if (isLocked) return;
+                                        const raw = e.target.value;
+                                        if (raw === "") {
+                                            setFormData((prev) => ({ ...prev, present_days: "" }));
+                                            return;
+                                        }
+                                        const n = parseFloat(raw);
+                                        if (!Number.isNaN(n)) {
+                                            setFormData((prev) => ({ ...prev, present_days: n }));
+                                        }
+                                    }}
+                                    className={`w-full px-3 py-2 border rounded-md ${
+                                        isLocked
+                                            ? "border-gray-200 bg-gray-100 text-gray-700 cursor-not-allowed"
+                                            : "border-gray-300 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                    }`}
                                 />
+                                {!isLocked &&
+                                    attendanceBreakdown?.payDays != null &&
+                                    Number(attendanceBreakdown.payDays) !==
+                                        Number(formData.present_days) && (
+                                        <button
+                                            type="button"
+                                            className="mt-1 text-xs text-purple-700 hover:text-purple-900 underline"
+                                            onClick={() =>
+                                                setFormData((prev) => ({
+                                                    ...prev,
+                                                    present_days: Number(attendanceBreakdown.payDays) || 0,
+                                                }))
+                                            }
+                                        >
+                                            Reset to attendance ({formatPayCalcNumber(attendanceBreakdown.payDays)}{" "}
+                                            days)
+                                        </button>
+                                    )}
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                    Overtime (OT)
+                                    <span className="block text-xs font-normal text-gray-500">
+                                        {salaryStructure?.overtime_rate != null &&
+                                        Number(salaryStructure.overtime_rate) > 0
+                                            ? `Rate: ₹${Number(salaryStructure.overtime_rate)}/hr — hours change par amount auto update`
+                                            : "Set overtime rate in salary structure to auto-calculate amount"}
+                                    </span>
+                                </label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <span className="text-xs text-gray-500">Hours</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step={0.5}
+                                            value={formData.overtime_hours}
+                                            disabled={isLocked}
+                                            onChange={(e) => {
+                                                if (isLocked) return;
+                                                const raw = e.target.value;
+                                                const rate =
+                                                    Number(salaryStructure?.overtime_rate) || 0;
+                                                if (raw === "") {
+                                                    setFormData((prev) => ({
+                                                        ...prev,
+                                                        overtime_hours: "",
+                                                        overtime_amount: 0,
+                                                    }));
+                                                    return;
+                                                }
+                                                const h = parseFloat(raw);
+                                                if (Number.isNaN(h)) return;
+                                                setFormData((prev) => ({
+                                                    ...prev,
+                                                    overtime_hours: h,
+                                                    overtime_amount:
+                                                        rate > 0 ? floorInr(h * rate) : prev.overtime_amount,
+                                                }));
+                                            }}
+                                            className={`w-full px-3 py-2 border rounded-md mt-0.5 ${
+                                                isLocked
+                                                    ? "border-gray-200 bg-gray-100 cursor-not-allowed"
+                                                    : "border-gray-300 bg-white focus:ring-2 focus:ring-purple-500"
+                                            }`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="text-xs text-gray-500">Amount (₹)</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step={1}
+                                            value={formData.overtime_amount}
+                                            disabled={isLocked}
+                                            onChange={(e) => {
+                                                if (isLocked) return;
+                                                const raw = e.target.value;
+                                                if (raw === "") {
+                                                    setFormData((prev) => ({
+                                                        ...prev,
+                                                        overtime_amount: "",
+                                                    }));
+                                                    return;
+                                                }
+                                                const n = parseFloat(raw);
+                                                if (!Number.isNaN(n)) {
+                                                    setFormData((prev) => ({
+                                                        ...prev,
+                                                        overtime_amount: n,
+                                                    }));
+                                                }
+                                            }}
+                                            className={`w-full px-3 py-2 border rounded-md mt-0.5 ${
+                                                isLocked
+                                                    ? "border-gray-200 bg-gray-100 cursor-not-allowed"
+                                                    : "border-gray-300 bg-white focus:ring-2 focus:ring-purple-500"
+                                            }`}
+                                        />
+                                    </div>
+                                </div>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
@@ -1630,6 +1787,19 @@ const GenerateSalaryPage = () => {
                                         <div className="flex justify-between"><span>Medical Allowance</span> <span>{formatCurrency(calculation.medicalAllowance)}</span></div>
                                         <div className="flex justify-between"><span>Special Allowance</span> <span>{formatCurrency(calculation.specialAllowance)}</span></div>
                                         <div className="flex justify-between"><span>Bonus</span> <span>{formatCurrency(calculation.bonus)}</span></div>
+                                        {Number(calculation.overtimeAmount) > 0 ? (
+                                            <div className="flex justify-between">
+                                                <span>
+                                                    Overtime (
+                                                    {formatPayCalcNumber(
+                                                        calculation.overtimeHours ??
+                                                            formData.overtime_hours,
+                                                    )}{" "}
+                                                    hrs)
+                                                </span>
+                                                <span>{formatCurrency(calculation.overtimeAmount)}</span>
+                                            </div>
+                                        ) : null}
                                         <div className="border-t border-green-200 mt-2 pt-2 flex justify-between font-bold text-green-900">
                                             <span>Total</span> <span>{formatCurrency(calculation.totalEarnings)}</span>
                                         </div>

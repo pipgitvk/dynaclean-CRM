@@ -336,6 +336,8 @@ export const buildTemplatePayslipHTML = (opts) => {
   const bankAcNoDisplay = String(bankAccount ?? "").trim() || "-";
   const ifscDisplay = String(bankIfsc ?? "").trim() || "-";
   const uanDisplay = String(pfUan ?? "").trim() || "-";
+  const otDisplayAmount = Number(c.overtimeAmount) || 0;
+
   const EARN_ROW_COUNT = 6;
   const earningsLabels = [
     "Basic Salary",
@@ -351,7 +353,7 @@ export const buildTemplatePayslipHTML = (opts) => {
     c.transportAllowance,
     c.medicalAllowance,
     Number(c.specialAllowance) || 0,
-    Number(c.overtimeAmount) || 0,
+    otDisplayAmount,
   ];
 
   const pfDisplay =
@@ -370,7 +372,6 @@ export const buildTemplatePayslipHTML = (opts) => {
   ].filter((d) => Number(d.calculatedAmount) > 0);
 
   // Payslip shows only statutory rows (PF / ESI / Health from structure payroll).
-  // "Active Deductions" from admin (processedDeductions) are not listed on the PDF.
   const dedList = [...structureDeds];
   const ROWS = Math.max(EARN_ROW_COUNT, dedList.length);
 

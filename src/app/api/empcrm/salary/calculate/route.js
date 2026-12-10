@@ -21,7 +21,7 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const { username, salary_month, present_days, overtime_hours, status } = body;
+    const { username, salary_month, present_days, overtime_hours, overtime_amount, status } = body;
 
     const db = await getDbConnection();
 
@@ -113,7 +113,14 @@ export async function POST(request) {
       fallbackStructureSpecial: structSpecial,
     });
     const bonus = floorInr(structBonus);
-    const overtimeAmount = floorInr(overtimeHours * structOvertimeRate);
+    let overtimeAmount = floorInr(overtimeHours * structOvertimeRate);
+    if (
+      overtime_amount != null &&
+      overtime_amount !== "" &&
+      Number.isFinite(Number(overtime_amount))
+    ) {
+      overtimeAmount = floorInr(Number(overtime_amount));
+    }
 
     const totalEarnings = basicSalary + hra + transportAllowance + medicalAllowance +
       specialAllowance + bonus + overtimeAmount;
