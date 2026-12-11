@@ -67,6 +67,7 @@ import {
   U_INSTALLATION_PLANNED_SQL,
   U_NO_FEEDBACK_COLLECTED_SQL,
   SQL_SERVICE_RECORD_INSTALLATION_PLANNED,
+  SQL_SERVICE_RECORD_INSTALLATION_PLANNED_LINE,
   SQL_SERVICE_RECORD_INSTALLATION_PENDING,
   sqlDispatchSerialIsTemp,
   openInstallationBucketRecordCount,
@@ -108,7 +109,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v34-pending-excludes-planned";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v35-planned-counts-sr-lines";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -1427,7 +1428,7 @@ async function resolveInstallationCompletedQuoteKeys(conn) {
   return completedQuoteKeysInflight;
 }
 
-/** Order count for Installation planned card — same quote set as the table. */
+/** Planned card = planned/in-progress INSTALLATION SR lines (same as expanded table rows). */
 async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const quoteKeys = await resolveInstallationPlannedQuoteKeys(conn, filters);
   if (!quoteKeys.length) return 0;
@@ -1449,7 +1450,15 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const [[row]] = await executeSqlCollationFallback(
     conn,
     () => ({
-      sql: `SELECT COUNT(*) AS cnt FROM neworder no ${plan.joinSql} ${withKeys.sql}`,
+      sql: `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+       FROM neworder no
+       ${plan.joinSql}
+       INNER JOIN dispatch d_pl_cnt
+         ON ${sqlTrimUtf8EqColumns("d_pl_cnt.quote_number", "no.quote_number")}
+       INNER JOIN service_records sr
+         ON ${sqlTrimUtf8EqColumns("sr.serial_number", "d_pl_cnt.serial_no")}
+       ${withKeys.sql}
+         AND ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED_LINE}`,
       params: withKeys.params,
     }),
     { modes: ["native", "collate"] },

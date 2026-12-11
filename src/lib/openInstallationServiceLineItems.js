@@ -123,15 +123,32 @@ function lineToDisplayRow(row, line, index) {
   };
 }
 
+function filterLinesForOpenInstallationBucket(lines, bucket) {
+  const b = String(bucket || "")
+    .trim()
+    .toLowerCase();
+  if (!b) return lines;
+  return (Array.isArray(lines) ? lines : []).filter((line) => {
+    const s = String(line?.status || "").trim().toUpperCase();
+    if (b === "installation_planned") return s === "PLANNED" || s === "IN PROGRESS";
+    if (b === "delivered_pending") return s === "PENDING";
+    if (b === "completed") return s === "COMPLETED";
+    return true;
+  });
+}
+
 /**
  * One table row per serial / installation service instead of stacking an order's
  * machines into a single line.
  */
-export function expandOpenInstallationOrderRow(row) {
+export function expandOpenInstallationOrderRow(row, openInstallationBucket = "") {
   if (!row) return [];
   const serviceLines = buildOpenInstallationServiceLineItems(row);
   if (serviceLines.length > 0) {
-    return serviceLines.map((line, i) => lineToDisplayRow(row, line, i));
+    return filterLinesForOpenInstallationBucket(
+      serviceLines,
+      openInstallationBucket,
+    ).map((line, i) => lineToDisplayRow(row, line, i));
   }
 
   const serials = listOpenInstallationSerialNumbers(row);

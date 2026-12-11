@@ -123,6 +123,7 @@ export default function OpenInstallationStatusColumn({
   const bucketNorm = normalizeOpenInstallationBucket(openInstallationBucket);
   const completedBucket = bucketNorm === "completed";
   const pendingBucket = bucketNorm === "delivered_pending";
+  const plannedBucket = bucketNorm === "installation_planned";
 
   const handlePatch = (serviceId, patch) => {
     onRowPatched?.(patchOpenInstallationRowService(row, serviceId, patch));
@@ -182,9 +183,16 @@ export default function OpenInstallationStatusColumn({
     if (pendingBucket && fallbackStatus !== "PENDING") {
       return <span className="text-xs text-slate-400">—</span>;
     }
+    if (
+      plannedBucket &&
+      fallbackStatus !== "PLANNED" &&
+      fallbackStatus !== "IN PROGRESS"
+    ) {
+      return <span className="text-xs text-slate-400">—</span>;
+    }
     const rec = {
       service_id: fallbackId,
-      status: row.status || "PENDING",
+      status: fallbackStatus || row.status || "PENDING",
       planned_date: row.planned_date || null,
       completed_date: row.completed_date || installedLabel,
       status_description: row.status_description || "",

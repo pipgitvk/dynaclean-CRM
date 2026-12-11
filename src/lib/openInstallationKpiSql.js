@@ -165,6 +165,13 @@ export const SQL_SERVICE_RECORD_INSTALLATION_PLANNED = `(
   AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr")}
 )`;
 
+/** Planned table rows: PLANNED / IN PROGRESS INSTALLATION SRs (not report-completed). */
+export const SQL_SERVICE_RECORD_INSTALLATION_PLANNED_LINE = `(
+  UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+  AND UPPER(TRIM(COALESCE(sr.status, ''))) IN ('PLANNED', 'IN PROGRESS')
+  AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr")}
+)`;
+
 /** INSTALLATION + PENDING — not effectively completed on installation_reports. */
 export const SQL_SERVICE_RECORD_INSTALLATION_PENDING = `(
   UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'

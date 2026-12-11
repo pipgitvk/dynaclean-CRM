@@ -2989,7 +2989,9 @@ function OpenInstallationRows({
   openInstallationBucket = "",
 }) {
   const compactRefs = openInstallationUsesCompactRefs(segment, openInstallationBucket);
-  const displayRows = (rows || []).flatMap((row) => expandOpenInstallationOrderRow(row));
+  const displayRows = (rows || []).flatMap((row) =>
+    expandOpenInstallationOrderRow(row, openInstallationBucket),
+  );
   return displayRows.map((row, idx) => {
     const screenshotLayout = segment === "open-installation";
     const productCount = parseOpenInstallationDispatchItems(row.model, row.name).length;
