@@ -109,7 +109,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v35-planned-counts-sr-lines";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v36-service-id-filter";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -297,6 +297,48 @@ function appendOpenInstallationNeworderExtraFilters(
       )
     )`;
     params.push(...Array(8).fill(term), term);
+  }
+  if (f.serviceId) {
+    const bucket = String(f.openInstallationBucket || "").trim().toLowerCase();
+    let srStatusSql = "";
+    if (bucket === "completed") {
+      srStatusSql = `AND (
+        UPPER(TRIM(COALESCE(sr_sid.status, ''))) IN ('COMPLETED', 'WORKED')
+        OR EXISTS (
+          SELECT 1
+          FROM installation_reports ir_sid
+          WHERE ir_sid.service_id = sr_sid.service_id
+            AND UPPER(TRIM(COALESCE(ir_sid.status, ''))) = 'COMPLETED'
+        )
+      )`;
+    } else if (bucket === "installation_planned") {
+      srStatusSql = `AND UPPER(TRIM(COALESCE(sr_sid.status, ''))) IN ('PLANNED', 'IN PROGRESS')
+        AND NOT EXISTS (
+          SELECT 1
+          FROM installation_reports ir_sid
+          WHERE ir_sid.service_id = sr_sid.service_id
+            AND UPPER(TRIM(COALESCE(ir_sid.status, ''))) = 'COMPLETED'
+        )`;
+    } else if (bucket === "delivered_pending") {
+      srStatusSql = `AND UPPER(TRIM(COALESCE(sr_sid.status, ''))) = 'PENDING'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM installation_reports ir_sid
+          WHERE ir_sid.service_id = sr_sid.service_id
+            AND UPPER(TRIM(COALESCE(ir_sid.status, ''))) = 'COMPLETED'
+        )`;
+    }
+    sql += ` AND EXISTS (
+      SELECT 1
+      FROM dispatch d_sid
+      INNER JOIN service_records sr_sid
+        ON ${sqlTrimUtf8EqColumns("sr_sid.serial_number", "d_sid.serial_no")}
+      WHERE ${sqlTrimUtf8EqColumns("d_sid.quote_number", "no.quote_number")}
+        AND UPPER(TRIM(COALESCE(sr_sid.service_type, ''))) = 'INSTALLATION'
+        AND CAST(sr_sid.service_id AS CHAR) = ?
+        ${srStatusSql}
+    )`;
+    params.push(f.serviceId);
   }
   if (f.state) {
     sql += ` AND no.state LIKE ?`;
@@ -531,6 +573,7 @@ function openInstallationKpiCacheKey(filters, overdueDelayedOnly) {
     v: OPEN_INSTALLATION_KPI_CACHE_VER,
     overdueDelayedOnly: Boolean(overdueDelayedOnly),
     search: f.search,
+    serviceId: f.serviceId,
     model: f.model,
     state: f.state,
     serial: f.serial,
@@ -895,7 +938,11 @@ export async function fetchOpenInstallationBreakdown(
  */
 function plannedQuoteKeysCacheKey(filters = {}) {
   const f = parseSbiFilters(filters);
-  return JSON.stringify({ from: f.from || "", to: f.to || "" });
+  return JSON.stringify({
+    from: f.from || "",
+    to: f.to || "",
+    serviceId: f.serviceId || "",
+  });
 }
 
 async function fetchDispatchQuoteKeysForPlannedSerials(conn, serials) {
@@ -964,6 +1011,10 @@ async function resolveInstallationPlannedQuoteKeys(conn, filters = {}) {
     if (f.to) {
       dateSql += ` AND DATE(COALESCE(sr.planned_date, sr.complaint_date)) <= ?`;
       dateParams.push(f.to);
+    }
+    if (f.serviceId) {
+      dateSql += ` AND CAST(sr.service_id AS CHAR) = ?`;
+      dateParams.push(f.serviceId);
     }
 
     const [srRows] = await conn.execute(
@@ -1447,6 +1498,11 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   });
   const withKeys = appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys);
   if (plan.extraWhere) withKeys.sql += plan.extraWhere;
+  const serviceId = String(parseSbiFilters(filters).serviceId || "").trim();
+  if (serviceId) {
+    withKeys.sql += ` AND CAST(sr.service_id AS CHAR) = ?`;
+    withKeys.params = [...withKeys.params, serviceId];
+  }
   const [[row]] = await executeSqlCollationFallback(
     conn,
     () => ({

@@ -4,6 +4,8 @@ export const SBI_RANGE_SELECT = { id: "select", label: "Select" };
 
 export const EMPTY_SBI_FILTERS = {
   search: "",
+  /** open-installation: exact service_records.service_id */
+  serviceId: "",
   /** total-registered: exact customers.customer_id (numeric) */
   customerId: "",
   model: "",
@@ -94,6 +96,7 @@ export function parseSbiFilters(input) {
 
   return {
     search: String(src.search ?? src.q ?? "").trim(),
+    serviceId: String(src.serviceId ?? src.service_id ?? "").trim(),
     customerId,
     model: String(src.model ?? "").trim(),
     state: String(src.state ?? "").trim(),
@@ -137,6 +140,7 @@ export function parseSbiFiltersFromSearchParams(searchParams) {
   return parseSbiFilters({
     search: searchParams.get("search"),
     q: searchParams.get("q"),
+    serviceId: searchParams.get("serviceId") ?? searchParams.get("service_id"),
     customerId: searchParams.get("customerId") ?? searchParams.get("customer_id"),
     model: searchParams.get("model"),
     state: searchParams.get("state"),

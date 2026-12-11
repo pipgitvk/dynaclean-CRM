@@ -470,19 +470,35 @@ export default function ServiceBeforeInstallationFilters({
     return (
       <div className={className}>
         <div className="space-y-3">
-          <label className="block min-w-0">
-            <span className={oiFilterLabelClass}>Search</span>
-            <input
-              type="search"
-              value={draft.search}
-              onChange={(e) => setField("search")(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") onApply?.();
-              }}
-              placeholder={OPEN_INSTALLATION_SEARCH_PLACEHOLDER}
-              className={oiFilterInputClass}
-            />
-          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="block min-w-0 sm:col-span-2">
+              <span className={oiFilterLabelClass}>Search</span>
+              <input
+                type="search"
+                value={draft.search}
+                onChange={(e) => setField("search")(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") onApply?.();
+                }}
+                placeholder={OPEN_INSTALLATION_SEARCH_PLACEHOLDER}
+                className={oiFilterInputClass}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className={oiFilterLabelClass}>Service ID</span>
+              <input
+                type="search"
+                inputMode="numeric"
+                value={draft.serviceId || ""}
+                onChange={(e) => setField("serviceId")(e.target.value.trim())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") onApply?.();
+                }}
+                placeholder="Exact service ID"
+                className={oiFilterInputClass}
+              />
+            </label>
+          </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <label className="block min-w-0">

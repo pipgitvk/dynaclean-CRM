@@ -137,17 +137,29 @@ function filterLinesForOpenInstallationBucket(lines, bucket) {
   });
 }
 
+function filterLinesForServiceId(lines, serviceId) {
+  const id = String(serviceId || "").trim();
+  if (!id) return lines;
+  return (Array.isArray(lines) ? lines : []).filter(
+    (line) => String(line?.serviceId || "").trim() === id,
+  );
+}
+
 /**
  * One table row per serial / installation service instead of stacking an order's
  * machines into a single line.
  */
-export function expandOpenInstallationOrderRow(row, openInstallationBucket = "") {
+export function expandOpenInstallationOrderRow(
+  row,
+  openInstallationBucket = "",
+  serviceId = "",
+) {
   if (!row) return [];
   const serviceLines = buildOpenInstallationServiceLineItems(row);
   if (serviceLines.length > 0) {
-    return filterLinesForOpenInstallationBucket(
-      serviceLines,
-      openInstallationBucket,
+    return filterLinesForServiceId(
+      filterLinesForOpenInstallationBucket(serviceLines, openInstallationBucket),
+      serviceId,
     ).map((line, i) => lineToDisplayRow(row, line, i));
   }
 

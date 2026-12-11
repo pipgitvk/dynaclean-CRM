@@ -2987,10 +2987,11 @@ function OpenInstallationRows({
   ProductFollowupIcons,
   segment = "",
   openInstallationBucket = "",
+  serviceId = "",
 }) {
   const compactRefs = openInstallationUsesCompactRefs(segment, openInstallationBucket);
   const displayRows = (rows || []).flatMap((row) =>
-    expandOpenInstallationOrderRow(row, openInstallationBucket),
+    expandOpenInstallationOrderRow(row, openInstallationBucket, serviceId),
   );
   return displayRows.map((row, idx) => {
     const screenshotLayout = segment === "open-installation";
@@ -3381,6 +3382,7 @@ function TableBody({
   onMachineFollowupHistory,
   openCompletionsBucket = "",
   openInstallationBucket = "",
+  serviceId = "",
 }) {
   const showOpenCompletionsGoogleFeedback =
     segment === "open-completions" &&
@@ -3398,6 +3400,7 @@ function TableBody({
         ProductFollowupIcons={ProductFollowupIcons}
         segment={segment}
         openInstallationBucket={openInstallationBucket}
+        serviceId={serviceId}
       />
     );
   }
@@ -5881,6 +5884,7 @@ export default function ServiceBeforeInstallationDetailClient({
                     userRole={userRole}
                     openCompletionsBucket={openCompletionsBucket}
                     openInstallationBucket={openInstallationBucket}
+                    serviceId={appliedFilters.serviceId || ""}
                     onOpenInstallationRowPatch={handleOpenInstallationRowPatch}
                     onOpenCompletionsRowPatch={handleOpenCompletionsRowPatch}
                     onAssignEngineer={setAssignRecord}
