@@ -488,6 +488,10 @@ export async function enrichTotalRegisteredRows(conn, rows, options = {}) {
     if (row.service_engineer === undefined) row.service_engineer = null;
     if (row.third_party_engineer === undefined) row.third_party_engineer = null;
     if (row.delivery_address === undefined) row.delivery_address = null;
+    if (row.delivered_on === undefined) row.delivered_on = null;
+    if (row.delivery_date === undefined) row.delivery_date = null;
+    if (row.delivery_proof === undefined) row.delivery_proof = null;
+    if (row.installation_report_ids === undefined) row.installation_report_ids = "";
   }
 
   try {
@@ -536,6 +540,7 @@ async function enrichTotalRegisteredRowsInner(conn, rows) {
   if (serials.length) {
     await enrichEngineersBySerial(conn, serials, rowsBySerial);
     await enrichSalesByDispatchSerial(conn, serials, rowsBySerial);
+    await enrichInstallationReportsBySerial(conn, serials, rowsBySerial);
   }
   if (invoices.length) {
     await enrichSalesByInvoice(conn, invoices, rows);
@@ -617,7 +622,10 @@ async function enrichSalesByDispatchSerial(conn, serials, rowsBySerial) {
        ${sqlUtf8TrimExpr("d.serial_no")} AS serial_key,
        no.created_by,
        no.order_id,
-       no.delivery_location AS delivery_address
+       no.delivery_location AS delivery_address,
+       DATE_FORMAT(NULLIF(no.delivered_on, '0000-00-00'), '%Y-%m-%d') AS delivered_on,
+       DATE_FORMAT(NULLIF(no.delivery_date, '0000-00-00'), '%Y-%m-%d') AS delivery_date,
+       no.delivery_proof AS delivery_proof
      FROM dispatch d
      INNER JOIN neworder no ON ${sqlTrimUtf8EqColumns("no.quote_number", "d.quote_number")}
      WHERE ${sqlUtf8TrimExpr("d.serial_no")} IN (${inClausePlaceholders(trimmedSerials.length)})
@@ -635,11 +643,63 @@ async function enrichSalesByDispatchSerial(conn, serials, rowsBySerial) {
     const name = String(r.created_by || "").trim();
     const orderId = String(r.order_id ?? "").trim();
     const deliveryAddress = String(r.delivery_address || "").trim();
-    if (!name && !orderId && !deliveryAddress) continue;
+    const deliveredOn = r.delivered_on != null ? String(r.delivered_on).trim() : "";
+    const deliveryDate = r.delivery_date != null ? String(r.delivery_date).trim() : "";
+    const deliveryProof = r.delivery_proof != null ? String(r.delivery_proof).trim() : "";
+    if (!name && !orderId && !deliveryAddress && !deliveredOn && !deliveryDate && !deliveryProof) {
+      continue;
+    }
     for (const row of targets) {
       if (name) row.order_sales_person = name;
       if (orderId) row.order_id = orderId;
       if (deliveryAddress) row.delivery_address = deliveryAddress;
+      if (deliveredOn) row.delivered_on = deliveredOn;
+      if (deliveryDate) row.delivery_date = deliveryDate;
+      if (deliveryProof) row.delivery_proof = deliveryProof;
+    }
+  }
+}
+
+async function enrichInstallationReportsBySerial(conn, serials, rowsBySerial) {
+  const trimmedSerials = [
+    ...new Set(serials.map((s) => String(s ?? "").trim()).filter(Boolean)),
+  ];
+  if (!trimmedSerials.length) return;
+
+  const [reportRows] = await conn.execute(
+    `SELECT
+       ${sqlUtf8TrimExpr("sr.serial_number")} AS serial_key,
+       sr.service_id,
+       GROUP_CONCAT(ir.id ORDER BY ir.id SEPARATOR ',') AS report_ids
+     FROM service_records sr
+     INNER JOIN installation_reports ir ON ir.service_id = sr.service_id
+     WHERE UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+       AND ${sqlUtf8TrimExpr("sr.serial_number")} IN (${inClausePlaceholders(trimmedSerials.length)})
+     GROUP BY serial_key, sr.service_id
+     ORDER BY sr.service_id DESC`,
+    trimmedSerials,
+  );
+
+  const partsBySerial = new Map();
+  for (const r of reportRows || []) {
+    const key = normKey(r.serial_key);
+    const serviceId = String(r.service_id ?? "").trim();
+    const reportIds = String(r.report_ids ?? "").trim();
+    if (!key || !serviceId || !reportIds) continue;
+    if (!partsBySerial.has(key)) partsBySerial.set(key, []);
+    partsBySerial.get(key).push(`${serviceId}:${reportIds}`);
+  }
+
+  for (const [key, parts] of partsBySerial) {
+    const targets = rowsBySerial.get(key);
+    if (!targets?.length) continue;
+    const blob = parts.join(";;");
+    const primaryServiceId = parts[0]?.split(":")[0]?.trim() || "";
+    for (const row of targets) {
+      row.installation_report_ids = blob;
+      if (!String(row.service_id || "").trim() && primaryServiceId) {
+        row.service_id = primaryServiceId;
+      }
     }
   }
 }
@@ -655,7 +715,10 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
        ${sqlUtf8TrimExpr("no.invoice_number")} AS invoice_key,
        no.created_by,
        no.order_id,
-       no.delivery_location AS delivery_address
+       no.delivery_location AS delivery_address,
+       DATE_FORMAT(NULLIF(no.delivered_on, '0000-00-00'), '%Y-%m-%d') AS delivered_on,
+       DATE_FORMAT(NULLIF(no.delivery_date, '0000-00-00'), '%Y-%m-%d') AS delivery_date,
+       no.delivery_proof AS delivery_proof
      FROM neworder no
      WHERE ${sqlUtf8TrimExpr("no.invoice_number")} IN (${inClausePlaceholders(trimmedInvoices.length)})
      ORDER BY no.id DESC`,
@@ -670,6 +733,9 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
       name: String(r.created_by || "").trim(),
       order_id: String(r.order_id ?? "").trim(),
       delivery_address: String(r.delivery_address || "").trim(),
+      delivered_on: r.delivered_on != null ? String(r.delivered_on).trim() : "",
+      delivery_date: r.delivery_date != null ? String(r.delivery_date).trim() : "",
+      delivery_proof: r.delivery_proof != null ? String(r.delivery_proof).trim() : "",
     });
   }
 
@@ -684,6 +750,15 @@ async function enrichSalesByInvoice(conn, invoices, rows) {
     }
     if (!String(row.delivery_address || "").trim() && hit.delivery_address) {
       row.delivery_address = hit.delivery_address;
+    }
+    if (!String(row.delivered_on || "").trim() && hit.delivered_on) {
+      row.delivered_on = hit.delivered_on;
+    }
+    if (!String(row.delivery_date || "").trim() && hit.delivery_date) {
+      row.delivery_date = hit.delivery_date;
+    }
+    if (!String(row.delivery_proof || "").trim() && hit.delivery_proof) {
+      row.delivery_proof = hit.delivery_proof;
     }
   }
 }

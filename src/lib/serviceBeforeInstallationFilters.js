@@ -303,9 +303,14 @@ export function effectiveTotalRegisteredCustomerId(filters) {
   return f.customerId;
 }
 
-/** Keep the global Search and the explicit Customer ID field independent. */
+/** Total Registered list — only customer ID, serial, model, state (no search/dates/team). */
 export function normalizeTotalRegisteredFilters(draft) {
-  if (!draft) return draft;
-  const f = parseSbiFilters(draft);
-  return { ...draft, customerId: f.customerId, search: f.search };
+  const f = parseSbiFilters(draft || {});
+  return {
+    ...defaultSbiSelectFilters(),
+    customerId: f.customerId,
+    model: f.model,
+    serial: f.serial,
+    state: f.state,
+  };
 }

@@ -5,10 +5,8 @@ import { useState } from "react";
 import { Eye } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
-import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
-import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
-import { isAutoWarrantyRegisteredBy } from "@/lib/autoRegisterWarrantyOnDelivery";
-import { effectiveSiteContactForDisplay } from "@/lib/serviceBeforeInstallationWpList";
+import { parseOpenInstallationServiceReportIds } from "@/lib/openInstallationServiceLineItems";
+import { OpenInstallationServiceReportButtons } from "@/components/installation/OpenInstallationReportButton";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPendingOrderDetailsModal";
@@ -27,6 +25,11 @@ const MODEL_PILL_CLASSES = [
 function formatDate(raw) {
   if (!raw) return "—";
   return formatCrmDatetimeForISTDisplay(raw) || formatCrmDateOnly(String(raw).slice(0, 10)) || "—";
+}
+
+function formatDateShort(raw) {
+  if (!raw) return "";
+  return formatCrmDateOnly(String(raw).slice(0, 10)) || "";
 }
 
 function modelPillClass(model) {
@@ -50,8 +53,7 @@ function DetailField({ label, value, multiline = false }) {
 
 function salesPersonLabel(row) {
   const orderRep = String(row.order_sales_person || row.emp_name || "").trim();
-  const registeredBy = String(row.registered_by || "").trim();
-  return orderRep || registeredBy || "";
+  return orderRep || "";
 }
 
 function registeredByLabel(row) {
@@ -64,7 +66,7 @@ function registeredDateDisplay(row) {
   return formatCrmDateOnly(String(raw).slice(0, 10)) || formatDate(raw);
 }
 
-function RegistrationDateByCell({ row }) {
+export function RegistrationDateByCell({ row }) {
   const date = registeredDateDisplay(row);
   const by = registeredByLabel(row);
   if ((!date || date === "—") && !by) {
@@ -74,58 +76,82 @@ function RegistrationDateByCell({ row }) {
     <div className="min-w-[8rem] space-y-1">
       {date && date !== "—" ? (
         <div className="text-sm leading-snug text-slate-800">
-          <span className="text-xs font-semibold text-slate-500">Regst. Date</span>
+          <span className="text-xs font-semibold text-slate-500">Reg. Date</span>
           <span className="mx-1 text-slate-400">–</span>
           <span className="font-medium tabular-nums text-slate-900">{date}</span>
         </div>
       ) : null}
       {by ? (
         <div className="text-sm leading-snug text-slate-800">
-          <span className="text-xs font-semibold text-slate-500">Regst. By</span>
+          <span className="text-xs font-semibold text-slate-500">Reg. By</span>
           <span className="mx-1 text-slate-400">–</span>
-          <span className="text-base font-semibold text-slate-900">{by}</span>
+          <span className="font-semibold text-slate-900">{by}</span>
         </div>
       ) : null}
     </div>
   );
 }
 
-function CompanyDetailBlock({ row }) {
-  const hasAny =
-    row.customer_name ||
-    row.email ||
-    row.contact_person ||
-    row.contact ||
-    row.customer_address;
-  if (!hasAny) return <span className="text-slate-400">—</span>;
+function deliveryProofHref(proof) {
+  const p = String(proof || "").trim();
+  if (!p) return "";
+  if (/^https?:\/\//i.test(p)) return p;
+  if (p.startsWith("/")) return p;
+  return `/uploads/${p}`;
+}
+
+function DeliveryDateProofCell({ row }) {
+  const delivered = formatDateShort(row.delivered_on) || formatDate(row.delivered_on);
+  const expected = formatDateShort(row.delivery_date) || formatDate(row.delivery_date);
+  const proof = deliveryProofHref(row.delivery_proof);
+  if (!delivered && (!expected || expected === "—") && !proof) {
+    return <span className="text-slate-400">—</span>;
+  }
   return (
-    <div className="min-w-[11rem] max-w-[16rem] space-y-0.5">
-      <DetailField label="Company" value={row.customer_name} />
-      <DetailField label="Email" value={row.email} />
-      <DetailField label="Person" value={row.contact_person} />
-      <DetailField label="Contact" value={row.contact} />
-      <DetailField label="Address" value={row.customer_address} multiline />
+    <div className="min-w-[8.5rem] space-y-1 text-xs">
+      {delivered && delivered !== "—" ? (
+        <div className="text-sm text-slate-800">
+          <span className="font-semibold text-slate-500">Delivered</span>
+          <span className="mx-1 text-slate-400">–</span>
+          <span className="tabular-nums font-medium">{delivered}</span>
+        </div>
+      ) : null}
+      {expected && expected !== "—" ? (
+        <div className="text-sm text-slate-800">
+          <span className="font-semibold text-slate-500">Date</span>
+          <span className="mx-1 text-slate-400">–</span>
+          <span className="tabular-nums font-medium">{expected}</span>
+        </div>
+      ) : null}
+      {proof ? (
+        <a
+          href={proof}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block font-semibold text-violet-700 underline hover:text-violet-900"
+        >
+          Delivery proof
+        </a>
+      ) : null}
     </div>
   );
 }
 
-function SiteContactDetailBlock({ row }) {
-  const { site_person: displayPerson, site_contact: displayContact } =
-    effectiveSiteContactForDisplay(row);
-  const hasAny =
-    row.installed_address || displayPerson || displayContact || row.site_email;
-  if (!hasAny) return <span className="text-slate-400">—</span>;
-  return (
-    <div className="min-w-[11rem] max-w-[16rem] space-y-0.5">
-      <DetailField label="Address" value={row.installed_address} multiline />
-      <DetailField label="Person" value={displayPerson} />
-      <DetailField label="Contact" value={displayContact} />
-      <DetailField label="Email" value={row.site_email} />
-    </div>
-  );
-}
-
-function OrderIdOpenButton({ orderId, onOpen }) {
+function OrderIdOpenButton({ orderId, dashboardBase, onOpen }) {
+  if (dashboardBase) {
+    return (
+      <Link
+        href={`/${dashboardBase}/order/${encodeURIComponent(orderId)}`}
+        className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 font-semibold text-violet-800 hover:bg-violet-100 hover:underline"
+        title="View order"
+      >
+        <Eye className="h-3 w-3 shrink-0" aria-hidden />
+        <span>
+          <span className="font-medium text-slate-500">Order</span> {orderId}
+        </span>
+      </Link>
+    );
+  }
   return (
     <button
       type="button"
@@ -141,217 +167,140 @@ function OrderIdOpenButton({ orderId, onOpen }) {
   );
 }
 
-function InvoiceDetailBlock({ row, userRole = "" }) {
+function OrderDetailsCell({ row, dashboardBase, customerHref, serialHref, userRole = "" }) {
   const [orderModalId, setOrderModalId] = useState(null);
   const orderId = String(row.order_id || "").trim();
-  const hasAny =
-    row.invoice_number || row.invoice_date || row.invoice_file || orderId;
+  const invoice = String(row.invoice_number || "").trim();
+  const hasAny = orderId || row.serial_number || row.customer_id || invoice;
   if (!hasAny) return <span className="text-slate-400">—</span>;
-  const invoiceFile = row.invoice_file ? String(row.invoice_file).trim() : "";
+
   return (
     <>
-      <div className="min-w-[9rem] max-w-[14rem] space-y-0.5 text-xs">
-        <DetailField label="#" value={row.invoice_number} />
-        <DetailField label="Date" value={formatDate(row.invoice_date)} />
+      <div className="min-w-[10rem] max-w-[14rem] space-y-1 text-xs">
         {orderId ? (
-          <OrderIdOpenButton orderId={orderId} onOpen={() => setOrderModalId(orderId)} />
+          <div>
+            <OrderIdOpenButton
+              orderId={orderId}
+              dashboardBase={dashboardBase}
+              onOpen={() => setOrderModalId(orderId)}
+            />
+          </div>
         ) : null}
-        {invoiceFile ? (
-          <a
-            href={`/uploads/${invoiceFile}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block font-semibold text-violet-700 underline hover:text-violet-900"
-          >
-            View File
-          </a>
+        <div className="text-slate-700">
+          <span className="font-semibold text-slate-500">Serial: </span>
+          {serialHref ? (
+            <Link href={serialHref} className="font-semibold text-violet-700 hover:underline">
+              {row.serial_number}
+            </Link>
+          ) : (
+            <span>{row.serial_number || "—"}</span>
+          )}
+        </div>
+        <div className="text-slate-700">
+          <span className="font-semibold text-slate-500">Customer ID: </span>
+          {customerHref ? (
+            <Link href={customerHref} className="font-semibold text-violet-700 hover:underline">
+              {row.customer_id}
+            </Link>
+          ) : (
+            <span>{row.customer_id || "—"}</span>
+          )}
+        </div>
+        {invoice ? (
+          <div className="text-slate-700">
+            <span className="font-semibold text-slate-500">Invoice: </span>
+            <span className="font-medium text-slate-900">{invoice}</span>
+          </div>
         ) : null}
       </div>
-      <PaymentPendingOrderDetailsModal
-        open={Boolean(orderModalId)}
-        orderId={orderModalId}
-        userRole={userRole}
-        onClose={() => setOrderModalId(null)}
-      />
+      {!dashboardBase && orderId ? (
+        <PaymentPendingOrderDetailsModal
+          open={Boolean(orderModalId)}
+          orderId={orderModalId}
+          userRole={userRole}
+          onClose={() => setOrderModalId(null)}
+        />
+      ) : null}
     </>
   );
 }
 
-function ProductIdentityBlock({ row, customerHref, serialHref }) {
-  const modelLabel = [row.product_name, row.model].filter(Boolean).join(" · ") || "—";
-  const hasAny = row.customer_id || row.serial_number || modelLabel !== "—";
+function ModelCell({ row }) {
+  const model = String(row.model || "").trim();
+  const label = model || String(row.product_name || "").trim();
+  if (!label) return <span className="text-slate-400">—</span>;
+  return (
+    <span
+      className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-bold ${modelPillClass(model || label)}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+function CompanyContactCell({ row }) {
+  const email = String(row.email || "").trim();
+  const hasAny = row.customer_name || row.contact_person || row.contact || email;
   if (!hasAny) return <span className="text-slate-400">—</span>;
   return (
-    <div className="min-w-[10rem] max-w-[14rem] space-y-1 text-xs">
-      <div className="text-slate-700">
-        <span className="font-semibold text-slate-500">Customer ID: </span>
-        {customerHref ? (
-          <Link href={customerHref} className="font-semibold text-violet-700 hover:underline">
-            {row.customer_id}
-          </Link>
-        ) : (
-          <span>{row.customer_id || "—"}</span>
-        )}
-      </div>
-      <div className="text-slate-700">
-        <span className="font-semibold text-slate-500">Serial: </span>
-        {serialHref ? (
-          <Link href={serialHref} className="font-semibold text-violet-700 hover:underline">
-            {row.serial_number}
-          </Link>
-        ) : (
-          <span>{row.serial_number || "—"}</span>
-        )}
-      </div>
-      <div className="text-slate-800">
-        <span className="font-semibold text-slate-500">Model: </span>
-        {row.model ? (
-          <span
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${modelPillClass(row.model)}`}
-          >
-            {modelLabel}
-          </span>
-        ) : (
-          <span>{modelLabel}</span>
-        )}
-      </div>
+    <div className="min-w-[11rem] max-w-[16rem] space-y-0.5">
+      <DetailField label="Company" value={row.customer_name} />
+      <DetailField label="Person" value={row.contact_person} />
+      <DetailField label="Contact" value={row.contact} />
+      {email ? <DetailField label="Email" value={email} /> : null}
     </div>
   );
 }
 
-function SalesServiceTeamBlock({ row }) {
+function SalesUserCell({ row }) {
   const sales = salesPersonLabel(row);
-  const engineer = isServiceRecordAssigned(row.service_engineer)
-    ? String(row.service_engineer).trim()
-    : "";
-  const thirdParty = isServiceRecordAssigned(row.third_party_engineer)
-    ? String(row.third_party_engineer).trim()
-    : "";
-  if (!sales && !engineer && !thirdParty) return <span className="text-slate-400">—</span>;
-  return (
-    <div className="min-w-[9rem] max-w-[13rem] space-y-0.5 text-xs">
-      <DetailField label="Sales person" value={sales} />
-      <DetailField label="Service engineer" value={engineer} />
-      <DetailField label="Third party engineer" value={thirdParty} />
-    </div>
-  );
+  if (!sales) return <span className="text-slate-400">—</span>;
+  return <span className="text-sm font-medium text-slate-900">{sales}</span>;
 }
 
-function InstallationWarrantyBlock({ row }) {
-  const install = formatDate(row.installation_date);
-  const warrantyEnd = formatDate(row.warranty_end_date);
-  if (install === "—" && warrantyEnd === "—") {
-    return <span className="text-slate-400">—</span>;
-  }
-  return (
-    <div className="min-w-[8.5rem] space-y-0.5 text-xs">
-      <DetailField label="Installation" value={install === "—" ? "" : install} />
-      <DetailField label="Warranty end" value={warrantyEnd === "—" ? "" : warrantyEnd} />
-    </div>
-  );
-}
-
-function LastFollowupTableCell({ value, notes, className = "px-4 py-3.5 align-top" }) {
-  const formatted = formatFollowedAtDisplay(value);
-  const remark = String(notes || "").trim();
-  if (!formatted && !remark) {
-    return <td className={`min-w-[10.5rem] text-sm text-slate-400 ${className}`}>—</td>;
-  }
-  return (
-    <td className={`min-w-[10.5rem] max-w-[14rem] text-sm align-top ${className}`}>
-      {formatted ? (
-        <div className="whitespace-nowrap">
-          <span className="text-slate-500">Last Followed:</span>{" "}
-          <span className="font-medium tabular-nums text-slate-800">{formatted}</span>
-        </div>
-      ) : (
-        <span className="text-slate-400">—</span>
-      )}
-      {remark ? (
-        <div
-          className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs text-slate-500"
-          title={remark}
-        >
-          {remark}
-        </div>
-      ) : null}
-    </td>
-  );
-}
-
-function registeredProductHistoryPayload(row) {
-  return {
-    machine_id: row.id,
-    serial_number: row.serial_number,
-    model: row.model,
-    contact: row.contact,
-    email: row.email,
-    includeCustomerFollowups: false,
-  };
+function totalRegisteredReportServiceIds(row) {
+  const map = parseOpenInstallationServiceReportIds(row?.installation_report_ids);
+  return [...map.entries()]
+    .filter(([, ids]) => ids?.length)
+    .map(([serviceId]) => String(serviceId).trim())
+    .filter(Boolean);
 }
 
 export function TotalRegisteredProductActionCell({
   row,
-  ProductFollowupIcons,
-  onMachineHistory,
+  dashboardBase = "",
   onWarrantyAction,
-  onServiceHistory,
 }) {
   const serial = String(row.serial_number || "").trim();
   if (!serial) return <span className="text-slate-300">—</span>;
 
-  const installed = Boolean(String(row.installed_address || "").trim());
-  const isAutoRegistered = isAutoWarrantyRegisteredBy(row.registered_by);
   const btn =
-    "block w-full min-w-[6.5rem] rounded-md px-2.5 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition-colors";
+    "inline-flex items-center justify-center rounded-md px-2.5 py-1.5 text-center text-[11px] font-semibold text-white shadow-sm transition-colors";
 
-  const runAction = (type) => {
-    if (type === "history") {
-      onMachineHistory?.(registeredProductHistoryPayload(row));
-      return;
-    }
-    onWarrantyAction?.(type, serial, row);
-  };
+  const reportServiceIds = totalRegisteredReportServiceIds(row);
 
   return (
-    <div className="flex flex-col gap-1">
-      {ProductFollowupIcons ? (
-        <ProductFollowupIcons
-          product={registeredProductHistoryPayload(row)}
-          className="!mt-0 mb-0.5"
-          variant="icon"
-        />
-      ) : null}
-      {!installed && !isAutoRegistered ? (
-        <button
-          type="button"
-          className={`${btn} bg-green-700 hover:bg-green-800`}
-          onClick={() => runAction("install")}
-        >
-          Install
-        </button>
-      ) : null}
+    <div className="flex flex-col items-stretch gap-1.5">
       <button
         type="button"
         className={`${btn} bg-red-700 hover:bg-red-800`}
-        onClick={() => runAction("complaint")}
+        onClick={() => onWarrantyAction?.("complaint", serial, row)}
       >
         Complaint
       </button>
-      <button
-        type="button"
-        className={`${btn} bg-amber-600 hover:bg-amber-700`}
-        onClick={() => runAction("edit")}
-      >
-        Edit
-      </button>
-      <button
-        type="button"
-        className={`${btn} bg-slate-700 hover:bg-slate-800`}
-        onClick={() => onServiceHistory?.(serial)}
-      >
-        Service History
-      </button>
+      {reportServiceIds.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1">
+          {reportServiceIds.map((serviceId) => (
+            <OpenInstallationServiceReportButtons
+              key={serviceId}
+              row={row}
+              dashboardBase={dashboardBase}
+              serviceId={serviceId}
+              iconOnly
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -359,18 +308,15 @@ export function TotalRegisteredProductActionCell({
 export function TotalRegisteredProductsTableHead() {
   return (
     <tr>
-      <th className={TH}>#</th>
-      <th className={TH}>Customer / Serial / Model</th>
-      <th className={TH}>Regst. Date</th>
-      <th className={TH}>Company</th>
-      <th className={TH}>Site Contact</th>
-      <th className={TH}>State</th>
+      <th className={TH}>Reg. Date / By</th>
+      <th className={TH}>Delivery</th>
+      <th className={TH}>Order Details</th>
+      <th className={TH}>Model</th>
+      <th className={TH}>Company / Contact</th>
       <th className={TH}>Delivery Address</th>
-      <th className={TH}>Installation / Warranty</th>
-      <th className={TH}>Invoice</th>
-      <th className={TH}>Sales / Service</th>
-      <th className={TH}>Last Followed</th>
-      <th className={`${TH} text-right min-w-[7rem]`}>Action</th>
+      <th className={TH}>State</th>
+      <th className={TH}>Sales User</th>
+      <th className={`${TH} text-right min-w-[6rem]`}>Action</th>
     </tr>
   );
 }
@@ -381,13 +327,10 @@ export function TotalRegisteredProductsTableRows({
   page = 0,
   pageSize = 50,
   userRole = "",
-  ProductFollowupIcons,
-  onMachineHistory,
   onWarrantyAction,
-  onServiceHistory,
 }) {
   return rows.map((row, idx) => {
-    const rowNum = page * pageSize + idx + 1;
+    const rowKey = row.id || row.serial_number || `tr-${page * pageSize + idx}`;
     const serialHref = row.serial_number
       ? `/${dashboardBase}/warranty/service-records/${encodeURIComponent(row.serial_number)}`
       : null;
@@ -396,47 +339,42 @@ export function TotalRegisteredProductsTableRows({
       : null;
     const zebra = idx % 2 === 0 ? "bg-white" : "bg-violet-50/35";
     return (
-      <tr key={row.id || row.serial_number || rowNum} className={`${zebra} align-top hover:bg-violet-50/55`}>
-        <td className="whitespace-nowrap px-4 py-3.5 text-sm tabular-nums text-slate-500">{rowNum}</td>
-        <td className="px-4 py-3.5 align-top">
-          <ProductIdentityBlock row={row} customerHref={customerHref} serialHref={serialHref} />
-        </td>
+      <tr key={rowKey} className={`${zebra} align-top hover:bg-violet-50/55`}>
         <td className="px-4 py-3.5 align-top">
           <RegistrationDateByCell row={row} />
         </td>
         <td className="px-4 py-3.5 align-top">
-          <CompanyDetailBlock row={row} />
+          <DeliveryDateProofCell row={row} />
         </td>
         <td className="px-4 py-3.5 align-top">
-          <SiteContactDetailBlock row={row} />
+          <OrderDetailsCell
+            row={row}
+            dashboardBase={dashboardBase}
+            customerHref={customerHref}
+            serialHref={serialHref}
+            userRole={userRole}
+          />
         </td>
-        <td className="whitespace-nowrap px-4 py-3.5 text-sm">
-          <SbiStateBadge state={row.state} />
+        <td className="px-4 py-3.5 align-top">
+          <ModelCell row={row} />
+        </td>
+        <td className="px-4 py-3.5 align-top">
+          <CompanyContactCell row={row} />
         </td>
         <td className="min-w-[10rem] max-w-[18rem] px-4 py-3.5 align-top text-sm text-slate-700">
           <SbiInstallationAddressCell row={row} />
         </td>
-        <td className="px-4 py-3.5 align-top">
-          <InstallationWarrantyBlock row={row} />
+        <td className="whitespace-nowrap px-4 py-3.5 text-sm">
+          <SbiStateBadge state={row.state} />
         </td>
         <td className="px-4 py-3.5 align-top">
-          <InvoiceDetailBlock row={row} userRole={userRole} />
+          <SalesUserCell row={row} />
         </td>
-        <td className="px-4 py-3.5 align-top">
-          <SalesServiceTeamBlock row={row} />
-        </td>
-        <LastFollowupTableCell
-          value={row.last_followup_at}
-          notes={row.last_followup_notes}
-          className="px-4 py-3.5 align-top"
-        />
         <td className="px-4 py-3.5 text-right align-top">
           <TotalRegisteredProductActionCell
             row={row}
-            ProductFollowupIcons={ProductFollowupIcons}
-            onMachineHistory={onMachineHistory}
+            dashboardBase={dashboardBase}
             onWarrantyAction={onWarrantyAction}
-            onServiceHistory={onServiceHistory}
           />
         </td>
       </tr>

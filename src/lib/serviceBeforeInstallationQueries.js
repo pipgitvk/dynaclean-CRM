@@ -3467,7 +3467,7 @@ export async function fetchServiceBeforeInstallationSegmentPage(segment, options
   }
   const wpListOpts =
     segment === "total-registered"
-      ? { totalRegisteredList: true, customerIdMatchKeys }
+      ? { totalRegisteredList: true, customerIdMatchKeys, omitTeamFilters: true }
       : undefined;
   const wpFilter = buildWpFilterSql(filters, wpListOpts);
   const breakdownWpFilter =
@@ -3476,6 +3476,7 @@ export async function fetchServiceBeforeInstallationSegmentPage(segment, options
           omitRegisteredInstallation: true,
           totalRegisteredList: true,
           customerIdMatchKeys,
+          omitTeamFilters: true,
         })
       : wpFilter;
   const where = `WHERE ${filterSql} ${wpFilter.sql}`;
@@ -3578,6 +3579,7 @@ export async function countWarrantyProductsSegment(conn, segment, filters = {}) 
   const wpFilter = buildWpFilterSql(filters, {
     totalRegisteredList: segment === "total-registered",
     customerIdMatchKeys,
+    omitTeamFilters: segment === "total-registered",
   });
   const where = `WHERE ${filterSql} ${wpFilter.sql}`;
   const [[row]] = await conn.execute(wpTotalRegisteredAggregateSql(where), [...wpFilter.params]);
@@ -3648,54 +3650,86 @@ async function withFilterOptionsInflight(cacheKey, cache, loader) {
  *
  * GET /api/service-before-installation/total-registered/filters
  */
+const TOTAL_REGISTERED_SUGGESTION_LIMIT = 5000;
+
+function mapDistinctValueRows(rows, valueKey = "value", limit = TOTAL_REGISTERED_SUGGESTION_LIMIT) {
+  const out = [];
+  const seen = new Set();
+  for (const r of rows || []) {
+    const val = String(r?.[valueKey] ?? r?.name ?? "").trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+  }
+  out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+  return out.slice(0, limit);
+}
+
 export async function fetchTotalRegisteredFilterOptions() {
   const cacheKey = "total-registered";
   return withFilterOptionsInflight(cacheKey, TOTAL_REGISTERED_FILTER_OPTIONS_CACHE, async () => {
     const conn = await getDbConnection();
-    const limit = 1000;
+    const limit = TOTAL_REGISTERED_SUGGESTION_LIMIT;
 
-    const [salesRows] = await conn.execute(
-      `SELECT username AS name
-       FROM rep_list
-       WHERE status = 1
-         AND TRIM(username) <> ''
-       ORDER BY username ASC
-       LIMIT ${limit}`,
-    );
-
-    const [internalRows] = await conn.execute(
-      `SELECT username AS name
-       FROM rep_list
-       WHERE status = 1
-         AND TRIM(userRole) = 'SERVICE ENGINEER'
-         AND TRIM(username) <> ''
-       ORDER BY username ASC
-       LIMIT ${limit}`,
-    );
-
-    let thirdRows = [];
-    try {
-      const [rows] = await conn.execute(
-        `SELECT name
-         FROM third_party_service_engineers
-         WHERE status = 'active'
-           AND name IS NOT NULL
-           AND TRIM(name) <> ''
-         ORDER BY name ASC
+    const [[serialRows], [modelRows], [stateRows], [customerRows]] = await Promise.all([
+      conn.execute(
+        `SELECT DISTINCT TRIM(wp.serial_number) AS value
+         FROM warranty_products wp
+         WHERE wp.serial_number IS NOT NULL
+           AND TRIM(wp.serial_number) <> ''
+         ORDER BY value ASC
          LIMIT ${limit}`,
-      );
-      thirdRows = rows || [];
-    } catch {
-      thirdRows = [];
-    }
+      ),
+      conn.execute(
+        `SELECT DISTINCT TRIM(wp.model) AS value
+         FROM warranty_products wp
+         WHERE wp.model IS NOT NULL
+           AND TRIM(wp.model) <> ''
+         ORDER BY value ASC
+         LIMIT ${limit}`,
+      ),
+      conn.execute(
+        `SELECT DISTINCT TRIM(wp.state) AS value
+         FROM warranty_products wp
+         WHERE wp.state IS NOT NULL
+           AND TRIM(wp.state) <> ''
+         ORDER BY value ASC
+         LIMIT ${limit}`,
+      ),
+      conn.execute(
+        `SELECT DISTINCT CAST(c.customer_id AS CHAR) AS value
+         FROM customers c
+         WHERE c.customer_id IS NOT NULL
+           AND (
+             (
+               TRIM(COALESCE(c.phone, '')) <> ''
+               AND EXISTS (
+                 SELECT 1 FROM warranty_products wp
+                 WHERE TRIM(COALESCE(wp.contact, '')) <> ''
+                   AND TRIM(wp.contact) = TRIM(c.phone)
+               )
+             )
+             OR (
+               TRIM(COALESCE(c.email, '')) <> ''
+               AND EXISTS (
+                 SELECT 1 FROM warranty_products wp
+                 WHERE TRIM(COALESCE(wp.email, '')) <> ''
+                   AND LOWER(TRIM(wp.email)) = LOWER(TRIM(c.email))
+               )
+             )
+           )
+         ORDER BY CAST(c.customer_id AS UNSIGNED) ASC
+         LIMIT ${limit}`,
+      ),
+    ]);
 
     return {
-      salesPersons: mapDistinctNameRows(
-        [{ name: "Automatic" }, ...(salesRows || [])],
-        limit,
-      ),
-      serviceEngineers: mapDistinctNameRows(internalRows, limit),
-      thirdPartyEngineers: mapDistinctNameRows(thirdRows, limit),
+      customerIds: mapDistinctValueRows(customerRows),
+      serials: mapDistinctValueRows(serialRows),
+      models: mapDistinctValueRows(modelRows),
+      states: mapDistinctValueRows(stateRows),
     };
   });
 }

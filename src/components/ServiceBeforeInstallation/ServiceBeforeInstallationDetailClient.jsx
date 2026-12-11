@@ -88,6 +88,10 @@ import {
   MachineFollowupTableHead,
   MachineFollowupTableRows,
 } from "@/components/ServiceBeforeInstallation/MachineFollowupTable";
+import {
+  TotalRegisteredProductsTableHead,
+  TotalRegisteredProductsTableRows,
+} from "@/components/ServiceBeforeInstallation/TotalRegisteredProductsTable";
 import { useMachineFollowupCustomerModals } from "@/components/ServiceBeforeInstallation/MachineFollowupCustomerModals";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
@@ -1219,15 +1223,14 @@ function exportRowsCsv(rows, segment, openInstallationBucket = "") {
     "active-amc": ["Serial", "Company", "Contact", "Status", "AMC Start", "AMC End"],
     "due-amc-expiring": ["Serial", "Company", "Contact", "Status", "AMC Start", "AMC End"],
     "total-registered": [
-      "Customer / Serial / Model",
-      "Regst. Date",
-      "Company",
-      "Site Contact",
-      "State",
+      "Reg. Date / By",
+      "Delivery",
+      "Order Details",
+      "Model",
+      "Company / Contact",
       "Delivery Address",
-      "Installation / Warranty",
-      "Invoice",
-      "Sales / Service",
+      "State",
+      "Sales User",
     ],
     "active-warranty": [
       "Serial",
@@ -1360,53 +1363,44 @@ function exportRowsCsv(rows, segment, openInstallationBucket = "") {
     }
     if (segment === "total-registered") {
       const orderId = String(row.order_id || "").trim();
-      const modelText = [row.product_name, row.model].filter(Boolean).join(" ");
-      const sales = salesPersonLabel(row);
-      const engineer = isServiceRecordAssigned(row.service_engineer)
-        ? String(row.service_engineer).trim()
+      const modelText = String(row.model || row.product_name || "").trim();
+      const sales = String(row.order_sales_person || row.emp_name || "").trim();
+      const delivered = row.delivered_on
+        ? formatCrmDateOnly(String(row.delivered_on).slice(0, 10)) || formatDate(row.delivered_on)
         : "";
-      const thirdParty = isServiceRecordAssigned(row.third_party_engineer)
-        ? String(row.third_party_engineer).trim()
+      const deliveryDate = row.delivery_date
+        ? formatCrmDateOnly(String(row.delivery_date).slice(0, 10)) || formatDate(row.delivery_date)
         : "";
+      const email = String(row.email || "").trim();
       return [
-        [
-          row.customer_id ? `Customer ID: ${row.customer_id}` : "",
-          row.serial_number ? `Serial: ${row.serial_number}` : "",
-          modelText ? `Model: ${modelText}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | "),
         registrationDateByExport(row, { useInvoiceFallback: true }),
         [
+          delivered ? `Delivered: ${delivered}` : "",
+          deliveryDate ? `Date: ${deliveryDate}` : "",
+          row.delivery_proof ? "Proof: yes" : "",
+        ]
+          .filter(Boolean)
+          .join(" | "),
+        [
+          orderId ? `Order: ${orderId}` : "",
+          row.serial_number ? `Serial: ${row.serial_number}` : "",
+          row.customer_id ? `Customer: ${row.customer_id}` : "",
+          row.invoice_number ? `Invoice: ${row.invoice_number}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | "),
+        modelText,
+        [
           row.customer_name,
-          row.email,
           row.contact_person,
           row.contact,
-          row.customer_address,
+          email ? `Email: ${email}` : "",
         ]
           .filter(Boolean)
           .join(" | "),
-        (() => {
-          const sc = effectiveSiteContactForDisplay(row);
-          return [sc.site_person, sc.site_contact, row.site_email].filter(Boolean).join(" | ");
-        })(),
-        row.state,
         sbiInstallationAddressText(row),
-        `Installation: ${formatDate(row.installation_date)} | Warranty end: ${formatDate(row.warranty_end_date)}`,
-        [
-          row.invoice_number,
-          formatDate(row.invoice_date),
-          orderId ? `Order: ${orderId}` : "",
-        ]
-          .filter(Boolean)
-          .join(" "),
-        [
-          sales ? `Sales: ${sales}` : "",
-          engineer ? `Service engineer: ${engineer}` : "",
-          thirdParty ? `Third party: ${thirdParty}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | "),
+        row.state,
+        sales,
       ];
     }
     return [
@@ -3330,22 +3324,7 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     return <MachineFollowupTableHead />;
   }
   if (segment === "total-registered") {
-    return (
-      <tr>
-        <th className={th}>#</th>
-        <th className={th}>Customer / Serial / Model</th>
-        <th className={th}>Regst. Date</th>
-        <th className={th}>Company</th>
-        <th className={th}>Site Contact</th>
-        <th className={th}>State</th>
-        <th className={th}>Delivery Address</th>
-        <th className={th}>Installation / Warranty</th>
-        <th className={th}>Invoice</th>
-        <th className={th}>Sales / Service</th>
-        <th className={th}>Last Followed</th>
-        <th className={`${th} text-right min-w-[7rem]`}>Action</th>
-      </tr>
-    );
+    return <TotalRegisteredProductsTableHead />;
   }
   return (
     <tr>
@@ -3437,6 +3416,18 @@ function TableBody({
       />
     );
   }
+  if (segment === "total-registered") {
+    return (
+      <TotalRegisteredProductsTableRows
+        rows={rows}
+        dashboardBase={dashboardBase}
+        page={page}
+        pageSize={pageSize}
+        userRole={userRole}
+        onWarrantyAction={onWarrantyAction}
+      />
+    );
+  }
   return (
     <WarrantyProductRows
       rows={rows}
@@ -3459,7 +3450,7 @@ function colSpanForSegment(
   openInstallationBucket = "",
 ) {
   if (segment === "machine-followup") return 9;
-  if (segment === "total-registered") return 12;
+  if (segment === "total-registered") return 9;
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
   if (segment === "open-completions") {
@@ -5213,6 +5204,12 @@ export default function ServiceBeforeInstallationDetailClient({
   }, [segment]);
 
   useEffect(() => {
+    if (segment === "total-registered") {
+      void fetchTableFilterOptions();
+    }
+  }, [segment, fetchTableFilterOptions]);
+
+  useEffect(() => {
     if (segment !== "open-installation") return;
     const timer = window.setTimeout(() => {
       if (kpiFetchedKeyRef.current === openInstallationKpiFilterKey) return;
@@ -5571,7 +5568,11 @@ export default function ServiceBeforeInstallationDetailClient({
 
         <ServiceBeforeInstallationFilters
           segment={segment}
-          tableFilterOptions={mergedTableFilterOptions}
+          tableFilterOptions={
+            segment === "total-registered"
+              ? tableFilterOptions || {}
+              : mergedTableFilterOptions
+          }
           onRequestTableFilterOptions={requestTableFilterOptions}
           className={
             segment === "open-installation"

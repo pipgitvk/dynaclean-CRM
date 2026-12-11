@@ -466,6 +466,83 @@ export default function ServiceBeforeInstallationFilters({
     onChange?.({ ...draft, [key]: val });
   };
 
+  const totalRegisteredStateNames = useMemo(() => {
+    const set = new Set([...INDIAN_STATES, ...(tableFilterOptions?.states || [])]);
+    return [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [tableFilterOptions?.states]);
+
+  if (segment === "total-registered") {
+    return (
+      <div
+        className={`rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-sm sm:p-5 ${className}`}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <TableDistinctNameFilterSelect
+            label="Customer ID"
+            placeholder="All customer IDs"
+            names={tableFilterOptions?.customerIds || []}
+            value={draft.customerId}
+            onChange={setField("customerId")}
+            onRequestOptions={onRequestTableFilterOptions}
+            className="min-w-0"
+          />
+          <TableDistinctNameFilterSelect
+            label="Serial no."
+            placeholder="All serial numbers"
+            names={tableFilterOptions?.serials || []}
+            value={draft.serial}
+            onChange={setField("serial")}
+            onRequestOptions={onRequestTableFilterOptions}
+            className="min-w-0"
+          />
+          <TableDistinctNameFilterSelect
+            label="Model"
+            placeholder="All models"
+            names={tableFilterOptions?.models || []}
+            value={draft.model}
+            onChange={setField("model")}
+            onRequestOptions={onRequestTableFilterOptions}
+            className="min-w-0"
+          />
+          <TableDistinctNameFilterSelect
+            label="State"
+            placeholder="All states"
+            names={totalRegisteredStateNames}
+            value={draft.state}
+            onChange={setField("state")}
+            onRequestOptions={onRequestTableFilterOptions}
+            className="min-w-0"
+          />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onApply?.()}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-400 to-sky-400 px-4 py-2.5 text-sm font-extrabold text-violet-950 shadow-sm hover:from-violet-500 hover:to-sky-500 disabled:opacity-60"
+          >
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <ListFilter className="h-4 w-4" aria-hidden />
+            )}
+            {loading ? "Loading…" : "Apply Filters"}
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onClear?.()}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden />
+            Clear
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (isOpenInstallationFilters) {
     return (
       <div className={className}>

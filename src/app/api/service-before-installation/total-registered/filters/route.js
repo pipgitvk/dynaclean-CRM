@@ -21,9 +21,10 @@ export async function GET() {
       success: true,
       segment: "total-registered",
       filterOptions: filterOptions || {
-        salesPersons: [],
-        serviceEngineers: [],
-        thirdPartyEngineers: [],
+        customerIds: [],
+        serials: [],
+        models: [],
+        states: [],
       },
     });
   } catch (error) {
