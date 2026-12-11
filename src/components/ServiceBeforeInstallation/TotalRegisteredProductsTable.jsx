@@ -40,13 +40,13 @@ function modelPillClass(model) {
   return MODEL_PILL_CLASSES[h];
 }
 
-function DetailField({ label, value, multiline = false }) {
+function DetailField({ label, value, multiline = false, boldValue = false }) {
   const text = value == null ? "" : String(value).trim();
   if (!text) return null;
   return (
     <div className={`text-xs text-slate-700 ${multiline ? "whitespace-pre-wrap" : ""}`}>
       <span className="font-semibold text-slate-500">{label}: </span>
-      {text}
+      <span className={boldValue ? "font-bold text-slate-900" : ""}>{text}</span>
     </div>
   );
 }
@@ -111,16 +111,16 @@ function DeliveryDateProofCell({ row }) {
     <div className="min-w-[8.5rem] space-y-1 text-xs">
       {delivered && delivered !== "—" ? (
         <div className="text-sm text-slate-800">
-          <span className="font-semibold text-slate-500">Delivered</span>
-          <span className="mx-1 text-slate-400">–</span>
-          <span className="tabular-nums font-medium">{delivered}</span>
+          <span className="font-bold text-slate-900">Delivered</span>
+          <span className="mx-1 font-bold text-slate-400">–</span>
+          <span className="tabular-nums font-bold text-slate-900">{delivered}</span>
         </div>
       ) : null}
       {expected && expected !== "—" ? (
         <div className="text-sm text-slate-800">
-          <span className="font-semibold text-slate-500">Date</span>
-          <span className="mx-1 text-slate-400">–</span>
-          <span className="tabular-nums font-medium">{expected}</span>
+          <span className="font-bold text-slate-900">Date</span>
+          <span className="mx-1 font-bold text-slate-400">–</span>
+          <span className="tabular-nums font-bold text-slate-900">{expected}</span>
         </div>
       ) : null}
       {proof ? (
@@ -244,10 +244,10 @@ function CompanyContactCell({ row }) {
   if (!hasAny) return <span className="text-slate-400">—</span>;
   return (
     <div className="min-w-[11rem] max-w-[16rem] space-y-0.5">
-      <DetailField label="Company" value={row.customer_name} />
-      <DetailField label="Person" value={row.contact_person} />
-      <DetailField label="Contact" value={row.contact} />
-      {email ? <DetailField label="Email" value={email} /> : null}
+      <DetailField label="Company" value={row.customer_name} boldValue />
+      <DetailField label="Person" value={row.contact_person} boldValue />
+      <DetailField label="Contact" value={row.contact} boldValue />
+      {email ? <DetailField label="Email" value={email} boldValue /> : null}
     </div>
   );
 }
