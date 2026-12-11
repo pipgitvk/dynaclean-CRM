@@ -165,6 +165,13 @@ export const SQL_SERVICE_RECORD_INSTALLATION_PLANNED = `(
   AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr")}
 )`;
 
+/** INSTALLATION + PENDING — not effectively completed on installation_reports. */
+export const SQL_SERVICE_RECORD_INSTALLATION_PENDING = `(
+  UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+  AND UPPER(TRIM(COALESCE(sr.status, ''))) = 'PENDING'
+  AND ${INSTALLATION_REPORT_NOT_COMPLETED_ON_SR("sr")}
+)`;
+
 /** Dispatched (1 full / 2 partial) but delivery not marked done; skip undispatched + temp serials. */
 export const NO_DELIVERY_PENDING_AFTER_DISPATCH_SQL = `(
   COALESCE(no.delivery_status, 0) = 0

@@ -67,6 +67,7 @@ import {
   U_INSTALLATION_PLANNED_SQL,
   U_NO_FEEDBACK_COLLECTED_SQL,
   SQL_SERVICE_RECORD_INSTALLATION_PLANNED,
+  SQL_SERVICE_RECORD_INSTALLATION_PENDING,
   sqlDispatchSerialIsTemp,
   openInstallationBucketRecordCount,
 } from "@/lib/openInstallationKpiSql";
@@ -96,6 +97,8 @@ const PLANNED_QUOTE_KEYS_INFLIGHT = new Map();
 const PLANNED_QUOTE_KEYS_TTL_MS = 60_000;
 const PLANNED_SR_SERIAL_LIMIT = 8000;
 const PLANNED_DISPATCH_SERIAL_CHUNK = 200;
+let pendingSrQuoteKeysCache = { at: 0, keys: null };
+let pendingSrQuoteKeysInflight = null;
 
 const HUB_COUNTS_CACHE = new Map();
 const HUB_COUNTS_INFLIGHT = new Map();
@@ -105,7 +108,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v33-delivered-pending-fast";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v34-pending-excludes-planned";
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -594,9 +597,9 @@ async function fetchOpenInstallationBreakdownLite(
     return Number(row?.cnt || 0);
   }
 
-  const completedKeys = await resolveInstallationCompletedQuoteKeys(conn);
-  const completedNotInSql = completedKeys.length
-    ? ` AND ${sqlUtf8TrimExpr("no.quote_number")} NOT IN (${completedKeys.map(() => "?").join(",")})`
+  const pendingExcludeKeys = await resolveDeliveredPendingExcludeQuoteKeys(conn);
+  const pendingExcludeSql = pendingExcludeKeys.length
+    ? ` AND ${sqlUtf8TrimExpr("no.quote_number")} NOT IN (${pendingExcludeKeys.map(() => "?").join(",")})`
     : "";
 
   const data = parseOpenInstallationBreakdownRow({
@@ -604,8 +607,8 @@ async function fetchOpenInstallationBreakdownLite(
       `AND COALESCE(no.installation_status, 0) = 0 AND no.delivery_date IS NOT NULL`,
     ),
     delivered_installation_pending: await countMatching(
-      `AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL}${completedNotInSql}`,
-      completedKeys,
+      `AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL}${pendingExcludeSql}`,
+      pendingExcludeKeys,
     ),
     delivery_pending_after_dispatch: await countMatching(`
       AND COALESCE(no.delivery_status, 0) = 0
@@ -984,6 +987,61 @@ async function resolveInstallationPlannedQuoteKeys(conn, filters = {}) {
 
   PLANNED_QUOTE_KEYS_INFLIGHT.set(cacheKey, pending);
   return pending;
+}
+
+/** Quotes with an INSTALLATION SR still PENDING (not completed via report). */
+async function resolveInstallationPendingSrQuoteKeys(conn) {
+  if (
+    pendingSrQuoteKeysCache.keys &&
+    Date.now() - pendingSrQuoteKeysCache.at < PLANNED_QUOTE_KEYS_TTL_MS
+  ) {
+    return pendingSrQuoteKeysCache.keys;
+  }
+  if (pendingSrQuoteKeysInflight) return pendingSrQuoteKeysInflight;
+
+  pendingSrQuoteKeysInflight = (async () => {
+    const [srRows] = await conn.execute(
+      `SELECT DISTINCT TRIM(sr.serial_number) AS serial
+       FROM service_records sr
+       WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PENDING}
+         AND sr.serial_number IS NOT NULL
+         AND TRIM(sr.serial_number) <> ''
+       LIMIT ${PLANNED_SR_SERIAL_LIMIT}`,
+    );
+    const serials = (srRows || [])
+      .map((r) => String(r.serial || "").trim())
+      .filter(Boolean);
+    const keys = [...await fetchDispatchQuoteKeysForSerials(conn, serials)];
+    pendingSrQuoteKeysCache = { at: Date.now(), keys };
+    return keys;
+  })().finally(() => {
+    pendingSrQuoteKeysInflight = null;
+  });
+
+  return pendingSrQuoteKeysInflight;
+}
+
+/**
+ * Pending card: drop completed quotes and planned-only quotes.
+ * Mixed planned+pending quotes stay (line-level UI shows only PENDING).
+ */
+async function resolveDeliveredPendingExcludeQuoteKeys(conn) {
+  const [completedKeys, plannedKeys, pendingKeys] = await Promise.all([
+    resolveInstallationCompletedQuoteKeys(conn),
+    resolveInstallationPlannedQuoteKeys(conn, {}),
+    resolveInstallationPendingSrQuoteKeys(conn),
+  ]);
+  const pendingSet = new Set(
+    pendingKeys.map((k) => String(k || "").trim().toLowerCase()).filter(Boolean),
+  );
+  const plannedOnly = plannedKeys.filter(
+    (k) => !pendingSet.has(String(k || "").trim().toLowerCase()),
+  );
+  return [
+    ...new Set(
+      [...completedKeys, ...plannedOnly].map((k) => String(k || "").trim()).filter(Boolean),
+    ),
+  ];
 }
 
 const MIXED_PENDING_QUOTE_KEYS_TTL_MS = 60_000;
@@ -1550,9 +1608,9 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
     };
   }
   if (parsed.openInstallationBucket === "delivered_pending") {
-    const completedKeys = await resolveInstallationCompletedQuoteKeys(conn);
+    const excludeKeys = await resolveDeliveredPendingExcludeQuoteKeys(conn);
     return {
-      ...appendQuoteKeysNotInSql(base.sql, base.params, completedKeys),
+      ...appendQuoteKeysNotInSql(base.sql, base.params, excludeKeys),
       quoteKeys: null,
       productTempExists: true,
     };
@@ -1898,7 +1956,7 @@ async function fetchDeliveredPendingFastPage(
   extra = appendQuoteKeysNotInSql(
     extra.sql,
     extra.params,
-    await resolveInstallationCompletedQuoteKeys(conn),
+    await resolveDeliveredPendingExcludeQuoteKeys(conn),
   );
   const need = skip + limit;
   const overscan = Math.min(250, Math.max(need * 5, need + 20));

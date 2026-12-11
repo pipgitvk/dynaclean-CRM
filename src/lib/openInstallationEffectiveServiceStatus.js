@@ -61,5 +61,7 @@ export function openInstallationRowHasDeliveredPendingWork(row) {
   if (orderDone) return false;
   const items = effectiveOpenInstallationServiceItems(row);
   if (!items.length) return true;
-  return items.some((it) => String(it.status || "").trim().toUpperCase() === "PENDING");
+  const statuses = items.map((it) => String(it.status || "").trim().toUpperCase());
+  if (statuses.some((s) => s === "PENDING")) return true;
+  return false;
 }
