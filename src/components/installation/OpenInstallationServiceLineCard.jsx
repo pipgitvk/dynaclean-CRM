@@ -106,7 +106,6 @@ export function OpenInstallationServiceLineTableRow({
           <ServiceRecordStatusInlineCell
             record={itemToServiceRecord(detail, row)}
             role={role}
-            serviceIdLabel={`ID: ${serviceId}`}
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
             compactStatusPill
             onRecordUpdated={handlePatch}
@@ -225,7 +224,6 @@ export default function OpenInstallationServiceLineCard({
           <ServiceRecordStatusInlineCell
             record={itemToServiceRecord(detail, row)}
             role={role}
-            serviceIdLabel={`ID: ${serviceId}`}
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
             compactStatusPill
             onRecordUpdated={handlePatch}

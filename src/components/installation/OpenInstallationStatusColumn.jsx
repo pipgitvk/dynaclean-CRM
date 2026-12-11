@@ -127,16 +127,12 @@ export default function OpenInstallationStatusColumn({
     onRowPatched?.(patchOpenInstallationRowService(row, serviceId, patch));
   };
 
-  const serviceIdLabelFor = (serviceId) =>
-    screenshotStyle ? `ID ${serviceId}` : `ID: ${serviceId}`;
-
   const renderStatusCells = (list) =>
     list.map((item) => (
       <ServiceRecordStatusInlineCell
         key={item.serviceId}
         record={itemToServiceRecord(item, row)}
         role={role}
-        serviceIdLabel={serviceIdLabelFor(item.serviceId)}
         statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
         compactStatusPill
         screenshotStyle={screenshotStyle}
@@ -192,7 +188,6 @@ export default function OpenInstallationStatusColumn({
       <ServiceRecordStatusInlineCell
         record={rec}
         role={role}
-        serviceIdLabel={serviceIdLabelFor(fallbackId)}
         statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
         compactStatusPill
         screenshotStyle={screenshotStyle}

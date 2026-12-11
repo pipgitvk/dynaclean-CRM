@@ -1291,7 +1291,10 @@ function exportRowsCsv(rows, segment, openInstallationBucket = "") {
         }),
         openInstallationModelExport(row),
         row.state,
-        orderDeliveryExport(row),
+        orderDeliveryExport(row, {
+          hideExpected:
+            normalizeOpenInstallationBucket(openInstallationBucket) === "completed",
+        }),
         registrationExport(row),
         openInstallationInstallationStatusExport(row, openInstallationBucket),
         serviceRecordStatusDisplayLabel(row.status) || row.status,
@@ -2195,7 +2198,7 @@ function openInstallationExpectedDateClass(row) {
   return "font-semibold text-violet-900";
 }
 
-function OpenInstallationDeliveryBlock({ row }) {
+function OpenInstallationDeliveryBlock({ row, hideExpected = false }) {
   const expected = getUpcomingInstallationExpectedDateDisplay(row);
   const actual = getUpcomingInstallationActualDeliveryDisplay(row);
   const expValueClass = openInstallationExpectedDateClass(row);
@@ -2205,10 +2208,12 @@ function OpenInstallationDeliveryBlock({ row }) {
   const rowLabelClass = "font-semibold text-violet-900";
   return (
     <div className={`min-w-[8.5rem] space-y-0.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
-      <div>
-        <span className={rowLabelClass}>Exp </span>
-        <span className={expValueClass}>{expected.text}</span>
-      </div>
+      {hideExpected ? null : (
+        <div>
+          <span className={rowLabelClass}>Exp </span>
+          <span className={expValueClass}>{expected.text}</span>
+        </div>
+      )}
       <div>
         <span className={rowLabelClass}>Act </span>
         <span className={actValueClass}>{actual.text}</span>
@@ -2243,20 +2248,22 @@ function OpenInstallationOrderStatusBadge({ row }) {
   );
 }
 
-function OpenInstallationOrderDeliveryCell({ row }) {
+function OpenInstallationOrderDeliveryCell({ row, hideExpected = false }) {
   return (
     <div className={`min-w-[8.5rem] space-y-1.5 ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`}>
       <OpenInstallationOrderStatusBadge row={row} />
-      <OpenInstallationDeliveryBlock row={row} />
+      <OpenInstallationDeliveryBlock row={row} hideExpected={hideExpected} />
     </div>
   );
 }
 
-function orderDeliveryExport(row) {
+function orderDeliveryExport(row, { hideExpected = false } = {}) {
   const status = openInstallationOrderDelivered(row) ? "Delivered" : "Not delivered";
   const exp = getUpcomingInstallationExpectedDateDisplay(row).text;
   const act = getUpcomingInstallationActualDeliveryDisplay(row).text;
-  return [status, `Exp: ${exp}`, `Act: ${act}`].join(" · ");
+  return hideExpected
+    ? [status, `Act: ${act}`].join(" · ")
+    : [status, `Exp: ${exp}`, `Act: ${act}`].join(" · ");
 }
 
 function openInstallationPrimaryServiceId(row) {
@@ -3016,7 +3023,12 @@ function OpenInstallationRows({
     );
     const orderDelivery = (
       <td key="order-delivery" className={cellPadding}>
-        <OpenInstallationOrderDeliveryCell row={row} />
+        <OpenInstallationOrderDeliveryCell
+          row={row}
+          hideExpected={
+            normalizeOpenInstallationBucket(openInstallationBucket) === "completed"
+          }
+        />
       </td>
     );
     const registration = (
@@ -5095,7 +5107,9 @@ export default function ServiceBeforeInstallationDetailClient({
         String(row.delivery_address || "").trim(),
         openInstallationModelExport(row),
         row.state,
-        orderDeliveryExport(row),
+        orderDeliveryExport(row, {
+          hideExpected: normalizeOpenInstallationBucket(activeBucket) === "completed",
+        }),
         registrationExport(row),
         [
           assignedByEngineerExport(row),

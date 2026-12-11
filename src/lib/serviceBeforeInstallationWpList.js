@@ -208,17 +208,20 @@ export function latestSubmittedAssignSiteContact(row) {
   };
 }
 
-/** Delivered-pending list: delivery/install address only after Assign Service submit. */
+/** Order delivery address; after Assign Service submit prefer relocated site address. */
 export function effectiveOpenInstallationDeliveryAddressForDisplay(
   row,
   { submittedOnly = false } = {},
 ) {
   const orderDelivery = String(row?.delivery_address ?? "").trim();
-  if (!submittedOnly) return orderDelivery;
-  const submitted = latestSubmittedAssignEntry(row);
-  if (!submitted) return "";
-  const relocate = String(submitted.relocate_address ?? "").trim();
-  return relocate || orderDelivery;
+  if (submittedOnly) {
+    const submitted = latestSubmittedAssignEntry(row);
+    if (submitted) {
+      const relocate = String(submitted.relocate_address ?? "").trim();
+      if (relocate) return relocate;
+    }
+  }
+  return orderDelivery;
 }
 
 /** Table/UI: show latest confirmed contact when present, else warranty registration. */
