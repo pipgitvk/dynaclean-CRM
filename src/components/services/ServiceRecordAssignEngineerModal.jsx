@@ -4,22 +4,27 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import ServiceRecordAssignEngineerFields from "@/components/services/ServiceRecordAssignEngineerFields";
 import AddThirdPartyEngineerModal from "@/components/thirdParty/AddThirdPartyEngineerModal";
+import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import {
   SERVICE_ASSIGN_TARGET_INTERNAL,
   SERVICE_ASSIGN_TARGET_NONE,
   SERVICE_ASSIGN_TARGET_THIRD_PARTY,
+  applyServiceStatusUpdate,
   assignServiceRecordEngineer,
   fetchActiveEngineerOptions,
   installationSiteComplete,
   installationSiteConfirmComplete,
   installationSiteFromRecord,
   openInstallationDeliveredAssignSiteComplete,
+  plannedDateForInput,
   resolveServiceAssignFields,
   serviceAssignTargetFromRecord,
   thirdPartyIdFromRecord,
   wantsServiceAssign,
   ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
 } from "@/lib/serviceRecordStatusPermissions";
+
+const PLANNED_NOTES_PLACEHOLDER = "followup planning";
 
 export { ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED };
 
@@ -125,6 +130,8 @@ export default function ServiceRecordAssignEngineerModal({
   const [submitting, setSubmitting] = useState(false);
   const [siteLoading, setSiteLoading] = useState(false);
   const [addThirdPartyOpen, setAddThirdPartyOpen] = useState(false);
+  const [plannedDate, setPlannedDate] = useState("");
+  const [plannedNotes, setPlannedNotes] = useState("");
   const [deliveryAddressMode, setDeliveryAddressMode] = useState("same");
   const [registeredDeliveryAddress, setRegisteredDeliveryAddress] = useState("");
   const [updatedDeliveryAddress, setUpdatedDeliveryAddress] = useState("");
@@ -155,6 +162,8 @@ export default function ServiceRecordAssignEngineerModal({
     setAssignEngineer(record.assigned_to || "NOT ASSIGNED");
     setAssignThirdPartyId(thirdPartyIdFromRecord(record));
     setError("");
+    setPlannedDate(plannedDateForInput(record.planned_date) || "");
+    setPlannedNotes(String(record.status_description || "").trim());
     setSiteConfirm({ site_person: "", site_contact: "" });
     setDeliveryAddressMode("same");
     setUpdatedDeliveryAddress("");
@@ -320,6 +329,7 @@ export default function ServiceRecordAssignEngineerModal({
       labelClassName="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500"
       fieldClassName="space-y-1"
       loadingInternal
+      required
       onAddThirdPartyClick={() => setAddThirdPartyOpen(true)}
     />
   );
@@ -350,6 +360,12 @@ export default function ServiceRecordAssignEngineerModal({
       setError("Please select an engineer.");
       return;
     }
+    const plannedDateValue = String(plannedDate || "").trim();
+    if (!plannedDateValue) {
+      setError("Please select a planned date.");
+      return;
+    }
+    const plannedNotesValue = String(plannedNotes || "").trim();
     if (openInstallationDeliveredForm) {
       if (
         !siteLocked &&
@@ -406,6 +422,12 @@ export default function ServiceRecordAssignEngineerModal({
         third_party_engineer_id,
         installationSite,
       );
+      await applyServiceStatusUpdate({
+        service_id: serviceId,
+        status: "PLANNED",
+        description: plannedNotesValue,
+        planned_date: plannedDateValue,
+      });
       const tpIdNum = third_party_engineer_id ? Number(third_party_engineer_id) : null;
       const patch = {
         assigned_to,
@@ -413,6 +435,9 @@ export default function ServiceRecordAssignEngineerModal({
         assigned_to_id: tpIdNum,
         assigned_to_type: tpIdNum ? "third_party" : "internal",
         engineer_assigned_by: data?.engineer_assigned_by,
+        status: "PLANNED",
+        planned_date: plannedDateValue,
+        status_description: plannedNotesValue,
       };
       if (openInstallationDeliveredForm && data?.relocation?.applied) {
         if (data.relocation.relocate_address != null) {
@@ -449,20 +474,55 @@ export default function ServiceRecordAssignEngineerModal({
       *
     </span>
   );
+  const plannedVisitFields = (
+    <div className="space-y-3">
+      <div>
+        <label className={labelClass}>
+          Planned date
+          {requiredMark}
+        </label>
+        <TypeableDateFilterInput
+          value={plannedDate}
+          onChange={setPlannedDate}
+          className={inputClass}
+          wrapperClassName="relative flex w-full items-stretch"
+          disabled={submitting}
+        />
+      </div>
+      <div>
+        <label className={labelClass}>Notes</label>
+        <textarea
+          rows={3}
+          className={inputClass}
+          placeholder={PLANNED_NOTES_PLACEHOLDER}
+          value={plannedNotes}
+          onChange={(e) => setPlannedNotes(e.target.value)}
+          disabled={submitting}
+        />
+      </div>
+    </div>
+  );
   const confirmReady = installationSiteConfirmComplete(siteConfirm);
   const addressReady = Boolean(String(siteForm.installation_address || "").trim());
   const openDeliveredReady = openInstallationDeliveredAssignSiteComplete(
     openInstallationDeliveredForm ? resolveOpenDeliveredInstallationSite() : siteForm,
   );
+  const engineerReady = wantsServiceAssign(
+    assignTarget,
+    assignEngineer,
+    assignThirdPartyId,
+  );
   const installationAssignReady =
-    !showSiteDetailsSection ||
-    (!siteLoading &&
-      (openInstallationDeliveredForm
-        ? siteLocked || openDeliveredReady
-        : confirmReady && addressReady));
+    engineerReady &&
+    Boolean(String(plannedDate || "").trim()) &&
+    (!showSiteDetailsSection ||
+      (!siteLoading &&
+        (openInstallationDeliveredForm
+          ? siteLocked || openDeliveredReady
+          : confirmReady && addressReady)));
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
       <div
         className="relative flex max-h-[min(92vh,780px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl sm:max-w-3xl"
         role="dialog"
@@ -648,8 +708,9 @@ export default function ServiceRecordAssignEngineerModal({
                           aria-readonly="true"
                         />
                       </div>
-                      <div className="rounded-lg border border-indigo-200 bg-white p-3">
+                      <div className="space-y-3 rounded-lg border border-indigo-200 bg-white p-3">
                         {assignEngineerFields}
+                        {plannedVisitFields}
                       </div>
                     </>
                   ) : (
@@ -885,6 +946,7 @@ export default function ServiceRecordAssignEngineerModal({
           ) : (
             <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
               {assignEngineerFields}
+              {plannedVisitFields}
               {error ? (
                 <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                   {error}

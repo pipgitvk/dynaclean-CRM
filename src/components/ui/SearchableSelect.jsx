@@ -33,7 +33,8 @@ export default function SearchableSelect({
   const menuRef = useRef(null);
 
   const selectedLabel =
-    options.find((o) => o.value === value)?.label ?? placeholder;
+    options.find((o) => o.value === value)?.label ??
+    (value ? String(value) : placeholder);
 
   const filtered =
     !search.trim()

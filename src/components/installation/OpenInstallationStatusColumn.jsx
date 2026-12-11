@@ -112,6 +112,7 @@ export default function OpenInstallationStatusColumn({
   row,
   role,
   onRowPatched,
+  onAssignEngineer,
   dashboardBase = "admin-dashboard",
   openInstallationBucket = "",
   screenshotStyle = false,
@@ -127,6 +128,14 @@ export default function OpenInstallationStatusColumn({
     onRowPatched?.(patchOpenInstallationRowService(row, serviceId, patch));
   };
 
+  const requestAssign = (serviceId) => {
+    onAssignEngineer?.({
+      ...row,
+      service_id: serviceId,
+      service_type: "INSTALLATION",
+    });
+  };
+
   const renderStatusCells = (list) =>
     list.map((item) => (
       <ServiceRecordStatusInlineCell
@@ -137,6 +146,7 @@ export default function OpenInstallationStatusColumn({
         compactStatusPill
         screenshotStyle={screenshotStyle}
         onRecordUpdated={(patch) => handlePatch(item.serviceId, patch)}
+        onRequestAssign={() => requestAssign(item.serviceId)}
       />
     ));
 
@@ -192,6 +202,7 @@ export default function OpenInstallationStatusColumn({
         compactStatusPill
         screenshotStyle={screenshotStyle}
         onRecordUpdated={(patch) => handlePatch(fallbackId, patch)}
+        onRequestAssign={() => requestAssign(fallbackId)}
       />
     );
   }
@@ -227,6 +238,7 @@ export default function OpenInstallationStatusColumn({
         dashboardBase={dashboardBase}
         role={role}
         onRowPatched={onRowPatched}
+        onAssignEngineer={onAssignEngineer}
         showStatusEditor
         openInstallationBucket={openInstallationBucket}
       />

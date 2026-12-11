@@ -12,6 +12,7 @@ export default function OpenInstallationServicesModal({
   dashboardBase = "",
   role,
   onRowPatched,
+  onAssignEngineer,
   showStatusEditor = true,
   showSerial = true,
   openInstallationBucket = "",
@@ -90,6 +91,7 @@ export default function OpenInstallationServicesModal({
                     dashboardBase={dashboardBase}
                     role={role}
                     onRowPatched={onRowPatched}
+                    onAssignEngineer={onAssignEngineer}
                     showStatusEditor={showStatusEditor}
                     showSerial={showSerial}
                   />

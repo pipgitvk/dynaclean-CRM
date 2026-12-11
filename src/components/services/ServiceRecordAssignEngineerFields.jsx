@@ -30,17 +30,29 @@ export default function ServiceRecordAssignEngineerFields({
   fieldClassName = "",
   loadingInternal = false,
   onAddThirdPartyClick,
+  required = false,
 }) {
   const wrapClass = fieldClassName ? fieldClassName : undefined;
+  const requiredMark = required ? (
+    <span className="text-red-600" aria-hidden>
+      {" "}
+      *
+    </span>
+  ) : null;
 
   return (
     <div className="space-y-4">
       <div className={wrapClass}>
-        <label className={labelClassName}>{assignTargetLabel}</label>
+        <label className={labelClassName}>
+          {assignTargetLabel}
+          {requiredMark}
+        </label>
         <select
           className={selectClassName}
           value={assignTarget}
           onChange={(e) => onAssignTargetChange?.(e.target.value)}
+          required={required}
+          aria-required={required || undefined}
         >
           {ASSIGN_TARGET_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -51,11 +63,16 @@ export default function ServiceRecordAssignEngineerFields({
       </div>
       {assignTarget === SERVICE_ASSIGN_TARGET_INTERNAL ? (
         <div className={wrapClass}>
-          <label className={labelClassName}>{internalEngineerLabel}</label>
+          <label className={labelClassName}>
+            {internalEngineerLabel}
+            {requiredMark}
+          </label>
           <select
             className={selectClassName}
             value={assignEngineer || "NOT ASSIGNED"}
             onChange={(e) => onAssignEngineerChange?.(e.target.value)}
+            required={required}
+            aria-required={required || undefined}
           >
             <option value="NOT ASSIGNED">NOT ASSIGNED</option>
             {internalEngineers.length > 0 ? (
@@ -72,12 +89,17 @@ export default function ServiceRecordAssignEngineerFields({
       ) : null}
       {assignTarget === SERVICE_ASSIGN_TARGET_THIRD_PARTY ? (
         <div className={wrapClass}>
-          <label className={labelClassName}>{thirdPartyEngineerLabel}</label>
+          <label className={labelClassName}>
+            {thirdPartyEngineerLabel}
+            {requiredMark}
+          </label>
           <div className="flex items-center gap-2">
             <select
               className={`${selectClassName} min-w-0 flex-1`}
               value={thirdPartyId || ""}
               onChange={(e) => onThirdPartyIdChange?.(e.target.value)}
+              required={required}
+              aria-required={required || undefined}
             >
               <option value="">— Select engineer —</option>
               {thirdPartyEngineers.length > 0 ? (

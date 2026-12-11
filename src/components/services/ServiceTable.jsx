@@ -155,13 +155,6 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
   );
   const [statusError, setStatusError] = useState("");
   const [isStatusSubmitting, setIsStatusSubmitting] = useState(false);
-  const [plannedDatePopup, setPlannedDatePopup] = useState(null);
-  const [plannedPopupError, setPlannedPopupError] = useState("");
-  const [plannedPopupSaving, setPlannedPopupSaving] = useState(false);
-  const [plannedPopupEngineers, setPlannedPopupEngineers] = useState([]);
-  const [plannedPopupThirdPartyEngineers, setPlannedPopupThirdPartyEngineers] = useState(
-    [],
-  );
   const [inlinePlannedDateSavingId, setInlinePlannedDateSavingId] = useState(null);
 
   const [assignRecord, setAssignRecord] = useState(null);
@@ -801,11 +794,23 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
 
   const closeStatusModal = () => {
     if (isStatusSubmitting) return;
+    if (statusForm?.revertStatus && statusForm.service_id) {
+      patchRecordStatus(statusForm.service_id, statusForm.revertStatus);
+    }
     setIsStatusModalOpen(false);
     setStatusError("");
   };
 
   const handleStatusFieldChange = (field, value) => {
+    if (field === "newStatus" && String(value).toUpperCase() === "PLANNED") {
+      const rec = records.find(
+        (r) => r.service_id === statusForm.service_id,
+      );
+      if (rec) openAssignModal(rec);
+      setIsStatusModalOpen(false);
+      setStatusError("");
+      return;
+    }
     setStatusForm((prev) => ({ ...prev, [field]: value }));
     if (
       field === "newStatus" ||
@@ -951,21 +956,29 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
     }
   };
 
+  const patchRecordStatus = (serviceId, status) => {
+    setRecords((prev) =>
+      prev.map((r) => (r.service_id === serviceId ? { ...r, status } : r)),
+    );
+  };
+
   const handleInlinePendingStatusChange = (record, newStatus) => {
     const current = record.status || "PENDING";
     if (newStatus === current) return;
 
     if (newStatus.toUpperCase() === "PLANNED") {
-      void openPlannedDatePopup(record);
+      openAssignModal(record);
       return;
     }
 
     if (newStatus.toUpperCase() === "PENDING BY CUSTOMER") {
+      patchRecordStatus(record.service_id, newStatus);
       setStatusError("");
       setStatusForm({
         service_id: record.service_id,
         currentStatus: current,
         newStatus,
+        revertStatus: current,
         description: record.status_description || "",
         plannedDate: plannedDateForInput(record.planned_date),
         assignTarget: serviceAssignTargetFromRecord(record),
@@ -985,91 +998,6 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
     }).catch((err) => {
       window.alert(err.message || "Failed to update status.");
     });
-  };
-
-  const openPlannedDatePopup = async (record) => {
-    setPlannedPopupError("");
-    setPlannedDatePopup({
-      serviceId: record.service_id,
-      plannedDate: plannedDateForInput(record.planned_date) || "",
-      assignTarget: serviceAssignTargetFromRecord(record),
-      assignEngineer: record.assigned_to || "NOT ASSIGNED",
-      thirdPartyId: thirdPartyIdFromRecord(record),
-      notes: (record.status_description || "").trim(),
-    });
-    if (canAssignServiceEngineer()) {
-      try {
-        const { internalNames, thirdPartyEngineers } =
-          await fetchActiveEngineerOptions(record);
-        setPlannedPopupEngineers(internalNames);
-        setPlannedPopupThirdPartyEngineers(thirdPartyEngineers);
-      } catch {
-        setPlannedPopupEngineers([]);
-        setPlannedPopupThirdPartyEngineers([]);
-      }
-    } else {
-      setPlannedPopupEngineers([]);
-      setPlannedPopupThirdPartyEngineers([]);
-    }
-  };
-
-  const closePlannedDatePopup = () => {
-    if (plannedPopupSaving) return;
-    setPlannedDatePopup(null);
-    setPlannedPopupError("");
-    setPlannedPopupEngineers([]);
-    setPlannedPopupThirdPartyEngineers([]);
-  };
-
-  const savePlannedDatePopup = async () => {
-    if (!plannedDatePopup?.serviceId) return;
-    const plannedDate = (plannedDatePopup.plannedDate || "").trim();
-    if (!plannedDate) {
-      setPlannedPopupError("Please select a planned date.");
-      return;
-    }
-    const notes = (plannedDatePopup.notes || "").trim();
-    try {
-      setPlannedPopupSaving(true);
-      setPlannedPopupError("");
-      await applyStatusUpdate({
-        service_id: plannedDatePopup.serviceId,
-        status: "PLANNED",
-        description: notes,
-        planned_date: plannedDate,
-      });
-      if (canAssignServiceEngineer()) {
-        const assignTarget =
-          plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE;
-        if (
-          wantsServiceAssign(
-            assignTarget,
-            plannedDatePopup.assignEngineer,
-            plannedDatePopup.thirdPartyId,
-          )
-        ) {
-          const { assigned_to, third_party_engineer_id } =
-            resolveServiceAssignFields(
-              assignTarget,
-              plannedDatePopup.assignEngineer,
-              plannedDatePopup.thirdPartyId,
-              plannedPopupThirdPartyEngineers,
-            );
-          await assignServiceRecord(
-            plannedDatePopup.serviceId,
-            assigned_to,
-            third_party_engineer_id,
-          );
-        }
-      }
-      setPlannedDatePopup(null);
-      setPlannedPopupEngineers([]);
-      setPlannedPopupThirdPartyEngineers([]);
-    } catch (err) {
-      setPlannedPopupError(err.message || "Failed to save.");
-    } finally {
-      setPlannedPopupSaving(false);
-    }
   };
 
   const renderServiceStatusCell = (record) => {
@@ -2038,104 +1966,6 @@ function ServiceTableInner({ serviceRecords, role, dashboardPathOverride }) {
         baseUrl={baseUrl}
         dashboardPath={dashboardPath}
       />
-
-      {plannedDatePopup && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-semibold text-gray-900">
-              Planned visit date
-            </h3>
-            <p className="text-xs text-gray-500 mt-1">
-              Service ID: {plannedDatePopup.serviceId}
-            </p>
-            <label className="block text-sm font-medium text-gray-700 mt-4 mb-1">
-              Planned date <span className="text-red-500">*</span>
-            </label>
-            <TypeableDateFilterInput
-              value={plannedDatePopup.plannedDate || ""}
-              onChange={(v) =>
-                setPlannedDatePopup((p) => (p ? { ...p, plannedDate: v } : p))
-              }
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-            />
-            {canAssignServiceEngineer() ? (
-              <ServiceRecordAssignEngineerFields
-                assignTarget={
-                  plannedDatePopup.assignTarget || SERVICE_ASSIGN_TARGET_NONE
-                }
-                onAssignTargetChange={(v) =>
-                  setPlannedDatePopup((p) =>
-                    p
-                      ? {
-                          ...p,
-                          assignTarget: v,
-                          ...(v === SERVICE_ASSIGN_TARGET_INTERNAL
-                            ? { thirdPartyId: "" }
-                            : {}),
-                          ...(v === SERVICE_ASSIGN_TARGET_THIRD_PARTY
-                            ? { assignEngineer: "NOT ASSIGNED" }
-                            : {}),
-                          ...(v === SERVICE_ASSIGN_TARGET_NONE
-                            ? {
-                                assignEngineer: "NOT ASSIGNED",
-                                thirdPartyId: "",
-                              }
-                            : {}),
-                        }
-                      : p,
-                  )
-                }
-                assignEngineer={plannedDatePopup.assignEngineer}
-                onAssignEngineerChange={(v) =>
-                  setPlannedDatePopup((p) => (p ? { ...p, assignEngineer: v } : p))
-                }
-                thirdPartyId={plannedDatePopup.thirdPartyId}
-                onThirdPartyIdChange={(v) =>
-                  setPlannedDatePopup((p) => (p ? { ...p, thirdPartyId: v } : p))
-                }
-                internalEngineers={plannedPopupEngineers}
-                thirdPartyEngineers={plannedPopupThirdPartyEngineers}
-                selectClassName="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                labelClassName="block text-sm font-medium text-gray-700 mt-4 mb-1"
-                loadingInternal
-              />
-            ) : null}
-            <label className="block text-sm font-medium text-gray-700 mt-4 mb-1">
-              Notes
-            </label>
-            <textarea
-              rows={3}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-              placeholder={PLANNED_NOTES_PLACEHOLDER}
-              value={plannedDatePopup.notes || ""}
-              onChange={(e) =>
-                setPlannedDatePopup((p) => (p ? { ...p, notes: e.target.value } : p))
-              }
-            />
-            {plannedPopupError && (
-              <p className="text-sm text-red-600 mt-2">{plannedPopupError}</p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closePlannedDatePopup}
-                disabled={plannedPopupSaving}
-                className="px-4 py-2 text-sm rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={savePlannedDatePopup}
-                disabled={plannedPopupSaving}
-                className="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                {plannedPopupSaving ? "Saving…" : "Save"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Status Change Modal */}
       {isStatusModalOpen && (

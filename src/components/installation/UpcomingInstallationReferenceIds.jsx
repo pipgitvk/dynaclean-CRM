@@ -18,6 +18,8 @@ export default function UpcomingInstallationReferenceIds({
   dashboardBase = "",
   /** When true, only invoice + order — no service ID / serial lists in the table. */
   hideServiceAndSerialLists = false,
+  /** Show service_id even when hideServiceAndSerialLists is true. */
+  showServiceId = false,
   hideQuote = false,
   screenshotStyle = false,
   /** Completed installation table — invoice # / order id open order & invoice views. */
@@ -86,6 +88,8 @@ export default function UpcomingInstallationReferenceIds({
   })();
   const serviceIds = listUpcomingInstallationServiceIds(record);
   const serials = listOpenInstallationSerialNumbers(record);
+  const hideServiceIds = hideServiceAndSerialLists && !showServiceId;
+  const hideSerials = hideServiceAndSerialLists;
 
   const renderServiceIdRow = (id, idx) =>
     dashboardBase ? (
@@ -213,8 +217,7 @@ export default function UpcomingInstallationReferenceIds({
           <span className="font-semibold text-slate-800">Ord </span>
           {orderValue}
         </div>
-        {hideServiceAndSerialLists ? null : (
-          <>
+        {hideServiceIds ? null : (
             <div className="flex flex-wrap items-baseline gap-x-1 text-slate-900">
               {serviceIdActions ? (
                 <span className="shrink-0">{serviceIdActions}</span>
@@ -244,6 +247,8 @@ export default function UpcomingInstallationReferenceIds({
                 </button>
               ) : null}
             </div>
+        )}
+        {hideSerials ? null : (
             <div className="flex flex-wrap items-baseline gap-x-1 text-slate-900">
               <span className="font-semibold text-slate-800">S/N </span>
               {!primarySerial ? (
@@ -270,7 +275,6 @@ export default function UpcomingInstallationReferenceIds({
                 </button>
               ) : null}
             </div>
-          </>
         )}
         {serviceListModals}
       </div>
@@ -290,8 +294,7 @@ export default function UpcomingInstallationReferenceIds({
           <span className="font-bold text-cyan-700">Quote:</span> {quoteNumber}
         </div>
       )}
-      {hideServiceAndSerialLists ? null : (
-        <>
+      {hideServiceIds ? null : (
           <div className="flex flex-wrap items-start gap-1.5">
             {serviceIdActions ? (
               <span className="shrink-0">{serviceIdActions}</span>
@@ -318,7 +321,8 @@ export default function UpcomingInstallationReferenceIds({
               )}
             </div>
           </div>
-
+      )}
+      {hideSerials ? null : (
           <div>
             <span className="font-bold text-red-600">S/N:</span>
             {serials.length === 0 ? (
@@ -340,10 +344,8 @@ export default function UpcomingInstallationReferenceIds({
               </div>
             )}
           </div>
-
-          {serviceListModals}
-        </>
       )}
+      {serviceListModals}
     </div>
   );
 }

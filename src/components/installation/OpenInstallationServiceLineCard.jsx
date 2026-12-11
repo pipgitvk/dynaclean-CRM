@@ -62,6 +62,7 @@ export function OpenInstallationServiceLineTableRow({
   dashboardBase = "",
   role,
   onRowPatched,
+  onAssignEngineer,
   showStatusEditor = false,
   showSerial = false,
 }) {
@@ -109,6 +110,13 @@ export function OpenInstallationServiceLineTableRow({
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
             compactStatusPill
             onRecordUpdated={handlePatch}
+            onRequestAssign={() =>
+              onAssignEngineer?.({
+                ...row,
+                service_id: serviceId,
+                service_type: "INSTALLATION",
+              })
+            }
           />
         ) : (
           <span
@@ -160,6 +168,7 @@ export default function OpenInstallationServiceLineCard({
   dashboardBase = "",
   role,
   onRowPatched,
+  onAssignEngineer,
   showStatusEditor = false,
   showSerial = false,
 }) {
@@ -227,6 +236,13 @@ export default function OpenInstallationServiceLineCard({
             statusOptions={OPEN_INSTALLATION_INLINE_STATUS_OPTIONS}
             compactStatusPill
             onRecordUpdated={handlePatch}
+            onRequestAssign={() =>
+              onAssignEngineer?.({
+                ...row,
+                service_id: serviceId,
+                service_type: "INSTALLATION",
+              })
+            }
           />
         ) : (
           <span

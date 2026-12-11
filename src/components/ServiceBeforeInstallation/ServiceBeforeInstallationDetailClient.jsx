@@ -202,6 +202,7 @@ const OPEN_INSTALLATION_COMPACT_REF_BUCKETS = new Set([
   "completed",
   "delivered_pending",
   "delivery_pending",
+  "installation_planned",
 ]);
 
 function segmentShowsSiteContactDetailsColumn(segment) {
@@ -1031,6 +1032,7 @@ function OpenInstallationRowViewMore({
   dashboardBase,
   userRole,
   onRowPatched,
+  onAssignEngineer,
   openInstallationBucket = "",
 }) {
   const [open, setOpen] = useState(false);
@@ -1057,6 +1059,7 @@ function OpenInstallationRowViewMore({
         dashboardBase={dashboardBase}
         role={userRole}
         onRowPatched={onRowPatched}
+        onAssignEngineer={onAssignEngineer}
         showStatusEditor
         openInstallationBucket={openInstallationBucket}
       />
@@ -3049,6 +3052,7 @@ function OpenInstallationRows({
             dashboardBase={dashboardBase}
             userRole={userRole}
             onRowPatched={onOpenInstallationRowPatch}
+            onAssignEngineer={onAssignEngineer}
             openInstallationBucket={openInstallationBucket}
           />
         ) : (
@@ -3056,6 +3060,7 @@ function OpenInstallationRows({
             row={row}
             role={userRole}
             onRowPatched={onOpenInstallationRowPatch}
+            onAssignEngineer={onAssignEngineer}
             dashboardBase={dashboardBase}
             openInstallationBucket={openInstallationBucket}
             screenshotStyle={screenshotLayout}
@@ -5319,7 +5324,10 @@ export default function ServiceBeforeInstallationDetailClient({
       const next = {
         ...appliedFilters,
         openInstallationBucket: nextBucket,
-        warrantyRegistration: nextBucket === "completed" ? "registered" : "",
+        warrantyRegistration:
+          nextBucket === "completed"
+            ? appliedFilters.warrantyRegistration || "registered"
+            : appliedFilters.warrantyRegistration,
       };
       setAppliedFilters(next);
       setDraftFilters(next);

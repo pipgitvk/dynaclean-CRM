@@ -67,7 +67,7 @@ export function openCompletionsShowsLastSummaryColumn(openCompletionsBucket) {
 }
 
 export function openCompletionsTableColumnCount(openCompletionsBucket) {
-  if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) return 8;
+  if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) return 7;
   let cols = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 12 : 11;
   if (!openCompletionsShowsLastSummaryColumn(openCompletionsBucket)) cols -= 1;
   return cols;
@@ -112,12 +112,15 @@ function OpenCompletionsCompletedCompanyCell({ row }) {
   );
 }
 
-function OpenCompletionsInstallationStatusCell({ row }) {
+function OpenCompletionsInstallationStatusCell({ row, showCompletedDate = false }) {
   const serviceTypeClass =
     String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
       ? "border-teal-200 bg-teal-50 text-teal-900"
       : "border-violet-200 bg-violet-50 text-violet-900";
   const statusLabel = formatOpenCompletionsStatusLabel(row.status);
+  const completedDate = showCompletedDate
+    ? formatOpenCompletionsCompletedDate(row)
+    : "";
   return (
     <div className="min-w-[7rem] space-y-1.5">
       <span
@@ -130,6 +133,12 @@ function OpenCompletionsInstallationStatusCell({ row }) {
           {statusLabel}
         </span>
       </div>
+      {showCompletedDate ? (
+        <div className="text-[11px] font-semibold tabular-nums leading-snug text-slate-700">
+          <span className="font-medium text-slate-500">Completed: </span>
+          {completedDate}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -495,7 +504,6 @@ export function OpenCompletionsComplaintTableHead({
         ["Model", "bg-sky-200"],
         ["State", "bg-amber-200"],
         ["Installation Status", "bg-teal-200"],
-        ["Completed Date", "bg-orange-200"],
         ["History", "bg-fuchsia-200"],
       ]
     : [
@@ -563,6 +571,7 @@ export function OpenCompletionsComplaintRows({
                   record={row}
                   dashboardBase={dashboardBase}
                   hideServiceAndSerialLists
+                  showServiceId
                   hideQuote
                   screenshotStyle
                   clickableInvoiceOrder
@@ -587,10 +596,7 @@ export function OpenCompletionsComplaintRows({
                 <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
               </td>
               <td className="min-w-[7rem] px-3 py-4 align-top">
-                <OpenCompletionsInstallationStatusCell row={row} />
-              </td>
-              <td className="min-w-[6rem] whitespace-nowrap px-3 py-4 align-top text-xs font-semibold tabular-nums text-slate-700">
-                {formatOpenCompletionsCompletedDate(row)}
+                <OpenCompletionsInstallationStatusCell row={row} showCompletedDate />
               </td>
               <td className="min-w-[6.5rem] px-3 py-4 align-top">
                 <OpenCompletionsActionsCell
@@ -644,6 +650,7 @@ export function OpenCompletionsComplaintRows({
                 record={row}
                 role={userRole}
                 onRecordUpdated={(patch) => onRowUpdated?.(row.service_id, patch)}
+                onRequestAssign={() => setAssignRecord(row)}
                 compactStatusPill
               />
             </td>
