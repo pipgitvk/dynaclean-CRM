@@ -197,9 +197,14 @@ export default function OrderTable({
   }, []);
 
   useEffect(() => {
-    if (!persistListFilters) return;
+    if (!persistListFilters || defaultEmptyDateFilter) return;
     applyFilterState(readUserOrderTableFilters(useEmptyDateDefaults));
-  }, [persistListFilters, useEmptyDateDefaults, applyFilterState]);
+  }, [
+    persistListFilters,
+    useEmptyDateDefaults,
+    applyFilterState,
+    defaultEmptyDateFilter,
+  ]);
 
   const handleApplySearch = useCallback(() => {
     let nextFrom = dateFrom;

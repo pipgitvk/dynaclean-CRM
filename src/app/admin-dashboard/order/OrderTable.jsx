@@ -894,12 +894,20 @@ function orderMatchesListFilters(order, filters, options = {}) {
 const PAGE_SIZE = 40;
 const SCROLL_LOAD_OFFSET_PX = 200;
 
+function orderTableInitialFilterState(resetFiltersOnMount) {
+  if (resetFiltersOnMount) return defaultOrderTableFilterState();
+  return readOrderTableFilterState();
+}
+
 export default function OrderTable({
   userRole,
   serviceSupportOnly = false,
   orders: ordersProp,
+  /** Customer order list: ignore saved main-order filters; start cleared. */
+  resetFiltersOnMount = false,
 }) {
   const clientFetch = ordersProp === undefined;
+  const initialFilters = orderTableInitialFilterState(resetFiltersOnMount);
   const [orders, setOrders] = useState(ordersProp ?? []);
   const [listLoading, setListLoading] = useState(clientFetch);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -920,43 +928,35 @@ export default function OrderTable({
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const [searchQuery, setSearchQuery] = useState(
-    () => readOrderTableFilterState().searchQuery,
-  );
+  const [searchQuery, setSearchQuery] = useState(() => initialFilters.searchQuery);
   const [appliedSearchQuery, setAppliedSearchQuery] = useState(
-    () => readOrderTableFilterState().searchQuery,
+    () => initialFilters.searchQuery,
   );
-  const [statusFilter, setStatusFilter] = useState(
-    () => readOrderTableFilterState().statusFilter,
-  );
+  const [statusFilter, setStatusFilter] = useState(() => initialFilters.statusFilter);
   const [appliedStatusFilter, setAppliedStatusFilter] = useState(
-    () => readOrderTableFilterState().statusFilter,
+    () => initialFilters.statusFilter,
   );
-  const [dateFrom, setDateFrom] = useState(() => readOrderTableFilterState().dateFrom);
-  const [appliedDateFrom, setAppliedDateFrom] = useState(
-    () => readOrderTableFilterState().dateFrom,
-  );
-  const [dateTo, setDateTo] = useState(() => readOrderTableFilterState().dateTo);
-  const [appliedDateTo, setAppliedDateTo] = useState(
-    () => readOrderTableFilterState().dateTo,
-  );
+  const [dateFrom, setDateFrom] = useState(() => initialFilters.dateFrom);
+  const [appliedDateFrom, setAppliedDateFrom] = useState(() => initialFilters.dateFrom);
+  const [dateTo, setDateTo] = useState(() => initialFilters.dateTo);
+  const [appliedDateTo, setAppliedDateTo] = useState(() => initialFilters.dateTo);
   const [createdByFilter, setCreatedByFilter] = useState(
-    () => readOrderTableFilterState().createdByFilter,
+    () => initialFilters.createdByFilter,
   );
   const [appliedCreatedByFilter, setAppliedCreatedByFilter] = useState(
-    () => readOrderTableFilterState().createdByFilter,
+    () => initialFilters.createdByFilter,
   );
   const [leadCampaignFilter, setLeadCampaignFilter] = useState(
-    () => readOrderTableFilterState().leadCampaignFilter,
+    () => initialFilters.leadCampaignFilter,
   );
   const [appliedLeadCampaignFilter, setAppliedLeadCampaignFilter] = useState(
-    () => readOrderTableFilterState().leadCampaignFilter,
+    () => initialFilters.leadCampaignFilter,
   );
   const [modelNameFilters, setModelNameFilters] = useState(
-    () => readOrderTableFilterState().modelNameFilters,
+    () => initialFilters.modelNameFilters,
   );
   const [appliedModelNameFilters, setAppliedModelNameFilters] = useState(
-    () => readOrderTableFilterState().modelNameFilters,
+    () => initialFilters.modelNameFilters,
   );
   const [modelSearchText, setModelSearchText] = useState("");
   const [showModelDropdown, setShowModelDropdown] = useState(false);
@@ -989,22 +989,30 @@ export default function OrderTable({
   const [openMenuId, setOpenMenuId] = useState(null); // State to track which menu is open
   // const canShowInstall = ["SUPERADMIN"].includes(userRole);
   const [approvalStatusFilter, setApprovalStatusFilter] = useState(
-    () => readOrderTableFilterState().approvalStatusFilter,
+    () => initialFilters.approvalStatusFilter,
   );
   const [appliedApprovalStatusFilter, setAppliedApprovalStatusFilter] = useState(
-    () => readOrderTableFilterState().approvalStatusFilter,
+    () => initialFilters.approvalStatusFilter,
   );
   const [paymentStatusFilter, setPaymentStatusFilter] = useState(
-    () => readOrderTableFilterState().paymentStatusFilter,
+    () => initialFilters.paymentStatusFilter,
   );
   const [appliedPaymentStatusFilter, setAppliedPaymentStatusFilter] = useState(
-    () => readOrderTableFilterState().paymentStatusFilter,
+    () => initialFilters.paymentStatusFilter,
   );
   const [itemLineTypeFilter, setItemLineTypeFilter] = useState(
-    () => readOrderTableFilterState().itemLineTypeFilter,
+    () => initialFilters.itemLineTypeFilter,
   );
   const [appliedItemLineTypeFilter, setAppliedItemLineTypeFilter] = useState(
-    () => readOrderTableFilterState().itemLineTypeFilter,
+    () => initialFilters.itemLineTypeFilter,
+  );
+
+  const persistListFilters = useCallback(
+    (state) => {
+      if (resetFiltersOnMount) return;
+      persistOrderTableFilterState(state);
+    },
+    [resetFiltersOnMount],
   );
   const [showNukePanel, setShowNukePanel] = useState(false);
   const [nukeConfirmText, setNukeConfirmText] = useState("");
@@ -1245,7 +1253,7 @@ export default function OrderTable({
     setAppliedApprovalStatusFilter(approvalStatusFilter);
     setAppliedPaymentStatusFilter(paymentStatusFilter);
     setAppliedItemLineTypeFilter(itemLineTypeFilter);
-    persistOrderTableFilterState({
+    persistListFilters({
       searchQuery,
       statusFilter,
       dateFrom: nextFrom,
@@ -1305,6 +1313,7 @@ export default function OrderTable({
     fetchCardStats,
     fetchProductSpareTotals,
     clientFetch,
+    persistListFilters,
   ]);
 
   useEffect(() => {
@@ -1395,18 +1404,20 @@ export default function OrderTable({
     setAppliedItemLineTypeFilter(defaults.itemLineTypeFilter);
     setModelSearchText("");
     setShowModelDropdown(false);
-    persistOrderTableFilterState(defaults);
-    if (typeof window !== "undefined") {
+    persistListFilters(defaults);
+    if (typeof window !== "undefined" && !resetFiltersOnMount) {
       localStorage.removeItem("orderTable_modelNameFilter");
     }
-    router.replace("/admin-dashboard/order", { scroll: false });
+    if (clientFetch) {
+      router.replace("/admin-dashboard/order", { scroll: false });
+    }
     pageRef.current = 1;
     setHasMore(true);
     setScrollLoadEnabled(false);
     if (clientFetch) {
       fetchOrdersPage({ page: 1, append: false, filters: defaults });
     }
-  }, [router, fetchOrdersPage, clientFetch]);
+  }, [router, fetchOrdersPage, clientFetch, persistListFilters, resetFiltersOnMount]);
 
   const toggleMenu = (id) => {
     setOpenMenuId(openMenuId === id ? null : id);
@@ -1542,7 +1553,7 @@ export default function OrderTable({
       setAppliedStatusFilter(nextStatus);
       setAppliedApprovalStatusFilter(nextApproval);
       setAppliedPaymentStatusFilter(nextPayment);
-      persistOrderTableFilterState({
+      persistListFilters({
         searchQuery,
         statusFilter: nextStatus,
         dateFrom,
@@ -1562,6 +1573,7 @@ export default function OrderTable({
       dateFrom,
       dateTo,
       createdByFilter,
+      persistListFilters,
       leadCampaignFilter,
       modelNameFilters,
     ],
@@ -2001,7 +2013,7 @@ export default function OrderTable({
         const filterVal = key === "__none__" ? "__none__" : key;
         setLeadCampaignFilter(filterVal);
         setAppliedLeadCampaignFilter(filterVal);
-        persistOrderTableFilterState({
+        persistListFilters({
           searchQuery: appliedSearchQuery,
           statusFilter: appliedStatusFilter,
           dateFrom: appliedDateFrom,
