@@ -170,6 +170,9 @@ export function buildWpFilterSql(
   const params = [];
 
   const effectiveCustomerId = f.customerId;
+  const effectiveDateExpr = totalRegisteredList
+    ? "COALESCE(wp.created_at, wp.invoice_date)"
+    : dateExpr;
 
   if (f.search) {
     const term = `%${f.search}%`;
@@ -211,11 +214,11 @@ export function buildWpFilterSql(
     params.push(...customerFilter.params);
   }
   if (f.from) {
-    sql += ` AND DATE(${dateExpr}) >= ?`;
+    sql += ` AND DATE(${effectiveDateExpr}) >= ?`;
     params.push(f.from);
   }
   if (f.to) {
-    sql += ` AND DATE(${dateExpr}) <= ?`;
+    sql += ` AND DATE(${effectiveDateExpr}) <= ?`;
     params.push(f.to);
   }
 

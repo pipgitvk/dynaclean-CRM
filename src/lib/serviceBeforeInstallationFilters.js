@@ -303,14 +303,18 @@ export function effectiveTotalRegisteredCustomerId(filters) {
   return f.customerId;
 }
 
-/** Total Registered list — only customer ID, serial, model, state (no search/dates/team). */
+/** Total Registered list — search, reg. date range, customer ID, serial, model, state. */
 export function normalizeTotalRegisteredFilters(draft) {
   const f = parseSbiFilters(draft || {});
   return {
     ...defaultSbiSelectFilters(),
+    search: f.search,
+    from: f.from,
+    to: f.to,
     customerId: f.customerId,
     model: f.model,
     serial: f.serial,
     state: f.state,
+    registeredInstallation: f.registeredInstallation,
   };
 }

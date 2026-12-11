@@ -13,6 +13,9 @@ const filterSelectClass =
 const OPEN_INSTALLATION_SEARCH_PLACEHOLDER =
   "Customer, order, service ID, company, serial, model, invoice";
 
+const TOTAL_REGISTERED_SEARCH_PLACEHOLDER =
+  "Company, contact, serial, model, invoice, customer ID, address, sales user…";
+
 const oiFilterLabelClass = "mb-1 block text-xs font-semibold text-slate-600";
 const oiFilterInputClass =
   "w-full min-w-0 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-300 focus:outline-none focus:ring-1 focus:ring-slate-300/60";
@@ -477,6 +480,44 @@ export default function ServiceBeforeInstallationFilters({
         className={`rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur-sm sm:p-5 ${className}`}
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="relative block min-w-0 sm:col-span-2 xl:col-span-2">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
+              Search
+            </span>
+            <Search className="pointer-events-none absolute left-3 top-[2.15rem] h-4 w-4 text-slate-400" />
+            <input
+              type="search"
+              value={draft.search}
+              onChange={(e) => setField("search")(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onApply?.();
+              }}
+              placeholder={TOTAL_REGISTERED_SEARCH_PLACEHOLDER}
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            />
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
+              Reg. date from
+            </span>
+            <TypeableDateFilterInput
+              value={draft.from}
+              onChange={setField("from")}
+              wrapperClassName="relative flex w-full min-w-0 items-stretch"
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-3 text-sm"
+            />
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800">
+              Reg. date to
+            </span>
+            <TypeableDateFilterInput
+              value={draft.to}
+              onChange={setField("to")}
+              wrapperClassName="relative flex w-full min-w-0 items-stretch"
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-white py-2.5 pl-3 text-sm"
+            />
+          </label>
           <TableDistinctNameFilterSelect
             label="Customer ID"
             placeholder="All customer IDs"
