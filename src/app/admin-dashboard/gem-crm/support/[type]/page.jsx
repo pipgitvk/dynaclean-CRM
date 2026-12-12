@@ -618,6 +618,11 @@ export default function GemSupportDetailPage() {
   const isBidsPaymentFollowup =
     slug === "submissions" && urlBidSubmitStatus === "order_confirmed";
 
+  useEffect(() => {
+    if (!isBidsPaymentFollowup) return;
+    router.replace(`${gemCrmBase}/payment-followups?view=bids`, { scroll: false });
+  }, [isBidsPaymentFollowup, router, gemCrmBase]);
+
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -936,6 +941,14 @@ export default function GemSupportDetailPage() {
         >
           Back to GEM Support
         </Link>
+      </div>
+    );
+  }
+
+  if (isBidsPaymentFollowup) {
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="h-10 w-10 animate-spin text-indigo-600" aria-hidden />
       </div>
     );
   }

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import GemPaymentFollowupBidsPanel from "@/components/gem-crm/GemPaymentFollowupBidsPanel";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
@@ -88,9 +89,21 @@ function DepartmentCell({ row }) {
   );
 }
 
+function paymentFollowupsView(raw) {
+  return String(raw || "").trim().toLowerCase() === "bids" ? "bids" : "l1";
+}
+
 export default function GemPaymentFollowupsPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(usePathname());
+  const view = paymentFollowupsView(searchParams.get("view"));
+
+  const setView = (next) => {
+    const v = paymentFollowupsView(next);
+    const path = `${gemCrmBase}/payment-followups`;
+    router.replace(v === "l1" ? path : `${path}?view=bids`, { scroll: false });
+  };
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -164,8 +177,9 @@ export default function GemPaymentFollowupsPage() {
   }, [pagination.page, pagination.limit, searchDebounced, paymentFilter, dispatchFilter, sourceFilter]);
 
   useEffect(() => {
+    if (view !== "l1") return;
     fetchRows();
-  }, [fetchRows]);
+  }, [fetchRows, view]);
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
@@ -184,14 +198,21 @@ export default function GemPaymentFollowupsPage() {
         </button>
         <h1 className="text-2xl font-bold text-slate-900">GEM payment follow-up</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          Track direct GEM orders separately from bid-based orders. Only{" "}
-          <strong className="text-emerald-800">won</strong> L1 links appear here — Sales L1 and Direct
-          own orders with status <em>Won</em>.
+          L1 Direct / Sales payment tracking and bid-based payment follow-up (order confirmed) on
+          this page — switch using the cards below.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 p-5 shadow-sm ring-2 ring-emerald-500/20">
+        <button
+          type="button"
+          onClick={() => setView("l1")}
+          className={`relative overflow-hidden rounded-2xl border-2 p-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+            view === "l1"
+              ? "border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 ring-2 ring-emerald-500/20"
+              : "border-slate-200 bg-white hover:border-emerald-300"
+          }`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-bold text-emerald-900">L1 Direct / Sales</p>
@@ -209,16 +230,16 @@ export default function GemPaymentFollowupsPage() {
               <Wallet className="h-6 w-6 text-emerald-700" aria-hidden />
             </div>
           </div>
-        </div>
+        </button>
 
         <button
           type="button"
-          onClick={() =>
-            router.push(
-              `${gemCrmBase}/support/submissions?bidSubmitStatus=order_confirmed`,
-            )
-          }
-          className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50/50 p-5 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          onClick={() => setView("bids")}
+          className={`relative overflow-hidden rounded-2xl border-2 p-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+            view === "bids"
+              ? "border-indigo-500 bg-gradient-to-br from-indigo-50 via-white to-violet-50/50 ring-2 ring-indigo-500/20"
+              : "border-slate-200 bg-gradient-to-br from-indigo-50/40 via-white to-violet-50/30 hover:border-indigo-300"
+          }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -249,6 +270,10 @@ export default function GemPaymentFollowupsPage() {
         </button>
       </div>
 
+      {view === "bids" ? (
+        <GemPaymentFollowupBidsPanel gemCrmBase={gemCrmBase} />
+      ) : (
+        <>
       <div>
         <h2 className="text-lg font-bold text-slate-900">L1 Direct / Sales</h2>
         <p className="mt-1 text-sm text-slate-600">
@@ -454,6 +479,8 @@ export default function GemPaymentFollowupsPage() {
       {historyRow ? (
         <FollowUpHistoryModal row={historyRow} onClose={() => setHistoryRow(null)} />
       ) : null}
+        </>
+      )}
     </div>
   );
 }
