@@ -1,7 +1,17 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  appendGemSupportL1CreatedByFilter,
+  gemSupportBidScopeForPayload,
+  isGemSupportSuperAdmin,
+} from "@/lib/gemCrmAuth";
+import {
+  GEM_SUPPORT_L1_CREATOR_JOINS,
+  GEM_SUPPORT_L1_CREATOR_SELECT,
+  parseL1ListCreatedDateParam,
+} from "@/lib/gemSupportL1CreatorSelect";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
   DIRECT_L1_CALL_STATUSES,
@@ -42,6 +52,11 @@ export async function GET(req) {
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit"), 10) || 25));
     const search = (searchParams.get("search") || "").trim();
     const status = (searchParams.get("status") || "").trim().toLowerCase();
+    const dateFrom = parseL1ListCreatedDateParam(searchParams.get("dateFrom"));
+    const dateTo = parseL1ListCreatedDateParam(searchParams.get("dateTo"));
+    const createdByRaw = searchParams.get("createdBy") || "";
+    const role = payload?.role ?? payload?.userRole;
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
     const offset = (page - 1) * limit;
 
     const conn = await getDbConnection();
@@ -50,9 +65,25 @@ export async function GET(req) {
 
     const conditions = [];
     const params = [];
+    appendGemSupportL1CreatedByFilter(conditions, params, l1Scope);
     if (status && DIRECT_L1_STATUSES.includes(status)) {
       conditions.push("l.status = ?");
       params.push(status);
+    }
+    if (dateFrom) {
+      conditions.push("DATE(l.created_at) >= ?");
+      params.push(dateFrom);
+    }
+    if (dateTo) {
+      conditions.push("DATE(l.created_at) <= ?");
+      params.push(dateTo);
+    }
+    if (createdByRaw && isGemSupportSuperAdmin(role)) {
+      const creatorEmpId = parseInt(createdByRaw, 10);
+      if (Number.isFinite(creatorEmpId) && creatorEmpId > 0) {
+        conditions.push("l.created_by = ?");
+        params.push(creatorEmpId);
+      }
     }
     if (search) {
       conditions.push(
@@ -77,30 +108,35 @@ export async function GET(req) {
     const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS total FROM gem_direct_l1_links l ${GEM_CUSTOMER_JOIN} ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM gem_direct_l1_links l ${GEM_CUSTOMER_JOIN} ${GEM_SUPPORT_L1_CREATOR_JOINS} ${whereClause}`,
       params,
     );
     const total = Number(countRows[0]?.total) || 0;
 
     const [rows] = await conn.execute(
-      `SELECT l.*, ${GEM_CUSTOMER_SELECT}
+      `SELECT l.*, ${GEM_CUSTOMER_SELECT}, ${GEM_SUPPORT_L1_CREATOR_SELECT}
        FROM gem_direct_l1_links l
        ${GEM_CUSTOMER_JOIN}
+       ${GEM_SUPPORT_L1_CREATOR_JOINS}
        ${whereClause}
        ORDER BY l.created_at DESC
        LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     );
 
-    const [summaryRows] = await conn.execute(`
-      SELECT
+    const [summaryRows] = await conn.execute(
+      `SELECT
         COUNT(*) AS link_count,
-        COALESCE(SUM(order_value), 0) AS total_value,
-        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
-        SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won_count,
-        SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END) AS lost_count
-      FROM gem_direct_l1_links
-    `);
+        COALESCE(SUM(l.order_value), 0) AS total_value,
+        SUM(CASE WHEN l.status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+        SUM(CASE WHEN l.status = 'won' THEN 1 ELSE 0 END) AS won_count,
+        SUM(CASE WHEN l.status = 'lost' THEN 1 ELSE 0 END) AS lost_count
+      FROM gem_direct_l1_links l
+      ${GEM_CUSTOMER_JOIN}
+      ${GEM_SUPPORT_L1_CREATOR_JOINS}
+      ${whereClause}`,
+      params,
+    );
 
     const summaryRow = summaryRows[0] || {};
     return NextResponse.json({

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  gemSupportBidScopeForPayload,
+  gemSupportL1RowAllowed,
+} from "@/lib/gemCrmAuth";
 import {
   DISPATCH_STATUSES,
   ensureGemPaymentFollowupsTables,
@@ -122,7 +126,8 @@ export async function GET(_req, { params }) {
     await ensureGemDirectL1LinksTables(conn);
 
     const row = await loadSourceRow(conn, sourceType, id);
-    if (!row || !isWonL1Source(sourceType, row.status)) {
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!row || !isWonL1Source(sourceType, row.status) || !gemSupportL1RowAllowed(row, l1Scope)) {
       return NextResponse.json({ error: "Not found — won L1 order only" }, { status: 404 });
     }
 
@@ -173,7 +178,8 @@ export async function PATCH(req, { params }) {
     await ensureGemDirectL1LinksTables(conn);
 
     const row = await loadSourceRow(conn, sourceType, id);
-    if (!row || !isWonL1Source(sourceType, row.status)) {
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!row || !isWonL1Source(sourceType, row.status) || !gemSupportL1RowAllowed(row, l1Scope)) {
       return NextResponse.json({ error: "Not found — won L1 order only" }, { status: 404 });
     }
 

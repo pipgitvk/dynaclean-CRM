@@ -86,6 +86,9 @@ export async function ensureGemDirectL1LinksTables(conn) {
     await conn.execute(
       `ALTER TABLE gem_direct_l1_links ADD COLUMN IF NOT EXISTS gem_order_id VARCHAR(128) NULL`,
     );
+    await conn.execute(
+      `ALTER TABLE gem_direct_l1_links ADD COLUMN IF NOT EXISTS created_by INT NULL`,
+    );
   } catch {
     /* non-MySQL 8+ or column already exists */
   }

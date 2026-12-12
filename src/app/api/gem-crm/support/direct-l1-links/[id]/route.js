@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  gemSupportBidScopeForPayload,
+  gemSupportL1RowAllowed,
+} from "@/lib/gemCrmAuth";
 import { ensureGemPaymentFollowupsTables } from "@/lib/gemPaymentFollowups";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
 import {
@@ -53,7 +57,10 @@ export async function GET(_req, { params }) {
     await ensureGemCustomersTable(conn);
 
     const row = await loadRow(conn, id);
-    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!row || !gemSupportL1RowAllowed(row, l1Scope)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     const [followups] = await conn.execute(
       `SELECT * FROM gem_direct_l1_followups WHERE direct_l1_row_id = ? ORDER BY created_at DESC`,
@@ -95,7 +102,10 @@ export async function PATCH(req, { params }) {
     await ensureGemCustomersTable(conn);
 
     const existing = await loadRow(conn, id);
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!existing || !gemSupportL1RowAllowed(existing, l1Scope)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     const fields = [];
     const values = [];
@@ -265,7 +275,10 @@ export async function DELETE(_req, { params }) {
     await ensureGemPaymentFollowupsTables(conn);
 
     const existing = await loadRow(conn, id);
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!existing || !gemSupportL1RowAllowed(existing, l1Scope)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     const [metas] = await conn.execute(
       `SELECT id FROM gem_payment_followup_meta WHERE source_type = 'direct' AND l1_row_id = ?`,

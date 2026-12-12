@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  appendGemSupportL1CreatedByFilter,
+  gemSupportBidScopeForPayload,
+} from "@/lib/gemCrmAuth";
 import {
   ensureGemPaymentFollowupsTables,
   formatProductModelsDisplay,
@@ -99,6 +103,7 @@ export async function GET(req) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const payload = auth.payload;
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page"), 10) || 1);
@@ -113,7 +118,16 @@ export async function GET(req) {
     await ensureGemSalesL1LinksTables(conn);
     await ensureGemDirectL1LinksTables(conn);
 
-    const [salesRows] = await conn.execute(`
+    const salesConds = ["LOWER(TRIM(l.status)) IN ('won', 'converted')"];
+    const salesParams = [];
+    appendGemSupportL1CreatedByFilter(salesConds, salesParams, l1Scope, "l");
+
+    const directConds = ["LOWER(TRIM(l.status)) = 'won'"];
+    const directParams = [];
+    appendGemSupportL1CreatedByFilter(directConds, directParams, l1Scope, "l");
+
+    const [salesRows] = await conn.execute(
+      `
       SELECT l.*,
         c.company AS customer_company,
         c.first_name,
@@ -123,13 +137,18 @@ export async function GET(req) {
         TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
       FROM gem_sales_l1_links l
       LEFT JOIN customers c ON c.customer_id = l.customer_id
-      WHERE LOWER(TRIM(l.status)) IN ('won', 'converted')
-    `);
+      WHERE ${salesConds.join(" AND ")}
+    `,
+      salesParams,
+    );
 
-    const [directRows] = await conn.execute(`
+    const [directRows] = await conn.execute(
+      `
       SELECT l.* FROM gem_direct_l1_links l
-      WHERE LOWER(TRIM(l.status)) = 'won'
-    `);
+      WHERE ${directConds.join(" AND ")}
+    `,
+      directParams,
+    );
 
     const [metaRows] = await conn.execute(`SELECT * FROM gem_payment_followup_meta`);
     const metaByKey = new Map(

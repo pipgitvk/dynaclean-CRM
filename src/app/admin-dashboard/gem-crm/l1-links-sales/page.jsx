@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
@@ -27,9 +27,30 @@ import {
 } from "@/lib/gemSalesL1Links";
 import GemL1FollowupModal from "@/components/gem-crm/GemL1FollowupModal";
 import GemL1FollowupHistoryModal from "@/components/gem-crm/GemL1FollowupHistoryModal";
+import TypeableDateFilterInput, {
+  parseFlexibleDateToIso,
+} from "@/components/ui/TypeableDateFilterInput";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
+function formatCreatedDate(row) {
+  const raw = row?.record_created_date || row?.created_date;
+  if (!raw) return "—";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN");
+}
+
+function createdByLabel(row) {
+  const name = String(row?.created_by_name ?? "").trim();
+  if (name) return name;
+  if (row?.created_by != null && String(row.created_by).trim() !== "") {
+    return `Employee #${row.created_by}`;
+  }
+  return "—";
 }
 
 const STATUS_COLORS = {
@@ -44,8 +65,16 @@ export default function GemL1LinksListPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [searchDebounced, setSearchDebounced] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [appliedDateFrom, setAppliedDateFrom] = useState("");
+  const [appliedDateTo, setAppliedDateTo] = useState("");
+  const [createdByFilter, setCreatedByFilter] = useState("");
+  const [appliedCreatedByFilter, setAppliedCreatedByFilter] = useState("");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [createdByOptions, setCreatedByOptions] = useState([]);
   const [summary, setSummary] = useState({
     count: 0,
     totalValue: 0,
@@ -63,9 +92,70 @@ export default function GemL1LinksListPage() {
   const [historyRow, setHistoryRow] = useState(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setSearchDebounced(search.trim()), 350);
-    return () => clearTimeout(t);
-  }, [search]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const meRes = await fetch("/api/me", { credentials: "include" });
+        if (!meRes.ok) return;
+        const me = await meRes.json();
+        if (cancelled) return;
+        const superAdmin = isSuperAdminRole(me?.userRole);
+        setIsSuperAdmin(superAdmin);
+        if (!superAdmin) return;
+        const optRes = await fetch("/api/gem-crm/support/l1-links/created-by-options", {
+          credentials: "include",
+        });
+        const optJson = await optRes.json();
+        if (!cancelled && optRes.ok && optJson.success) {
+          setCreatedByOptions(Array.isArray(optJson.data) ? optJson.data : []);
+        }
+      } catch {
+        if (!cancelled) setCreatedByOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applySearch = useCallback(() => {
+    const toIso = (raw) => {
+      const t = String(raw || "").trim();
+      if (!t) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+      return parseFlexibleDateToIso(t) || "";
+    };
+    const from = toIso(dateFrom);
+    const to = toIso(dateTo);
+    if (String(dateFrom || "").trim() && !from) {
+      toast.error("Invalid created-from date (use DD-MM-YYYY)");
+      return;
+    }
+    if (String(dateTo || "").trim() && !to) {
+      toast.error("Invalid created-to date (use DD-MM-YYYY)");
+      return;
+    }
+    setAppliedSearch(search.trim());
+    setAppliedDateFrom(from);
+    setAppliedDateTo(to);
+    setAppliedCreatedByFilter(isSuperAdmin ? createdByFilter : "");
+    setDateFrom(from);
+    setDateTo(to);
+  }, [search, dateFrom, dateTo, createdByFilter, isSuperAdmin]);
+
+  const clearExtraFilters = useCallback(() => {
+    setDateFrom("");
+    setDateTo("");
+    setAppliedDateFrom("");
+    setAppliedDateTo("");
+    setCreatedByFilter("");
+    setAppliedCreatedByFilter("");
+  }, []);
+
+  const hasExtraFilters = useMemo(
+    () => Boolean(appliedDateFrom || appliedDateTo || appliedCreatedByFilter),
+    [appliedDateFrom, appliedDateTo, appliedCreatedByFilter],
+  );
 
   const fetchRows = useCallback(async () => {
     try {
@@ -73,8 +163,11 @@ export default function GemL1LinksListPage() {
       const qs = new URLSearchParams({
         page: String(pagination.page),
         limit: String(pagination.limit),
-        ...(searchDebounced && { search: searchDebounced }),
+        ...(appliedSearch && { search: appliedSearch }),
         ...(statusFilter && { status: statusFilter }),
+        ...(appliedDateFrom && { dateFrom: appliedDateFrom }),
+        ...(appliedDateTo && { dateTo: appliedDateTo }),
+        ...(appliedCreatedByFilter && { createdBy: appliedCreatedByFilter }),
       });
       const res = await fetch(`/api/gem-crm/support/l1-links?${qs}`);
       const json = await res.json();
@@ -94,7 +187,15 @@ export default function GemL1LinksListPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.limit, searchDebounced, statusFilter]);
+  }, [
+    pagination.page,
+    pagination.limit,
+    appliedSearch,
+    statusFilter,
+    appliedDateFrom,
+    appliedDateTo,
+    appliedCreatedByFilter,
+  ]);
 
   useEffect(() => {
     fetchRows();
@@ -102,7 +203,7 @@ export default function GemL1LinksListPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [searchDebounced, statusFilter]);
+  }, [appliedSearch, statusFilter, appliedDateFrom, appliedDateTo, appliedCreatedByFilter]);
 
   return (
     <div className="min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6">
@@ -183,7 +284,51 @@ export default function GemL1LinksListPage() {
             <span className="mx-2 text-slate-300">|</span>
             L1 value <strong className="text-slate-900">{formatInr(summary.totalValue)}</strong>
           </p>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-wrap items-end justify-end gap-2 sm:w-auto">
+            <div className="flex flex-wrap items-end gap-2">
+              {isSuperAdmin ? (
+                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+                  Created by
+                  <select
+                    value={createdByFilter}
+                    onChange={(e) => setCreatedByFilter(e.target.value)}
+                    className="h-[2.375rem] min-w-[11rem] rounded-xl border border-slate-200 bg-white px-2.5 text-sm text-slate-800 shadow-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+                  >
+                    <option value="">All creators</option>
+                    {createdByOptions.map((opt) => (
+                      <option key={opt.empId} value={String(opt.empId)}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+                Created from
+                <TypeableDateFilterInput
+                  value={dateFrom}
+                  onChange={setDateFrom}
+                  className="w-[10.5rem] rounded-xl border border-slate-200 px-2.5 py-2 text-sm shadow-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+                Created to
+                <TypeableDateFilterInput
+                  value={dateTo}
+                  onChange={setDateTo}
+                  className="w-[10.5rem] rounded-xl border border-slate-200 px-2.5 py-2 text-sm shadow-sm focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-100"
+                />
+              </label>
+              {hasExtraFilters ? (
+                <button
+                  type="button"
+                  onClick={clearExtraFilters}
+                  className="mb-0.5 inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50"
+                >
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
             <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-none">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -191,6 +336,12 @@ export default function GemL1LinksListPage() {
                 placeholder="Search L1 ID, customer, company…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applySearch();
+                  }
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
               />
             </div>
@@ -206,6 +357,13 @@ export default function GemL1LinksListPage() {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={applySearch}
+              className="inline-flex h-[2.375rem] items-center justify-center rounded-xl bg-amber-500 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
+            >
+              Search
+            </button>
           </div>
         </div>
 
@@ -240,7 +398,8 @@ export default function GemL1LinksListPage() {
                   <tr>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">L1 Link ID</th>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Customer</th>
-                    <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Created</th>
+                    <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Created date</th>
+                    <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Created by</th>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Company</th>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Sales executive</th>
                     <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-700">Product models</th>
@@ -299,9 +458,10 @@ export default function GemL1LinksListPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-slate-600">
-                        {row.created_date
-                          ? new Date(row.created_date).toLocaleDateString("en-IN")
-                          : "—"}
+                        {formatCreatedDate(row)}
+                      </td>
+                      <td className="max-w-[120px] truncate px-3 py-3 text-slate-700" title={createdByLabel(row)}>
+                        {createdByLabel(row)}
                       </td>
                       <td className="max-w-[140px] truncate px-3 py-3" title={row.company_name}>
                         {row.company_name || "—"}

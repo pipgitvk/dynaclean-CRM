@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  gemSupportBidScopeForPayload,
+  gemSupportL1RowAllowed,
+} from "@/lib/gemCrmAuth";
 import {
   ensureGemPaymentFollowupsTables,
   getOrCreateMetaId,
@@ -12,12 +16,16 @@ import {
 
 async function loadSourceRow(conn, sourceType, id) {
   if (sourceType === "sales") {
-    const [rows] = await conn.execute(`SELECT id, status FROM gem_sales_l1_links WHERE id = ?`, [
-      id,
-    ]);
+    const [rows] = await conn.execute(
+      `SELECT id, status, created_by FROM gem_sales_l1_links WHERE id = ?`,
+      [id],
+    );
     return rows[0] || null;
   }
-  const [rows] = await conn.execute(`SELECT id, status FROM gem_direct_l1_links WHERE id = ?`, [id]);
+  const [rows] = await conn.execute(
+    `SELECT id, status, created_by FROM gem_direct_l1_links WHERE id = ?`,
+    [id],
+  );
   return rows[0] || null;
 }
 
@@ -49,7 +57,8 @@ export async function POST(req, { params }) {
     await ensureGemPaymentFollowupsTables(conn);
 
     const row = await loadSourceRow(conn, sourceType, id);
-    if (!row || !isWonL1Source(sourceType, row.status)) {
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!row || !isWonL1Source(sourceType, row.status) || !gemSupportL1RowAllowed(row, l1Scope)) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 

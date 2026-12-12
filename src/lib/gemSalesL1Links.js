@@ -183,6 +183,9 @@ export async function ensureGemSalesL1LinksTables(conn) {
     await conn.execute(
       `ALTER TABLE gem_sales_l1_links ADD COLUMN IF NOT EXISTS gem_order_id VARCHAR(128) NULL`,
     );
+    await conn.execute(
+      `ALTER TABLE gem_sales_l1_links ADD COLUMN IF NOT EXISTS created_by INT NULL`,
+    );
   } catch {
     /* non-MySQL 8+ or column already indexed */
   }

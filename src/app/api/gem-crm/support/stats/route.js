@@ -2,16 +2,21 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import {
   assertGemSupportApiAccess,
+  appendGemSupportL1CreatedByFilter,
   gemSupportBidScopeForPayload,
   isGemSupportSuperAdmin,
 } from "@/lib/gemCrmAuth";
+
+function whereAnd(parts) {
+  return parts.length ? `WHERE ${parts.join(" AND ")}` : "";
+}
 
 const STATS_TTL_MS = 20_000;
 const statsCacheByKey = new Map();
 
 const amountExpr = "COALESCE(bid_value, estimated_bid_value)";
 
-async function loadSupportStats(conn, bidScope) {
+async function loadSupportStats(conn, bidScope, l1Scope) {
   const bidWhereParts = [];
   const bidParams = [];
   if (bidScope?.restrict) {
@@ -56,33 +61,55 @@ async function loadSupportStats(conn, bidScope) {
     bidParams,
   );
 
+  const salesL1Parts = [];
+  const salesL1Params = [];
+  appendGemSupportL1CreatedByFilter(salesL1Parts, salesL1Params, l1Scope, "");
+  const salesL1Where = whereAnd(salesL1Parts);
+
+  const directL1Parts = [];
+  const directL1Params = [];
+  appendGemSupportL1CreatedByFilter(directL1Parts, directL1Params, l1Scope, "");
+  const directL1Where = whereAnd(directL1Parts);
+
   const l1Promise = conn
     .execute(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v FROM gem_sales_l1_links`,
+      `SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v FROM gem_sales_l1_links ${salesL1Where}`,
+      salesL1Params,
     )
     .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
     .catch(() => ({ c: 0, v: 0 }));
 
   const directPromise = conn
     .execute(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v FROM gem_direct_l1_links`,
+      `SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v FROM gem_direct_l1_links ${directL1Where}`,
+      directL1Params,
     )
     .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
     .catch(() => ({ c: 0, v: 0 }));
 
+  const salesWonParts = ["LOWER(TRIM(status)) IN ('won', 'converted')"];
+  const salesWonParams = [];
+  appendGemSupportL1CreatedByFilter(salesWonParts, salesWonParams, l1Scope, "");
+
+  const directWonParts = ["LOWER(TRIM(status)) = 'won'"];
+  const directWonParams = [];
+  appendGemSupportL1CreatedByFilter(directWonParts, directWonParams, l1Scope, "");
+
   const paymentPromise = Promise.all([
     conn
-      .execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v
-        FROM gem_sales_l1_links WHERE LOWER(TRIM(status)) IN ('won', 'converted')
-      `)
+      .execute(
+        `SELECT COUNT(*) AS c, COALESCE(SUM(l1_order_value), 0) AS v
+        FROM gem_sales_l1_links ${whereAnd(salesWonParts)}`,
+        salesWonParams,
+      )
       .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
       .catch(() => ({ c: 0, v: 0 })),
     conn
-      .execute(`
-        SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v
-        FROM gem_direct_l1_links WHERE LOWER(TRIM(status)) = 'won'
-      `)
+      .execute(
+        `SELECT COUNT(*) AS c, COALESCE(SUM(order_value), 0) AS v
+        FROM gem_direct_l1_links ${whereAnd(directWonParts)}`,
+        directWonParams,
+      )
       .then(([rows]) => rows?.[0] || { c: 0, v: 0 })
       .catch(() => ({ c: 0, v: 0 })),
   ]).then(([salesWon, directWon]) => ({
@@ -90,11 +117,14 @@ async function loadSupportStats(conn, bidScope) {
     value: (parseFloat(salesWon.v) || 0) + (parseFloat(directWon.v) || 0),
   }));
 
-  const [l1Row, directRow, payment] = await Promise.all([
+  const [l1Row, directRow, paymentL1] = await Promise.all([
     l1Promise,
     directPromise,
     paymentPromise,
   ]);
+
+  const bidsPaymentCount = Number(bidAgg?.order_confirmed_count) || 0;
+  const bidsPaymentAmount = parseFloat(bidAgg?.order_confirmed_amount) || 0;
 
   return {
     allBidsCount: Number(bidAgg?.all_count) || 0,
@@ -111,8 +141,8 @@ async function loadSupportStats(conn, bidScope) {
     l1LinksValue: parseFloat(l1Row.v) || 0,
     directL1LinksCount: Number(directRow.c) || 0,
     directL1LinksValue: parseFloat(directRow.v) || 0,
-    paymentFollowupCount: payment.count,
-    paymentFollowupValue: payment.value,
+    paymentFollowupCount: paymentL1.count + bidsPaymentCount,
+    paymentFollowupValue: paymentL1.value + bidsPaymentAmount,
     bidsOrderConfirmedCount: Number(bidAgg?.order_confirmed_count) || 0,
     bidsOrderConfirmedAmount: parseFloat(bidAgg?.order_confirmed_amount) || 0,
   };
@@ -141,7 +171,7 @@ export async function GET() {
     }
 
     const conn = await getDbConnection();
-    const data = await loadSupportStats(conn, bidScope);
+    const data = await loadSupportStats(conn, bidScope, bidScope);
     statsCacheByKey.set(cacheKey, { at: now, data });
 
     return NextResponse.json({ success: true, data });

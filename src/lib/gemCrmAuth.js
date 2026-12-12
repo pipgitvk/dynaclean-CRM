@@ -73,6 +73,26 @@ export function appendGemSupportBidEmployeeFilter(conditions, params, scope, ali
   params.push(scope.empId);
 }
 
+/** SQL fragment — L1 sales/direct rows use created_by (empty alias for unqualified column). */
+export function appendGemSupportL1CreatedByFilter(conditions, params, scope, alias = "l") {
+  if (!scope?.restrict) return;
+  if (scope.noAccess) {
+    conditions.push("1=0");
+    return;
+  }
+  const col = alias ? `${alias}.created_by` : "created_by";
+  conditions.push(`${col} = ?`);
+  params.push(scope.empId);
+}
+
+/** Whether a GEM Support L1 row is visible under employee scope. */
+export function gemSupportL1RowAllowed(row, scope) {
+  if (!scope?.restrict) return true;
+  if (scope.noAccess) return false;
+  const owner = row?.created_by != null ? Number(row.created_by) : NaN;
+  return Number.isFinite(owner) && owner === Number(scope.empId);
+}
+
 export async function resolveGemCrmEmployeeId(payload) {
   const direct = payload?.empId || payload?.id || null;
   if (direct) return direct;

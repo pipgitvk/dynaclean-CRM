@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  gemSupportBidScopeForPayload,
+  gemSupportL1RowAllowed,
+} from "@/lib/gemCrmAuth";
 import {
   DIRECT_L1_CALL_STATUSES,
   DIRECT_L1_STATUSES,
@@ -33,8 +37,14 @@ export async function POST(req, { params }) {
     const conn = await getDbConnection();
     await ensureGemDirectL1LinksTables(conn);
 
-    const [exists] = await conn.execute(`SELECT id FROM gem_direct_l1_links WHERE id = ?`, [id]);
-    if (!exists.length) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const [exists] = await conn.execute(
+      `SELECT id, created_by FROM gem_direct_l1_links WHERE id = ?`,
+      [id],
+    );
+    const l1Scope = await gemSupportBidScopeForPayload(payload);
+    if (!exists.length || !gemSupportL1RowAllowed(exists[0], l1Scope)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     await conn.execute(
       `INSERT INTO gem_direct_l1_followups (direct_l1_row_id, note, call_status, created_by)
