@@ -132,43 +132,76 @@ export async function syncInstallationOrderStatusForSerial(db, serialNumber) {
   return { marked };
 }
 
-/**
- * After report removal for one serial — reopen orders only for affected quote(s)
- * when no line on that quote still has COMPLETED installation + service_reports.
- */
-export async function reopenInstallationOrderStatusForSerial(db, serialNumber) {
-  const sn = serialNumber != null ? String(serialNumber).trim() : "";
-  if (!sn) return { reopened: 0 };
+function addQuoteKeys(set, rows) {
+  for (const row of rows || []) {
+    const q = String(row?.quote_number || "").trim();
+    if (q) set.add(q);
+  }
+}
 
-  const serialOnDispatch = sqlTrimUtf8Eq("d.serial_no", "?");
-  const [quoteRows] = await db.execute(
-    `SELECT DISTINCT TRIM(CONVERT(d.quote_number USING utf8mb4)) AS quote_number
-     FROM dispatch d
-     WHERE d.serial_no IS NOT NULL
-       AND TRIM(d.serial_no) <> ''
-       AND ${serialOnDispatch}`,
-    [sn],
-  );
+/**
+ * After report removal — reopen quotes for this serial/service when no INSTALLATION
+ * SR on the quote is still COMPLETED (status or installation_reports).
+ */
+export async function reopenInstallationOrderStatusForSerial(
+  db,
+  serialNumber,
+  { serviceId } = {},
+) {
+  const sn = serialNumber != null ? String(serialNumber).trim() : "";
+  const sid = serviceId != null ? String(serviceId).trim() : "";
+  if (!sn && !sid) return { reopened: 0 };
+
+  const quotes = new Set();
+  if (sn) {
+    const serialOnDispatch = sqlTrimUtf8Eq("d.serial_no", "?");
+    const [quoteRows] = await db.execute(
+      `SELECT DISTINCT TRIM(CONVERT(d.quote_number USING utf8mb4)) AS quote_number
+       FROM dispatch d
+       WHERE d.serial_no IS NOT NULL
+         AND TRIM(d.serial_no) <> ''
+         AND ${serialOnDispatch}`,
+      [sn],
+    );
+    addQuoteKeys(quotes, quoteRows);
+  }
+  if (sid) {
+    const [byService] = await db.execute(
+      `SELECT DISTINCT TRIM(CONVERT(d.quote_number USING utf8mb4)) AS quote_number
+       FROM service_records sr
+       INNER JOIN dispatch d
+         ON ${sqlTrimUtf8EqColumns("d.serial_no", "sr.serial_number")}
+       WHERE sr.service_id = ?
+         AND d.quote_number IS NOT NULL
+         AND TRIM(d.quote_number) <> ''`,
+      [sid],
+    );
+    addQuoteKeys(quotes, byService);
+  }
 
   let reopened = 0;
   const quoteEq = sqlTrimUtf8EqColumns("d.quote_number", "?");
   const serialEq = sqlTrimUtf8EqColumns("sr.serial_number", "d.serial_no");
 
-  for (const row of quoteRows) {
-    const q = row.quote_number;
-    if (!q) continue;
-
+  for (const q of quotes) {
     const [stillComplete] = await db.execute(
       `SELECT 1
        FROM dispatch d
        INNER JOIN service_records sr
          ON ${serialEq}
-       INNER JOIN service_reports srep ON srep.service_id = sr.service_id
        WHERE ${quoteEq}
          AND d.serial_no IS NOT NULL
          AND TRIM(d.serial_no) <> ''
-         AND UPPER(TRIM(sr.service_type)) = 'INSTALLATION'
-         AND UPPER(TRIM(sr.status)) = 'COMPLETED'
+         AND UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'
+         AND (
+           UPPER(TRIM(COALESCE(sr.status, ''))) IN ('COMPLETED', 'WORKED')
+           OR EXISTS (
+             SELECT 1
+             FROM installation_reports ir
+             WHERE ir.service_id = sr.service_id
+               AND UPPER(TRIM(COALESCE(ir.status, ''))) = 'COMPLETED'
+           )
+         )
        LIMIT 1`,
       [q],
     );

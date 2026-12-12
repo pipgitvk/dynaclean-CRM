@@ -5,6 +5,10 @@ import path from "path";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 import { syncInstallationOrderStatusForSerial } from "@/lib/syncInstalledOrdersFromServiceReports";
 import { ensureInstallationReportPrefillTables } from "@/lib/ensureInstallationReportPrefillTables";
+import {
+  ensureServiceRecordsStatusBeforeCompletedColumn,
+  SQL_PRESERVE_STATUS_BEFORE_COMPLETED,
+} from "@/lib/serviceRecordStatusBeforeCompleted";
 import { v4 as uuidv4 } from "uuid";
 
 export const maxDuration = 120;
@@ -527,8 +531,9 @@ export async function POST(request, context) {
       );
       console.log("✅ service_records updated | Affected Rows:", recordUpdate.affectedRows);
 
+      await ensureServiceRecordsStatusBeforeCompletedColumn(conn);
       const [statusUpdate] = await conn.execute(
-        `UPDATE service_records SET status = 'COMPLETED'${
+        `UPDATE service_records SET ${SQL_PRESERVE_STATUS_BEFORE_COMPLETED}, status = 'COMPLETED'${
           isInstallation ? ", installation_outcome = 'completed'" : ""
         } WHERE service_id = ?`,
         [serviceId],

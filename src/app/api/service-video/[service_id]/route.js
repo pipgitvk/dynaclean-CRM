@@ -83,8 +83,13 @@ export async function POST(request, context) {
       );
 
       if (statusKey === "solved successfully") {
+        const {
+          ensureServiceRecordsStatusBeforeCompletedColumn,
+          SQL_PRESERVE_STATUS_BEFORE_COMPLETED,
+        } = await import("@/lib/serviceRecordStatusBeforeCompleted");
+        await ensureServiceRecordsStatusBeforeCompletedColumn(dbConnection);
         await dbConnection.execute(
-          `UPDATE service_records SET status = 'COMPLETED' WHERE service_id = ?`,
+          `UPDATE service_records SET ${SQL_PRESERVE_STATUS_BEFORE_COMPLETED}, status = 'COMPLETED' WHERE service_id = ?`,
           [serviceId],
         );
       }

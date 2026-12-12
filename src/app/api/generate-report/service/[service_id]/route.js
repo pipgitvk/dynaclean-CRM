@@ -192,7 +192,15 @@ const serviceDate = formData.get("service_date");
     console.log(`[POST] Insert/Update Result:`, insertResult);
 
     if (insertResult.affectedRows > 0) {
-      await conn.execute(`UPDATE service_records SET status = 'COMPLETED' WHERE service_id = ?`, [serviceId]);
+      const {
+        ensureServiceRecordsStatusBeforeCompletedColumn,
+        SQL_PRESERVE_STATUS_BEFORE_COMPLETED,
+      } = await import("@/lib/serviceRecordStatusBeforeCompleted");
+      await ensureServiceRecordsStatusBeforeCompletedColumn(conn);
+      await conn.execute(
+        `UPDATE service_records SET ${SQL_PRESERVE_STATUS_BEFORE_COMPLETED}, status = 'COMPLETED' WHERE service_id = ?`,
+        [serviceId],
+      );
       console.log(`[POST] Service status updated to COMPLETED for serviceId: ${serviceId}`);
       return NextResponse.json({ status: 'success', message: 'Service report submitted successfully' });
     } else {

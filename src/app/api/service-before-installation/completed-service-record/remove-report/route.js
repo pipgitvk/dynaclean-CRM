@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { withDbConnection } from "@/lib/db";
 import { assertSuperAdminApiAccess } from "@/lib/serviceBeforeInstallationAccess";
 import { isSuperAdminRole, normalizeRoleKey } from "@/lib/roleKeyUtils";
+import {
+  ensureServiceRecordsStatusBeforeCompletedColumn,
+  resolveStatusAfterCompletedReportRemoved,
+} from "@/lib/serviceRecordStatusBeforeCompleted";
+import { reopenInstallationOrderStatusForSerial } from "@/lib/syncInstalledOrdersFromServiceReports";
+import { invalidateOpenInstallationListCaches } from "@/lib/serviceBeforeInstallationQueries";
 
 const PRIVILEGED_REMOVE_ROLES = new Set([
   "SUPERADMIN",
@@ -48,9 +54,10 @@ export async function POST(req) {
 
     const outcome = await withDbConnection(async (dbConn) => {
       await dbConn.query("SET SESSION innodb_lock_wait_timeout = 5");
+      await ensureServiceRecordsStatusBeforeCompletedColumn(dbConn);
 
       const [rows] = await dbConn.execute(
-        `SELECT service_id, UPPER(TRIM(status)) AS status
+        `SELECT service_id, status, service_type, serial_number, planned_date, status_before_completed
          FROM service_records WHERE service_id = ? LIMIT 1`,
         [serviceId],
       );
@@ -58,13 +65,15 @@ export async function POST(req) {
       if (!rec) {
         return { ok: false, status: 404, error: "Service record not found" };
       }
-      if (rec.status !== "COMPLETED") {
+      if (String(rec.status || "").trim().toUpperCase() !== "COMPLETED") {
         return {
           ok: false,
           status: 400,
           error: "Only completed service records can have reports removed here.",
         };
       }
+
+      const nextStatus = resolveStatusAfterCompletedReportRemoved(rec);
 
       const [srIds] = await dbConn.execute(
         `SELECT id FROM service_reports WHERE service_id = ?`,
@@ -89,7 +98,55 @@ export async function POST(req) {
       await deleteByServiceId(dbConn, "service_quick_reports", serviceId);
       await deleteByServiceId(dbConn, "installation_report_upload_prefill", serviceId);
 
-      return { ok: true };
+      const [updateResult] = await dbConn.execute(
+        `UPDATE service_records SET
+          status = ?,
+          status_before_completed = NULL,
+          completed_date = NULL,
+          completion_remark = NULL,
+          installation_report = NULL,
+          installation_outcome = NULL,
+          final_report_path = NULL,
+          report_path = NULL,
+          pdf_path = NULL
+         WHERE service_id = ?`,
+        [nextStatus, serviceId],
+      );
+
+      if (!updateResult?.affectedRows) {
+        return { ok: false, status: 500, error: "service_records status was not updated" };
+      }
+
+      try {
+        await dbConn.execute(
+          `UPDATE installation_report_by_video
+           SET installation_outcome = NULL
+           WHERE service_id = ?`,
+          [serviceId],
+        );
+      } catch (e) {
+        if (e?.code !== "ER_NO_SUCH_TABLE") throw e;
+      }
+
+      const serial = String(rec.serial_number || "").trim();
+      const isInstallation =
+        String(rec.service_type || "").trim().toUpperCase() === "INSTALLATION";
+      if (isInstallation) {
+        try {
+          await reopenInstallationOrderStatusForSerial(dbConn, serial, {
+            serviceId,
+          });
+        } catch (syncErr) {
+          console.warn("[remove-report] order reopen skipped:", syncErr?.message || syncErr);
+        }
+      }
+
+      return {
+        ok: true,
+        nextStatus,
+        serviceId: Number(serviceId),
+        serviceRecordUpdated: true,
+      };
     });
 
     if (!outcome?.ok) {
@@ -99,7 +156,14 @@ export async function POST(req) {
       );
     }
 
-    return NextResponse.json({ success: true });
+    invalidateOpenInstallationListCaches();
+
+    return NextResponse.json({
+      success: true,
+      status: outcome.nextStatus,
+      service_id: outcome.serviceId,
+      service_record_updated: outcome.serviceRecordUpdated === true,
+    });
   } catch (error) {
     console.error("[completed-service-record/remove-report]", error);
     const lockBusy = error?.code === "ER_LOCK_WAIT_TIMEOUT";

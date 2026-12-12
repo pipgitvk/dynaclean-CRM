@@ -109,7 +109,23 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v36-service-id-filter";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v38-completed-sr-only";
+
+/** Drop list/KPI caches after SR status or report changes (remove-report / revert). */
+export function invalidateOpenInstallationListCaches() {
+  OPEN_INSTALLATION_KPI_CACHE.clear();
+  OPEN_INSTALLATION_KPI_INFLIGHT.clear();
+  PLANNED_QUOTE_KEYS_CACHE.clear();
+  PLANNED_QUOTE_KEYS_INFLIGHT.clear();
+  OVERDUE_NO_FOLLOWUP_KEYS_CACHE.clear();
+  OVERDUE_NO_FOLLOWUP_KEYS_INFLIGHT.clear();
+  HUB_COUNTS_CACHE.clear();
+  HUB_COUNTS_INFLIGHT.clear();
+  pendingSrQuoteKeysCache = { at: 0, keys: null };
+  pendingSrQuoteKeysInflight = null;
+  completedQuoteKeysCache = { at: 0, keys: null };
+  completedQuoteKeysInflight = null;
+}
 
 const DELIVERED_ON_SQL = `(
   no.delivered_on IS NOT NULL
@@ -705,7 +721,10 @@ async function loadOpenInstallationLiteBreakdown(filters, { overdueDelayedOnly =
 
 export async function countOpenInstallationPlannedKpi(filters = {}) {
   const conn = await getDbConnection();
-  return countInstallationPlannedServiceRecords(conn, filters);
+  return countOpenInstallationNeworder(conn, {
+    ...filters,
+    openInstallationBucket: "installation_planned",
+  });
 }
 
 /** Not registered + registered completed installs — one request, cached (header orange/green cards). */
@@ -1424,9 +1443,9 @@ async function filterActiveOpenOrderQuoteKeys(conn, quoteKeys) {
 }
 
 /**
- * Same set as NO_OPEN_INSTALLATION_MARKED_COMPLETE_SQL:
- * order installation_status = 1 OR quote has a COMPLETED INSTALLATION SR.
- * Serial list first, then chunked dispatch lookup (avoids full SR⋈dispatch⋈neworder scan).
+ * Quotes that still have a COMPLETED INSTALLATION SR (status or installation_reports).
+ * Stale neworder.installation_status=1 after report-remove is ignored so the Installed
+ * card matches the completed table.
  */
 async function resolveInstallationCompletedQuoteKeys(conn) {
   if (
@@ -1441,25 +1460,7 @@ async function resolveInstallationCompletedQuoteKeys(conn) {
     try {
       const serials = await fetchCompletedInstallationSerials(conn);
       const dispatchQuotes = await fetchDispatchQuoteKeysForSerials(conn, serials);
-      const srQuoteKeys = await filterActiveOpenOrderQuoteKeys(conn, [...dispatchQuotes]);
-
-      const [flagRows] = await conn.execute(
-        `SELECT TRIM(quote_number) AS quote_key
-         FROM neworder
-         WHERE COALESCE(installation_status, 0) = 1
-           AND (is_cancelled = 0 OR is_cancelled IS NULL)
-           AND (is_returned = 0 OR is_returned = 2 OR is_returned IS NULL)
-           AND quote_number IS NOT NULL
-           AND TRIM(quote_number) <> ''`,
-      );
-
-      const keys = [
-        ...new Set(
-          [...srQuoteKeys, ...(flagRows || []).map((r) => String(r.quote_key || "").trim())].filter(
-            Boolean,
-          ),
-        ),
-      ];
+      const keys = await filterActiveOpenOrderQuoteKeys(conn, [...dispatchQuotes]);
       completedQuoteKeysCache = { at: Date.now(), keys };
       return keys;
     } catch (err) {
@@ -1479,19 +1480,17 @@ async function resolveInstallationCompletedQuoteKeys(conn) {
   return completedQuoteKeysInflight;
 }
 
-/** Planned card = planned/in-progress INSTALLATION SR lines (same as expanded table rows). */
+/** Planned card = same neworder COUNT as the Installation planned table. */
 async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   const quoteKeys = await resolveInstallationPlannedQuoteKeys(conn, filters);
   if (!quoteKeys.length) return 0;
 
-  const kpiFilters = sbiFiltersForOpenInstallationKpi(
-    withDefaultOpenInstallationItemType({
-      ...filters,
-      openInstallationBucket: "installation_planned",
-    }),
-  );
-  const plan = openInstallationNeworderJoinPlan(kpiFilters);
-  const base = buildOpenInstallationNeworderWhereSql(kpiFilters, {
+  const plannedFilters = withDefaultOpenInstallationItemType({
+    ...filters,
+    openInstallationBucket: "installation_planned",
+  });
+  const plan = openInstallationNeworderJoinPlan(plannedFilters);
+  const base = buildOpenInstallationNeworderWhereSql(plannedFilters, {
     skipItemType: plan.skipItemType,
     skipWarrantyRegistration: plan.skipWarrantyRegistration,
     skipDispatchStatus: plan.skipDispatchStatus,
@@ -2303,7 +2302,10 @@ async function fetchOpenInstallationBreakdownByBuckets(conn, filters) {
     ...kpiFilters,
     openInstallationBucket: "",
   });
-  data.installation_planned = await countInstallationPlannedServiceRecords(conn, kpiFilters);
+  data.installation_planned = await countOpenInstallationNeworder(conn, {
+    ...kpiFilters,
+    openInstallationBucket: "installation_planned",
+  });
   data.overdue_delayed_installation = (
     await resolveOverdueDelayedNoFollowupQuoteKeys(conn, kpiFilters)
   ).length;
@@ -2385,7 +2387,10 @@ export async function countOpenInstallationKpiBucket(filters, bucket) {
 
   if (spec.field === "installation_planned") {
     const conn = await getDbConnection();
-    const count = await countInstallationPlannedServiceRecords(conn, kpiFilters);
+    const count = await countOpenInstallationNeworder(conn, {
+      ...kpiFilters,
+      openInstallationBucket: "installation_planned",
+    });
     return { field: spec.field, count };
   }
 

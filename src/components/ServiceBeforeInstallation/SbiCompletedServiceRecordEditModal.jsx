@@ -1,26 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { FileUp, Loader2, Pencil, Trash2, UserCog, X } from "lucide-react";
+import { Loader2, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { canAssignServiceEngineer } from "@/lib/serviceRecordStatusPermissions";
-import { openInstallationServiceReportHref } from "@/components/installation/OpenInstallationReportButton";
-import { parseUpcomingInstallationServiceDetails } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
-import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
-
-function assignedToForCompletedService(row, serviceId) {
-  const sid = String(serviceId || "").trim();
-  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
-  const item = items.find((it) => String(it.serviceId || "").trim() === sid);
-  const fromItem = item?.assignedTo;
-  if (isServiceRecordAssigned(fromItem)) return String(fromItem).trim();
-  if (isServiceRecordAssigned(row?.assigned_to)) return String(row.assigned_to).trim();
-  if (isServiceRecordAssigned(row?.service_engineer)) {
-    return String(row.service_engineer).trim();
-  }
-  return "";
-}
 
 function canShowCompletedEdit(role) {
   return canAssignServiceEngineer(role);
@@ -30,16 +13,13 @@ export default function SbiCompletedServiceRecordEditModal({
   open,
   onClose,
   row,
-  dashboardBase,
   serviceIds = [],
-  serviceType = "",
   userRole = "",
-  onAssignEngineer,
+  onRemoved,
 }) {
   const [selectedId, setSelectedId] = useState("");
   const [removing, setRemoving] = useState(false);
-  const [kindLoading, setKindLoading] = useState(false);
-  const [reportKind, setReportKind] = useState(null);
+  const [checking, setChecking] = useState(false);
   const [hasReport, setHasReport] = useState(false);
 
   const ids = useMemo(
@@ -56,12 +36,11 @@ export default function SbiCompletedServiceRecordEditModal({
 
   useEffect(() => {
     if (!open || !activeId) {
-      setReportKind(null);
       setHasReport(false);
       return;
     }
     let cancelled = false;
-    setKindLoading(true);
+    setChecking(true);
     (async () => {
       try {
         const res = await fetch(
@@ -70,20 +49,11 @@ export default function SbiCompletedServiceRecordEditModal({
         );
         const data = await res.json();
         if (cancelled) return;
-        if (!res.ok || !data.success) {
-          setReportKind(null);
-          setHasReport(false);
-          return;
-        }
-        setReportKind(data.kind ?? null);
-        setHasReport(Boolean(data.hasReport));
+        setHasReport(Boolean(data.success && data.hasReport));
       } catch {
-        if (!cancelled) {
-          setReportKind(null);
-          setHasReport(false);
-        }
+        if (!cancelled) setHasReport(false);
       } finally {
-        if (!cancelled) setKindLoading(false);
+        if (!cancelled) setChecking(false);
       }
     })();
     return () => {
@@ -97,28 +67,13 @@ export default function SbiCompletedServiceRecordEditModal({
     return null;
   }
 
-  const type = String(serviceType || row.service_type || "")
-    .trim()
-    .toUpperCase();
-  const isInstallation = type === "INSTALLATION";
   const id = activeId;
-  const enc = id ? encodeURIComponent(id) : "";
-  const manualHref = isInstallation
-    ? `/${dashboardBase}/complete-service/${enc}`
-    : `/${dashboardBase}/service-report-steps/${enc}`;
-  const uploadHref = isInstallation
-    ? `/${dashboardBase}/installation-report-upload/${enc}`
-    : `/${dashboardBase}/quick-service-report/${enc}`;
-  const viewHref = openInstallationServiceReportHref(dashboardBase, id) || manualHref;
-
-  const showManual = reportKind === "manual" || (!kindLoading && reportKind !== "upload");
-  const showUpload = reportKind === "upload" || (!kindLoading && reportKind !== "manual");
 
   const removeReport = async () => {
     if (!id) return;
     if (
       !window.confirm(
-        "Remove all saved report data for this service? The record stays COMPLETED; you can upload or fill the manual report again.",
+        "Remove saved report and move this service back to PENDING or PLANNED (same as before it was completed)?",
       )
     ) {
       return;
@@ -138,28 +93,22 @@ export default function SbiCompletedServiceRecordEditModal({
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Failed to remove report");
       }
-      toast.success("Report removed");
-      setReportKind(null);
+      const nextStatus = data.status ? String(data.status) : "";
+      toast.success(
+        nextStatus ? `Report removed · status set to ${nextStatus}` : "Report removed",
+      );
       setHasReport(false);
+      onRemoved?.({
+        serviceId: id,
+        status: nextStatus,
+        service_record_updated: data.service_record_updated === true,
+      });
       onClose?.();
     } catch (e) {
       toast.error(e.message || "Failed to remove report");
     } finally {
       setRemoving(false);
     }
-  };
-
-  const openAssign = () => {
-    if (!id || !onAssignEngineer) return;
-    onAssignEngineer({
-      ...row,
-      service_id: id,
-      service_type: type || row.service_type || "COMPLAINT",
-      status: "COMPLETED",
-      assigned_to: assignedToForCompletedService(row, id) || row.assigned_to,
-      _assignAssignedToOnly: true,
-    });
-    onClose?.();
   };
 
   return (
@@ -181,17 +130,11 @@ export default function SbiCompletedServiceRecordEditModal({
               id="sbi-completed-edit-title"
               className="flex items-center gap-2 text-lg font-bold text-slate-900"
             >
-              <Pencil className="h-5 w-5 text-violet-600" aria-hidden />
-              Edit completed
+              <Trash2 className="h-5 w-5 text-rose-600" aria-hidden />
+              Remove report
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              {kindLoading
-                ? "Checking how this report was saved…"
-                : reportKind === "upload"
-                  ? "This service used an uploaded report."
-                  : reportKind === "manual"
-                    ? "This service used a manual report."
-                    : "Choose how to add or edit the report."}
+              Removes the report and restores PENDING or PLANNED (whichever applied before completion).
             </p>
           </div>
           <button
@@ -226,51 +169,21 @@ export default function SbiCompletedServiceRecordEditModal({
           </p>
         )}
 
-        {kindLoading ? (
+        {checking ? (
           <div className="mb-4 flex items-center gap-2 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            Loading report type…
+            Checking saved report…
           </div>
         ) : null}
 
+        {!checking && !hasReport ? (
+          <p className="mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            No saved report found for this service.
+          </p>
+        ) : null}
+
         <div className="grid gap-2">
-          {id && showUpload && !kindLoading ? (
-            <Link
-              href={uploadHref}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 transition hover:bg-emerald-100"
-            >
-              <FileUp className="h-4 w-4" aria-hidden />
-              {hasReport && reportKind === "upload" ? "Edit upload report" : "Upload report"}
-            </Link>
-          ) : null}
-          {id && showManual && !kindLoading ? (
-            <Link
-              href={manualHref}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-900 transition hover:bg-violet-100"
-            >
-              <Pencil className="h-4 w-4" aria-hidden />
-              {hasReport && reportKind === "manual" ? "Edit manual report" : "Manual report"}
-            </Link>
-          ) : null}
-          {id && hasReport && !kindLoading ? (
-            <Link
-              href={viewHref}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
-            >
-              View saved report
-            </Link>
-          ) : null}
-          {onAssignEngineer ? (
-            <button
-              type="button"
-              onClick={openAssign}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-900 transition hover:bg-indigo-100"
-            >
-              <UserCog className="h-4 w-4" aria-hidden />
-              Edit assigned to
-            </button>
-          ) : null}
-          {id && hasReport && !kindLoading ? (
+          {id && hasReport && !checking ? (
             <button
               type="button"
               onClick={removeReport}

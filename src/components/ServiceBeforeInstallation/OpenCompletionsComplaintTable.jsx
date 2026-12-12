@@ -7,7 +7,7 @@ import {
   Eye,
   FilePlus,
   History,
-  Pencil,
+  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -262,6 +262,8 @@ function OpenCompletionsActionsCell({
   onMachineFollowUp,
   onMachineHistory,
   onAssignEngineer,
+  onRefreshRows,
+  onRowUpdated,
   hideSerialReportsLink = false,
 }) {
   const isCompletedBucket =
@@ -300,11 +302,11 @@ function OpenCompletionsActionsCell({
           {showEdit ? (
             <button
               type="button"
-              title="Edit completed — report & assign"
-              className={actionBtn("bg-amber-300 hover:bg-amber-400")}
+              title="Remove saved report"
+              className={actionBtn("bg-rose-300 hover:bg-rose-400")}
               onClick={() => setEditOpen(true)}
             >
-              <Pencil className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" />
             </button>
           ) : null}
           <button
@@ -329,11 +331,17 @@ function OpenCompletionsActionsCell({
           open={editOpen}
           onClose={() => setEditOpen(false)}
           row={row}
-          dashboardBase={dashboardBase}
           serviceIds={serviceId ? [serviceId] : []}
-          serviceType="COMPLAINT"
           userRole={userRole}
-          onAssignEngineer={onAssignEngineer}
+          onRemoved={(payload) => {
+            if (payload?.serviceId && payload?.status) {
+              onRowUpdated?.(payload.serviceId, {
+                status: payload.status,
+                service_record_status: payload.status,
+              });
+            }
+            onRefreshRows?.();
+          }}
         />
       </>
     );
@@ -641,6 +649,8 @@ export function OpenCompletionsComplaintRows({
                   onMachineFollowUp={onMachineFollowUp}
                   onMachineHistory={onMachineHistory}
                   onAssignEngineer={setAssignRecord}
+                  onRefreshRows={onRefreshRows}
+                  onRowUpdated={onRowUpdated}
                   hideSerialReportsLink={hideSerialReportsLink}
                 />
               </td>
@@ -749,6 +759,8 @@ export function OpenCompletionsComplaintRows({
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onAssignEngineer={setAssignRecord}
+                onRefreshRows={onRefreshRows}
+                onRowUpdated={onRowUpdated}
                 hideSerialReportsLink={hideSerialReportsLink}
               />
             </td>
