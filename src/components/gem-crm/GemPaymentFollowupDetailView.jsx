@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 import {
   ArrowLeft,
   Building2,
@@ -13,13 +13,6 @@ import {
 } from "lucide-react";
 import GemPaymentFollowupModeFields from "@/components/gem-crm/GemPaymentFollowupModeFields";
 import GemPaymentFollowupStatusFields from "@/components/gem-crm/GemPaymentFollowupStatusFields";
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -137,7 +130,7 @@ export default function GemPaymentFollowupDetailView({
 
   return (
     <div
-      className={`${jakarta.variable} [font-family:var(--font-jakarta)] mx-auto w-full max-w-6xl space-y-5 pb-10`}
+      className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] mx-auto w-full max-w-6xl space-y-5 pb-10`}
     >
       <button
         type="button"

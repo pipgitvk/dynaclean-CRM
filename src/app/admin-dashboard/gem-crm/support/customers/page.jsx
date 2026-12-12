@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -280,7 +281,7 @@ export default function GemSupportCustomersPage() {
   const end = Math.min(page * pagination.limit, pagination.total);
 
   return (
-    <div className="space-y-5 p-1 sm:p-2">
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-5 p-1 sm:p-2`}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">

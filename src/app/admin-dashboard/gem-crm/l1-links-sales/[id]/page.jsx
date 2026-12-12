@@ -22,6 +22,7 @@ import {
   L1_LINK_STATUSES,
   parseProductLines,
 } from "@/lib/gemSalesL1Links";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -208,7 +209,7 @@ export default function GemL1LinkDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center py-20">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex justify-center py-20`}>
         <Loader2 className="h-10 w-10 animate-spin text-sky-600" />
       </div>
     );
@@ -216,7 +217,7 @@ export default function GemL1LinkDetailPage() {
 
   if (!row) {
     return (
-      <div className="p-4">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] p-4`}>
         <p className="text-slate-600">L1 link not found.</p>
         <button
           type="button"
@@ -230,7 +231,7 @@ export default function GemL1LinkDetailPage() {
   }
 
   return (
-    <div className="w-full max-w-[96rem] space-y-8 p-1 sm:px-4 sm:py-2">
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] w-full max-w-[96rem] space-y-8 p-1 sm:px-4 sm:py-2`}>
       <button
         type="button"
         onClick={() => router.push(`${gemCrmBase}/l1-links-sales`)}

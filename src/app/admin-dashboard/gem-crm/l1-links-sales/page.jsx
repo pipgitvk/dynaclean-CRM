@@ -31,6 +31,7 @@ import TypeableDateFilterInput, {
   parseFlexibleDateToIso,
 } from "@/components/ui/TypeableDateFilterInput";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -206,7 +207,7 @@ export default function GemL1LinksListPage() {
   }, [appliedSearch, statusFilter, appliedDateFrom, appliedDateTo, appliedCreatedByFilter]);
 
   return (
-    <div className="min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6">
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6`}>
       <div className="mx-auto w-full max-w-[96rem] space-y-5">
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
           <button

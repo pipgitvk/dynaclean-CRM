@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 import GemPaymentFollowupBidsPanel from "@/components/gem-crm/GemPaymentFollowupBidsPanel";
 import GemPaymentFollowupHistoryModal from "@/components/gem-crm/GemPaymentFollowupHistoryModal";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
@@ -22,13 +22,6 @@ import {
   normalizePaymentStatus,
   PAYMENT_STATUSES,
 } from "@/lib/gemPaymentFollowups";
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -274,7 +267,7 @@ export default function GemPaymentFollowupsPage() {
   }, [searchDebounced, paymentFilter, sourceFilter]);
 
   return (
-    <div className={`${jakarta.variable} [font-family:var(--font-jakarta)] space-y-6 p-1 sm:p-2`}>
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-6 p-1 sm:p-2`}>
       <div>
         <button
           type="button"

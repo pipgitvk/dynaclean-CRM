@@ -38,6 +38,7 @@ import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { supportBidQueryString } from "@/lib/gemSupportBidNav";
 import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 import TypeableDateFilterInput, {
   parseFlexibleDateToIso,
 } from "@/components/ui/TypeableDateFilterInput";
@@ -933,7 +934,7 @@ export default function GemSupportDetailPage() {
 
   if (!meta) {
     return (
-      <div className="space-y-4 p-2">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-4 p-2`}>
         <p className="text-slate-600">Unknown view.</p>
         <Link
           href={`${gemCrmBase}/support`}
@@ -947,14 +948,14 @@ export default function GemSupportDetailPage() {
 
   if (isBidsPaymentFollowup) {
     return (
-      <div className="flex justify-center py-16">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex justify-center py-16`}>
         <Loader2 className="h-10 w-10 animate-spin text-indigo-600" aria-hidden />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 p-1 sm:p-2">
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-6 p-1 sm:p-2`}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

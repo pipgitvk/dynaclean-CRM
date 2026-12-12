@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
+import { jakartaSans } from "@/lib/plusJakartaSans";
 
 import { useState, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -381,7 +382,7 @@ export default function BidDetailsPage({ params }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex items-center justify-center h-64`}>
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-500"></div>
       </div>
     );
@@ -389,7 +390,7 @@ export default function BidDetailsPage({ params }) {
 
   if (!bid) {
     return (
-      <div className="text-center py-12">
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] text-center py-12`}>
         <p className="text-gray-500">Bid not found</p>
       </div>
     );
@@ -398,7 +399,7 @@ export default function BidDetailsPage({ params }) {
   const openedDetailsVisible = ["opened", "won", "lost", "cancelled"].includes(bid.bid_status);
 
   return (
-    <div className="relative space-y-5">
+    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] relative space-y-5`}>
       {/* Header with golden wave */}
       <div className="relative bg-white rounded-xl border border-amber-100 shadow-sm overflow-hidden">
         <GoldenWave />
