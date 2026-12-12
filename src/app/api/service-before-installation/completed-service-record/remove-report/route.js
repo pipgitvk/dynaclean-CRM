@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { getDbConnection } from "@/lib/db";
+import { withDbConnection } from "@/lib/db";
 import { assertSuperAdminApiAccess } from "@/lib/serviceBeforeInstallationAccess";
-import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
-import { syncInstallationOrderStatusFromServiceReports } from "@/lib/syncInstalledOrdersFromServiceReports";
 import { isSuperAdminRole, normalizeRoleKey } from "@/lib/roleKeyUtils";
 
 const PRIVILEGED_REMOVE_ROLES = new Set([
@@ -15,6 +13,21 @@ const PRIVILEGED_REMOVE_ROLES = new Set([
 function canRemoveCompletedReport(role) {
   const key = normalizeRoleKey(role);
   return PRIVILEGED_REMOVE_ROLES.has(key) || isSuperAdminRole(role);
+}
+
+async function deleteByIds(conn, table, ids) {
+  if (!ids.length) return;
+  const placeholders = ids.map(() => "?").join(",");
+  await conn.execute(`DELETE FROM \`${table}\` WHERE id IN (${placeholders})`, ids);
+}
+
+async function deleteByServiceId(conn, table, serviceId) {
+  try {
+    await conn.execute(`DELETE FROM \`${table}\` WHERE service_id = ?`, [serviceId]);
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE") return;
+    throw err;
+  }
 }
 
 export async function POST(req) {
@@ -33,44 +46,71 @@ export async function POST(req) {
       return NextResponse.json({ error: "service_id is required" }, { status: 400 });
     }
 
-    const conn = await getDbConnection();
-    const [rows] = await conn.execute(
-      `SELECT service_id, serial_number, UPPER(TRIM(status)) AS status
-       FROM service_records WHERE service_id = ? LIMIT 1`,
-      [serviceId],
-    );
-    const rec = rows[0];
-    if (!rec) {
-      return NextResponse.json({ error: "Service record not found" }, { status: 404 });
-    }
-    if (rec.status !== "COMPLETED") {
-      return NextResponse.json(
-        { error: "Only completed service records can have reports removed here." },
-        { status: 400 },
+    const outcome = await withDbConnection(async (dbConn) => {
+      await dbConn.query("SET SESSION innodb_lock_wait_timeout = 5");
+
+      const [rows] = await dbConn.execute(
+        `SELECT service_id, UPPER(TRIM(status)) AS status
+         FROM service_records WHERE service_id = ? LIMIT 1`,
+        [serviceId],
       );
-    }
+      const rec = rows[0];
+      if (!rec) {
+        return { ok: false, status: 404, error: "Service record not found" };
+      }
+      if (rec.status !== "COMPLETED") {
+        return {
+          ok: false,
+          status: 400,
+          error: "Only completed service records can have reports removed here.",
+        };
+      }
 
-    await ensureServiceQuickReportsTable();
+      const [srIds] = await dbConn.execute(
+        `SELECT id FROM service_reports WHERE service_id = ?`,
+        [serviceId],
+      );
+      const [irIds] = await dbConn.execute(
+        `SELECT id FROM installation_reports WHERE service_id = ?`,
+        [serviceId],
+      );
 
-    await conn.beginTransaction();
-    try {
-      await conn.execute(`DELETE FROM service_reports WHERE service_id = ?`, [serviceId]);
-      await conn.execute(`DELETE FROM installation_reports WHERE service_id = ?`, [serviceId]);
-      await conn.execute(`DELETE FROM service_report_steps WHERE service_id = ?`, [serviceId]);
-      await conn.execute(`DELETE FROM service_quick_reports WHERE service_id = ?`, [serviceId]);
-      await syncInstallationOrderStatusFromServiceReports(conn);
-      await conn.commit();
-    } catch (err) {
-      await conn.rollback();
-      throw err;
+      await deleteByIds(
+        dbConn,
+        "service_reports",
+        srIds.map((r) => r.id),
+      );
+      await deleteByIds(
+        dbConn,
+        "installation_reports",
+        irIds.map((r) => r.id),
+      );
+      await deleteByServiceId(dbConn, "service_report_steps", serviceId);
+      await deleteByServiceId(dbConn, "service_quick_reports", serviceId);
+      await deleteByServiceId(dbConn, "installation_report_upload_prefill", serviceId);
+
+      return { ok: true };
+    });
+
+    if (!outcome?.ok) {
+      return NextResponse.json(
+        { error: outcome.error, success: false },
+        { status: outcome.status },
+      );
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[completed-service-record/remove-report]", error);
+    const lockBusy = error?.code === "ER_LOCK_WAIT_TIMEOUT";
     return NextResponse.json(
-      { error: error.message || "Failed to remove report", success: false },
-      { status: 500 },
+      {
+        error: lockBusy
+          ? "Database is busy. Wait a few seconds and try again."
+          : error.message || "Failed to remove report",
+        success: false,
+      },
+      { status: lockBusy ? 503 : 500 },
     );
   }
 }

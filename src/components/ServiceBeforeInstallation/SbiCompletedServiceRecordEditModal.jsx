@@ -20,7 +20,6 @@ export default function SbiCompletedServiceRecordEditModal({
   serviceType = "",
   userRole = "",
   onAssignEngineer,
-  onRefresh,
 }) {
   const [selectedId, setSelectedId] = useState("");
   const [removing, setRemoving] = useState(false);
@@ -127,7 +126,6 @@ export default function SbiCompletedServiceRecordEditModal({
       toast.success("Report removed");
       setReportKind(null);
       setHasReport(false);
-      onRefresh?.();
       onClose?.();
     } catch (e) {
       toast.error(e.message || "Failed to remove report");

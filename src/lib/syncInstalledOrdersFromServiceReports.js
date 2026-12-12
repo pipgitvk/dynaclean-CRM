@@ -131,3 +131,60 @@ export async function syncInstallationOrderStatusForSerial(db, serialNumber) {
 
   return { marked };
 }
+
+/**
+ * After report removal for one serial — reopen orders only for affected quote(s)
+ * when no line on that quote still has COMPLETED installation + service_reports.
+ */
+export async function reopenInstallationOrderStatusForSerial(db, serialNumber) {
+  const sn = serialNumber != null ? String(serialNumber).trim() : "";
+  if (!sn) return { reopened: 0 };
+
+  const serialOnDispatch = sqlTrimUtf8Eq("d.serial_no", "?");
+  const [quoteRows] = await db.execute(
+    `SELECT DISTINCT TRIM(CONVERT(d.quote_number USING utf8mb4)) AS quote_number
+     FROM dispatch d
+     WHERE d.serial_no IS NOT NULL
+       AND TRIM(d.serial_no) <> ''
+       AND ${serialOnDispatch}`,
+    [sn],
+  );
+
+  let reopened = 0;
+  const quoteEq = sqlTrimUtf8EqColumns("d.quote_number", "?");
+  const serialEq = sqlTrimUtf8EqColumns("sr.serial_number", "d.serial_no");
+
+  for (const row of quoteRows) {
+    const q = row.quote_number;
+    if (!q) continue;
+
+    const [stillComplete] = await db.execute(
+      `SELECT 1
+       FROM dispatch d
+       INNER JOIN service_records sr
+         ON ${serialEq}
+       INNER JOIN service_reports srep ON srep.service_id = sr.service_id
+       WHERE ${quoteEq}
+         AND d.serial_no IS NOT NULL
+         AND TRIM(d.serial_no) <> ''
+         AND UPPER(TRIM(sr.service_type)) = 'INSTALLATION'
+         AND UPPER(TRIM(sr.status)) = 'COMPLETED'
+       LIMIT 1`,
+      [q],
+    );
+
+    if (stillComplete.length > 0) continue;
+
+    const orderQuoteEq = sqlTrimUtf8Eq("no.quote_number", "?");
+    const [result] = await db.execute(
+      `UPDATE neworder no
+       SET no.installation_status = 0
+       WHERE ${orderQuoteEq}
+         AND no.installation_status = 1`,
+      [q],
+    );
+    reopened += result?.affectedRows ?? 0;
+  }
+
+  return { reopened };
+}
