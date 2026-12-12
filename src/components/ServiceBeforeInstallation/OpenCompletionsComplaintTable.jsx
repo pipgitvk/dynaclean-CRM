@@ -19,10 +19,7 @@ import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordSt
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
 import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
-import {
-  ASSIGN_FORM_ASSIGNED_TO_ONLY,
-  assignFormVariantForServiceRecord,
-} from "@/lib/serviceRecordStatusPermissions";
+import { ASSIGN_FORM_ASSIGNED_TO_ONLY } from "@/lib/serviceRecordStatusPermissions";
 import {
   FollowUpActionButtons,
   toFollowupTarget,
@@ -265,7 +262,6 @@ function OpenCompletionsActionsCell({
   onMachineFollowUp,
   onMachineHistory,
   onAssignEngineer,
-  onRefreshRows,
   hideSerialReportsLink = false,
 }) {
   const isCompletedBucket =
@@ -335,9 +331,9 @@ function OpenCompletionsActionsCell({
           row={row}
           dashboardBase={dashboardBase}
           serviceIds={serviceId ? [serviceId] : []}
+          serviceType="COMPLAINT"
           userRole={userRole}
           onAssignEngineer={onAssignEngineer}
-          onRefresh={onRefreshRows}
         />
       </>
     );
@@ -366,7 +362,13 @@ function OpenCompletionsActionsCell({
           type="button"
           title="Assign engineer"
           className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
-          onClick={() => onAssignEngineer?.(row)}
+          onClick={() =>
+            onAssignEngineer?.({
+              ...row,
+              service_type: row.service_type || "COMPLAINT",
+              _assignAssignedToOnly: true,
+            })
+          }
         >
           <UserPlus className="h-4 w-4" />
         </button>
@@ -639,7 +641,6 @@ export function OpenCompletionsComplaintRows({
                   onMachineFollowUp={onMachineFollowUp}
                   onMachineHistory={onMachineHistory}
                   onAssignEngineer={setAssignRecord}
-                  onRefreshRows={onRefreshRows}
                   hideSerialReportsLink={hideSerialReportsLink}
                 />
               </td>
@@ -684,7 +685,13 @@ export function OpenCompletionsComplaintRows({
                 record={row}
                 role={userRole}
                 onRecordUpdated={(patch) => onRowUpdated?.(row.service_id, patch)}
-                onRequestAssign={() => setAssignRecord(row)}
+                onRequestAssign={() =>
+                  setAssignRecord({
+                    ...row,
+                    service_type: row.service_type || "COMPLAINT",
+                    _assignAssignedToOnly: true,
+                  })
+                }
                 compactStatusPill
               />
             </td>
@@ -742,7 +749,6 @@ export function OpenCompletionsComplaintRows({
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onAssignEngineer={setAssignRecord}
-                onRefreshRows={onRefreshRows}
                 hideSerialReportsLink={hideSerialReportsLink}
               />
             </td>
@@ -758,7 +764,7 @@ export function OpenCompletionsComplaintRows({
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}
-        assignFormVariant={assignFormVariantForServiceRecord(assignRecord)}
+        assignFormVariant={ASSIGN_FORM_ASSIGNED_TO_ONLY}
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {
           if (assignRecord?.service_id) {
