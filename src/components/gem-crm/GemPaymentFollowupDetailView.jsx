@@ -272,11 +272,11 @@ export default function GemPaymentFollowupDetailView({
         <SectionTitle icon={FileText} iconClass="bg-rose-100 text-rose-600">
           Documents
         </SectionTitle>
-        <p className="mb-3 text-sm font-medium text-slate-600">Supporting document — order proof</p>
+        <p className="mb-3 text-sm font-medium text-slate-600">Upload payment proof if available</p>
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-emerald-300/90 bg-emerald-50/40 px-4 py-10 text-center transition hover:bg-emerald-50/70">
           <Upload className="h-6 w-6 text-emerald-600" aria-hidden />
           <span className="text-sm font-semibold text-emerald-800">
-            {uploading ? "Uploading…" : "Upload order proof"}
+            {uploading ? "Uploading…" : "Upload payment proof if available"}
           </span>
           <input type="file" className="hidden" onChange={onUpload} disabled={uploading} />
         </label>
@@ -292,7 +292,7 @@ export default function GemPaymentFollowupDetailView({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-sm font-medium text-sky-700 hover:underline"
                 >
-                  {doc.document_name || "Order proof"}
+                  {doc.document_name || "Payment proof"}
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </li>

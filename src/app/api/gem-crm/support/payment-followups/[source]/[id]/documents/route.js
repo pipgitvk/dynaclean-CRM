@@ -76,7 +76,7 @@ export async function POST(req, { params }) {
 
     const file_url = await saveProofFile(file);
     const document_name = String(
-      fields?.document_name || file.originalFilename || "Supporting Document — order proof",
+      fields?.document_name || file.originalFilename || "Payment proof",
     ).trim();
 
     const metaId = await getOrCreateMetaId(conn, sourceType, id);

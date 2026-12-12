@@ -154,7 +154,7 @@ export default function GemBidsPaymentFollowupDetailPage() {
       setUploading(true);
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("document_name", "Supporting Document — order proof");
+      fd.append("document_name", "Payment proof");
       const res = await fetch(`/api/gem-crm/support/bids-payment-followups/${id}/documents`, {
         method: "POST",
         body: fd,
