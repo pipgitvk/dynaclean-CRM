@@ -295,7 +295,7 @@ function readStoredIncompleteServiceReportsBucket() {
 }
 
 function persistIncompleteServiceReportsBucket(bucket) {
-  const v = normalizeIncompleteServiceReportsBucket(bucket) || "not_completed";
+  const v = normalizeIncompleteServiceReportsBucket(bucket) || "no_followup_by_engineer";
   if (typeof window === "undefined") return v;
   try {
     window.localStorage.setItem(INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY, v);
@@ -318,7 +318,7 @@ function stickyIncompleteServiceReportsBucket(preferred) {
   return (
     normalizeIncompleteServiceReportsBucket(preferred) ||
     readStoredIncompleteServiceReportsBucket() ||
-    "not_completed"
+    "no_followup_by_engineer"
   );
 }
 
@@ -3832,7 +3832,8 @@ export default function ServiceBeforeInstallationDetailClient({
     () => segment === "open-completions",
   );
   const [incompleteServiceReportsBreakdown, setIncompleteServiceReportsBreakdown] = useState({
-    followup_by_service_engineer: null,
+    planned_installation_and_complaint: null,
+    no_followup_by_engineer: null,
     reschedule_requests: null,
     not_completed: null,
     accepted_request: null,
@@ -3843,7 +3844,8 @@ export default function ServiceBeforeInstallationDetailClient({
     () => segment === "incomplete-service-reports",
   );
   const incompleteServiceReportsBreakdownRef = useRef({
-    followup_by_service_engineer: null,
+    planned_installation_and_complaint: null,
+    no_followup_by_engineer: null,
     reschedule_requests: null,
     not_completed: null,
     accepted_request: null,
@@ -4948,7 +4950,7 @@ export default function ServiceBeforeInstallationDetailClient({
 
     if (segment === "incomplete-service-reports") {
       const activeBucket = String(
-        appliedFilters.incompleteServiceReportsBucket || "not_completed",
+        appliedFilters.incompleteServiceReportsBucket || "no_followup_by_engineer",
       ).trim();
       const knownTotal =
         listTotalRef.current ||
@@ -5685,9 +5687,9 @@ export default function ServiceBeforeInstallationDetailClient({
     (incompleteServiceReportsBucket) => {
       const nextBucket =
         normalizeIncompleteServiceReportsBucket(incompleteServiceReportsBucket) ||
-        "not_completed";
+        "no_followup_by_engineer";
       const current = String(
-        appliedFilters.incompleteServiceReportsBucket || "not_completed",
+        appliedFilters.incompleteServiceReportsBucket || "no_followup_by_engineer",
       ).trim();
       if (nextBucket === current) return;
       stickyBucketRef.current = persistIncompleteServiceReportsBucket(nextBucket);
@@ -5840,7 +5842,7 @@ export default function ServiceBeforeInstallationDetailClient({
         {segment === "incomplete-service-reports" ? (
           <ServiceBeforeInstallationIncompleteReportsKpiSection
             incompleteServiceReportsBucket={
-              appliedFilters.incompleteServiceReportsBucket || "not_completed"
+              appliedFilters.incompleteServiceReportsBucket || "no_followup_by_engineer"
             }
             totals={incompleteServiceReportsBreakdown}
             loading={incompleteServiceReportsKpiLoading}

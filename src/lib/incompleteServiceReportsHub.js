@@ -15,8 +15,10 @@ export const INCOMPLETE_SERVICE_REPORTS_RESCHEDULE_DECISION_API =
 export const INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY =
   "sbi_incomplete_service_reports_bucket";
 
+export const INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP = "no_followup_by_engineer";
+
 export const INCOMPLETE_SERVICE_REPORTS_BUCKETS = [
-  "followup_by_service_engineer",
+  INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP,
   "reschedule_requests",
   "not_completed",
   "accepted_request",
@@ -25,11 +27,25 @@ export const INCOMPLETE_SERVICE_REPORTS_BUCKETS = [
 
 export const INCOMPLETE_SERVICE_REPORTS_HUB_KPI_CARDS = [
   {
-    id: "isr-followup-engineer",
-    field: "followup_by_service_engineer",
-    title: "Follow-up by Service Engineer",
-    subtitle: "Engineer marked follow-up on incomplete report",
-    countCaption: "Reports with service engineer follow-up",
+    id: "isr-planned-install-complaint",
+    field: "planned_installation_and_complaint",
+    title: "Installation complaints planned to service_engineer",
+    subtitle: "Installation & complaint with PLANNED status",
+    countCaption: "Installation complaints planned to service_engineer",
+    displayOnly: true,
+    accent: "from-violet-500 to-indigo-600",
+    surface:
+      "bg-white/90 backdrop-blur-xl border-violet-200/45 shadow-[0_8px_30px_-8px_rgba(139,92,246,0.28)]",
+    glow: "bg-violet-400/25",
+    iconSurface: "bg-gradient-to-br from-violet-500 to-indigo-600",
+    chartColor: "#8b5cf6",
+  },
+  {
+    id: "isr-no-followup-engineer",
+    field: "no_followup_by_engineer",
+    title: "No follow-up by engineer",
+    subtitle: "Not completed · no installation report · planned date with no accept/reschedule",
+    countCaption: "Incomplete, no installation_reports row, no engineer update on planned date",
     accent: "from-cyan-500 to-blue-600",
     surface:
       "bg-white/90 backdrop-blur-xl border-cyan-200/45 shadow-[0_8px_30px_-8px_rgba(6,182,212,0.28)]",
@@ -49,19 +65,6 @@ export const INCOMPLETE_SERVICE_REPORTS_HUB_KPI_CARDS = [
     glow: "bg-violet-400/25",
     iconSurface: "bg-gradient-to-br from-violet-500 to-indigo-600",
     chartColor: "#8b5cf6",
-  },
-  {
-    id: "isr-not-completed",
-    field: "not_completed",
-    title: "Not Completed",
-    subtitle: "Service not marked completed",
-    countCaption: "Incomplete service records",
-    accent: "from-rose-500 to-red-600",
-    surface:
-      "bg-white/80 backdrop-blur-xl border-rose-200/40 shadow-[0_8px_30px_-8px_rgba(244,63,94,0.35)]",
-    glow: "bg-rose-400/25",
-    iconSurface: "bg-gradient-to-br from-rose-500 to-red-600",
-    chartColor: "#e11d48",
   },
   {
     id: "isr-accepted",
@@ -96,7 +99,10 @@ const CARD_ID_TO_BUCKET = Object.fromEntries(
 );
 
 const BUCKET_TO_CARD_ID = Object.fromEntries(
-  INCOMPLETE_SERVICE_REPORTS_HUB_KPI_CARDS.map((c) => [c.field, c.id]),
+  INCOMPLETE_SERVICE_REPORTS_HUB_KPI_CARDS.filter((c) => !c.displayOnly).map((c) => [
+    c.field,
+    c.id,
+  ]),
 );
 
 export function normalizeIncompleteServiceReportsBucket(raw) {
@@ -104,14 +110,16 @@ export function normalizeIncompleteServiceReportsBucket(raw) {
     .trim()
     .toLowerCase()
     .replace(/-/g, "_");
+  if (v === "followup_by_service_engineer") return INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
   if (INCOMPLETE_SERVICE_REPORTS_BUCKETS.includes(v)) return v;
-  if (v === "all" || v === "total") return "not_completed";
+  if (v === "all" || v === "total") return INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
   return "";
 }
 
 export function incompleteServiceReportsKpiCardIdFromFilter(bucket) {
-  const v = normalizeIncompleteServiceReportsBucket(bucket) || "not_completed";
-  return BUCKET_TO_CARD_ID[v] || "isr-not-completed";
+  const v =
+    normalizeIncompleteServiceReportsBucket(bucket) || INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
+  return BUCKET_TO_CARD_ID[v] || "isr-no-followup-engineer";
 }
 
 export function incompleteServiceReportsBucketFromKpiCardId(cardId) {
@@ -119,7 +127,14 @@ export function incompleteServiceReportsBucketFromKpiCardId(cardId) {
 }
 
 export function incompleteServiceReportsBucketRecordCount(bucket, breakdown = {}) {
-  const key = normalizeIncompleteServiceReportsBucket(bucket) || "not_completed";
+  const key =
+    normalizeIncompleteServiceReportsBucket(bucket) || INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
   const n = Number(breakdown[key]);
   return Number.isFinite(n) ? n : 0;
+}
+
+export function incompleteServiceReportsBucketIsNoFollowup(bucket) {
+  return (
+    normalizeIncompleteServiceReportsBucket(bucket) === INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP
+  );
 }

@@ -3184,6 +3184,39 @@ export async function fetchOpenCompletionsComplaintKpiBreakdown(conn, filters = 
   return parseOpenCompletionsComplaintKpiRow(Object.fromEntries(entries));
 }
 
+/** INSTALLATION SRs with status PLANNED (not IN PROGRESS) — matches user-facing “planned” status. */
+async function countInstallationStrictPlannedServiceRecords(conn, filters = {}) {
+  const f = parseSbiFilters(filters);
+  const kpiFilters = { ...f, serviceStatus: "" };
+  const srFilter = buildServiceRecordFilterSql(kpiFilters, {
+    dateExpr: "COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date)",
+  });
+  const needsWp = serviceRecordFilterNeedsWpJoin(f);
+  const fromJoin = needsWp
+    ? `FROM service_records sr
+       LEFT JOIN warranty_products wp
+         ON ${sqlTrimUtf8EqColumns("sr.serial_number", "wp.serial_number")}`
+    : `FROM service_records sr`;
+  const [[row]] = await conn.execute(
+    `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+     ${fromJoin}
+     WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED} ${srFilter.sql}`,
+    srFilter.params,
+  );
+  return Number(row?.cnt || 0);
+}
+
+/** Sum of planned installation SRs + planned complaint SRs (deduped complaint rows). */
+export async function fetchPlannedInstallationAndComplaintTotal(filters = {}) {
+  const conn = await getDbConnection();
+  const [installationPlanned, ocBreakdown] = await Promise.all([
+    countInstallationStrictPlannedServiceRecords(conn, filters),
+    fetchOpenCompletionsComplaintKpiBreakdown(conn, filters),
+  ]);
+  const complaintPlanned = Number(ocBreakdown.planned_complaint || 0);
+  return Number(installationPlanned || 0) + complaintPlanned;
+}
+
 /** Open Installation — pending installation jobs from Service Records (view_service_reports). */
 export const OPEN_INSTALLATIONS_SQL = `(
   UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'INSTALLATION'

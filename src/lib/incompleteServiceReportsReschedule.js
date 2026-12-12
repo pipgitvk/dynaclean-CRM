@@ -1,7 +1,8 @@
 import { getDbConnection } from "@/lib/db";
 import { incompleteServiceReportsLatestBucketExpr } from "@/lib/incompleteServiceReportsQueries";
+import { ensureIncompleteServiceReportsTable, INCOMPLETE_SERVICE_REPORTS_TABLE } from "@/lib/ensureIncompleteServiceReportsTable";
 
-const TABLE = "incomplete_service_reports";
+const TABLE = INCOMPLETE_SERVICE_REPORTS_TABLE;
 
 const COPY_COLUMNS = [
   "service_id",
@@ -46,6 +47,7 @@ export async function applyIncompleteServiceReportRescheduleDecision(
   conn,
 ) {
   const db = conn || (await getDbConnection());
+  await ensureIncompleteServiceReportsTable(db);
   const id = Number(reportId);
   if (!Number.isFinite(id) || id <= 0) {
     throw new Error("Invalid report id");
@@ -68,16 +70,9 @@ export async function applyIncompleteServiceReportRescheduleDecision(
   const [latestRows] = await db.query(
     `
     SELECT isr.id, (${bucketExpr}) AS latest_bucket
-    FROM (
-      SELECT isr_inner.*,
-        ROW_NUMBER() OVER (
-          PARTITION BY isr_inner.service_id
-          ORDER BY isr_inner.created_at DESC, isr_inner.id DESC
-        ) AS _isr_rn
-      FROM \`${TABLE}\` isr_inner
-      WHERE isr_inner.service_id = ?
-    ) isr
-    WHERE isr._isr_rn = 1
+    FROM \`${TABLE}\` isr
+    WHERE isr.service_id = ?
+    ORDER BY isr.created_at DESC, isr.id DESC
     LIMIT 1
     `,
     [serviceId],

@@ -13,7 +13,7 @@ function cardHasCount(value) {
 }
 
 export default function ServiceBeforeInstallationIncompleteReportsKpiSection({
-  incompleteServiceReportsBucket = "not_completed",
+  incompleteServiceReportsBucket = "no_followup_by_engineer",
   totals = {},
   loading = false,
   onCardSelect,
@@ -28,6 +28,7 @@ export default function ServiceBeforeInstallationIncompleteReportsKpiSection({
         const settled = cardHasCount(value);
         const cardLoading = Boolean(loading) && !settled;
         const bucket = incompleteServiceReportsBucketFromKpiCardId(card.id);
+        const displayOnly = Boolean(card.displayOnly);
         return (
           <ServiceBeforeInstallationKpiCard
             key={card.id}
@@ -37,9 +38,9 @@ export default function ServiceBeforeInstallationIncompleteReportsKpiSection({
             loading={cardLoading}
             showTrend={false}
             variant="compact"
-            active={activeCardId === card.id}
+            active={!displayOnly && activeCardId === card.id}
             onClick={
-              onCardSelect && bucket
+              onCardSelect && bucket && !displayOnly
                 ? () => onCardSelect(bucket)
                 : undefined
             }
