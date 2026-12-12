@@ -34,6 +34,9 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
   const [showDropdown, setShowDropdown] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 0 });
   const searchRef = useRef(null);
+  const searchSeqRef = useRef(0);
+  const lastFetchedQueryRef = useRef("");
+  const [searchDismissed, setSearchDismissed] = useState(false);
   const [headerCustomerModal, setHeaderCustomerModal] = useState(null);
 
   // Notifications state
@@ -129,7 +132,10 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
       const target = e.target;
       const isSearchInput = searchRef.current?.contains(target);
       const isDropdown = target.closest?.("[data-header-search-dropdown]");
-      if (!isSearchInput && !isDropdown) setShowDropdown(false);
+      if (!isSearchInput && !isDropdown) {
+        setShowDropdown(false);
+        setSearchDismissed(true);
+      }
     };
     document.addEventListener("click", handleClickOutside);
     return () => document.removeEventListener("click", handleClickOutside);
@@ -215,13 +221,23 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
 
   const handleSearch = async () => {
     const q = query.trim();
+    const isSuperAdmin = normalizeRoleKey(userRole) === "SUPERADMIN";
+
     if (!q) {
       setResults([]);
       setShowDropdown(false);
+      lastFetchedQueryRef.current = "";
       return;
     }
 
-    const isSuperAdmin = normalizeRoleKey(userRole) === "SUPERADMIN";
+    if (isSuperAdmin && q.length < 2) {
+      if (results.length > 0 && !searchDismissed) {
+        setShowDropdown(true);
+      }
+      return;
+    }
+
+    const seq = ++searchSeqRef.current;
 
     try {
       setLoading(true);
@@ -232,19 +248,21 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
         { credentials: "include" },
       );
       const data = await res.json();
+      if (seq !== searchSeqRef.current) return;
+
       if (!res.ok) {
-        setResults([]);
+        if (!isSuperAdmin) setResults([]);
         setShowDropdown(true);
         return;
       }
-      setResults(
-        isSuperAdmin
-          ? data.suggestions || []
-          : data.customers || [],
-      );
+
+      const next = isSuperAdmin ? data.suggestions || [] : data.customers || [];
+      setResults(next);
+      lastFetchedQueryRef.current = q;
+      setSearchDismissed(false);
       setShowDropdown(true);
     } finally {
-      setLoading(false);
+      if (seq === searchSeqRef.current) setLoading(false);
     }
   };
 
@@ -315,12 +333,20 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
 
   const openHeaderCustomerModal = (kind, customerId) => {
     setShowDropdown(false);
+    setSearchDismissed(true);
     setHeaderCustomerModal({ kind, customerId });
   };
 
+  const trimmedQuery = query.trim();
+  const showSearchDropdown =
+    showDropdown &&
+    !searchDismissed &&
+    trimmedQuery.length > 0 &&
+    (results.length > 0 || loading || lastFetchedQueryRef.current === trimmedQuery);
+
   const searchDropdown =
     typeof window !== "undefined" &&
-    showDropdown &&
+    showSearchDropdown &&
     createPortal(
       results.length > 0 ? (
         <div
@@ -332,6 +358,11 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
             width: Math.max(dropdownPosition.width, 320),
           }}
         >
+          {loading ? (
+            <div className="border-b border-slate-100 px-3 py-1.5 text-xs text-slate-500">
+              Updating…
+            </div>
+          ) : null}
           {results.map((c) => (
             <CustomerHeaderSearchResultCard
               key={c.customer_id}
@@ -343,8 +374,10 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
               }
               onView={() => {
                 setShowDropdown(false);
+                setSearchDismissed(true);
                 setResults([]);
                 setQuery("");
+                lastFetchedQueryRef.current = "";
                 router.push(customerViewHref(c.customer_id));
               }}
             />
@@ -409,9 +442,20 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
               : "Search customers by name, phone, company, ID, or GSTIN..."
           }
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setQuery(next);
+            setSearchDismissed(false);
+            if (next.trim()) setShowDropdown(true);
+          }}
           onFocus={() => {
-            if (showDropdown) updateDropdownPosition();
+            setSearchDismissed(false);
+            if (trimmedQuery && results.length > 0) {
+              setShowDropdown(true);
+            }
+            if (showDropdown || (trimmedQuery && results.length > 0)) {
+              updateDropdownPosition();
+            }
           }}
           className="flex-1 min-w-0 outline-none text-sm"
         />
