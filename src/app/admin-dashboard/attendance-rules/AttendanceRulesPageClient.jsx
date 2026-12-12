@@ -10,6 +10,7 @@ import {
 import { Pencil, X } from "lucide-react";
 import AttendanceRulesAdminClient from "./AttendanceRulesAdminClient";
 import { formatBreakWindowRange } from "@/lib/attendanceRulesEngine";
+import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
 
 const DEFAULT_BREAK_MIN = { morning: 15, lunch: 30, evening: 15 };
 
@@ -34,6 +35,9 @@ export default function AttendanceRulesPageClient() {
   const [tableSearch, setTableSearch] = useState("");
   const [tableLoading, setTableLoading] = useState(true);
   const [tableError, setTableError] = useState(null);
+  const [historyRows, setHistoryRows] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(null);
 
   const filteredRows = useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
@@ -74,12 +78,35 @@ export default function AttendanceRulesPageClient() {
     loadTable();
   }, [loadTable]);
 
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const res = await fetch("/api/admin/attendance-rules/history?limit=150", {
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Failed to load history");
+      setHistoryRows(Array.isArray(data.data) ? data.data : []);
+    } catch (e) {
+      setHistoryError(e.message || "Load failed");
+      setHistoryRows([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
   /** After batch apply: reload table, then close modal so updated list is visible */
   const onEmployeeRulesApplied = useCallback(async () => {
     await loadTable();
+    await loadHistory();
     setModalOpen(false);
     setEditEmployeeRow(null);
-  }, [loadTable]);
+  }, [loadTable, loadHistory]);
 
   const openAddModal = useCallback(() => {
     setEditEmployeeRow(null);
@@ -231,6 +258,71 @@ export default function AttendanceRulesPageClient() {
         )}
       </div>
 
+      <div className="mt-10">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-medium text-slate-800">Change history</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Every company default or employee timing change is logged here.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadHistory()}
+            disabled={historyLoading}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+          >
+            {historyLoading ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          {historyLoading && historyRows.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-600">Loading history…</p>
+          ) : historyError ? (
+            <p className="p-8 text-center text-sm text-amber-700">{historyError}</p>
+          ) : historyRows.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500">
+              No changes recorded yet. Update company rules or employee timings to see history.
+            </p>
+          ) : (
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">When</th>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">Changed by</th>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">Applies to</th>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">Field</th>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">Previous</th>
+                  <th className="px-4 py-3 text-left font-medium text-slate-700">New</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {historyRows.map((h) => (
+                  <tr key={h.id} className="hover:bg-slate-50/80">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
+                      {formatCrmDatetimeForISTDisplay(h.createdAt) || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-800">{h.changedBy}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
+                      {h.scope === "company" ? (
+                        <span className="font-medium text-slate-900">Company default</span>
+                      ) : (
+                        <span className="font-medium text-slate-900">{h.targetUsername || "—"}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-700">{h.fieldLabel}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{h.oldValue}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-900">
+                      {h.newValue}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
       <Dialog open={modalOpen} onClose={closeModal} transition className="relative z-[200]">
         <DialogBackdrop
           transition
@@ -268,6 +360,7 @@ export default function AttendanceRulesPageClient() {
                 key={modalSession}
                 editEmployeeRow={editEmployeeRow ?? undefined}
                 onRulesChanged={onEmployeeRulesApplied}
+                onHistoryRefresh={loadHistory}
               />
             ) : null}
           </DialogPanel>

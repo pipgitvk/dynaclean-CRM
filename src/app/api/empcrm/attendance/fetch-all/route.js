@@ -24,6 +24,10 @@ import {
   PAYROLL_SHEET_EMPLOYEE_SQL,
   isInactiveRepForAttendanceRegister,
 } from "@/lib/payrollActiveEmployees";
+import {
+  attachEvaluationRulesToRows,
+  loadAttendanceRulesHistoryIndex,
+} from "@/lib/attendanceRulesAsOfDate";
 
 export const dynamic = "force-dynamic";
 
@@ -259,6 +263,7 @@ export async function GET(request) {
       [schedules],
       [activeEmployees],
       globalRow,
+      rulesHistory,
     ] = await Promise.all([
       db.query(logSql, logParams),
       db.query(
@@ -280,6 +285,7 @@ export async function GET(request) {
          FROM rep_list WHERE status = 1`,
       ),
       loadGlobalAttendanceRulesRow(db),
+      loadAttendanceRulesHistoryIndex(db),
     ]);
 
     await ensureEmployeeAttendanceScheduleTable();
@@ -445,6 +451,12 @@ export async function GET(request) {
       scheduleByUser,
       [...new Set(mergedRows.map((r) => r.username))],
     );
+
+    attachEvaluationRulesToRows(mergedRows, {
+      globalRow,
+      scheduleByUser,
+      allHistory: rulesHistory,
+    });
 
     const normalizedLeaves = (leaves || []).map((leave) => ({
       ...leave,

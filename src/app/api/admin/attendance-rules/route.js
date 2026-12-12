@@ -10,6 +10,10 @@ import {
   canManageAttendanceRules,
   resolveRoleForAttendanceAdmin,
 } from "@/lib/adminAttendanceRulesAuth";
+import {
+  COMPANY_RULE_FIELDS,
+  insertAttendanceRulesChangeHistory,
+} from "@/lib/attendanceRulesHistory";
 
 function normalizeTimeToHHMMSS(value) {
   if (value == null || value === "") return null;
@@ -55,6 +59,7 @@ export async function PUT(req) {
 
     await ensureAttendanceRulesTable();
     const conn = await getDbConnection();
+    const oldRow = await loadGlobalAttendanceRulesRow(conn);
 
     const checkin_time = normalizeTimeToHHMMSS(body.checkin) ?? "09:30:00";
     const checkout_time = normalizeTimeToHHMMSS(body.checkout) ?? "18:30:00";
@@ -69,6 +74,21 @@ export async function PUT(req) {
     const lunch_break_duration_min = num(body.breakDurations?.lunch, 30);
     const evening_break_duration_min = num(body.breakDurations?.evening, 15);
     const break_grace_period_minutes = num(body.breakGracePeriodMinutes, 5);
+
+    const newRow = {
+      checkin_time,
+      checkout_time,
+      grace_period_minutes,
+      half_day_checkin_time,
+      half_day_checkout_time,
+      break_morning_time,
+      break_lunch_time,
+      break_evening_time,
+      morning_break_duration_min,
+      lunch_break_duration_min,
+      evening_break_duration_min,
+      break_grace_period_minutes,
+    };
 
     await conn.query(
       `UPDATE attendance_rules SET
@@ -100,6 +120,15 @@ export async function PUT(req) {
         break_grace_period_minutes,
       ]
     );
+
+    await insertAttendanceRulesChangeHistory(conn, {
+      scope: "company",
+      targetUsername: null,
+      changedBy: payload.username,
+      fields: COMPANY_RULE_FIELDS,
+      oldRow,
+      newRow,
+    });
 
     const row = await loadGlobalAttendanceRulesRow(conn);
     return NextResponse.json({ success: true, rules: rowToAttendanceRulesShape(row) });

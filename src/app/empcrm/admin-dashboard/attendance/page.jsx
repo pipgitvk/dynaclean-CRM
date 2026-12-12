@@ -559,11 +559,27 @@ const AttendancePage = () => {
     return matchedKey ? rulesByUsername[matchedKey] : rules;
   };
 
-  const getCheckinStatus = (logTime, username) =>
-    checkinStatusFromRules(logTime, rulesFor(username));
+  /** Rules frozen per attendance date (from API); falls back to current rules. */
+  const rulesForLog = (log) => {
+    if (log?.evaluationRules) return log.evaluationRules;
+    return rulesFor(log?.username);
+  };
 
-  const getCheckoutStatus = (logTime, username) =>
-    checkoutStatusFromRules(logTime, rulesFor(username));
+  const getCheckinStatus = (logTime, logOrUsername) => {
+    const r =
+      typeof logOrUsername === "object" && logOrUsername !== null
+        ? rulesForLog(logOrUsername)
+        : rulesFor(logOrUsername);
+    return checkinStatusFromRules(logTime, r);
+  };
+
+  const getCheckoutStatus = (logTime, logOrUsername) => {
+    const r =
+      typeof logOrUsername === "object" && logOrUsername !== null
+        ? rulesForLog(logOrUsername)
+        : rulesFor(logOrUsername);
+    return checkoutStatusFromRules(logTime, r);
+  };
 
   const isCheckinLate = (logTime) => {
     const status = getCheckinStatus(logTime);
@@ -575,10 +591,15 @@ const AttendancePage = () => {
     return status === "late" || status === "halfDay";
   };
 
-  const getBreakStatus = (startTime, endTime, breakType, username) =>
-    breakStatusFromRules(startTime, endTime, breakType, rulesFor(username));
+  const getBreakStatus = (startTime, endTime, breakType, username, log) =>
+    breakStatusFromRules(
+      startTime,
+      endTime,
+      breakType,
+      log ? rulesForLog(log) : rulesFor(username),
+    );
 
-  const isHalfDay = (log) => isHalfDayByRules(log, rulesFor(log.username));
+  const isHalfDay = (log) => isHalfDayByRules(log, rulesForLog(log));
 
   const handleShowAll = () => {
     setFilterStatus("all");
@@ -1034,7 +1055,7 @@ const AttendancePage = () => {
               presentKeys.add(rowKey);
               if (
                 logShowsAttendancePunchDetails(log) &&
-                isLateDaySummary(log, rulesFor(log.username))
+                isLateDaySummary(log, rulesForLog(log))
               ) {
                 acc.lateDays++;
                 lateDayKeys.add(rowKey);
@@ -1087,7 +1108,7 @@ const AttendancePage = () => {
         } else {
           const result = isHalfDayWithGrace(
             log,
-            rulesFor(username),
+            rulesForLog(log),
             graceCounters[username],
           );
           halfDayFlag = result.isHalfDay;
@@ -1097,7 +1118,7 @@ const AttendancePage = () => {
           acc.halfDays++;
           halfDayKeys.add(rowKey);
         }
-        if (isLateDaySummary(log, rulesFor(log.username))) {
+        if (isLateDaySummary(log, rulesForLog(log))) {
           acc.lateDays++;
           lateDayKeys.add(rowKey);
         }
@@ -1140,8 +1161,8 @@ const AttendancePage = () => {
     if (filterStatus === "halfDay") return halfDayKeys.has(key);
     if (filterStatus === "late") return lateDayKeys.has(key);
     if (filterStatus === "onTime") {
-      const checkinStatus = getCheckinStatus(log.checkin_time, log.username);
-      const checkoutStatus = getCheckoutStatus(log.checkout_time, log.username);
+      const checkinStatus = getCheckinStatus(log.checkin_time, log);
+      const checkoutStatus = getCheckoutStatus(log.checkout_time, log);
       return (
         logShowsAttendancePunchDetails(log) &&
         checkinStatus !== "late" &&
@@ -1585,7 +1606,7 @@ const AttendancePage = () => {
                         </span>
                         <span
                           className={`text-sm ${(() => {
-                            const status = getCheckinStatus(log.checkin_time, log.username);
+                            const status = getCheckinStatus(log.checkin_time, log);
                             if (status === 'halfDay') return 'text-yellow-600';
                             if (status === 'late') return 'text-red-600';
                             if (status === 'onTime') return 'text-green-600';
@@ -1668,7 +1689,7 @@ const AttendancePage = () => {
                             if (isAutomaticCheckoutAddress(log.checkout_address)) {
                               return "text-red-600 font-bold";
                             }
-                            const status = getCheckoutStatus(log.checkout_time, log.username);
+                            const status = getCheckoutStatus(log.checkout_time, log);
                             // Early checkout or missing checkout always shows as half-day for display
                             const isHalfDayStatus = isHalfDay(log);
                             if (isHalfDayStatus) return 'text-yellow-600';
@@ -1952,7 +1973,7 @@ const AttendancePage = () => {
                         <>
                           <td
                             className={`relative overflow-visible px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${(() => {
-                              const status = getCheckinStatus(log.checkin_time, log.username);
+                              const status = getCheckinStatus(log.checkin_time, log);
                               if (status === 'halfDay') return 'bg-yellow-100';
                               if (status === 'late') return 'bg-red-100';
                               if (status === 'onTime') return 'bg-green-100';
@@ -1987,7 +2008,7 @@ const AttendancePage = () => {
                           </td>
                           <td
                             className={`px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${(() => {
-                              const status = getBreakStatus(log.break_morning_start, log.break_morning_end, 'morning', log.username);
+                              const status = getBreakStatus(log.break_morning_start, log.break_morning_end, 'morning', log.username, log);
                               return status === 'green' ? 'bg-green-100' : status === 'yellow' ? 'bg-yellow-100' : status === 'red' ? 'bg-red-100' : '';
                             })()
                               }`}
@@ -1998,7 +2019,7 @@ const AttendancePage = () => {
                           </td>
                           <td
                             className={`px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${(() => {
-                              const status = getBreakStatus(log.break_lunch_start, log.break_lunch_end, 'lunch', log.username);
+                              const status = getBreakStatus(log.break_lunch_start, log.break_lunch_end, 'lunch', log.username, log);
                               return status === 'green' ? 'bg-green-100' : status === 'yellow' ? 'bg-yellow-100' : status === 'red' ? 'bg-red-100' : '';
                             })()
                               }`}
@@ -2009,7 +2030,7 @@ const AttendancePage = () => {
                           </td>
                           <td
                             className={`px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${(() => {
-                              const status = getBreakStatus(log.break_evening_start, log.break_evening_end, 'evening', log.username);
+                              const status = getBreakStatus(log.break_evening_start, log.break_evening_end, 'evening', log.username, log);
                               return status === 'green' ? 'bg-green-100' : status === 'yellow' ? 'bg-yellow-100' : status === 'red' ? 'bg-red-100' : '';
                             })()
                               }`}
@@ -2023,7 +2044,7 @@ const AttendancePage = () => {
                               if (isAutomaticCheckoutAddress(log.checkout_address)) {
                                 return "bg-red-100 text-red-700 font-bold";
                               }
-                              const status = getCheckoutStatus(log.checkout_time, log.username);
+                              const status = getCheckoutStatus(log.checkout_time, log);
                               if (status === 'halfDay') return 'bg-yellow-100';
                               if (status === 'late') return 'bg-red-100';
                               if (status === 'grace') return 'bg-orange-100';

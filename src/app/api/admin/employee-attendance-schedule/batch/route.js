@@ -6,6 +6,10 @@ import {
   canManageAttendanceRules,
   resolveRoleForAttendanceAdmin,
 } from "@/lib/adminAttendanceRulesAuth";
+import {
+  EMPLOYEE_SCHEDULE_FIELDS,
+  insertAttendanceRulesChangeHistory,
+} from "@/lib/attendanceRulesHistory";
 
 function normalizeTimeToHHMMSS(value) {
   if (value == null || value === "") return null;
@@ -100,6 +104,13 @@ export async function POST(req) {
         skipped.push(username);
         continue;
       }
+
+      const [prevRows] = await db.query(
+        `SELECT * FROM employee_attendance_schedule WHERE username = ? LIMIT 1`,
+        [username],
+      );
+      const oldSchedule = prevRows[0] || null;
+
       await db.query(sql, [
         username,
         v.checkin_time,
@@ -115,6 +126,16 @@ export async function POST(req) {
         v.evening_duration_minutes,
         v.break_grace_period_minutes,
       ]);
+
+      await insertAttendanceRulesChangeHistory(db, {
+        scope: "employee",
+        targetUsername: username,
+        changedBy: payload.username,
+        fields: EMPLOYEE_SCHEDULE_FIELDS,
+        oldRow: oldSchedule,
+        newRow: v,
+      });
+
       applied++;
     }
 
