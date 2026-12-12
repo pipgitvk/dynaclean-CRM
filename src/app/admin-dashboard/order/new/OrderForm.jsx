@@ -1,15 +1,14 @@
 "use client";
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { useUser } from "@/context/UserContext";
 import OrderPoDateField from "@/components/orders/OrderPoDateField";
 import OrderFormProductsSection, {
   orderFormQuotationHideGst,
 } from "@/components/orders/OrderFormProductsSection";
 
-export default function OrderForm({ quotation, reset }) {
-  const { user } = useUser();
-  const isGemRole = user?.userRole === "GEM";
-  const [formData, setFormData] = useState({
+function initialFormState(quotation, initialOrder) {
+  const base = {
     ...quotation,
     paymentProofFiles: [],
     poFiles: [],
@@ -20,8 +19,58 @@ export default function OrderForm({ quotation, reset }) {
     orderDate: "",
     transactionId: "",
     paymentAmount: "",
-  });
-  const [hasPO, setHasPO] = useState(null);
+  };
+  if (!initialOrder) return base;
+  const created = String(initialOrder.created_at || "").slice(0, 10);
+  return {
+    ...base,
+    client_name: initialOrder.client_name ?? base.client_name,
+    phone: initialOrder.contact ?? base.phone,
+    email: initialOrder.email ?? base.email,
+    delivery_location: initialOrder.delivery_location ?? base.delivery_location,
+    salesRemark: initialOrder.sales_remark ?? "",
+    clientDeliveryDate: initialOrder.client_delivery_date
+      ? String(initialOrder.client_delivery_date).slice(0, 10)
+      : "",
+    poNumber: initialOrder.po_number ?? "",
+    paymentDate: initialOrder.payment_date
+      ? String(initialOrder.payment_date).slice(0, 10)
+      : "",
+    orderDate: created,
+    transactionId: initialOrder.transaction_id ?? initialOrder.payment_id ?? "",
+    paymentAmount:
+      initialOrder.advance_requested != null && initialOrder.advance_requested !== ""
+        ? String(initialOrder.advance_requested)
+        : initialOrder.payment_amount != null
+          ? String(initialOrder.payment_amount)
+          : "",
+    quote_number: initialOrder.quote_number ?? quotation?.quote_number,
+  };
+}
+
+const noopReset = () => {};
+
+export default function OrderForm({
+  quotation,
+  reset = noopReset,
+  resubmitOrderId = null,
+  initialOrder = null,
+  afterResubmitPath = "/admin-dashboard/order",
+}) {
+  const router = useRouter();
+  const { user } = useUser();
+  const isGemRole = user?.userRole === "GEM";
+  const isResubmit = Boolean(resubmitOrderId);
+  const [formData, setFormData] = useState(() => initialFormState(quotation, initialOrder));
+  const [hasPO, setHasPO] = useState(() =>
+    initialOrder?.po_file ? "yes" : null,
+  );
+  const [existingPoFile, setExistingPoFile] = useState(
+    () => initialOrder?.po_file || "",
+  );
+  const [existingPaymentProof, setExistingPaymentProof] = useState(
+    () => initialOrder?.payment_proof || "",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [paymentProofPreviews, setPaymentProofPreviews] = useState([]);
   const [poFilePreviews, setPoFilePreviews] = useState([]);
@@ -125,6 +174,10 @@ export default function OrderForm({ quotation, reset }) {
     // Include computed duedate
     if (computedDueDateISO) fd.append("duedate", computedDueDateISO);
     if (formData.orderDate) fd.append("order_date", formData.orderDate);
+    if (isResubmit) {
+      fd.append("order_id", String(resubmitOrderId));
+      fd.append("quote_number", quotation.quote_number || formData.quote_number || "");
+    }
 
     // Add first product's data from quotation items
     if (quotation.items && quotation.items.length > 0) {
@@ -147,25 +200,39 @@ export default function OrderForm({ quotation, reset }) {
     }
 
     setSubmitting(true);
-    const res = await fetch("/api/orders", { method: "POST", body: fd });
+    const res = await fetch(isResubmit ? "/api/orders/resubmit" : "/api/orders", {
+      method: "POST",
+      body: fd,
+    });
     const json = await res.json();
     setSubmitting(false);
 
     if (json.success) {
-      alert(`Order saved! Order ID: ${json.orderId}`);
-      reset();
+      alert(
+        isResubmit
+          ? json.message || `Order ${resubmitOrderId} sent for approval.`
+          : `Order saved! Order ID: ${json.orderId}`,
+      );
+      if (isResubmit) {
+        router.push(afterResubmitPath);
+        router.refresh();
+      } else {
+        reset();
+      }
     } else alert(json.error);
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <button
-        type="button"
-        onClick={reset}
-        className="text-blue-600 underline cursor-pointer"
-      >
-        ← Change Quotation
-      </button>
+      {!isResubmit ? (
+        <button
+          type="button"
+          onClick={reset}
+          className="text-blue-600 underline cursor-pointer"
+        >
+          ← Change Quotation
+        </button>
+      ) : null}
 
       {/* Quotation Details */}
       <section className="bg-gray-50 p-4 rounded shadow">
@@ -342,12 +409,17 @@ export default function OrderForm({ quotation, reset }) {
               No
             </label>
           </div>
+          {existingPoFile ? (
+            <p className="mb-2 text-xs text-slate-600">
+              Current PO file on order. Upload new files below to replace.
+            </p>
+          ) : null}
           {hasPO === 'yes' && (
             <div>
               <label className="block font-medium mb-1">PO Files * (Multiple)</label>
               <input
                 type="file"
-                required
+                required={!existingPoFile}
                 multiple
                 accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
                 onChange={handlePoFileChange}
@@ -382,10 +454,15 @@ export default function OrderForm({ quotation, reset }) {
           )}
         </div>
         <div>
+          {existingPaymentProof ? (
+            <p className="mb-2 text-xs text-slate-600">
+              Payment proof already saved. Upload only if you need to replace it.
+            </p>
+          ) : null}
           <label className="block font-medium mb-1">Payment Proof * (Multiple)</label>
           <input
             type="file"
-            required
+            required={!existingPaymentProof}
             multiple
             accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
             onChange={handlePaymentProofChange}
@@ -425,6 +502,7 @@ export default function OrderForm({ quotation, reset }) {
         <textarea
           rows="3"
           required
+          value={formData.salesRemark}
           onChange={(e) =>
             setFormData((fd) => ({ ...fd, salesRemark: e.target.value }))
           }
@@ -438,7 +516,11 @@ export default function OrderForm({ quotation, reset }) {
         disabled={submitting}
         className="w-full py-2 bg-green-600 text-white rounded hover:bg-green-700 transition"
       >
-        {submitting ? "Saving…" : "Save Order"}
+        {submitting
+          ? "Saving…"
+          : isResubmit
+            ? "Submit for approval"
+            : "Save Order"}
       </button>
     </form>
   );

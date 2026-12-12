@@ -63,7 +63,11 @@ export default async function OrdersPage({ searchParams }) {
         </div>
       </div>
 
-      <OrderTable userRole={userRole} serviceSupportOnly={serviceSupportOnly} />
+      <OrderTable
+        userRole={userRole}
+        username={username}
+        serviceSupportOnly={serviceSupportOnly}
+      />
     </div>
   );
 }

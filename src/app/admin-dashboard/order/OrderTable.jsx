@@ -88,6 +88,14 @@ import {
 } from "@/lib/orderReturnStatus";
 import { formatOrderPunchDate } from "@/components/orders/OrderPoDateCell";
 import {
+  canEditRejectedOrder,
+  orderEditPath,
+} from "@/lib/orderRejectedResubmit";
+import {
+  getAdminOrderRemarkDisplay,
+  getLastRejectionRemark,
+} from "@/lib/orderLastRejectionRemark";
+import {
   canManageReturnBookingRole,
   canManageAnyOrderDeliveryRole,
   canViewOrderDeliveryDetailsRole,
@@ -493,23 +501,35 @@ function normalizeApprovalStatus(status) {
   return s;
 }
 
-function getApprovalRemarkText(order) {
-  const raw = order?.approval_remark;
-  if (raw == null) return "";
-  return String(raw).trim();
+function getApprovalRemarkText(order, showLastRejection = false) {
+  return getAdminOrderRemarkDisplay(order, { showLastRejection }).text;
 }
 
-function ApprovalRemarkCell({ order }) {
-  const text = getApprovalRemarkText(order);
+function ApprovalRemarkCell({ order, showLastRejection = false }) {
+  const { text, kind } = getAdminOrderRemarkDisplay(order, { showLastRejection });
   if (!text) {
     return <span className="text-gray-400">—</span>;
   }
+  const isLast = kind === "last_rejection";
   return (
     <span
-      className="text-left text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200/80 rounded px-2 py-1 max-w-[220px] block truncate"
+      className={`text-left text-xs font-medium rounded px-2 py-1 max-w-[220px] block ${
+        isLast
+          ? "text-red-900 bg-red-50 border border-red-200/80"
+          : "text-amber-800 bg-amber-50 border border-amber-200/80"
+      }`}
       title={text}
     >
-      {text}
+      {isLast ? (
+        <span className="block truncate">
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-red-700/90">
+            Last rejection
+          </span>
+          <span className="truncate block">{text}</span>
+        </span>
+      ) : (
+        <span className="truncate block">{text}</span>
+      )}
     </span>
   );
 }
@@ -901,6 +921,7 @@ function orderTableInitialFilterState(resetFiltersOnMount) {
 
 export default function OrderTable({
   userRole,
+  username = "",
   serviceSupportOnly = false,
   orders: ordersProp,
   /** Customer order list: ignore saved main-order filters; start cleared. */
@@ -922,6 +943,7 @@ export default function OrderTable({
   const pageRef = useRef(1);
   const fetchAbortRef = useRef(null);
   const tableScrollRef = useRef(null);
+  const showLastRejectionForAdmin = isSuperAdminRole(userRole);
 
   const [productCatalog, setProductCatalog] = useState([]);
   const [spareCatalog, setSpareCatalog] = useState([]);
@@ -1443,7 +1465,7 @@ export default function OrderTable({
       case "created_by":
         return order.created_by?.toString().toLowerCase() || "";
       case "approval_remark":
-        return getApprovalRemarkText(order).toLowerCase();
+        return getApprovalRemarkText(order, showLastRejectionForAdmin).toLowerCase();
       case "created_at":
         return order.created_at ? new Date(order.created_at).getTime() : 0;
       case "punch_date":
@@ -1646,7 +1668,7 @@ export default function OrderTable({
           state: order.state || "",
           ...splitOrderItemsByType(order, catalogByCode, spareCatalogByCode),
           created_by: order.created_by || "",
-          approval_remark: getApprovalRemarkText(order),
+          approval_remark: getApprovalRemarkText(order, showLastRejectionForAdmin),
           lead_campaign: formatLeadCampaignLabel(order.lead_campaign),
           created_at: order.created_at ? dayjs(order.created_at).format("DD-MM-YYYY") : "",
           punch_date: order.punch_date
@@ -3077,7 +3099,10 @@ export default function OrderTable({
                       {r.created_by}
                     </td>
                     <td className="px-3 py-3 text-left align-top">
-                      <ApprovalRemarkCell order={r} />
+                      <ApprovalRemarkCell
+                        order={r}
+                        showLastRejection={showLastRejectionForAdmin}
+                      />
                     </td>
                     <td className="px-3 py-3 text-left">
                       {r.created_at ? dayjs(r.created_at).format("DD-MM-YYYY") : "—"}
@@ -3177,7 +3202,7 @@ export default function OrderTable({
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <ApprovalActions r={r} userRole={userRole} />
+                      <ApprovalActions r={r} userRole={userRole} username={username} />
                     </td>
                     <td className="px-3 py-3">
                       <LinkedStatementPaymentCell order={r} />
@@ -3381,7 +3406,7 @@ export default function OrderTable({
 
                 {/* Approval Actions - Approve/Reject/Revert - visible on mobile */}
                 <div className="pt-2 border-t border-gray-100">
-                  <ApprovalActions r={r} userRole={userRole} />
+                  <ApprovalActions r={r} userRole={userRole} username={username} />
                 </div>
 
               </div>
@@ -4492,7 +4517,7 @@ function ReturnBookingMenuItem({ order }) {
   );
 }
 
-function ApprovalActions({ r, userRole }) {
+function ApprovalActions({ r, userRole, username = "" }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [modalAction, setModalAction] = useState(null); // 'approve' | 'reject'
@@ -4500,7 +4525,11 @@ function ApprovalActions({ r, userRole }) {
   const isSuperAdmin =
     (userRole || "").toString().trim().toUpperCase() === "SUPERADMIN";
   const revertAllowed = canRevertOrder(r.dispatch_status);
-  const savedRemark = getApprovalRemarkText(r);
+  const lastRejectionRemark = isSuperAdmin ? getLastRejectionRemark(r) : "";
+  const showLastRejectionHint =
+    isSuperAdmin &&
+    normalizeApprovalStatus(r.approval_status) === "pending" &&
+    Boolean(lastRejectionRemark);
 
   const submitAction = async (action, remarkVal) => {
     setLoading(true);
@@ -4576,6 +4605,15 @@ function ApprovalActions({ r, userRole }) {
           <XCircle size={14} />
           <span>Rejected</span>
         </div>
+        {canEditRejectedOrder(r, username) ? (
+          <Link
+            href={orderEditPath("admin-dashboard", r.order_id)}
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            <Pencil size={12} aria-hidden />
+            Edit & resubmit
+          </Link>
+        ) : null}
         {isSuperAdmin && revertAllowed && (
           <button
             onClick={() => handleAction("pending")}
@@ -4593,21 +4631,32 @@ function ApprovalActions({ r, userRole }) {
   if (isSuperAdmin) {
     return (
       <>
-        <div className="flex gap-2 justify-center">
-          <button
-            onClick={() => handleAction("approve")}
-            disabled={loading}
-            className="px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200 text-xs font-medium border border-green-200"
-          >
-            Approve
-          </button>
-          <button
-            onClick={() => handleAction("reject")}
-            disabled={loading}
-            className="px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 text-xs font-medium border border-red-200"
-          >
-            Reject
-          </button>
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex gap-2 justify-center">
+            <button
+              onClick={() => handleAction("approve")}
+              disabled={loading}
+              className="px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200 text-xs font-medium border border-green-200"
+            >
+              Approve
+            </button>
+            <button
+              onClick={() => handleAction("reject")}
+              disabled={loading}
+              className="px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200 text-xs font-medium border border-red-200"
+            >
+              Reject
+            </button>
+          </div>
+          {showLastRejectionHint ? (
+            <p
+              className="text-left text-[11px] leading-snug text-red-900 bg-red-50 border border-red-200/80 rounded px-2 py-1 max-w-[220px]"
+              title={lastRejectionRemark}
+            >
+              <span className="font-semibold block text-red-800">Last rejection</span>
+              <span className="line-clamp-3 whitespace-pre-wrap">{lastRejectionRemark}</span>
+            </p>
+          ) : null}
         </div>
         {modalAction && (
           <div
@@ -4624,6 +4673,12 @@ function ApprovalActions({ r, userRole }) {
               <p className="text-sm text-gray-600 mb-2">
                 Order: <strong>{r.order_id}</strong>
               </p>
+              {lastRejectionRemark ? (
+                <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                  <p className="font-semibold text-red-800">Last rejection remark</p>
+                  <p className="mt-1 whitespace-pre-wrap">{lastRejectionRemark}</p>
+                </div>
+              ) : null}
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Remark (optional)
               </label>

@@ -12,6 +12,7 @@ import {
   XCircle,
   MoreVertical,
   Truck,
+  Pencil,
 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import dayjs from "dayjs";
@@ -39,6 +40,10 @@ import { isAccountantOnlyMenuRole } from "@/lib/roleKeyUtils";
 import { isSalesRole } from "@/lib/isSalesRole";
 
 import DeleteButton from "@/components/accounts/DeleteButton";
+import {
+  canEditRejectedOrder,
+  orderEditPath,
+} from "@/lib/orderRejectedResubmit";
 
 // 👻 A sleek skeleton loader for a modern feel
 const SkeletonLoader = () => (
@@ -72,7 +77,7 @@ const SkeletonLoader = () => (
   </div>
 );
 
-export default function OrderTable({ orders: initialOrders, userRole }) {
+export default function OrderTable({ orders: initialOrders, userRole, username = "" }) {
   const [orders, setOrders] = useState(initialOrders ?? []);
   useEffect(() => {
     setOrders(initialOrders ?? []);
@@ -500,6 +505,7 @@ export default function OrderTable({ orders: initialOrders, userRole }) {
                       </td>
                     )} */}
                     <td className="px-3 py-3 space-x-2 flex items-center justify-center relative">
+                      <RejectedOrderEditButton row={r} username={username} />
                       <ActionButtons
                         r={r}
                         userRole={userRole}
@@ -575,6 +581,9 @@ export default function OrderTable({ orders: initialOrders, userRole }) {
                     <strong>Remark:</strong> {r.approval_remark}
                   </div>
                 )}
+                <div className="pt-2">
+                  <RejectedOrderEditButton row={r} username={username} />
+                </div>
               </div>
             );
           })
@@ -586,9 +595,25 @@ export default function OrderTable({ orders: initialOrders, userRole }) {
   );
 }
 
+function RejectedOrderEditButton({ row, username }) {
+  if (!canEditRejectedOrder(row, username)) return null;
+  return (
+    <Link
+      href={orderEditPath("sales-dashboard", row.order_id)}
+      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+    >
+      <Pencil size={14} aria-hidden />
+      Edit & resubmit
+    </Link>
+  );
+}
+
 // 🔘 Modular Action Buttons (used in both views)
 function ActionButtons({ r, userRole, isOpen, toggleMenu, onOrderPaymentSaved }) {
-  if (r.is_cancelled) {
+  if (r.is_cancelled && String(r.approval_status || "").toLowerCase() !== "rejected") {
+    return null;
+  }
+  if (String(r.approval_status || "").toLowerCase() === "rejected") {
     return null;
   }
 

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 import { syncPreBookingsForOrder } from "@/lib/syncPreBookingsForOrder";
 import { cancelActiveInvoiceForOrder } from "@/lib/cancelInvoiceForOrder";
+import { ensureOrderLastRejectionRemarkColumns } from "@/lib/orderLastRejectionRemark";
 
 export async function POST(req) {
     try {
@@ -36,6 +37,7 @@ export async function POST(req) {
                 "ALTER TABLE neworder ADD COLUMN approval_date DATETIME NULL DEFAULT NULL"
             );
         } catch (_) {}
+        await ensureOrderLastRejectionRemarkColumns(conn);
 
         const remarkVal = typeof remark === "string" ? remark.trim() || null : null;
 
@@ -75,8 +77,11 @@ export async function POST(req) {
                 [orderId],
             );
             await conn.execute(
-                "UPDATE neworder SET approval_status = 'rejected', is_cancelled = 1, approval_remark = ?, approval_date = NOW() WHERE order_id = ?",
-                [remarkVal, orderId]
+                `UPDATE neworder SET approval_status = 'rejected', is_cancelled = 1,
+                 approval_remark = ?, approval_date = NOW(),
+                 last_rejection_remark = ?, last_rejection_date = NOW()
+                 WHERE order_id = ?`,
+                [remarkVal, remarkVal, orderId]
             );
             const rejectOrder = rejectOrderRows?.[0];
             if (rejectOrder) {

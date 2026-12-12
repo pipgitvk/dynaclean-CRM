@@ -112,7 +112,11 @@ export default async function OrdersPage() {
 
       <SalesOrderMonthlyTarget />
 
-      <OrderTable orders={ordersWithPayment} userRole={userRole} />
+      <OrderTable
+        orders={ordersWithPayment}
+        userRole={userRole}
+        username={username}
+      />
     </div>
   );
 }

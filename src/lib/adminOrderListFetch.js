@@ -17,6 +17,7 @@ import { normalizeOrderListDateRange } from "@/lib/orderTableDateDefaults";
 import { ensureDocumentFromCompanyColumns } from "@/lib/ensureDocumentFromCompanyColumns";
 import { ensureNeworderPunchDateColumn } from "@/lib/ensureNeworderPunchDateColumn";
 import { ensureQuotationHideGstColumn } from "@/lib/ensureQuotationHideGstColumn";
+import { ensureOrderLastRejectionRemarkColumns } from "@/lib/orderLastRejectionRemark";
 
 let orderListSchemaReady = false;
 
@@ -44,6 +45,7 @@ export async function ensureAdminOrderListSchema(conn) {
   await ensureOrderLinkedPaymentColumns(conn);
   await ensureNeworderPunchDateColumn(conn);
   await ensureQuotationHideGstColumn(conn);
+  await ensureOrderLastRejectionRemarkColumns(conn);
   for (const sql of ORDER_LIST_SCHEMA_ALTERS) {
     try {
       await conn.execute(sql);
@@ -93,6 +95,7 @@ function buildAdminOrderListSql(userRole, username, serviceSupportOnly) {
                 no.delivery_date, no.delivered_on, no.delivery_status,no.delivery_proof,
                 COALESCE(no.delivery_remark, '') as delivery_remark,
                 no.installation_status, no.is_returned, no.approval_status, no.approval_remark, no.approval_date,
+                no.last_rejection_remark, no.last_rejection_date,
                 COALESCE(no.return_booking_done, 0) as return_booking_done,
                 no.invoice_number,
                 no.return_booking_ref,
