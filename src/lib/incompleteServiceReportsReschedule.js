@@ -8,7 +8,7 @@ import {
 
 const TABLE = INCOMPLETE_SERVICE_REPORTS_TABLE;
 
-const COPY_COLUMNS = [
+export const INCOMPLETE_SERVICE_REPORT_SNAPSHOT_COPY_COLUMNS = [
   "service_id",
   "service_type",
   "service_record_status",
@@ -119,14 +119,14 @@ export async function applyIncompleteServiceReportRescheduleDecision(
 
   const rescheduleApprovalStatus = decision === "approve" ? "approved" : "rejected";
   const colList = [
-    ...COPY_COLUMNS,
+    ...INCOMPLETE_SERVICE_REPORT_SNAPSHOT_COPY_COLUMNS,
     "pending_status",
     "engineer_status",
     "status_note",
     "service_engineer_status",
     ISR_RESCHEDULE_APPROVAL_STATUS_COLUMN,
   ];
-  const selectParts = COPY_COLUMNS.map((c) => `src.\`${c}\``);
+  const selectParts = INCOMPLETE_SERVICE_REPORT_SNAPSHOT_COPY_COLUMNS.map((c) => `src.\`${c}\``);
   selectParts.push("?", "?", "?", "0", "?");
 
   await db.query(
