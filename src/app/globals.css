@@ -116,6 +116,15 @@ body {
   height: 160px;
 }
 
+.sbi-open-installation-table > tbody > tr.sbi-table-message-row {
+  height: auto;
+}
+
+.sbi-open-installation-table > tbody > tr.sbi-table-message-row > td {
+  background-color: #ffffff !important;
+  border-left: 0 !important;
+}
+
 .sbi-open-installation-table > tbody > tr:nth-child(4n + 1) > td {
   background-color: #f4ecfa;
 }

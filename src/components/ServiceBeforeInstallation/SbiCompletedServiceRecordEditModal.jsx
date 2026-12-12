@@ -6,6 +6,21 @@ import { FileUp, Loader2, Pencil, Trash2, UserCog, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { canAssignServiceEngineer } from "@/lib/serviceRecordStatusPermissions";
 import { openInstallationServiceReportHref } from "@/components/installation/OpenInstallationReportButton";
+import { parseUpcomingInstallationServiceDetails } from "@/components/installation/UpcomingInstallationServiceStatusColumn";
+import { isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
+
+function assignedToForCompletedService(row, serviceId) {
+  const sid = String(serviceId || "").trim();
+  const items = parseUpcomingInstallationServiceDetails(row?.service_details);
+  const item = items.find((it) => String(it.serviceId || "").trim() === sid);
+  const fromItem = item?.assignedTo;
+  if (isServiceRecordAssigned(fromItem)) return String(fromItem).trim();
+  if (isServiceRecordAssigned(row?.assigned_to)) return String(row.assigned_to).trim();
+  if (isServiceRecordAssigned(row?.service_engineer)) {
+    return String(row.service_engineer).trim();
+  }
+  return "";
+}
 
 function canShowCompletedEdit(role) {
   return canAssignServiceEngineer(role);
@@ -140,6 +155,9 @@ export default function SbiCompletedServiceRecordEditModal({
       ...row,
       service_id: id,
       service_type: type || row.service_type || "COMPLAINT",
+      status: "COMPLETED",
+      assigned_to: assignedToForCompletedService(row, id) || row.assigned_to,
+      _assignAssignedToOnly: true,
     });
     onClose?.();
   };

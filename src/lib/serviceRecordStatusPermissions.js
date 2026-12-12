@@ -332,6 +332,9 @@ export async function assignServiceRecordEngineer(
 export const ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED =
   "open_installation_delivered";
 
+/** Completed-record edit: change assigned_to only (no site / planned date / status). */
+export const ASSIGN_FORM_ASSIGNED_TO_ONLY = "assigned_to_only";
+
 export function assignFormVariantForServiceRecord(record) {
   const type = String(record?.service_type || "").trim().toUpperCase();
   const serial = String(record?.serial_number || "").trim();

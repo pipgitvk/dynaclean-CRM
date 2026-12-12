@@ -161,6 +161,7 @@ import {
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
 import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
 import {
+  ASSIGN_FORM_ASSIGNED_TO_ONLY,
   ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
   assignFormVariantForServiceRecord,
 } from "@/lib/serviceRecordStatusPermissions";
@@ -3594,6 +3595,18 @@ function TableBody({
   );
 }
 
+function SbiTableStatusRow({ colSpan, children }) {
+  return (
+    <tr className="sbi-table-message-row">
+      <td colSpan={colSpan} className="p-0">
+        <div className="sticky left-0 flex min-h-[12rem] w-[min(100vw-6rem,56rem)] max-w-full flex-col items-center justify-center px-4 py-10">
+          {children}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 function colSpanForSegment(
   segment,
   openCompletionsBucket = "",
@@ -6340,21 +6353,19 @@ export default function ServiceBeforeInstallationDetailClient({
                 }
               >
                 {loading && rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={colSpan} className="px-4 py-20 text-center">
-                      <Loader2
-                        className="mx-auto h-8 w-8 animate-spin text-violet-600"
-                        aria-hidden
-                      />
-                      <p className="mt-3 text-sm font-medium text-slate-600">Loading records…</p>
-                    </td>
-                  </tr>
+                  <SbiTableStatusRow colSpan={colSpan}>
+                    <Loader2
+                      className="h-8 w-8 animate-spin text-violet-600"
+                      aria-hidden
+                    />
+                    <p className="mt-3 text-sm font-medium text-slate-600">Loading records…</p>
+                  </SbiTableStatusRow>
                 ) : !loading && rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={colSpan} className="px-4 py-16 text-center text-slate-500">
+                  <SbiTableStatusRow colSpan={colSpan}>
+                    <p className="text-sm font-medium text-slate-500">
                       No records match your filters.
-                    </td>
-                  </tr>
+                    </p>
+                  </SbiTableStatusRow>
                 ) : (
                   <TableBody
                     segment={segment}
@@ -6406,13 +6417,13 @@ export default function ServiceBeforeInstallationDetailClient({
             </table>
             {loading && rows.length > 0 ? (
               <div
-                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-white/65 backdrop-blur-[1px]"
+                className="pointer-events-none sticky left-0 z-20 flex justify-center py-3"
                 aria-live="polite"
                 aria-busy="true"
               >
-                <div className="flex flex-col items-center gap-2 rounded-2xl border border-violet-100 bg-white px-6 py-4 shadow-lg">
-                  <Loader2 className="h-8 w-8 animate-spin text-violet-600" aria-hidden />
-                  <p className="text-sm font-semibold text-slate-700">Updating list…</p>
+                <div className="inline-flex items-center gap-2 rounded-full border border-violet-100 bg-white px-4 py-2 shadow-md">
+                  <Loader2 className="h-4 w-4 animate-spin text-violet-600" aria-hidden />
+                  <p className="text-xs font-semibold text-slate-700">Updating list…</p>
                 </div>
               </div>
             ) : null}
@@ -6497,11 +6508,14 @@ export default function ServiceBeforeInstallationDetailClient({
         open={Boolean(assignRecord)}
         record={assignRecord}
         assignFormVariant={
-          segment === "open-installation" &&
-          normalizeOpenInstallationBucket(openInstallationBucket) ===
-            "delivered_pending"
-            ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
-            : assignFormVariantForServiceRecord(assignRecord)
+          assignRecord?._assignAssignedToOnly ||
+          String(assignRecord?.status || "").trim().toUpperCase() === "COMPLETED"
+            ? ASSIGN_FORM_ASSIGNED_TO_ONLY
+            : segment === "open-installation" &&
+                normalizeOpenInstallationBucket(openInstallationBucket) ===
+                  "delivered_pending"
+              ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
+              : assignFormVariantForServiceRecord(assignRecord)
         }
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {

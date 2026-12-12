@@ -19,7 +19,10 @@ import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordSt
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
 import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
 import ServiceRecordAssignEngineerModal from "@/components/services/ServiceRecordAssignEngineerModal";
-import { assignFormVariantForServiceRecord } from "@/lib/serviceRecordStatusPermissions";
+import {
+  ASSIGN_FORM_ASSIGNED_TO_ONLY,
+  assignFormVariantForServiceRecord,
+} from "@/lib/serviceRecordStatusPermissions";
 import {
   FollowUpActionButtons,
   toFollowupTarget,
