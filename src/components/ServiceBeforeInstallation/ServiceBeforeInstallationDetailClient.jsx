@@ -88,6 +88,8 @@ import {
   INCOMPLETE_SERVICE_REPORTS_LIST_API,
   INCOMPLETE_SERVICE_REPORTS_RESCHEDULE_DECISION_API,
   incompleteServiceReportsBucketRecordCount,
+  incompleteServiceReportsShowsChecklistColumn,
+  incompleteServiceReportsTableColumnCount,
   normalizeIncompleteServiceReportsBucket,
 } from "@/lib/incompleteServiceReportsHub";
 import {
@@ -3279,7 +3281,12 @@ function ServiceRecordTableHead({ dateLabel }) {
   );
 }
 
-function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket = "" }) {
+function TableHead({
+  segment,
+  openCompletionsBucket = "",
+  openInstallationBucket = "",
+  incompleteServiceReportsBucket = "",
+}) {
   const openInstallationRefsCompact = openInstallationUsesCompactRefs(
     segment,
     openInstallationBucket,
@@ -3386,7 +3393,11 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
     return <MachineFollowupTableHead />;
   }
   if (segment === "incomplete-service-reports") {
-    return <IncompleteServiceReportsTableHead />;
+    return (
+      <IncompleteServiceReportsTableHead
+        incompleteServiceReportsBucket={incompleteServiceReportsBucket}
+      />
+    );
   }
   if (segment === "total-registered") {
     return <TotalRegisteredProductsTableHead />;
@@ -3428,6 +3439,7 @@ function TableBody({
   openInstallationBucket = "",
   serviceId = "",
   onIncompleteRescheduleDecision,
+  incompleteServiceReportsBucket = "",
 }) {
   const showOpenCompletionsGoogleFeedback =
     segment === "open-completions" &&
@@ -3477,6 +3489,7 @@ function TableBody({
         dashboardBase={dashboardBase}
         page={page}
         pageSize={pageSize}
+        incompleteServiceReportsBucket={incompleteServiceReportsBucket}
         onRescheduleDecision={onIncompleteRescheduleDecision}
       />
     );
@@ -3525,9 +3538,12 @@ function colSpanForSegment(
   segment,
   openCompletionsBucket = "",
   openInstallationBucket = "",
+  incompleteServiceReportsBucket = "",
 ) {
   if (segment === "machine-followup") return 9;
-  if (segment === "incomplete-service-reports") return 12;
+  if (segment === "incomplete-service-reports") {
+    return incompleteServiceReportsTableColumnCount(incompleteServiceReportsBucket);
+  }
   if (segment === "total-registered") return 9;
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
@@ -3546,6 +3562,7 @@ function tableMinWidthClass(
   segment,
   openCompletionsBucket = "",
   openInstallationBucket = "",
+  incompleteServiceReportsBucket = "",
 ) {
   if (segment === "open-installation" || segment === "overdue-delayed-installation") {
     if (segment === "open-installation") {
@@ -3564,7 +3581,15 @@ function tableMinWidthClass(
       : "min-w-[1600px]";
   }
   if (segment === "machine-followup") return "min-w-[1240px]";
-  if (segment === "incomplete-service-reports") return "min-w-[1400px]";
+  if (segment === "incomplete-service-reports") {
+    if (incompleteServiceReportsTableColumnCount(incompleteServiceReportsBucket) >= 14) {
+      return "min-w-[1680px]";
+    }
+    if (incompleteServiceReportsTableColumnCount(incompleteServiceReportsBucket) >= 13) {
+      return "min-w-[1580px]";
+    }
+    return "min-w-[1480px]";
+  }
   if (segment === "total-registered") return "min-w-[1280px]";
   if (segment === "active-warranty") return "min-w-[1180px]";
   return "min-w-full";
@@ -5548,10 +5573,14 @@ export default function ServiceBeforeInstallationDetailClient({
   const pageWindow = useMemo(() => buildPageWindow(page, totalPages), [page, totalPages]);
   const openCompletionsBucket = appliedFilters.openCompletionsBucket || "";
   const openInstallationBucket = String(appliedFilters.openInstallationBucket || "").trim();
+  const incompleteServiceReportsBucket = String(
+    appliedFilters.incompleteServiceReportsBucket || "no_followup_by_engineer",
+  ).trim();
   const colSpan = colSpanForSegment(
     segment,
     openCompletionsBucket,
     openInstallationBucket,
+    incompleteServiceReportsBucket,
   );
 
   const handleOpenInstallationRowPatch = useCallback((patchedRow) => {
@@ -6227,7 +6256,7 @@ export default function ServiceBeforeInstallationDetailClient({
             }
           >
             <table
-              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket, openInstallationBucket)} transition-opacity ${
+              className={`w-full ${tableMinWidthClass(segment, openCompletionsBucket, openInstallationBucket, incompleteServiceReportsBucket)} transition-opacity ${
                 segment === "open-installation"
                   ? `sbi-open-installation-table ${OPEN_INSTALLATION_TABLE_TEXT_CLASS}`
                   : "text-sm"
@@ -6238,6 +6267,7 @@ export default function ServiceBeforeInstallationDetailClient({
                   segment={segment}
                   openCompletionsBucket={openCompletionsBucket}
                   openInstallationBucket={openInstallationBucket}
+                  incompleteServiceReportsBucket={incompleteServiceReportsBucket}
                 />
               </thead>
               <tbody
@@ -6303,6 +6333,11 @@ export default function ServiceBeforeInstallationDetailClient({
                       segment === "incomplete-service-reports"
                         ? handleIncompleteRescheduleDecision
                         : undefined
+                    }
+                    incompleteServiceReportsBucket={
+                      segment === "incomplete-service-reports"
+                        ? incompleteServiceReportsBucket
+                        : ""
                     }
                   />
                 )}

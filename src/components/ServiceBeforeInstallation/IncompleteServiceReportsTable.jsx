@@ -5,6 +5,13 @@ import Link from "next/link";
 import { Check, ExternalLink, Loader2, X } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { openInstallationServiceReportHref } from "@/components/installation/OpenInstallationReportButton";
+import {
+  incompleteServiceReportsRescheduleApprovalLabel,
+  incompleteServiceReportsShowsChecklistColumn,
+  incompleteServiceReportsShowsRescheduleApprovalColumn,
+  incompleteServiceReportsShowsServiceDateColumn,
+  parseIncompleteServiceReportSparesList,
+} from "@/lib/incompleteServiceReportsHub";
 
 const TH =
   "px-4 py-3.5 text-left text-xs font-extrabold uppercase tracking-wide text-slate-900 bg-slate-50/95";
@@ -22,7 +29,32 @@ function cell(text) {
 }
 
 function isReschedulePendingRow(row) {
-  return String(row.latest_bucket || "").trim() === "reschedule_requests";
+  return incompleteServiceReportsRescheduleApprovalLabel(row) === "Pending";
+}
+
+function RescheduleApprovalBadge({ label }) {
+  if (label === "Approved") {
+    return (
+      <span className="inline-flex rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-emerald-800">
+        Approved
+      </span>
+    );
+  }
+  if (label === "Rejected") {
+    return (
+      <span className="inline-flex rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-rose-800">
+        Rejected
+      </span>
+    );
+  }
+  if (label === "Pending") {
+    return (
+      <span className="inline-flex rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-amber-900">
+        Pending
+      </span>
+    );
+  }
+  return "—";
 }
 
 function installationReportIdsForRow(row) {
@@ -32,7 +64,18 @@ function installationReportIdsForRow(row) {
     .filter(Boolean);
 }
 
-export function IncompleteServiceReportsTableHead() {
+export function IncompleteServiceReportsTableHead({
+  incompleteServiceReportsBucket = "",
+} = {}) {
+  const showChecklist = incompleteServiceReportsShowsChecklistColumn(
+    incompleteServiceReportsBucket,
+  );
+  const showApproval = incompleteServiceReportsShowsRescheduleApprovalColumn(
+    incompleteServiceReportsBucket,
+  );
+  const showServiceDate = incompleteServiceReportsShowsServiceDateColumn(
+    incompleteServiceReportsBucket,
+  );
   return (
     <tr>
       <th className={TH}>#</th>
@@ -40,12 +83,15 @@ export function IncompleteServiceReportsTableHead() {
       <th className={TH}>Serial / Customer</th>
       <th className={TH}>Model</th>
       <th className={TH}>Type</th>
+      <th className={TH}>Assigned to</th>
       <th className={TH}>Latest status</th>
       <th className={TH}>Record status</th>
       <th className={TH}>Planned date</th>
-      <th className={TH}>Service date</th>
-      <th className={TH}>Reschedule</th>
-      <th className={TH}>Saved at</th>
+      {showServiceDate ? <th className={TH}>Service date</th> : null}
+      {showChecklist ? <th className={TH}>Spares</th> : null}
+      {showApproval ? <th className={TH}>Approve</th> : null}
+      <th className={TH}>Reschedule date</th>
+      <th className={TH}>Created at</th>
       <th className={`${TH} text-right`}>Action</th>
     </tr>
   );
@@ -56,8 +102,18 @@ export function IncompleteServiceReportsTableRows({
   dashboardBase,
   page,
   pageSize,
+  incompleteServiceReportsBucket = "",
   onRescheduleDecision,
 }) {
+  const showChecklist = incompleteServiceReportsShowsChecklistColumn(
+    incompleteServiceReportsBucket,
+  );
+  const showApproval = incompleteServiceReportsShowsRescheduleApprovalColumn(
+    incompleteServiceReportsBucket,
+  );
+  const showServiceDate = incompleteServiceReportsShowsServiceDateColumn(
+    incompleteServiceReportsBucket,
+  );
   const tints = ["bg-slate-50/80", "bg-sky-50/50", "bg-violet-50/40", "bg-amber-50/40"];
   const td = "px-4 py-3.5 text-sm text-slate-800 align-top";
   const [busyId, setBusyId] = useState(null);
@@ -87,6 +143,8 @@ export function IncompleteServiceReportsTableRows({
       latestReportId
         ? openInstallationServiceReportHref(dashboardBase, serviceId, latestReportId)
         : "";
+    const sparesList = parseIncompleteServiceReportSparesList(row.checklist);
+    const approvalLabel = incompleteServiceReportsRescheduleApprovalLabel(row);
 
     return (
       <tr key={row.id ?? `${row.service_id}-${idx}`} className={`border-b border-slate-100 ${tint}`}>
@@ -98,10 +156,34 @@ export function IncompleteServiceReportsTableRows({
         </td>
         <td className={td}>{cell(row.model)}</td>
         <td className={td}>{cell(row.service_type)}</td>
+        <td className={`${td} font-medium text-slate-900`}>{cell(row.assigned_to)}</td>
         <td className={`${td} font-semibold text-slate-900`}>{cell(row.latest_status)}</td>
         <td className={td}>{cell(row.service_record_status || row.current_service_status)}</td>
         <td className={td}>{fmtDate(row.planned_date)}</td>
-        <td className={td}>{fmtDate(row.service_date)}</td>
+        {showServiceDate ? <td className={td}>{fmtDate(row.service_date)}</td> : null}
+        {showChecklist ? (
+          <td className={`${td} min-w-[11rem] max-w-[18rem]`}>
+            {sparesList.length ? (
+              <ul className="m-0 list-none space-y-1.5 p-0">
+                {sparesList.map((item, spareIdx) => (
+                  <li
+                    key={`${row.service_id}-spare-${spareIdx}`}
+                    className="text-xs font-semibold leading-snug text-slate-900"
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              "—"
+            )}
+          </td>
+        ) : null}
+        {showApproval ? (
+          <td className={td}>
+            <RescheduleApprovalBadge label={approvalLabel} />
+          </td>
+        ) : null}
         <td className={td}>
           <div className="font-medium text-violet-800">{fmtDate(row.reschedule_date)}</div>
           {row.reschedule_note ? (

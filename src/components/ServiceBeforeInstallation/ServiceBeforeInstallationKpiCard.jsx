@@ -314,6 +314,8 @@ export default function ServiceBeforeInstallationKpiCard({
     "oc-pending-customer": "from-rose-50/80 via-white to-pink-50/40",
     "oc-pending-spares": "from-orange-50/80 via-white to-amber-50/50",
     "isr-followup-engineer": "from-cyan-50/80 via-white to-sky-50/40",
+    "isr-no-followup-engineer": "from-cyan-50/80 via-white to-sky-50/40",
+    "isr-planned-install-complaint": "from-violet-50/80 via-white to-indigo-50/40",
     "isr-reschedule": "from-violet-50/80 via-white to-indigo-50/40",
     "isr-not-completed": "from-rose-50/80 via-white to-red-50/40",
     "isr-accepted": "from-emerald-50/80 via-white to-teal-50/40",
@@ -332,6 +334,8 @@ export default function ServiceBeforeInstallationKpiCard({
     "oc-pending-customer": "border-t-rose-500",
     "oc-pending-spares": "border-t-orange-500",
     "isr-followup-engineer": "border-t-cyan-500",
+    "isr-no-followup-engineer": "border-t-cyan-500",
+    "isr-planned-install-complaint": "border-t-violet-600",
     "isr-reschedule": "border-t-violet-600",
     "isr-not-completed": "border-t-rose-500",
     "isr-accepted": "border-t-emerald-500",
@@ -362,6 +366,10 @@ export default function ServiceBeforeInstallationKpiCard({
       "z-[1] border-2 border-orange-500 bg-orange-50/30 shadow-[0_4px_14px_-6px_rgba(249,115,22,0.4)]",
     "isr-followup-engineer":
       "z-[1] border-2 border-cyan-500 bg-cyan-50/30 shadow-[0_4px_14px_-6px_rgba(6,182,212,0.4)]",
+    "isr-no-followup-engineer":
+      "z-[1] border-2 border-cyan-500 bg-cyan-50/30 shadow-[0_4px_14px_-6px_rgba(6,182,212,0.4)]",
+    "isr-planned-install-complaint":
+      "z-[1] border-2 border-violet-600 bg-violet-50/35 shadow-[0_4px_14px_-6px_rgba(124,58,237,0.4)]",
     "isr-reschedule":
       "z-[1] border-2 border-violet-600 bg-violet-50/35 shadow-[0_4px_14px_-6px_rgba(124,58,237,0.4)]",
     "isr-not-completed":

@@ -2,10 +2,20 @@ import { getDbConnection } from "@/lib/db";
 import { parseSbiFilters } from "@/lib/serviceBeforeInstallationFilters";
 import {
   INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP,
+  INCOMPLETE_SERVICE_REPORTS_BUCKET_PLANNED,
   INCOMPLETE_SERVICE_REPORTS_BUCKETS,
   incompleteServiceReportsBucketIsNoFollowup,
+  incompleteServiceReportsBucketIsPlannedInstallationAndComplaint,
   normalizeIncompleteServiceReportsBucket,
 } from "@/lib/incompleteServiceReportsHub";
+import { SQL_SERVICE_RECORD_INSTALLATION_PLANNED } from "@/lib/openInstallationKpiSql";
+import { buildOpenCompletionsBucketWhereSql } from "@/lib/openCompletionsBucketSql";
+import {
+  UTF8_COLLATE,
+  sqlUtf8HasText,
+  sqlUtf8TrimComplexExpr,
+  sqlUtf8TrimExpr,
+} from "@/lib/sqlUtf8Compare";
 import { buildServiceRecordFilterSql } from "@/lib/serviceBeforeInstallationFilterSql";
 import {
   ensureIncompleteServiceReportsTable,
@@ -49,6 +59,23 @@ export function incompleteServiceReportsLatestBucketExpr(alias = "isr") {
     THEN 'not_completed'
     ELSE 'not_completed'
   END`;
+}
+
+/** Reschedule tab — pending + approved/rejected decisions stay visible. */
+export function incompleteServiceReportsRescheduleTabMatchSql(alias = "isr") {
+  const pending = normStatusSql(`${alias}.pending_status`);
+  const engineer = normStatusSql(`${alias}.engineer_status`);
+  const bucketExpr = incompleteServiceReportsLatestBucketExpr(alias);
+  return `(
+    (${bucketExpr}) = 'reschedule_requests'
+    OR LOWER(TRIM(COALESCE(${alias}.reschedule_approval_status, ''))) IN ('approved', 'rejected')
+    OR ${engineer} = 'RESCHEDULE REJECTED'
+    OR ${pending} = 'RESCHEDULE REJECTED'
+    OR (
+      (${engineer} = 'ACCEPTED REQUEST' OR ${pending} = 'ACCEPTED REQUEST')
+      AND LOWER(COALESCE(${alias}.status_note, '')) LIKE '%reschedule approved%'
+    )
+  )`;
 }
 
 function isrAcceptedOrRescheduleOnDateSql() {
@@ -98,6 +125,180 @@ function noFollowupServiceRecordFilterSql(filters) {
   return buildServiceRecordFilterSql(listFilters, {
     dateExpr: "sr.planned_date",
   });
+}
+
+const OPEN_COMPLAINTS_SQL = `(
+  UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'COMPLAINT'
+)`;
+
+function plannedInstallComplaintFilterSql(filters) {
+  const f = parseSbiFilters(filters);
+  const listFilters = { ...f, serviceStatus: "", incompleteServiceReportsBucket: "" };
+  return buildServiceRecordFilterSql(listFilters, {
+    dateExpr: "COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date)",
+  });
+}
+
+function serviceRecordFilterNeedsWpJoin(filters) {
+  const f = parseSbiFilters(filters);
+  return Boolean(f.search || f.model || f.serial || (f.state && !f.assignedTo));
+}
+
+function openComplaintsListSerialPartitionSql() {
+  return `CASE
+    WHEN ${sqlUtf8HasText("sr.serial_number")} THEN ${sqlUtf8TrimExpr("sr.serial_number")}
+    ELSE CONCAT('__empty__', CAST(sr.service_id AS CHAR))
+  END`;
+}
+
+function openComplaintsListDedupRowNumberSql() {
+  return `ROW_NUMBER() OVER (
+    PARTITION BY ${openComplaintsListSerialPartitionSql()}
+    ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+  )`;
+}
+
+function plannedListUtf8Text(exprSql) {
+  return `${sqlUtf8TrimComplexExpr(exprSql)} COLLATE ${UTF8_COLLATE}`;
+}
+
+const PLANNED_LIST_NULL_UTF8 = `CAST(NULL AS CHAR CHARACTER SET utf8mb4) COLLATE ${UTF8_COLLATE}`;
+
+/** UNION ALL — every text column must share utf8mb4 collation (sr vs wp vs derived sr.*). */
+const PLANNED_INSTALL_COMPLAINT_ROW_SQL = `
+  sr.service_id AS id,
+  sr.service_id,
+  ${plannedListUtf8Text("sr.service_type")} AS service_type,
+  ${plannedListUtf8Text("sr.status")} AS service_record_status,
+  ${plannedListUtf8Text("sr.status")} AS current_service_status,
+  sr.planned_date,
+  sr.complaint_date AS service_date,
+  ${PLANNED_LIST_NULL_UTF8} AS pending_status,
+  ${PLANNED_LIST_NULL_UTF8} AS engineer_status,
+  ${PLANNED_LIST_NULL_UTF8} AS service_engineer_status,
+  ${PLANNED_LIST_NULL_UTF8} AS reschedule_date,
+  ${PLANNED_LIST_NULL_UTF8} AS reschedule_note,
+  ${PLANNED_LIST_NULL_UTF8} AS status_note,
+  ${PLANNED_LIST_NULL_UTF8} AS reschedule_approval_status,
+  ${PLANNED_LIST_NULL_UTF8} AS checklist,
+  COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date) AS created_at,
+  ${plannedListUtf8Text(`'${INCOMPLETE_SERVICE_REPORTS_BUCKET_PLANNED}'`)} AS latest_bucket,
+  ${plannedListUtf8Text("UPPER(TRIM(COALESCE(sr.status, '')))")} AS latest_status,
+  ${plannedListUtf8Text("sr.serial_number")} AS serial_number,
+  ${plannedListUtf8Text(
+    "COALESCE(NULLIF(TRIM(sr.customer_name), ''), NULLIF(TRIM(wp.customer_name), ''), '')",
+  )} AS customer_name,
+  ${plannedListUtf8Text(
+    "COALESCE(NULLIF(TRIM(wp.model), ''), NULLIF(TRIM(wp.product_name), ''), '')",
+  )} AS model,
+  ${plannedListUtf8Text("sr.assigned_to")} AS assigned_to,
+  ${plannedListUtf8Text(
+    `COALESCE((
+    SELECT GROUP_CONCAT(ir.id ORDER BY ir.id SEPARATOR ',')
+    FROM installation_reports ir
+    WHERE ir.service_id = sr.service_id
+  ), '')`,
+  )} AS installation_report_ids
+`;
+
+async function countPlannedComplaintsDeduped(db, srFilter) {
+  const plannedBucket = buildOpenCompletionsBucketWhereSql("planned");
+  const where = `WHERE ${OPEN_COMPLAINTS_SQL} ${plannedBucket.sql} ${srFilter.sql}`;
+  const params = [...plannedBucket.params, ...srFilter.params];
+  const dedupRn = openComplaintsListDedupRowNumberSql();
+  const [rows] = await db.query(
+    `SELECT COUNT(*) AS cnt
+     FROM (
+       SELECT ${dedupRn} AS _oc_serial_rn
+       FROM service_records sr
+       LEFT JOIN warranty_products wp
+         ON ${sqlTrimUtf8EqColumns("wp.serial_number", "sr.serial_number")}
+       ${where}
+     ) oc_dedup
+     WHERE oc_dedup._oc_serial_rn = 1`,
+    params,
+  );
+  return Number(rows?.[0]?.cnt || 0);
+}
+
+async function countInstallationPlannedServiceRecords(db, filters) {
+  const srFilter = plannedInstallComplaintFilterSql(filters);
+  const needsWp = serviceRecordFilterNeedsWpJoin(filters);
+  const fromJoin = needsWp
+    ? `FROM service_records sr
+       LEFT JOIN warranty_products wp
+         ON ${sqlTrimUtf8EqColumns("sr.serial_number", "wp.serial_number")}`
+  : `FROM service_records sr`;
+  const [rows] = await db.query(
+    `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+     ${fromJoin}
+     WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED} ${srFilter.sql}`,
+    srFilter.params,
+  );
+  return Number(rows?.[0]?.cnt || 0);
+}
+
+async function countPlannedInstallationAndComplaint(db, filters) {
+  const [installation, complaint] = await Promise.all([
+    countInstallationPlannedServiceRecords(db, filters),
+    countPlannedComplaintsDeduped(db, plannedInstallComplaintFilterSql(filters)),
+  ]);
+  return installation + complaint;
+}
+
+async function fetchPlannedInstallationAndComplaintPage(
+  db,
+  filters,
+  safeLimit,
+  safeSkip,
+  { skipTotal = false } = {},
+) {
+  const srFilter = plannedInstallComplaintFilterSql(filters);
+  const wpJoin = `LEFT JOIN warranty_products wp
+      ON ${sqlTrimUtf8EqColumns("wp.serial_number", "sr.serial_number")}`;
+  const installationWhere = `WHERE ${SQL_SERVICE_RECORD_INSTALLATION_PLANNED} ${srFilter.sql}`;
+  const plannedBucket = buildOpenCompletionsBucketWhereSql("planned");
+  const complaintWhere = `WHERE ${OPEN_COMPLAINTS_SQL} ${plannedBucket.sql} ${srFilter.sql}`;
+  const dedupRn = openComplaintsListDedupRowNumberSql();
+
+  let total = 0;
+  if (!skipTotal) {
+    total = await countPlannedInstallationAndComplaint(db, filters);
+  }
+
+  const [rows] = await db.query(
+    `
+    SELECT * FROM (
+      SELECT
+        ${PLANNED_INSTALL_COMPLAINT_ROW_SQL},
+        COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date) AS sort_key
+      FROM service_records sr
+      ${wpJoin}
+      ${installationWhere}
+
+      UNION ALL
+
+      SELECT
+        ${PLANNED_INSTALL_COMPLAINT_ROW_SQL},
+        COALESCE(sr.planned_date, sr.complaint_date, sr.reg_date) AS sort_key
+      FROM (
+        SELECT sr.*, ${dedupRn} AS _oc_serial_rn
+        FROM service_records sr
+        ${wpJoin}
+        ${complaintWhere}
+      ) sr
+      ${wpJoin}
+      WHERE sr._oc_serial_rn = 1
+    ) planned_rows
+    ORDER BY planned_rows.sort_key DESC, planned_rows.service_id DESC
+    LIMIT ? OFFSET ?
+    `,
+    [...srFilter.params, ...plannedBucket.params, ...srFilter.params, safeLimit, safeSkip],
+  );
+
+  const data = (rows || []).map(({ sort_key: _sortKey, ...rest }) => rest);
+  const hasMore = skipTotal ? data.length >= safeLimit : safeSkip + data.length < total;
+  return { total, data, hasMore };
 }
 
 async function countNoFollowupByEngineer(conn, filters) {
@@ -164,6 +365,12 @@ export function incompleteServiceReportsBucketSql(bucket) {
   if (key === INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP) {
     return { sql: "", params: [] };
   }
+  if (key === "reschedule_requests") {
+    return {
+      sql: ` AND ${incompleteServiceReportsRescheduleTabMatchSql("isr")}`,
+      params: [],
+    };
+  }
   return {
     sql: ` AND (${incompleteServiceReportsLatestBucketExpr("isr")}) = ?`,
     params: [key],
@@ -184,12 +391,13 @@ export async function fetchIncompleteServiceReportsKpiBreakdown(filters = {}, co
   if (!ok) return { ...EMPTY_BREAKDOWN };
   const { sql: dateSql, params: dateParams } = dateWhereClause(filters);
   const bucketExpr = incompleteServiceReportsLatestBucketExpr("isr");
+  const rescheduleTabMatch = incompleteServiceReportsRescheduleTabMatchSql("isr");
 
   const [isrQueryResult, noFollowup] = await Promise.all([
     db.query(
       `
       SELECT
-        SUM(CASE WHEN (${bucketExpr}) = 'reschedule_requests' THEN 1 ELSE 0 END) AS reschedule_requests,
+        SUM(CASE WHEN ${rescheduleTabMatch} THEN 1 ELSE 0 END) AS reschedule_requests,
         SUM(CASE WHEN (${bucketExpr}) = 'not_completed' THEN 1 ELSE 0 END) AS not_completed,
         SUM(CASE WHEN (${bucketExpr}) = 'accepted_request' THEN 1 ELSE 0 END) AS accepted_request,
         SUM(CASE WHEN (${bucketExpr}) = 'pending_for_spares' THEN 1 ELSE 0 END) AS pending_for_spares,
@@ -223,6 +431,9 @@ export async function countIncompleteServiceReportsForBucket(filters = {}, conn)
     INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
   if (incompleteServiceReportsBucketIsNoFollowup(bucket)) {
     return countNoFollowupByEngineer(db, filters);
+  }
+  if (incompleteServiceReportsBucketIsPlannedInstallationAndComplaint(bucket)) {
+    return countPlannedInstallationAndComplaint(db, filters);
   }
   const { sql: dateSql, params: dateParams } = dateWhereClause(filters);
   const { sql: bucketSql, params: bucketParams } = incompleteServiceReportsBucketSql(bucket);
@@ -322,6 +533,11 @@ export async function fetchIncompleteServiceReportsPage(
   if (incompleteServiceReportsBucketIsNoFollowup(bucket)) {
     return fetchNoFollowupByEngineerPage(db, filters, safeLimit, safeSkip, { skipTotal });
   }
+  if (incompleteServiceReportsBucketIsPlannedInstallationAndComplaint(bucket)) {
+    return fetchPlannedInstallationAndComplaintPage(db, filters, safeLimit, safeSkip, {
+      skipTotal,
+    });
+  }
 
   const { sql: dateSql, params: dateParams } = dateWhereClause(filters);
   const { sql: bucketSql, params: bucketParams } = incompleteServiceReportsBucketSql(bucket);
@@ -352,6 +568,8 @@ export async function fetchIncompleteServiceReportsPage(
       isr.reschedule_date,
       isr.reschedule_note,
       isr.status_note,
+      isr.reschedule_approval_status,
+      isr.checklist,
       isr.created_at,
       (${bucketExpr}) AS latest_bucket,
       COALESCE(

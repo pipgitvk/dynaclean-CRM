@@ -7,7 +7,12 @@ const OPTIONAL_COLUMNS = [
   { name: "service_engineer_status", type: "TINYINT(1) NULL DEFAULT 0" },
   { name: "reschedule_date", type: "DATE NULL" },
   { name: "reschedule_note", type: "TEXT NULL" },
+  { name: "checklist", type: "TEXT NULL" },
+  { name: "reschedule_approval_status", type: "VARCHAR(16) NULL" },
 ];
+
+/** Saved on admin approve/reject: `approved` | `rejected` */
+export const ISR_RESCHEDULE_APPROVAL_STATUS_COLUMN = "reschedule_approval_status";
 
 let tableReadyPromise = null;
 

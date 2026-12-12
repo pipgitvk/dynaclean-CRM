@@ -1,6 +1,10 @@
 import { getDbConnection } from "@/lib/db";
 import { incompleteServiceReportsLatestBucketExpr } from "@/lib/incompleteServiceReportsQueries";
-import { ensureIncompleteServiceReportsTable, INCOMPLETE_SERVICE_REPORTS_TABLE } from "@/lib/ensureIncompleteServiceReportsTable";
+import {
+  ensureIncompleteServiceReportsTable,
+  INCOMPLETE_SERVICE_REPORTS_TABLE,
+  ISR_RESCHEDULE_APPROVAL_STATUS_COLUMN,
+} from "@/lib/ensureIncompleteServiceReportsTable";
 
 const TABLE = INCOMPLETE_SERVICE_REPORTS_TABLE;
 
@@ -113,9 +117,17 @@ export async function applyIncompleteServiceReportRescheduleDecision(
     plannedDate = sr?.planned_date ?? null;
   }
 
-  const colList = [...COPY_COLUMNS, "pending_status", "engineer_status", "status_note", "service_engineer_status"];
+  const rescheduleApprovalStatus = decision === "approve" ? "approved" : "rejected";
+  const colList = [
+    ...COPY_COLUMNS,
+    "pending_status",
+    "engineer_status",
+    "status_note",
+    "service_engineer_status",
+    ISR_RESCHEDULE_APPROVAL_STATUS_COLUMN,
+  ];
   const selectParts = COPY_COLUMNS.map((c) => `src.\`${c}\``);
-  selectParts.push("?", "?", "?", "0");
+  selectParts.push("?", "?", "?", "0", "?");
 
   await db.query(
     `
@@ -124,7 +136,7 @@ export async function applyIncompleteServiceReportRescheduleDecision(
     FROM \`${TABLE}\` src
     WHERE src.id = ?
     `,
-    [pendingStatus, engineerStatus, statusNote, id],
+    [pendingStatus, engineerStatus, statusNote, rescheduleApprovalStatus, id],
   );
 
   return {
@@ -132,5 +144,6 @@ export async function applyIncompleteServiceReportRescheduleDecision(
     decision,
     plannedDate,
     pendingStatus,
+    reschedule_approval_status: rescheduleApprovalStatus,
   };
 }

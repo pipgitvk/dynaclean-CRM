@@ -16,6 +16,8 @@ export const INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY =
   "sbi_incomplete_service_reports_bucket";
 
 export const INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP = "no_followup_by_engineer";
+export const INCOMPLETE_SERVICE_REPORTS_BUCKET_PLANNED =
+  "planned_installation_and_complaint";
 
 export const INCOMPLETE_SERVICE_REPORTS_BUCKETS = [
   INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP,
@@ -32,7 +34,6 @@ export const INCOMPLETE_SERVICE_REPORTS_HUB_KPI_CARDS = [
     title: "Installation complaints planned to service_engineer",
     subtitle: "Installation & complaint with PLANNED status",
     countCaption: "Installation complaints planned to service_engineer",
-    displayOnly: true,
     accent: "from-violet-500 to-indigo-600",
     surface:
       "bg-white/90 backdrop-blur-xl border-violet-200/45 shadow-[0_8px_30px_-8px_rgba(139,92,246,0.28)]",
@@ -111,6 +112,13 @@ export function normalizeIncompleteServiceReportsBucket(raw) {
     .toLowerCase()
     .replace(/-/g, "_");
   if (v === "followup_by_service_engineer") return INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
+  if (
+    v === "planned_installation_and_complaint" ||
+    v === "planned_install_complaint" ||
+    v === "planned_installation_complaint"
+  ) {
+    return INCOMPLETE_SERVICE_REPORTS_BUCKET_PLANNED;
+  }
   if (INCOMPLETE_SERVICE_REPORTS_BUCKETS.includes(v)) return v;
   if (v === "all" || v === "total") return INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP;
   return "";
@@ -137,4 +145,85 @@ export function incompleteServiceReportsBucketIsNoFollowup(bucket) {
   return (
     normalizeIncompleteServiceReportsBucket(bucket) === INCOMPLETE_SERVICE_REPORTS_BUCKET_NO_FOLLOWUP
   );
+}
+
+export function incompleteServiceReportsBucketIsPlannedInstallationAndComplaint(bucket) {
+  return (
+    normalizeIncompleteServiceReportsBucket(bucket) ===
+    INCOMPLETE_SERVICE_REPORTS_BUCKET_PLANNED
+  );
+}
+
+export function incompleteServiceReportsShowsChecklistColumn(bucket) {
+  return normalizeIncompleteServiceReportsBucket(bucket) === "pending_for_spares";
+}
+
+export function incompleteServiceReportsShowsRescheduleApprovalColumn(bucket) {
+  return normalizeIncompleteServiceReportsBucket(bucket) === "reschedule_requests";
+}
+
+/** Reschedule tab uses Reschedule column only — hide visit service date. */
+export function incompleteServiceReportsShowsServiceDateColumn(bucket) {
+  return normalizeIncompleteServiceReportsBucket(bucket) !== "reschedule_requests";
+}
+
+export function incompleteServiceReportsTableColumnCount(bucket) {
+  let cols = 13;
+  if (!incompleteServiceReportsShowsServiceDateColumn(bucket)) cols -= 1;
+  if (incompleteServiceReportsShowsChecklistColumn(bucket)) cols += 1;
+  if (incompleteServiceReportsShowsRescheduleApprovalColumn(bucket)) cols += 1;
+  return cols;
+}
+
+function normIsrStatusText(raw) {
+  return String(raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/_/g, " ");
+}
+
+/** Approve column: Pending | Approved | Rejected (`reschedule_approval_status`). */
+export function incompleteServiceReportsRescheduleApprovalLabel(row = {}) {
+  const saved = String(row.reschedule_approval_status ?? "")
+    .trim()
+    .toLowerCase();
+  if (saved === "approved") return "Approved";
+  if (saved === "rejected") return "Rejected";
+
+  const eng = normIsrStatusText(row.engineer_status);
+  const pend = normIsrStatusText(row.pending_status);
+  const note = String(row.status_note ?? "").toLowerCase();
+  if (eng === "RESCHEDULE REJECTED" || pend === "RESCHEDULE REJECTED") {
+    return "Rejected";
+  }
+  if (
+    (eng === "ACCEPTED REQUEST" || pend === "ACCEPTED REQUEST") &&
+    note.includes("reschedule approved")
+  ) {
+    return "Approved";
+  }
+  if (String(row.latest_bucket || "").trim() === "reschedule_requests") {
+    return "Pending";
+  }
+  return "";
+}
+
+/** Tick marks saved in `incomplete_service_reports.checklist` (shown as Spares column). */
+export function parseIncompleteServiceReportSparesList(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return [];
+  if (s.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(s);
+      if (Array.isArray(parsed)) {
+        return parsed.map((x) => String(x ?? "").trim()).filter(Boolean);
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  return s
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
