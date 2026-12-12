@@ -7,9 +7,13 @@ import {
   Eye,
   FilePlus,
   History,
+  Pencil,
   UserPlus,
   X,
 } from "lucide-react";
+import SbiCompletedServiceRecordEditModal, {
+  canShowCompletedEdit,
+} from "@/components/ServiceBeforeInstallation/SbiCompletedServiceRecordEditModal";
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
@@ -254,14 +258,17 @@ function OpenCompletionsActionsCell({
   row,
   dashboardBase,
   openCompletionsBucket = "",
+  userRole = "",
   onMachineFollowUp,
   onMachineHistory,
   onAssignEngineer,
+  onRefreshRows,
   hideSerialReportsLink = false,
 }) {
   const isCompletedBucket =
     normalizeOpenCompletionsBucket(openCompletionsBucket) === "completed";
   const [reportOptionsOpen, setReportOptionsOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const reportHref = `/${dashboardBase}/view-service-report/${encodeURIComponent(row.service_id)}`;
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
   const videoCallReportHref = `/${dashboardBase}/service-video/${encodeURIComponent(row.service_id)}`;
@@ -284,31 +291,52 @@ function OpenCompletionsActionsCell({
     !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
 
   if (isCompletedBucket) {
-    const completedActionCount = 1 + (row.serial_number ? 1 : 0);
+    const showEdit = canShowCompletedEdit(userRole);
+    const cols = 2 + (showEdit ? 1 : 0) + (row.serial_number ? 1 : 0);
+    const gridCols = cols >= 3 ? "grid-cols-3" : cols === 2 ? "grid-cols-2" : "grid-cols-1";
+    const serviceId = String(row.service_id || "").trim();
     return (
-      <div
-        className={`inline-grid gap-2 py-0.5 ${
-          completedActionCount >= 2 ? "grid-cols-2" : "grid-cols-1"
-        }`}
-      >
-        <button
-          type="button"
-          title="Follow-up history"
-          className={actionBtn("bg-purple-300 hover:bg-purple-400")}
-          onClick={() => onMachineHistory?.(product)}
-        >
-          <History className="h-4 w-4" />
-        </button>
-        {row.serial_number ? (
-          <Link
-            href={serialReportsHref}
-            title="View serial complaints history"
-            className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+      <>
+        <div className={`inline-grid gap-2 py-0.5 ${gridCols}`}>
+          {showEdit ? (
+            <button
+              type="button"
+              title="Edit completed — report & assign"
+              className={actionBtn("bg-amber-300 hover:bg-amber-400")}
+              onClick={() => setEditOpen(true)}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            title="Follow-up history"
+            className={actionBtn("bg-purple-300 hover:bg-purple-400")}
+            onClick={() => onMachineHistory?.(product)}
           >
-            <Eye className="h-4 w-4" />
-          </Link>
-        ) : null}
-      </div>
+            <History className="h-4 w-4" />
+          </button>
+          {row.serial_number ? (
+            <Link
+              href={serialReportsHref}
+              title="View serial complaints history"
+              className={actionBtn("bg-sky-300 hover:bg-sky-400")}
+            >
+              <Eye className="h-4 w-4" />
+            </Link>
+          ) : null}
+        </div>
+        <SbiCompletedServiceRecordEditModal
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          row={row}
+          dashboardBase={dashboardBase}
+          serviceIds={serviceId ? [serviceId] : []}
+          userRole={userRole}
+          onAssignEngineer={onAssignEngineer}
+          onRefresh={onRefreshRows}
+        />
+      </>
     );
   }
 
@@ -545,6 +573,7 @@ export function OpenCompletionsComplaintRows({
   onMachineFollowUp,
   onMachineHistory,
   onRowUpdated,
+  onRefreshRows,
   showGoogleFeedbackColumn = false,
   hideSerialReportsLink = false,
   openCompletionsBucket = "total_registered",
@@ -603,9 +632,11 @@ export function OpenCompletionsComplaintRows({
                   row={row}
                   dashboardBase={dashboardBase}
                   openCompletionsBucket={openCompletionsBucket}
+                  userRole={userRole}
                   onMachineFollowUp={onMachineFollowUp}
                   onMachineHistory={onMachineHistory}
                   onAssignEngineer={setAssignRecord}
+                  onRefreshRows={onRefreshRows}
                   hideSerialReportsLink={hideSerialReportsLink}
                 />
               </td>
@@ -704,9 +735,11 @@ export function OpenCompletionsComplaintRows({
                 row={row}
                 dashboardBase={dashboardBase}
                 openCompletionsBucket={openCompletionsBucket}
+                userRole={userRole}
                 onMachineFollowUp={onMachineFollowUp}
                 onMachineHistory={onMachineHistory}
                 onAssignEngineer={setAssignRecord}
+                onRefreshRows={onRefreshRows}
                 hideSerialReportsLink={hideSerialReportsLink}
               />
             </td>

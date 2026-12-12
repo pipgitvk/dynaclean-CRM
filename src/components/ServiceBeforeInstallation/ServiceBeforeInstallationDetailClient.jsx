@@ -31,6 +31,7 @@ import {
   Wrench,
   X,
   History,
+  Pencil,
 } from "lucide-react";
 import { formatSbiNum } from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
 import OpenInstallationOverdueDashboardCard from "@/components/ServiceBeforeInstallation/OpenInstallationOverdueDashboardCard";
@@ -100,6 +101,9 @@ import {
   openCompletionsTableColumnCount,
   openCompletionsUsesCompletedTableLayout,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
+import SbiCompletedServiceRecordEditModal, {
+  canShowCompletedEdit,
+} from "@/components/ServiceBeforeInstallation/SbiCompletedServiceRecordEditModal";
 import {
   MachineFollowupTableHead,
   MachineFollowupTableRows,
@@ -2342,6 +2346,18 @@ function openInstallationPrimaryServiceId(row) {
   );
 }
 
+function openInstallationCompletedEditServiceIds(row) {
+  const withReport = listOpenInstallationCompletedReportServiceIds(row);
+  const completed = parseUpcomingInstallationServiceDetails(row?.service_details)
+    .filter((it) => String(it.status || "").trim().toUpperCase() === "COMPLETED")
+    .map((it) => String(it.serviceId || "").trim())
+    .filter(Boolean);
+  const merged = [...new Set([...withReport, ...completed])];
+  if (merged.length) return merged;
+  const primary = openInstallationPrimaryServiceId(row);
+  return primary ? [primary] : [];
+}
+
 /** INSTALLATION service still open — hide Make Report when SR is completed. */
 function openInstallationPendingServiceId(row) {
   const items = parseUpcomingInstallationServiceDetails(row?.service_details);
@@ -2587,7 +2603,9 @@ function OpenInstallationActionCell({
   screenshotStyle = false,
   hideReportButtons = false,
   openInstallationBucket = "",
+  userRole = "",
   onAssignEngineer,
+  onRefreshRows,
 }) {
   const followupProduct = openInstallationFollowupProduct(row);
   const pendingServiceIds = openInstallationMakeReportServiceIds(row);
@@ -2599,9 +2617,12 @@ function OpenInstallationActionCell({
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const [googleFeedbackOpen, setGoogleFeedbackOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
+  const [completedEditOpen, setCompletedEditOpen] = useState(false);
   const hasMultiplePending = pendingServiceIds.length > 1;
   const isCompletedBucket =
     normalizeOpenInstallationBucket(openInstallationBucket) === "completed";
+  const showCompletedEdit = isCompletedBucket && canShowCompletedEdit(userRole);
+  const completedEditServiceIds = openInstallationCompletedEditServiceIds(row);
   const videoUrl = openInstallationVideoCompletionUrl(row);
 
   const openMakeReportForService = (serviceId) => {
@@ -2627,6 +2648,17 @@ function OpenInstallationActionCell({
     <>
       {screenshotStyle ? (
         <div className="grid min-w-[4.5rem] grid-cols-2 items-center gap-1.5">
+          {showCompletedEdit ? (
+            <button
+              type="button"
+              title="Edit completed — report & assign"
+              aria-label="Edit completed service"
+              onClick={() => setCompletedEditOpen(true)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-900 shadow-sm transition hover:bg-amber-200"
+            >
+              <Pencil className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
           {hasCompletedReports ? (
             <button
               type="button"
@@ -2741,7 +2773,18 @@ function OpenInstallationActionCell({
         </div>
       ) : (
         <div className="flex min-w-[5.5rem] flex-col items-start gap-2">
-      <div className="flex flex-row flex-wrap items-center gap-2">
+        <div className="flex flex-row flex-wrap items-center gap-2">
+        {showCompletedEdit ? (
+          <button
+            type="button"
+            title="Edit completed — report & assign"
+            aria-label="Edit completed service"
+            onClick={() => setCompletedEditOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-600 text-white shadow-sm transition hover:bg-amber-700"
+          >
+            <Pencil className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
         {showReportsPopup ? (
           <button
             type="button"
@@ -2839,6 +2882,17 @@ function OpenInstallationActionCell({
         serviceId={methodPickerServiceId}
         dashboardBase={dashboardBase}
         onClose={() => setMethodPickerServiceId("")}
+      />
+      <SbiCompletedServiceRecordEditModal
+        open={completedEditOpen}
+        onClose={() => setCompletedEditOpen(false)}
+        row={row}
+        dashboardBase={dashboardBase}
+        serviceIds={completedEditServiceIds}
+        serviceType="INSTALLATION"
+        userRole={userRole}
+        onAssignEngineer={onAssignEngineer}
+        onRefresh={onRefreshRows}
       />
 
       <OpenInstallationServicesModal
@@ -3042,6 +3096,7 @@ function OpenInstallationRows({
   userRole,
   onOpenInstallationRowPatch,
   onAssignEngineer,
+  onRefreshRows,
   ProductFollowupIcons,
   segment = "",
   openInstallationBucket = "",
@@ -3147,7 +3202,9 @@ function OpenInstallationRows({
           screenshotStyle={screenshotLayout}
           hideReportButtons={useCompactViewMore}
           openInstallationBucket={openInstallationBucket}
+          userRole={userRole}
           onAssignEngineer={onAssignEngineer}
+          onRefreshRows={onRefreshRows}
         />
       </td>
     );
@@ -3428,6 +3485,7 @@ function TableBody({
   onOpenInstallationRowPatch,
   onOpenCompletionsRowPatch,
   onAssignEngineer,
+  onRefreshRows,
   onMachineFollowUp,
   onMachineHistory,
   onWarrantyAction,
@@ -3454,6 +3512,7 @@ function TableBody({
         userRole={userRole}
         onOpenInstallationRowPatch={onOpenInstallationRowPatch}
         onAssignEngineer={onAssignEngineer}
+        onRefreshRows={onRefreshRows}
         ProductFollowupIcons={ProductFollowupIcons}
         segment={segment}
         openInstallationBucket={openInstallationBucket}
@@ -3474,6 +3533,7 @@ function TableBody({
         onMachineFollowUp={onMachineFollowUp}
         onMachineHistory={onMachineHistory}
         onRowUpdated={onOpenCompletionsRowPatch}
+        onRefreshRows={onRefreshRows}
         showGoogleFeedbackColumn={showOpenCompletionsGoogleFeedback}
         openCompletionsBucket={openCompletionsBucket}
       />
@@ -6308,6 +6368,7 @@ export default function ServiceBeforeInstallationDetailClient({
                     serviceId={appliedFilters.serviceId || ""}
                     onOpenInstallationRowPatch={handleOpenInstallationRowPatch}
                     onOpenCompletionsRowPatch={handleOpenCompletionsRowPatch}
+                    onRefreshRows={fetchRows}
                     onAssignEngineer={setAssignRecord}
                     onMachineFollowUp={openMachineFollowUp}
                     onMachineHistory={openMachineHistory}
