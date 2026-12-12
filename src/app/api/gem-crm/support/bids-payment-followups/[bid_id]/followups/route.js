@@ -4,8 +4,9 @@ import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import {
   ensureBidsPaymentFollowupTables,
   getOrCreateBidsPaymentFollowupMetaId,
-  PAYMENT_CALL_STATUSES,
+  PAYMENT_FOLLOWUP_CALL_TYPES,
 } from "@/lib/gemBidsPaymentFollowup";
+import { normalizePaymentFollowupCallType } from "@/lib/gemPaymentFollowups";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
 
 export async function POST(req, { params }) {
@@ -24,11 +25,16 @@ export async function POST(req, { params }) {
 
     const body = await req.json();
     const note = String(body.note || "").trim();
-    if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
 
-    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
-    if (call_status && !PAYMENT_CALL_STATUSES.includes(call_status)) {
-      return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
+    const call_type = normalizePaymentFollowupCallType(body.call_type || body.call_status);
+    if (!call_type || !PAYMENT_FOLLOWUP_CALL_TYPES.includes(call_type)) {
+      return NextResponse.json({ error: "Call type is required (call, WhatsApp, or email)" }, { status: 400 });
+    }
+    const next_followup_date = body.next_followup_date
+      ? String(body.next_followup_date).trim().slice(0, 10)
+      : null;
+    if (!next_followup_date) {
+      return NextResponse.json({ error: "Next follow-up date is required" }, { status: 400 });
     }
 
     const conn = await getDbConnection();
@@ -42,17 +48,15 @@ export async function POST(req, { params }) {
     await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
 
     await conn.execute(
-      `INSERT INTO bids_payment_followup (bid_id, note, call_status, created_by)
-       VALUES (?, ?, ?, ?)`,
-      [bidId, note, call_status, payload.username || null],
+      `INSERT INTO bids_payment_followup (bid_id, note, call_type, next_followup_date, created_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [bidId, note, call_type, next_followup_date, payload.username || null],
     );
 
-    if (call_status) {
-      await conn.execute(`UPDATE bids_payment_followup_meta SET call_status = ? WHERE bid_id = ?`, [
-        call_status,
-        bidId,
-      ]);
-    }
+    await conn.execute(
+      `UPDATE bids_payment_followup_meta SET next_followup_date = ? WHERE bid_id = ?`,
+      [next_followup_date, bidId],
+    );
 
     const [followups] = await conn.execute(
       `SELECT * FROM bids_payment_followup WHERE bid_id = ? ORDER BY created_at DESC`,

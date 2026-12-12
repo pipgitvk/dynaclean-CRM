@@ -9,6 +9,7 @@ import {
 import {
   ensureGemPaymentFollowupsTables,
   formatProductModelsDisplay,
+  normalizePaymentStatus,
 } from "@/lib/gemPaymentFollowups";
 import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
 import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
@@ -31,7 +32,7 @@ function mapSalesRow(row, meta) {
     link_code: row.l1_link_id,
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
-    payment_status: meta?.payment_status || "pending",
+    payment_status: normalizePaymentStatus(meta?.payment_status),
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
     meta_id: meta?.id || null,
@@ -57,7 +58,7 @@ function mapDirectRow(row, meta) {
     link_code: row.direct_l1_id,
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
-    payment_status: meta?.payment_status || "pending",
+    payment_status: normalizePaymentStatus(meta?.payment_status),
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
     meta_id: meta?.id || null,
@@ -194,7 +195,8 @@ export async function GET(req) {
       merged = merged.filter((r) => r.source_type === sourceFilter);
     }
     if (paymentStatus) {
-      merged = merged.filter((r) => String(r.payment_status).toLowerCase() === paymentStatus);
+      const want = normalizePaymentStatus(paymentStatus);
+      merged = merged.filter((r) => normalizePaymentStatus(r.payment_status) === want);
     }
     if (dispatchStatus) {
       merged = merged.filter((r) => String(r.dispatch_status).toLowerCase() === dispatchStatus);

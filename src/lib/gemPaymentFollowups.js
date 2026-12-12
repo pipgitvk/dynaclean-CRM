@@ -7,20 +7,121 @@ import {
 
 export const PAYMENT_FOLLOWUP_SOURCES = ["sales", "direct"];
 
-export const PAYMENT_STATUSES = ["received", "pending", "overdue"];
+export const DEFAULT_PAYMENT_FOLLOWUP_STATUS = "pending";
+
+export const PAYMENT_STATUSES = [
+  "pending",
+  "paid",
+  "partial_paid",
+  "payment_under_process",
+  "bill_submitted",
+  "payment_on_hold",
+  "documents_required",
+  "client_not_responding",
+  "postponing",
+  "denying_payment",
+  "incident_raised",
+];
+
+/** @deprecated legacy ENUM values — mapped in normalizePaymentStatus */
+export const LEGACY_PAYMENT_STATUSES = ["received", "pending", "overdue"];
 
 export const DISPATCH_STATUSES = ["dispatch_done", "pending"];
 
 export const PAYMENT_CALL_STATUSES = ["call", "message", "mail", "google_meet"];
 
+/** Follow-up mode — call type when logging a follow-up. */
+export const PAYMENT_FOLLOWUP_CALL_TYPES = ["call", "whatsapp", "email"];
+
+const PAYMENT_FOLLOWUP_CALL_TYPE_LABELS = {
+  call: "Call",
+  whatsapp: "WhatsApp",
+  email: "Email",
+  message: "WhatsApp",
+  mail: "Email",
+};
+
+export function normalizePaymentFollowupCallType(raw) {
+  const k = String(raw || "")
+    .trim()
+    .toLowerCase();
+  if (k === "message") return "whatsapp";
+  if (k === "mail") return "email";
+  if (PAYMENT_FOLLOWUP_CALL_TYPES.includes(k)) return k;
+  return "";
+}
+
+export function labelPaymentFollowupCallType(raw) {
+  const k = String(raw || "")
+    .trim()
+    .toLowerCase();
+  if (PAYMENT_FOLLOWUP_CALL_TYPE_LABELS[k]) return PAYMENT_FOLLOWUP_CALL_TYPE_LABELS[k];
+  return labelPaymentCallStatus(raw) || "—";
+}
+
+export function followupRowCallType(row = {}) {
+  const direct = normalizePaymentFollowupCallType(row.call_type);
+  if (direct) return direct;
+  return normalizePaymentFollowupCallType(row.call_status);
+}
+
+const PAYMENT_STATUS_LABELS = {
+  pending: "Pending",
+  paid: "Paid",
+  partial_paid: "Partial paid",
+  payment_under_process: "Payment under process",
+  bill_submitted: "Bill submitted",
+  payment_on_hold: "Payment on hold",
+  documents_required: "Documents required",
+  client_not_responding: "Client not responding",
+  postponing: "Postponing",
+  denying_payment: "Denying to do the payment",
+  incident_raised: "Incident raised",
+  received: "Paid",
+  overdue: "Pending",
+};
+
+export function normalizePaymentStatus(status) {
+  const key = String(status ?? "")
+    .trim()
+    .toLowerCase();
+  if (!key) return DEFAULT_PAYMENT_FOLLOWUP_STATUS;
+  if (PAYMENT_STATUSES.includes(key)) return key;
+  if (key === "received") return "paid";
+  if (key === "overdue") return DEFAULT_PAYMENT_FOLLOWUP_STATUS;
+  return DEFAULT_PAYMENT_FOLLOWUP_STATUS;
+}
+
 export function labelPaymentStatus(status) {
-  const key = String(status || "").toLowerCase();
-  const map = {
-    received: "Received",
-    pending: "Pending",
-    overdue: "Overdue",
+  const key = normalizePaymentStatus(status);
+  return PAYMENT_STATUS_LABELS[key] || PAYMENT_STATUS_LABELS[status] || status || "—";
+}
+
+export function paymentStatusNeedsPartialAmount(status) {
+  return normalizePaymentStatus(status) === "partial_paid";
+}
+
+export function paymentStatusNeedsExpectedDate(status) {
+  return normalizePaymentStatus(status) === "payment_under_process";
+}
+
+/** Model name, total quantity, order name for payment follow-up detail. */
+export function summarizePaymentFollowupProduct(productLines = [], gemOrderId, linkCode) {
+  const lines = Array.isArray(productLines) ? productLines : [];
+  const modelName =
+    lines
+      .map((l) => String(l?.name || l?.productCode || "").trim())
+      .filter(Boolean)
+      .join(", ") || "—";
+  const quantity = lines.length
+    ? lines.reduce((sum, l) => sum + (Number(l?.quantity) || 0), 0)
+    : null;
+  const orderName = String(gemOrderId || "").trim() || String(linkCode || "").trim() || "—";
+  return {
+    model_name: modelName,
+    quantity: quantity != null && quantity > 0 ? quantity : "—",
+    order_name: orderName,
   };
-  return map[key] || status || "—";
 }
 
 export function labelDispatchStatus(status) {
@@ -62,7 +163,9 @@ export async function ensureGemPaymentFollowupsTables(conn) {
       l1_row_id INT NOT NULL,
       gem_order_id VARCHAR(128) NULL,
       po_number VARCHAR(128) NULL,
-      payment_status ENUM('received', 'pending', 'overdue') NOT NULL DEFAULT 'pending',
+      payment_status VARCHAR(64) NOT NULL DEFAULT 'pending',
+      payment_partial_amount DECIMAL(15, 2) NULL,
+      payment_expected_date DATE NULL,
       dispatch_status ENUM('dispatch_done', 'pending') NOT NULL DEFAULT 'pending',
       call_status ENUM('call', 'message', 'mail', 'google_meet') NULL,
       created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
@@ -73,6 +176,23 @@ export async function ensureGemPaymentFollowupsTables(conn) {
       KEY idx_payment_followup_dispatch (dispatch_status)
     )
   `);
+
+  try {
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_meta MODIFY COLUMN payment_status VARCHAR(64) NOT NULL DEFAULT 'pending'`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_meta ADD COLUMN IF NOT EXISTS payment_partial_amount DECIMAL(15, 2) NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_meta ADD COLUMN IF NOT EXISTS payment_expected_date DATE NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_meta ADD COLUMN IF NOT EXISTS next_followup_date DATE NULL`,
+    );
+  } catch {
+    /* non-MySQL 8+ */
+  }
 
   await conn.execute(`
     CREATE TABLE IF NOT EXISTS gem_payment_followup_documents (
@@ -93,12 +213,25 @@ export async function ensureGemPaymentFollowupsTables(conn) {
       meta_id INT NOT NULL,
       note TEXT NULL,
       call_status ENUM('call', 'message', 'mail', 'google_meet') NULL,
+      call_type VARCHAR(32) NULL,
+      next_followup_date DATE NULL,
       created_by VARCHAR(255) NULL,
       created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (followup_id),
       KEY idx_payment_followup_meta (meta_id)
     )
   `);
+
+  try {
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_followups ADD COLUMN IF NOT EXISTS call_type VARCHAR(32) NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE NULL`,
+    );
+  } catch {
+    /* non-MySQL 8+ */
+  }
 }
 
 export async function getOrCreateMetaId(conn, sourceType, l1RowId) {

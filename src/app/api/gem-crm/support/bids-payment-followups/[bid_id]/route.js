@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import {
+  bidsPaymentFollowupGemOrderId,
   DISPATCH_STATUSES,
+  ensureBidsPaymentFollowupGemOrderId,
   ensureBidsPaymentFollowupTables,
   getOrCreateBidsPaymentFollowupMetaId,
   PAYMENT_CALL_STATUSES,
   PAYMENT_STATUSES,
 } from "@/lib/gemBidsPaymentFollowup";
+import { normalizePaymentStatus } from "@/lib/gemPaymentFollowups";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
 
 function bidDisplayLabel(row) {
@@ -35,11 +38,15 @@ function buildPayload(bidRow, meta) {
     product_model: bidRow.model_id || bidRow.bid_title || null,
     order_date: bidRow.created_at,
     order_value: parseFloat(bidRow.bid_value) || parseFloat(bidRow.estimated_bid_value) || 0,
-    gem_order_id: meta?.gem_order_id || (bidRow.order_id ? String(bidRow.order_id).trim() : null),
+    gem_order_id: bidsPaymentFollowupGemOrderId(bidRow, meta),
     po_number: meta?.po_number || null,
-    payment_status: meta?.payment_status || "pending",
+    payment_status: normalizePaymentStatus(meta?.payment_status),
+    payment_partial_amount:
+      meta?.payment_partial_amount != null ? Number(meta.payment_partial_amount) : null,
+    payment_expected_date: meta?.payment_expected_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || null,
+    next_followup_date: meta?.next_followup_date || null,
     meta_id: meta?.id || null,
     source_type: "bid",
   };
@@ -66,7 +73,8 @@ export async function GET(_req, { params }) {
       return NextResponse.json({ error: "Not found — order confirmed bid only" }, { status: 404 });
     }
 
-    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
+    await ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId);
     const [metaRows] = await conn.execute(`SELECT * FROM bids_payment_followup_meta WHERE id = ?`, [
       metaId,
     ]);
@@ -120,7 +128,8 @@ export async function PATCH(req, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
+    await ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId);
 
     const updates = [];
     const values = [];
@@ -134,12 +143,29 @@ export async function PATCH(req, { params }) {
       values.push(body.gem_order_id ? String(body.gem_order_id).trim() : null);
     }
     if (body.payment_status !== undefined) {
-      const ps = String(body.payment_status).toLowerCase();
+      const ps = normalizePaymentStatus(body.payment_status);
       if (!PAYMENT_STATUSES.includes(ps)) {
         return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
       }
       updates.push("payment_status = ?");
       values.push(ps);
+    }
+    if (body.payment_partial_amount !== undefined) {
+      const raw = body.payment_partial_amount;
+      const amt =
+        raw === null || raw === "" || raw === undefined ? null : Number.parseFloat(raw);
+      if (amt != null && (!Number.isFinite(amt) || amt < 0)) {
+        return NextResponse.json({ error: "Invalid partial payment amount" }, { status: 400 });
+      }
+      updates.push("payment_partial_amount = ?");
+      values.push(amt);
+    }
+    if (body.payment_expected_date !== undefined) {
+      const d = body.payment_expected_date
+        ? String(body.payment_expected_date).trim().slice(0, 10)
+        : null;
+      updates.push("payment_expected_date = ?");
+      values.push(d || null);
     }
     if (body.dispatch_status !== undefined) {
       const ds = String(body.dispatch_status).toLowerCase();

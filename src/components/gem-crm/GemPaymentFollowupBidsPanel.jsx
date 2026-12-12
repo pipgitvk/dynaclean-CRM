@@ -3,36 +3,54 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Eye,
-  History,
-  Loader2,
-  Search,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Loader2, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import GemPaymentFollowupHistoryModal from "@/components/gem-crm/GemPaymentFollowupHistoryModal";
 import {
-  labelDispatchStatus,
   labelPaymentCallStatus,
   labelPaymentStatus,
+  normalizePaymentStatus,
 } from "@/lib/gemPaymentFollowups";
 
 const BID_SUBMIT_FILTER = "order_confirmed";
 
 const PAYMENT_COLORS = {
-  received: "bg-emerald-100 text-emerald-800",
   pending: "bg-amber-100 text-amber-900",
-  overdue: "bg-rose-100 text-rose-800",
+  paid: "bg-emerald-100 text-emerald-800",
+  partial_paid: "bg-lime-100 text-lime-900",
+  payment_under_process: "bg-sky-100 text-sky-800",
+  bill_submitted: "bg-violet-100 text-violet-800",
+  payment_on_hold: "bg-amber-100 text-amber-900",
+  documents_required: "bg-orange-100 text-orange-900",
+  client_not_responding: "bg-rose-100 text-rose-800",
+  postponing: "bg-yellow-100 text-yellow-900",
+  denying_payment: "bg-red-100 text-red-900",
+  incident_raised: "bg-fuchsia-100 text-fuchsia-900",
 };
 
-const DISPATCH_COLORS = {
-  dispatch_done: "bg-sky-100 text-sky-800",
-  pending: "bg-slate-100 text-slate-700",
-};
+// Secondary accents rotated across cards (violet, orange, …) — matches the design.
+const CARD_ACCENTS = [
+  {
+    bar: "border-l-violet-500",
+    text: "text-violet-600",
+    bg: "bg-gradient-to-r from-violet-50/60 via-white to-white",
+  },
+  {
+    bar: "border-l-orange-400",
+    text: "text-orange-500",
+    bg: "bg-gradient-to-r from-orange-50/70 via-white to-white",
+  },
+  {
+    bar: "border-l-sky-500",
+    text: "text-sky-600",
+    bg: "bg-gradient-to-r from-sky-50/70 via-white to-white",
+  },
+  {
+    bar: "border-l-rose-400",
+    text: "text-rose-500",
+    bg: "bg-gradient-to-r from-rose-50/70 via-white to-white",
+  },
+];
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -54,68 +72,16 @@ function createdByLabel(row) {
   return "—";
 }
 
-function CreatedByDateCell({ row }) {
-  return (
-    <div className="min-w-[7.5rem] text-sm leading-snug">
-      <div className="font-semibold text-slate-800">{createdByLabel(row)}</div>
-      <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
-        <Calendar className="h-3 w-3 shrink-0 text-slate-400" aria-hidden />
-        {formatDate(row.created_date || row.created_at)}
-      </div>
-    </div>
-  );
+function bidLabel(row) {
+  return row.bid_number?.trim() || row.gem_bid_no?.trim() || `Bid #${row.bid_id}`;
 }
 
-function DepartmentDetail({ label, value, mail }) {
+function DeptRow({ label, value, mail }) {
   if (!value) return null;
   return (
-    <p className="text-slate-700">
-      <span className="font-medium text-slate-500">{label}: </span>
-      <span className={mail ? "break-all text-slate-900" : "text-slate-900"}>{value}</span>
-    </p>
-  );
-}
-
-function DepartmentCell({ row }) {
-  const customerId =
-    row.customer_id != null && String(row.customer_id).trim() !== ""
-      ? String(row.customer_id).trim()
-      : null;
-  const company =
-    row.dept_company?.trim() || row.customer_company?.trim() || row.item_category?.trim() || null;
-  const client = row.dept_client_name?.trim() || row.customer_contact_name?.trim() || null;
-  const designation = row.dept_designation?.trim() || null;
-  const phone = row.dept_contact?.trim() || row.customer_phone?.trim() || null;
-  const email = row.dept_email?.trim() || row.customer_email?.trim() || null;
-  if (!customerId && !company && !client && !designation && !phone && !email) {
-    return <span className="text-slate-400">—</span>;
-  }
-  return (
-    <div className="min-w-[11rem] max-w-sm space-y-0.5 text-xs leading-snug">
-      <DepartmentDetail label="Customer ID" value={customerId ? `#${customerId}` : null} />
-      <DepartmentDetail label="Company" value={company} />
-      <DepartmentDetail label="Client" value={client} />
-      <DepartmentDetail label="Designation" value={designation} />
-      <DepartmentDetail label="Contact" value={phone} />
-      <DepartmentDetail label="Mail" value={email} mail />
-    </div>
-  );
-}
-
-function ModelStateCell({ row }) {
-  const title = row.bid_title?.trim() || null;
-  const model = row.model_id?.trim() || null;
-  const state = row.customer_state?.trim() || null;
-  const primary = title || model;
-  if (!primary && !state) return <span className="text-slate-400">—</span>;
-  return (
-    <div className="max-w-xs text-xs leading-snug">
-      {primary ? (
-        <p className="line-clamp-2 font-medium text-slate-900" title={primary}>
-          {primary}
-        </p>
-      ) : null}
-      {state ? <p className="text-slate-600">{state}</p> : null}
+    <div className="flex gap-3 text-xs leading-snug">
+      <span className="w-[4.5rem] shrink-0 font-medium text-slate-400">{label}</span>
+      <span className={`font-medium text-slate-700 ${mail ? "break-all" : ""}`}>{value}</span>
     </div>
   );
 }
@@ -141,8 +107,119 @@ function CopyButton({ value }) {
   );
 }
 
-function bidLabel(row) {
-  return row.bid_number?.trim() || row.gem_bid_no?.trim() || `Bid #${row.bid_id}`;
+function BidPaymentCard({ row, index, gemCrmBase, onHistory, onFollowUp }) {
+  const accent = CARD_ACCENTS[index % CARD_ACCENTS.length];
+  const payKey = normalizePaymentStatus(row.payment_status);
+  const bidNumber = bidLabel(row);
+  const submitter = createdByLabel(row);
+  const initial = submitter.trim().charAt(0).toUpperCase() || "?";
+  const customerId =
+    row.customer_id != null && String(row.customer_id).trim() !== ""
+      ? String(row.customer_id).trim()
+      : null;
+  const company = row.dept_company?.trim() || row.customer_company?.trim() || null;
+  const client = row.dept_client_name?.trim() || row.customer_contact_name?.trim() || null;
+  const designation = row.dept_designation?.trim() || null;
+  const phone = row.dept_contact?.trim() || row.customer_phone?.trim() || null;
+  const email = row.dept_email?.trim() || row.customer_email?.trim() || null;
+  const product = row.bid_title?.trim() || row.model_id?.trim() || null;
+  const amount = row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
+
+  return (
+    <div
+      className={`overflow-hidden rounded-2xl border border-slate-200 border-l-4 shadow-sm transition hover:shadow-md ${accent.bar} ${accent.bg}`}
+    >
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)_minmax(0,1.7fr)_auto]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1">
+            <Link
+              href={`${gemCrmBase}/bids/${row.bid_id}`}
+              className={`text-[15px] font-bold ${accent.text} hover:underline`}
+            >
+              {bidNumber}
+            </Link>
+            <CopyButton value={bidNumber} />
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-700 text-[11px] font-bold text-white">
+              {initial}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-slate-900">{submitter}</p>
+              <p className="text-xs text-slate-400">
+                Submitted {formatDate(row.submission_date || row.created_date || row.created_at)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {company ? (
+            <p className="mb-1 text-[15px] font-bold text-slate-900">{company}</p>
+          ) : null}
+          <div className="space-y-0.5">
+            <DeptRow label="Customer ID" value={customerId ? `#${customerId}` : null} />
+            <DeptRow label="Client" value={client} />
+            <DeptRow label="Designation" value={designation} />
+            <DeptRow label="Contact" value={phone} />
+            <DeptRow label="Mail" value={email} mail />
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {product ? (
+            <p className="line-clamp-2 text-[15px] font-bold text-slate-900" title={product}>
+              {product}
+            </p>
+          ) : null}
+          <p className={`mt-1.5 text-[26px] font-extrabold leading-tight tabular-nums ${accent.text}`}>
+            {formatInr(amount)}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span
+              className={`inline-flex rounded-md px-2 py-0.5 font-semibold ${
+                PAYMENT_COLORS[payKey] || PAYMENT_COLORS.pending
+              }`}
+            >
+              {labelPaymentStatus(payKey)}
+            </span>
+            <span className="text-slate-400">
+              PO: <span className="font-semibold text-slate-700">{row.po_number || "—"}</span>
+            </span>
+            <span className="text-slate-400">
+              Call:{" "}
+              <span className="font-semibold text-slate-700">
+                {labelPaymentCallStatus(row.payment_call_status)}
+              </span>
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-400">
+            Next follow-up:{" "}
+            <span className="font-semibold text-slate-700">
+              {row.next_followup_date ? formatDate(row.next_followup_date) : "not set"}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col gap-2 lg:w-28 lg:items-stretch">
+          <button
+            type="button"
+            onClick={onHistory}
+            className="inline-flex items-center justify-center rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-100"
+          >
+            History
+          </button>
+          <button
+            type="button"
+            onClick={onFollowUp}
+            className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-violet-700 hover:to-fuchsia-700"
+          >
+            Follow up
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
@@ -192,175 +269,64 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">Bids Payment followup</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Bids with submit status <strong>Order confirmed</strong>. Payment follow-ups are stored
-          separately from bid pipeline follow-ups.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
-            placeholder="Search bid no., customer, payment note…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                setAppliedSearch(search.trim());
-              }
-            }}
-            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-          />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Bids payment follow-up</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Payment follow-ups are stored separately from bid pipeline follow-ups.
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setAppliedSearch(search.trim())}
-          className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-        >
-          Search
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-[220px] flex-1 sm:w-80 sm:flex-none">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Search bid no., customer, payment note…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  setAppliedSearch(search.trim());
+                }
+              }}
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-violet-400 focus:outline-none focus:ring-1 focus:ring-violet-400"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setAppliedSearch(search.trim())}
+            className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-violet-700 hover:to-fuchsia-700"
+          >
+            Search
+          </button>
+        </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-10 w-10 animate-spin text-indigo-600" aria-hidden />
-          </div>
-        ) : rows.length === 0 ? (
-          <p className="py-12 text-center text-slate-500">No order-confirmed bids found.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-indigo-50/60">
-                <tr>
-                  <th className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Bid
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Department
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Product
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Value
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    PO
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Payment
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Dispatch
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Call
-                  </th>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Follow-up
-                  </th>
-                  <th className="px-3 py-3 text-right text-xs font-semibold uppercase text-slate-600">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => {
-                  const payKey = String(row.payment_status || "pending").toLowerCase();
-                  const dispKey = String(row.dispatch_status || "pending").toLowerCase();
-                  const count = row.followup_count || 0;
-                  const last = row.last_followup;
-                  const bidNumber = bidLabel(row);
-                  return (
-                    <tr key={row.bid_id} className="hover:bg-indigo-50/30">
-                      <td className="px-3 py-3 align-top">
-                        <BidNumberCell
-                          gemCrmBase={gemCrmBase}
-                          bidId={row.bid_id}
-                          bidNumber={bidNumber}
-                        />
-                        <CreatedByDateCell row={row} />
-                      </td>
-                      <td className="px-3 py-3">
-                        <DepartmentCell row={row} />
-                      </td>
-                      <td className="px-3 py-3">
-                        <ModelStateCell row={row} />
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 tabular-nums font-medium text-slate-900">
-                        {formatInr(
-                          row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value,
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-xs">{row.po_number || "—"}</td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            PAYMENT_COLORS[payKey] || PAYMENT_COLORS.pending
-                          }`}
-                        >
-                          {labelPaymentStatus(payKey)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            DISPATCH_COLORS[dispKey] || DISPATCH_COLORS.pending
-                          }`}
-                        >
-                          {labelDispatchStatus(dispKey)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">
-                        {labelPaymentCallStatus(row.payment_call_status)}
-                      </td>
-                      <td className="max-w-[200px] px-3 py-3 align-top">
-                        {last?.note ? (
-                          <p className="line-clamp-2 text-xs text-slate-700" title={last.note}>
-                            {last.note}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-slate-400">—</p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right">
-                        <div className="inline-flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">
-                          <button
-                            type="button"
-                            onClick={() => setHistoryRow(row)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
-                          >
-                            <History className="h-3.5 w-3.5" />
-                            History{count > 0 ? ` (${count})` : ""}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                `${gemCrmBase}/payment-followups/bid/${row.bid_id}#followups`,
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Follow
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {loading ? (
+        <div className="flex justify-center py-16">
+          <Loader2 className="h-10 w-10 animate-spin text-violet-600" aria-hidden />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white py-12 text-center text-slate-500 shadow-sm">
+          No order-confirmed bids found.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((row, index) => (
+            <BidPaymentCard
+              key={row.bid_id}
+              row={row}
+              index={index}
+              gemCrmBase={gemCrmBase}
+              onHistory={() => setHistoryRow(row)}
+              onFollowUp={() =>
+                router.push(`${gemCrmBase}/payment-followups/bid/${row.bid_id}#followups`)
+              }
+            />
+          ))}
+        </div>
+      )}
 
       {pagination.totalPages > 1 ? (
         <div className="flex items-center justify-between gap-4 text-sm text-slate-600">
@@ -393,23 +359,10 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
           subtitle={`${bidLabel(historyRow)}${historyRow.order_id ? ` · Order ${historyRow.order_id}` : ""}`}
           followupCount={historyRow.followup_count}
           followups={historyRow.followups || []}
+          paymentStatus={historyRow.payment_status}
           onClose={() => setHistoryRow(null)}
         />
       ) : null}
-    </div>
-  );
-}
-
-function BidNumberCell({ gemCrmBase, bidId, bidNumber }) {
-  return (
-    <div className="mb-2 flex items-center gap-1">
-      <Link
-        href={`${gemCrmBase}/bids/${bidId}`}
-        className="font-medium text-indigo-700 hover:underline"
-      >
-        {bidNumber}
-      </Link>
-      <CopyButton value={bidNumber} />
     </div>
   );
 }

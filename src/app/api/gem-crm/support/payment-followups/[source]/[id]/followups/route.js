@@ -10,7 +10,8 @@ import {
   ensureGemPaymentFollowupsTables,
   getOrCreateMetaId,
   isWonL1Source,
-  PAYMENT_CALL_STATUSES,
+  normalizePaymentFollowupCallType,
+  PAYMENT_FOLLOWUP_CALL_TYPES,
   PAYMENT_FOLLOWUP_SOURCES,
 } from "@/lib/gemPaymentFollowups";
 
@@ -46,11 +47,16 @@ export async function POST(req, { params }) {
 
     const body = await req.json();
     const note = String(body.note || "").trim();
-    if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
 
-    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
-    if (call_status && !PAYMENT_CALL_STATUSES.includes(call_status)) {
-      return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
+    const call_type = normalizePaymentFollowupCallType(body.call_type || body.call_status);
+    if (!call_type || !PAYMENT_FOLLOWUP_CALL_TYPES.includes(call_type)) {
+      return NextResponse.json({ error: "Call type is required (call, WhatsApp, or email)" }, { status: 400 });
+    }
+    const next_followup_date = body.next_followup_date
+      ? String(body.next_followup_date).trim().slice(0, 10)
+      : null;
+    if (!next_followup_date) {
+      return NextResponse.json({ error: "Next follow-up date is required" }, { status: 400 });
     }
 
     const conn = await getDbConnection();
@@ -65,17 +71,16 @@ export async function POST(req, { params }) {
     const metaId = await getOrCreateMetaId(conn, sourceType, id);
 
     await conn.execute(
-      `INSERT INTO gem_payment_followup_followups (meta_id, note, call_status, created_by)
-       VALUES (?, ?, ?, ?)`,
-      [metaId, note, call_status, payload.username || null],
+      `INSERT INTO gem_payment_followup_followups
+        (meta_id, note, call_type, next_followup_date, created_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [metaId, note, call_type, next_followup_date, payload.username || null],
     );
 
-    if (call_status) {
-      await conn.execute(`UPDATE gem_payment_followup_meta SET call_status = ? WHERE id = ?`, [
-        call_status,
-        metaId,
-      ]);
-    }
+  await conn.execute(
+      `UPDATE gem_payment_followup_meta SET next_followup_date = ? WHERE id = ?`,
+      [next_followup_date, metaId],
+    );
 
     const [followups] = await conn.execute(
       `SELECT * FROM gem_payment_followup_followups WHERE meta_id = ? ORDER BY created_at DESC`,

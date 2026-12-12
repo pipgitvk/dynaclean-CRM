@@ -13,7 +13,9 @@ import {
   isWonL1Source,
   PAYMENT_CALL_STATUSES,
   PAYMENT_FOLLOWUP_SOURCES,
+  normalizePaymentStatus,
   PAYMENT_STATUSES,
+  summarizePaymentFollowupProduct,
 } from "@/lib/gemPaymentFollowups";
 import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
 import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
@@ -45,6 +47,23 @@ async function loadSourceRow(conn, sourceType, id) {
   return rows[0] || null;
 }
 
+function metaPaymentPayload(meta) {
+  const payment_status = normalizePaymentStatus(meta?.payment_status);
+  return {
+    payment_status,
+    payment_partial_amount:
+      meta?.payment_partial_amount != null && meta.payment_partial_amount !== ""
+        ? Number(meta.payment_partial_amount)
+        : null,
+    payment_expected_date: meta?.payment_expected_date || null,
+    po_number: meta?.po_number,
+    dispatch_status: meta?.dispatch_status,
+    call_status: meta?.call_status,
+    next_followup_date: meta?.next_followup_date || null,
+    meta_id: meta?.id,
+  };
+}
+
 function buildPayload(sourceType, row, meta) {
   const product_lines = parseProductLines(row.product_model);
   if (sourceType === "sales") {
@@ -71,11 +90,8 @@ function buildPayload(sourceType, row, meta) {
       order_value: parseFloat(row.l1_order_value) || 0,
       source_label: "L1 (Sales)",
       gem_order_id: gemOrderIdFromL1(row, meta),
-      po_number: meta.po_number,
-      payment_status: meta.payment_status,
-      dispatch_status: meta.dispatch_status,
-      call_status: meta.call_status,
-      meta_id: meta.id,
+      ...summarizePaymentFollowupProduct(product_lines, gemOrderIdFromL1(row, meta), row.l1_link_id),
+      ...metaPaymentPayload(meta),
     };
   }
 
@@ -97,11 +113,8 @@ function buildPayload(sourceType, row, meta) {
     order_value: parseFloat(row.order_value) || 0,
     source_label: "Direct (own)",
     gem_order_id: gemOrderIdFromL1(row, meta),
-    po_number: meta.po_number,
-    payment_status: meta.payment_status,
-    dispatch_status: meta.dispatch_status,
-    call_status: meta.call_status,
-    meta_id: meta.id,
+    ...summarizePaymentFollowupProduct(product_lines, gemOrderIdFromL1(row, meta), row.direct_l1_id),
+    ...metaPaymentPayload(meta),
   };
 }
 
@@ -192,12 +205,29 @@ export async function PATCH(req, { params }) {
       values.push(String(body.po_number).trim() || null);
     }
     if (body.payment_status != null) {
-      const ps = String(body.payment_status).toLowerCase();
+      const ps = normalizePaymentStatus(body.payment_status);
       if (!PAYMENT_STATUSES.includes(ps)) {
         return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
       }
       updates.push("payment_status = ?");
       values.push(ps);
+    }
+    if (body.payment_partial_amount !== undefined) {
+      const raw = body.payment_partial_amount;
+      const amt =
+        raw === null || raw === "" || raw === undefined ? null : Number.parseFloat(raw);
+      if (amt != null && (!Number.isFinite(amt) || amt < 0)) {
+        return NextResponse.json({ error: "Invalid partial payment amount" }, { status: 400 });
+      }
+      updates.push("payment_partial_amount = ?");
+      values.push(amt);
+    }
+    if (body.payment_expected_date !== undefined) {
+      const d = body.payment_expected_date
+        ? String(body.payment_expected_date).trim().slice(0, 10)
+        : null;
+      updates.push("payment_expected_date = ?");
+      values.push(d || null);
     }
     if (body.dispatch_status != null) {
       const ds = String(body.dispatch_status).toLowerCase();

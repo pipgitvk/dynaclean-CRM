@@ -1,17 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import GemPaymentFollowupBidsPanel from "@/components/gem-crm/GemPaymentFollowupBidsPanel";
 import GemPaymentFollowupHistoryModal from "@/components/gem-crm/GemPaymentFollowupHistoryModal";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  History,
   Link2,
   Loader2,
   Search,
@@ -19,72 +16,165 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
-  DISPATCH_STATUSES,
-  labelDispatchStatus,
   labelPaymentCallStatus,
   labelPaymentSource,
   labelPaymentStatus,
+  normalizePaymentStatus,
   PAYMENT_STATUSES,
 } from "@/lib/gemPaymentFollowups";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
 const PAYMENT_COLORS = {
-  received: "bg-emerald-100 text-emerald-800",
   pending: "bg-amber-100 text-amber-900",
-  overdue: "bg-rose-100 text-rose-800",
+  paid: "bg-emerald-100 text-emerald-800",
+  partial_paid: "bg-lime-100 text-lime-900",
+  payment_under_process: "bg-sky-100 text-sky-800",
+  bill_submitted: "bg-violet-100 text-violet-800",
+  payment_on_hold: "bg-amber-100 text-amber-900",
+  documents_required: "bg-orange-100 text-orange-900",
+  client_not_responding: "bg-rose-100 text-rose-800",
+  postponing: "bg-yellow-100 text-yellow-900",
+  denying_payment: "bg-red-100 text-red-900",
+  incident_raised: "bg-fuchsia-100 text-fuchsia-900",
 };
 
-const DISPATCH_COLORS = {
-  dispatch_done: "bg-sky-100 text-sky-800",
-  pending: "bg-slate-100 text-slate-700",
-};
+function formatDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN");
+}
 
-function DepartmentCell({ row }) {
-  const d = row.department || {};
+const L1_ACCENTS = [
+  {
+    bar: "border-l-violet-500",
+    text: "text-violet-600",
+    bg: "bg-gradient-to-r from-violet-50/60 via-white to-white",
+  },
+  {
+    bar: "border-l-orange-400",
+    text: "text-orange-500",
+    bg: "bg-gradient-to-r from-orange-50/70 via-white to-white",
+  },
+  {
+    bar: "border-l-pink-400",
+    text: "text-pink-600",
+    bg: "bg-gradient-to-r from-pink-50/70 via-white to-white",
+  },
+];
+
+function L1DeptRow({ label, value, mail }) {
+  if (!value) return null;
+  return (
+    <div className="flex gap-3 text-xs leading-snug">
+      <span className="w-[4.5rem] shrink-0 font-medium text-slate-400">{label}</span>
+      <span className={`font-medium text-slate-700 ${mail ? "break-all" : ""}`}>{value}</span>
+    </div>
+  );
+}
+
+function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
+  const accent = L1_ACCENTS[index % L1_ACCENTS.length];
+  const sourceLabel = labelPaymentSource(row.source_type);
+  const payKey = normalizePaymentStatus(row.payment_status);
+  const department = row.department || {};
   const customerId =
     row.customer_id != null && String(row.customer_id).trim() !== ""
       ? String(row.customer_id).trim()
       : null;
-  if (!customerId && !d.company && !d.client_name && !d.contact && !d.email) {
-    return <span className="text-slate-400">—</span>;
-  }
+  const line = Array.isArray(row.product_lines) ? row.product_lines[0] : null;
+  const productName = line?.name?.trim() || row.product_display || null;
+  const productCode = line?.productCode?.trim() || null;
+  const initial = sourceLabel.trim().charAt(0).toUpperCase() || "?";
+
   return (
-    <div className="min-w-[10rem] max-w-xs space-y-0.5 text-xs leading-snug">
-      {customerId ? (
-        <Link
-          href={`/admin-dashboard/view-customer/${customerId}`}
-          className="font-semibold text-violet-700 hover:underline"
-        >
-          Customer ID: #{customerId}
-        </Link>
-      ) : null}
-      {d.company ? (
-        <p>
-          <span className="font-medium text-slate-500">Company: </span>
-          <span className="text-slate-900">{d.company}</span>
-        </p>
-      ) : null}
-      {d.client_name ? (
-        <p>
-          <span className="font-medium text-slate-500">Client: </span>
-          <span className="text-slate-900">{d.client_name}</span>
-        </p>
-      ) : null}
-      {d.contact ? (
-        <p>
-          <span className="font-medium text-slate-500">Contact: </span>
-          <span className="text-slate-900">{d.contact}</span>
-        </p>
-      ) : null}
-      {d.email ? (
-        <p className="break-all">
-          <span className="font-medium text-slate-500">Mail: </span>
-          <span className="text-slate-900">{d.email}</span>
-        </p>
-      ) : null}
+    <div
+      className={`overflow-hidden rounded-2xl border border-slate-200 border-l-4 shadow-sm transition hover:shadow-md ${accent.bar} ${accent.bg}`}
+    >
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.9fr)_minmax(0,1.7fr)_auto]">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-700 text-[11px] font-bold text-white">
+              {initial}
+            </span>
+            <span className="text-sm font-bold text-slate-900">{sourceLabel}</span>
+          </div>
+          <p className="mt-3 text-xs font-medium text-slate-500">{row.link_code || "—"}</p>
+          <p className="mt-0.5 text-xs text-slate-400">Order date {formatDate(row.order_date)}</p>
+        </div>
+
+        <div className="min-w-0">
+          {department.company ? (
+            <p className="mb-1 text-[15px] font-bold text-slate-900">{department.company}</p>
+          ) : null}
+          <div className="space-y-0.5">
+            <L1DeptRow label="Customer ID" value={customerId ? `#${customerId}` : null} />
+            <L1DeptRow label="Client" value={department.client_name} />
+            <L1DeptRow label="Contact" value={department.contact} />
+            <L1DeptRow label="Mail" value={department.email} mail />
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          {productName ? (
+            <p className="line-clamp-2 text-[15px] font-bold text-slate-900" title={productName}>
+              {productName}
+            </p>
+          ) : null}
+          {productCode ? <p className="mt-0.5 text-xs text-slate-400">{productCode}</p> : null}
+          <p className={`mt-1.5 text-[26px] font-extrabold leading-tight tabular-nums ${accent.text}`}>
+            {formatInr(row.order_value)}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span
+              className={`inline-flex rounded-md px-2 py-0.5 font-semibold ${
+                PAYMENT_COLORS[payKey] || PAYMENT_COLORS.pending
+              }`}
+            >
+              {labelPaymentStatus(payKey)}
+            </span>
+            <span className="text-slate-400">
+              PO: <span className="font-semibold text-slate-700">{row.po_number || "—"}</span>
+            </span>
+            <span className="text-slate-400">
+              Call:{" "}
+              <span className="font-semibold text-slate-700">
+                {labelPaymentCallStatus(row.call_status)}
+              </span>
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-400">
+            Next follow-up: <span className="font-semibold text-slate-700">not set</span>
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col gap-2 lg:w-28 lg:items-stretch">
+          <button
+            type="button"
+            onClick={onHistory}
+            className="inline-flex items-center justify-center rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-100"
+          >
+            History
+          </button>
+          <button
+            type="button"
+            onClick={onFollowUp}
+            className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-violet-700 hover:to-fuchsia-700"
+          >
+            Follow up
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -109,7 +199,6 @@ export default function GemPaymentFollowupsPage() {
   const [search, setSearch] = useState("");
   const [searchDebounced, setSearchDebounced] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("");
-  const [dispatchFilter, setDispatchFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [summary, setSummary] = useState({ count: 0, totalValue: 0 });
   const [pagination, setPagination] = useState({
@@ -159,7 +248,6 @@ export default function GemPaymentFollowupsPage() {
         limit: String(pagination.limit),
         ...(searchDebounced && { search: searchDebounced }),
         ...(paymentFilter && { payment_status: paymentFilter }),
-        ...(dispatchFilter && { dispatch_status: dispatchFilter }),
         ...(sourceFilter && { source: sourceFilter }),
       });
       const res = await fetch(`/api/gem-crm/support/payment-followups?${qs}`);
@@ -174,7 +262,7 @@ export default function GemPaymentFollowupsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.limit, searchDebounced, paymentFilter, dispatchFilter, sourceFilter]);
+  }, [pagination.page, pagination.limit, searchDebounced, paymentFilter, sourceFilter]);
 
   useEffect(() => {
     if (view !== "l1") return;
@@ -183,23 +271,28 @@ export default function GemPaymentFollowupsPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [searchDebounced, paymentFilter, dispatchFilter, sourceFilter]);
+  }, [searchDebounced, paymentFilter, sourceFilter]);
 
   return (
-    <div className="space-y-6 p-1 sm:p-2">
+    <div className={`${jakarta.variable} [font-family:var(--font-jakarta)] space-y-6 p-1 sm:p-2`}>
       <div>
         <button
           type="button"
           onClick={() => router.push(`${gemCrmBase}/support`)}
-          className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-violet-700 hover:text-violet-900"
+          className="inline-flex items-center gap-2 text-sm font-bold text-violet-700 hover:text-violet-900"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
+          <span aria-hidden className="h-px w-4 bg-violet-400" />
           GEM Support
         </button>
-        <h1 className="text-2xl font-bold text-slate-900">GEM payment follow-up</h1>
-        <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          L1 Direct / Sales payment tracking and bid-based payment follow-up (order confirmed) on
-          this page — switch using the cards below.
+        <h1 className="mt-1.5 text-3xl font-extrabold tracking-tight text-slate-800 sm:text-4xl">
+          GEM payment{" "}
+          <span className="bg-gradient-to-r from-fuchsia-600 to-violet-600 bg-clip-text text-transparent">
+            follow-up
+          </span>
+        </h1>
+        <p className="mt-2 max-w-xl text-sm text-slate-500">
+          Track payments for L1 Direct / Sales orders and for bids with status Order confirmed. Pick
+          a view below.
         </p>
       </div>
 
@@ -209,25 +302,23 @@ export default function GemPaymentFollowupsPage() {
           onClick={() => setView("l1")}
           className={`relative overflow-hidden rounded-2xl border-2 p-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
             view === "l1"
-              ? "border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 ring-2 ring-emerald-500/20"
-              : "border-slate-200 bg-white hover:border-emerald-300"
+              ? "border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-white ring-2 ring-emerald-500/15"
+              : "border-slate-200 bg-gradient-to-br from-emerald-50/40 via-white to-white hover:border-emerald-300"
           }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-bold text-emerald-900">L1 Direct / Sales</p>
-              <p className="mt-1 text-xs text-slate-600">
-                Won Sales L1 and Direct own orders — payment & dispatch tracking
-              </p>
-              <p className="mt-3 text-3xl font-extrabold tabular-nums text-slate-900">
+              <p className="text-base font-bold text-slate-900">L1 Direct / Sales</p>
+              <p className="mt-0.5 text-xs text-slate-500">Won Sales L1 and Direct own orders</p>
+              <p className="mt-4 text-4xl font-extrabold tabular-nums text-emerald-600">
                 {summary.count.toLocaleString("en-IN")}
               </p>
-              <p className="mt-1 text-sm font-semibold text-emerald-800">
+              <p className="mt-1 text-sm font-semibold text-slate-500">
                 {formatInr(summary.totalValue)}
               </p>
             </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100">
-              <Wallet className="h-6 w-6 text-emerald-700" aria-hidden />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-500 shadow-sm">
+              <Wallet className="h-6 w-6 text-white" aria-hidden />
             </div>
           </div>
         </button>
@@ -235,36 +326,31 @@ export default function GemPaymentFollowupsPage() {
         <button
           type="button"
           onClick={() => setView("bids")}
-          className={`relative overflow-hidden rounded-2xl border-2 p-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+          className={`relative overflow-hidden rounded-2xl border-2 p-5 text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
             view === "bids"
-              ? "border-indigo-500 bg-gradient-to-br from-indigo-50 via-white to-violet-50/50 ring-2 ring-indigo-500/20"
-              : "border-slate-200 bg-gradient-to-br from-indigo-50/40 via-white to-violet-50/30 hover:border-indigo-300"
+              ? "border-violet-400 bg-gradient-to-br from-violet-50 via-white to-violet-50/60 ring-2 ring-violet-400/15"
+              : "border-slate-200 bg-gradient-to-br from-violet-50/40 via-white to-violet-50/30 hover:border-violet-300"
           }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-bold text-indigo-950">Bids Payment followup</p>
-              <p className="mt-1 text-xs text-slate-600">
-                Bid submissions with status <strong>Order confirmed</strong>
-              </p>
+              <p className="text-base font-bold text-slate-900">Bids payment follow-up</p>
+              <p className="mt-0.5 text-xs text-slate-500">Bids with status Order confirmed</p>
               {bidsPaymentStatsLoading ? (
-                <Loader2
-                  className="mt-4 h-7 w-7 animate-spin text-indigo-600"
-                  aria-hidden
-                />
+                <Loader2 className="mt-4 h-8 w-8 animate-spin text-violet-600" aria-hidden />
               ) : (
                 <>
-                  <p className="mt-3 text-3xl font-extrabold tabular-nums text-slate-900">
+                  <p className="mt-4 text-4xl font-extrabold tabular-nums text-violet-600">
                     {bidsPaymentStats.count.toLocaleString("en-IN")}
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-indigo-800">
+                  <p className="mt-1 text-sm font-semibold text-slate-500">
                     {formatInr(bidsPaymentStats.amount)}
                   </p>
                 </>
               )}
             </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100">
-              <Link2 className="h-6 w-6 text-indigo-700" aria-hidden />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 to-violet-600 shadow-sm">
+              <Link2 className="h-6 w-6 text-white" aria-hidden />
             </div>
           </div>
         </button>
@@ -274,181 +360,75 @@ export default function GemPaymentFollowupsPage() {
         <GemPaymentFollowupBidsPanel gemCrmBase={gemCrmBase} />
       ) : (
         <>
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">L1 Direct / Sales</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Total: <strong>{summary.count.toLocaleString("en-IN")}</strong> orders ·{" "}
-          <strong>{formatInr(summary.totalValue)}</strong> order value
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[200px] flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
-            placeholder="Search GEM order ID, PO, department, model…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          />
-        </div>
-        <select
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value)}
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-        >
-          <option value="">All sources</option>
-          <option value="sales">L1 (Sales)</option>
-          <option value="direct">Direct (own)</option>
-        </select>
-        <select
-          value={paymentFilter}
-          onChange={(e) => setPaymentFilter(e.target.value)}
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-        >
-          <option value="">Payment — all</option>
-          {PAYMENT_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {labelPaymentStatus(s)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={dispatchFilter}
-          onChange={(e) => setDispatchFilter(e.target.value)}
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-        >
-          <option value="">Dispatch — all</option>
-          {DISPATCH_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {labelDispatchStatus(s)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-10 w-10 animate-spin text-emerald-600" aria-hidden />
-          </div>
-        ) : rows.length === 0 ? (
-          <p className="py-12 text-center text-slate-500">
-            No won L1 orders yet. Mark Sales L1 or Direct L1 as Won to track payment here.
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">L1 Direct / Sales</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Total: <strong className="text-slate-700">{summary.count.toLocaleString("en-IN")}</strong>{" "}
+            orders ·{" "}
+            <strong className="text-slate-700">{formatInr(summary.totalValue)}</strong> order value
           </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                <tr>
-                  <th className="px-3 py-3">Source</th>
-                  <th className="px-3 py-3">GEM Order ID</th>
-                  <th className="px-3 py-3">Department</th>
-                  <th className="px-3 py-3">Product</th>
-                  <th className="px-3 py-3">Order date</th>
-                  <th className="px-3 py-3">Value</th>
-                  <th className="px-3 py-3">PO</th>
-                  <th className="px-3 py-3">Payment</th>
-                  <th className="px-3 py-3">Dispatch</th>
-                  <th className="px-3 py-3">Call</th>
-                  <th className="px-3 py-3">Follow-up</th>
-                  <th className="px-3 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => {
-                  const rowKey = `${row.source_type}-${row.l1_row_id}`;
-                  const payKey = String(row.payment_status || "pending").toLowerCase();
-                  const dispKey = String(row.dispatch_status || "pending").toLowerCase();
-                  const count = row.followup_count || 0;
-                  const last = row.last_followup;
-                  return (
-                    <tr key={rowKey} className="hover:bg-slate-50/80">
-                      <td className="px-3 py-3 text-xs font-medium text-slate-700">
-                        {labelPaymentSource(row.source_type)}
-                        <div className="text-slate-400">{row.link_code}</div>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-xs text-slate-800">
-                        {row.gem_order_id || "—"}
-                      </td>
-                      <td className="px-3 py-3">
-                        <DepartmentCell row={row} />
-                      </td>
-                      <td className="max-w-[140px] truncate px-3 py-3" title={row.product_display}>
-                        {row.product_display}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-slate-700">
-                        {row.order_date
-                          ? new Date(row.order_date).toLocaleDateString("en-IN")
-                          : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 font-medium text-slate-900">
-                        {formatInr(row.order_value)}
-                      </td>
-                      <td className="px-3 py-3 text-xs">{row.po_number || "—"}</td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            PAYMENT_COLORS[payKey] || PAYMENT_COLORS.pending
-                          }`}
-                        >
-                          {labelPaymentStatus(payKey)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            DISPATCH_COLORS[dispKey] || DISPATCH_COLORS.pending
-                          }`}
-                        >
-                          {labelDispatchStatus(dispKey)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-slate-600">
-                        {labelPaymentCallStatus(row.call_status)}
-                      </td>
-                      <td className="max-w-[200px] px-3 py-3 align-top">
-                        {last ? (
-                          <p className="line-clamp-2 text-xs text-slate-700" title={last.note}>
-                            {last.note}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-slate-400">—</p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right">
-                        <div className="inline-flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">
-                          <button
-                            type="button"
-                            onClick={() => setHistoryRow(row)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
-                          >
-                            <History className="h-3.5 w-3.5" />
-                            History{count > 0 ? ` (${count})` : ""}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                `${gemCrmBase}/payment-followups/${row.source_type}/${row.l1_row_id}#followups`,
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Follow
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] flex-1 sm:w-80 sm:flex-none">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              placeholder="Search GEM order ID, PO, department…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-violet-400 focus:outline-none focus:ring-1 focus:ring-violet-400"
+            />
           </div>
-        )}
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          >
+            <option value="">All sources</option>
+            <option value="sales">L1 (Sales)</option>
+            <option value="direct">Direct (own)</option>
+          </select>
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          >
+            <option value="">Payment — all</option>
+            {PAYMENT_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {labelPaymentStatus(s)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {loading ? (
+        <div className="flex justify-center py-16">
+          <Loader2 className="h-10 w-10 animate-spin text-violet-600" aria-hidden />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white py-12 text-center text-slate-500 shadow-sm">
+          No won L1 orders yet. Mark Sales L1 or Direct L1 as Won to track payment here.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((row, index) => (
+            <L1PaymentCard
+              key={`${row.source_type}-${row.l1_row_id}`}
+              row={row}
+              index={index}
+              onHistory={() => setHistoryRow(row)}
+              onFollowUp={() =>
+                router.push(
+                  `${gemCrmBase}/payment-followups/${row.source_type}/${row.l1_row_id}#followups`,
+                )
+              }
+            />
+          ))}
+        </div>
+      )}
 
       {pagination.totalPages > 1 ? (
         <div className="flex items-center justify-between gap-4 text-sm">
@@ -481,6 +461,7 @@ export default function GemPaymentFollowupsPage() {
           subtitle={`${historyRow.link_code}${historyRow.gem_order_id ? ` · ${historyRow.gem_order_id}` : ""}`}
           followupCount={historyRow.followup_count}
           followups={historyRow.followups || []}
+          paymentStatus={historyRow.payment_status}
           onClose={() => setHistoryRow(null)}
         />
       ) : null}
