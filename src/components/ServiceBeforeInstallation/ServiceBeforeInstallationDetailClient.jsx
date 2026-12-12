@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
-import { Toaster } from "react-hot-toast";
+import toast, { Toaster } from "react-hot-toast";
 import {
   AlertTriangle,
   BarChart3,
@@ -76,6 +76,20 @@ import ServiceBeforeInstallationOpenCompletionsKpiSection from "@/components/Ser
 import ServiceBeforeInstallationActiveWarrantyKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationActiveWarrantyKpiStrip";
 import ServiceBeforeInstallationActiveAmcKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationActiveAmcKpiStrip";
 import ServiceBeforeInstallationMachineFollowupKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationMachineFollowupKpiStrip";
+import ServiceBeforeInstallationIncompleteReportsKpiSection from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationIncompleteReportsKpiSection";
+import {
+  IncompleteServiceReportsTableHead,
+  IncompleteServiceReportsTableRows,
+} from "@/components/ServiceBeforeInstallation/IncompleteServiceReportsTable";
+import {
+  INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY,
+  INCOMPLETE_SERVICE_REPORTS_COUNT_API,
+  INCOMPLETE_SERVICE_REPORTS_KPI_API,
+  INCOMPLETE_SERVICE_REPORTS_LIST_API,
+  INCOMPLETE_SERVICE_REPORTS_RESCHEDULE_DECISION_API,
+  incompleteServiceReportsBucketRecordCount,
+  normalizeIncompleteServiceReportsBucket,
+} from "@/lib/incompleteServiceReportsHub";
 import {
   OpenCompletionsComplaintRows,
   OpenCompletionsComplaintTableHead,
@@ -267,6 +281,47 @@ function stickyOpenCompletionsBucket(preferred) {
   );
 }
 
+function readStoredIncompleteServiceReportsBucket() {
+  if (typeof window === "undefined") return "";
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get(
+      "incompleteServiceReportsBucket",
+    );
+    const fromStore = window.localStorage.getItem(INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY);
+    return normalizeIncompleteServiceReportsBucket(fromUrl || fromStore);
+  } catch {
+    return "";
+  }
+}
+
+function persistIncompleteServiceReportsBucket(bucket) {
+  const v = normalizeIncompleteServiceReportsBucket(bucket) || "not_completed";
+  if (typeof window === "undefined") return v;
+  try {
+    window.localStorage.setItem(INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY, v);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("incompleteServiceReportsBucket") !== v) {
+      url.searchParams.set("incompleteServiceReportsBucket", v);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  } catch {
+    // ignore
+  }
+  return v;
+}
+
+function stickyIncompleteServiceReportsBucket(preferred) {
+  return (
+    normalizeIncompleteServiceReportsBucket(preferred) ||
+    readStoredIncompleteServiceReportsBucket() ||
+    "not_completed"
+  );
+}
+
 function readStoredWarrantyBucket() {
   if (typeof window === "undefined") return "";
   try {
@@ -347,6 +402,7 @@ const SEGMENT_ICONS = {
   "active-amc": Shield,
   "due-amc-expiring": CalendarClock,
   "machine-followup": MessageCircle,
+  "incomplete-service-reports": FileText,
 };
 
 const MODEL_PILL_CLASSES = [
@@ -379,6 +435,12 @@ function initialSbiFiltersForSegment(segment, stickyBucket = "") {
     return {
       ...base,
       openCompletionsBucket: stickyOpenCompletionsBucket(stickyBucket),
+    };
+  }
+  if (segment === "incomplete-service-reports") {
+    return {
+      ...base,
+      incompleteServiceReportsBucket: stickyIncompleteServiceReportsBucket(stickyBucket),
     };
   }
   if (segment === "active-warranty") {
@@ -3323,6 +3385,9 @@ function TableHead({ segment, openCompletionsBucket = "", openInstallationBucket
   if (segment === "machine-followup") {
     return <MachineFollowupTableHead />;
   }
+  if (segment === "incomplete-service-reports") {
+    return <IncompleteServiceReportsTableHead />;
+  }
   if (segment === "total-registered") {
     return <TotalRegisteredProductsTableHead />;
   }
@@ -3362,6 +3427,7 @@ function TableBody({
   openCompletionsBucket = "",
   openInstallationBucket = "",
   serviceId = "",
+  onIncompleteRescheduleDecision,
 }) {
   const showOpenCompletionsGoogleFeedback =
     segment === "open-completions" &&
@@ -3403,6 +3469,17 @@ function TableBody({
   }
   if (segment === "active-amc" || segment === "due-amc-expiring") {
     return <AmcRows rows={rows} page={page} pageSize={pageSize} />;
+  }
+  if (segment === "incomplete-service-reports") {
+    return (
+      <IncompleteServiceReportsTableRows
+        rows={rows}
+        dashboardBase={dashboardBase}
+        page={page}
+        pageSize={pageSize}
+        onRescheduleDecision={onIncompleteRescheduleDecision}
+      />
+    );
   }
   if (segment === "machine-followup") {
     return (
@@ -3450,6 +3527,7 @@ function colSpanForSegment(
   openInstallationBucket = "",
 ) {
   if (segment === "machine-followup") return 9;
+  if (segment === "incomplete-service-reports") return 12;
   if (segment === "total-registered") return 9;
   if (segment === "active-warranty") return 12;
   if (isWarrantyProductSegment(segment)) return 10;
@@ -3486,6 +3564,7 @@ function tableMinWidthClass(
       : "min-w-[1600px]";
   }
   if (segment === "machine-followup") return "min-w-[1240px]";
+  if (segment === "incomplete-service-reports") return "min-w-[1400px]";
   if (segment === "total-registered") return "min-w-[1280px]";
   if (segment === "active-warranty") return "min-w-[1180px]";
   return "min-w-full";
@@ -3576,6 +3655,7 @@ export default function ServiceBeforeInstallationDetailClient({
   initialOpenCompletionsBucket = "",
   initialWarrantyBucket = "",
   initialAmcBucket = "",
+  initialIncompleteServiceReportsBucket = "",
 }) {
   const meta = getSegmentMeta(segment);
   const hubHref = `/${dashboardBase}/service-before-installation`;
@@ -3609,11 +3689,13 @@ export default function ServiceBeforeInstallationDetailClient({
   const initialStickyForSegment =
     segment === "open-completions"
       ? initialOpenCompletionsBucket
-      : segment === "active-warranty"
-        ? initialWarrantyBucket
-        : segment === "active-amc"
-          ? initialAmcBucket
-          : initialOpenInstallationBucket;
+      : segment === "incomplete-service-reports"
+        ? initialIncompleteServiceReportsBucket
+        : segment === "active-warranty"
+          ? initialWarrantyBucket
+          : segment === "active-amc"
+            ? initialAmcBucket
+            : initialOpenInstallationBucket;
 
   const [draftFilters, setDraftFilters] = useState(() =>
     initialSbiFiltersForSegment(segment, initialStickyForSegment),
@@ -3642,11 +3724,13 @@ export default function ServiceBeforeInstallationDetailClient({
       ? stickyOpenInstallationBucket(initialOpenInstallationBucket)
       : segment === "open-completions"
         ? stickyOpenCompletionsBucket(initialOpenCompletionsBucket)
-        : segment === "active-warranty"
-          ? stickyWarrantyBucket(initialWarrantyBucket)
-          : segment === "active-amc"
-            ? stickyAmcBucket(initialAmcBucket)
-            : "",
+        : segment === "incomplete-service-reports"
+          ? stickyIncompleteServiceReportsBucket(initialIncompleteServiceReportsBucket)
+          : segment === "active-warranty"
+            ? stickyWarrantyBucket(initialWarrantyBucket)
+            : segment === "active-amc"
+              ? stickyAmcBucket(initialAmcBucket)
+              : "",
   );
   const prevSegmentRef = useRef(segment);
   const [openInstallationBucketReady, setOpenInstallationBucketReady] = useState(
@@ -3665,6 +3749,12 @@ export default function ServiceBeforeInstallationDetailClient({
   const [amcBucketReady, setAmcBucketReady] = useState(
     () => segment !== "active-amc" || Boolean(normalizeAmcBucket(initialAmcBucket)),
   );
+  const [incompleteServiceReportsBucketReady, setIncompleteServiceReportsBucketReady] =
+    useState(
+      () =>
+        segment !== "incomplete-service-reports" ||
+        Boolean(normalizeIncompleteServiceReportsBucket(initialIncompleteServiceReportsBucket)),
+    );
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(
     segment === "machine-followup" ? 50 : DEFAULT_PAGE_SIZE,
@@ -3741,6 +3831,26 @@ export default function ServiceBeforeInstallationDetailClient({
   const [openCompletionsKpiLoading, setOpenCompletionsKpiLoading] = useState(
     () => segment === "open-completions",
   );
+  const [incompleteServiceReportsBreakdown, setIncompleteServiceReportsBreakdown] = useState({
+    followup_by_service_engineer: null,
+    reschedule_requests: null,
+    not_completed: null,
+    accepted_request: null,
+    pending_for_spares: null,
+    total: null,
+  });
+  const [incompleteServiceReportsKpiLoading, setIncompleteServiceReportsKpiLoading] = useState(
+    () => segment === "incomplete-service-reports",
+  );
+  const incompleteServiceReportsBreakdownRef = useRef({
+    followup_by_service_engineer: null,
+    reschedule_requests: null,
+    not_completed: null,
+    accepted_request: null,
+    pending_for_spares: null,
+    total: null,
+  });
+  incompleteServiceReportsBreakdownRef.current = incompleteServiceReportsBreakdown;
   const [activeWarrantyBreakdown, setActiveWarrantyBreakdown] = useState({
     active_warranty: null,
     expiring_30_days: null,
@@ -3876,6 +3986,29 @@ export default function ServiceBeforeInstallationDetailClient({
   }, [segment, initialAmcBucket]);
 
   useEffect(() => {
+    if (segment !== "incomplete-service-reports") {
+      setIncompleteServiceReportsBucketReady(true);
+      return;
+    }
+    const nextBucket = stickyIncompleteServiceReportsBucket(
+      stickyBucketRef.current || initialIncompleteServiceReportsBucket,
+    );
+    stickyBucketRef.current = nextBucket;
+    persistIncompleteServiceReportsBucket(nextBucket);
+    setAppliedFilters((prev) =>
+      prev.incompleteServiceReportsBucket === nextBucket
+        ? prev
+        : { ...prev, incompleteServiceReportsBucket: nextBucket },
+    );
+    setDraftFilters((prev) =>
+      prev.incompleteServiceReportsBucket === nextBucket
+        ? prev
+        : { ...prev, incompleteServiceReportsBucket: nextBucket },
+    );
+    setIncompleteServiceReportsBucketReady(true);
+  }, [segment, initialIncompleteServiceReportsBucket]);
+
+  useEffect(() => {
     if (prevSegmentRef.current === segment) return;
     prevSegmentRef.current = segment;
     setPage(0);
@@ -3885,6 +4018,8 @@ export default function ServiceBeforeInstallationDetailClient({
       stickyBucketRef.current = stickyOpenInstallationBucket(stickyBucketRef.current);
     } else if (segment === "open-completions") {
       stickyBucketRef.current = stickyOpenCompletionsBucket(stickyBucketRef.current);
+    } else if (segment === "incomplete-service-reports") {
+      stickyBucketRef.current = stickyIncompleteServiceReportsBucket(stickyBucketRef.current);
     } else if (segment === "active-warranty") {
       stickyBucketRef.current = stickyWarrantyBucket(stickyBucketRef.current);
     } else if (segment === "active-amc") {
@@ -3911,6 +4046,12 @@ export default function ServiceBeforeInstallationDetailClient({
     if (segment !== "open-completions") return "";
     const { serviceStatus: _status, openCompletionsBucket: _bucket, ...rest } = appliedFilters;
     return JSON.stringify(rest);
+  }, [segment, appliedFilters]);
+
+  const incompleteServiceReportsKpiFilterKey = useMemo(() => {
+    if (segment !== "incomplete-service-reports") return "";
+    const { incompleteServiceReportsBucket: _bucket, ...rest } = appliedFilters;
+    return `isr:${JSON.stringify(rest)}`;
   }, [segment, appliedFilters]);
 
   const activeWarrantyKpiFilterKey = useMemo(() => {
@@ -4017,6 +4158,40 @@ export default function ServiceBeforeInstallationDetailClient({
     }
   }, [segment, appliedFilters, openCompletionsKpiFilterKey]);
 
+  const fetchIncompleteServiceReportsKpis = useCallback(async () => {
+    if (segment !== "incomplete-service-reports") return;
+    const filterKey = incompleteServiceReportsKpiFilterKey;
+    if (kpiFetchedKeyRef.current === filterKey) return;
+
+    kpiFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    kpiFetchAbortRef.current = controller;
+
+    kpiFetchedKeyRef.current = filterKey;
+    setIncompleteServiceReportsKpiLoading(true);
+    try {
+      const { incompleteServiceReportsBucket: _bucket, ...params } = appliedFilters;
+      const res = await axios.get(INCOMPLETE_SERVICE_REPORTS_KPI_API, {
+        params,
+        signal: controller.signal,
+        timeout: 15_000,
+      });
+      if (res.data?.success && res.data.breakdown) {
+        setIncompleteServiceReportsBreakdown(res.data.breakdown);
+      }
+    } catch (e) {
+      if (e?.code === "ERR_CANCELED") {
+        kpiFetchedKeyRef.current = "";
+        return;
+      }
+      console.error(e);
+    } finally {
+      if (!controller.signal.aborted) {
+        setIncompleteServiceReportsKpiLoading(false);
+      }
+    }
+  }, [segment, appliedFilters, incompleteServiceReportsKpiFilterKey]);
+
   const applyListTotal = useCallback(
     (total, rowsLen = 0) => {
       const n = Number(total) || 0;
@@ -4042,6 +4217,33 @@ export default function ServiceBeforeInstallationDetailClient({
     [page, pageSize],
   );
   applyListTotalRef.current = applyListTotal;
+
+  const fetchIncompleteServiceReportsCount = useCallback(async () => {
+    if (segment !== "incomplete-service-reports") return;
+    countFetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    countFetchAbortRef.current = controller;
+
+    setCountLoading(true);
+    try {
+      const res = await axios.get(INCOMPLETE_SERVICE_REPORTS_COUNT_API, {
+        params: appliedFilters,
+        signal: controller.signal,
+        timeout: 15_000,
+      });
+      if (res.data?.success) {
+        const total = Number(res.data.pagination?.total ?? 0);
+        applyListTotal(total);
+      }
+    } catch (e) {
+      if (e?.code === "ERR_CANCELED") return;
+      console.error(e);
+    } finally {
+      if (!controller.signal.aborted) {
+        setCountLoading(false);
+      }
+    }
+  }, [segment, appliedFilters, applyListTotal]);
 
   const patchBreakdownField = useCallback((field, total) => {
     const n = Number(total);
@@ -4480,7 +4682,7 @@ export default function ServiceBeforeInstallationDetailClient({
         appliedFilters;
       const bucket = String(appliedFilters.openCompletionsBucket || "total_registered").trim();
       const res = await axios.get(openCompletionsTableCountApi(bucket), {
-        params: countFilters,
+        params: { ...countFilters, openCompletionsBucket: bucket, serviceStatus: "" },
         signal: controller.signal,
         timeout: 15_000,
       });
@@ -4691,6 +4893,8 @@ export default function ServiceBeforeInstallationDetailClient({
         const res = await axios.get(openCompletionsTableListApi(activeBucket), {
           params: {
             ...listFilters,
+            openCompletionsBucket: activeBucket,
+            serviceStatus: "",
             limit: pageSize,
             skip: page * pageSize,
           },
@@ -4735,6 +4939,78 @@ export default function ServiceBeforeInstallationDetailClient({
             return;
           }
           void fetchOpenCompletionsCount();
+        }, 500);
+      } else {
+        setCountLoading(false);
+      }
+      return;
+    }
+
+    if (segment === "incomplete-service-reports") {
+      const activeBucket = String(
+        appliedFilters.incompleteServiceReportsBucket || "not_completed",
+      ).trim();
+      const knownTotal =
+        listTotalRef.current ||
+        incompleteServiceReportsBucketRecordCount(
+          activeBucket,
+          incompleteServiceReportsBreakdownRef.current,
+        );
+
+      if (kpiFetchedKeyRef.current !== incompleteServiceReportsKpiFilterKey) {
+        void fetchIncompleteServiceReportsKpis();
+      }
+
+      try {
+        const res = await axios.get(INCOMPLETE_SERVICE_REPORTS_LIST_API, {
+          params: {
+            ...appliedFilters,
+            incompleteServiceReportsBucket: activeBucket,
+            limit: pageSize,
+            skip: page * pageSize,
+          },
+          signal,
+          timeout: 20_000,
+        });
+        if (res.data?.success && requestId === rowsRequestIdRef.current) {
+          const data = res.data.data || [];
+          const pag = res.data.pagination || {};
+          const hasMoreFlag = Boolean(pag.hasMore) || data.length >= pageSize;
+          const total = knownTotal > 0 ? knownTotal : listTotalRef.current || 0;
+          setRows(data);
+          setPagination({
+            total,
+            hasMore: total > 0 ? page * pageSize + data.length < total : hasMoreFlag,
+            totalPending: total <= 0,
+          });
+        }
+      } catch (e) {
+        if (e?.code === "ERR_CANCELED") return;
+        console.error(e);
+      } finally {
+        if (!signal.aborted && requestId === rowsRequestIdRef.current) {
+          setLoading(false);
+          setApplyingFilters(false);
+        }
+      }
+
+      if (signal.aborted || requestId !== rowsRequestIdRef.current) return;
+
+      const fromCards = incompleteServiceReportsBucketRecordCount(
+        activeBucket,
+        incompleteServiceReportsBreakdownRef.current,
+      );
+      if (fromCards > 0) {
+        applyListTotal(fromCards);
+        setCountLoading(false);
+      } else if (!(listTotalRef.current > 0)) {
+        window.setTimeout(() => {
+          if (requestId !== rowsRequestIdRef.current) return;
+          if (listTotalRef.current > 0) {
+            setCountLoading(false);
+            return;
+          }
+          void fetchIncompleteServiceReportsCount();
         }, 500);
       } else {
         setCountLoading(false);
@@ -4944,10 +5220,13 @@ export default function ServiceBeforeInstallationDetailClient({
     pageSize,
     openInstallationKpiFilterKey,
     openCompletionsKpiFilterKey,
+    incompleteServiceReportsKpiFilterKey,
     fetchOpenInstallationCount,
     fetchOpenInstallationKpis,
     fetchOpenCompletionsCount,
     fetchOpenCompletionsKpis,
+    fetchIncompleteServiceReportsCount,
+    fetchIncompleteServiceReportsKpis,
     fetchActiveWarrantyKpis,
     activeWarrantyKpiFilterKey,
     fetchActiveAmcKpis,
@@ -5239,8 +5518,14 @@ export default function ServiceBeforeInstallationDetailClient({
   }, [segment, machineFollowupKpiFilterKey, fetchMachineFollowupKpis]);
 
   useEffect(() => {
+    if (segment !== "incomplete-service-reports") return;
+    void fetchIncompleteServiceReportsKpis();
+  }, [segment, incompleteServiceReportsKpiFilterKey, fetchIncompleteServiceReportsKpis]);
+
+  useEffect(() => {
     if (segment === "open-installation" && !openInstallationBucketReady) return;
     if (segment === "open-completions" && !openCompletionsBucketReady) return;
+    if (segment === "incomplete-service-reports" && !incompleteServiceReportsBucketReady) return;
     if (segment === "active-warranty" && !warrantyBucketReady) return;
     if (segment === "active-amc" && !amcBucketReady) return;
     fetchRows();
@@ -5250,6 +5535,7 @@ export default function ServiceBeforeInstallationDetailClient({
     segment,
     openInstallationBucketReady,
     openCompletionsBucketReady,
+    incompleteServiceReportsBucketReady,
     warrantyBucketReady,
     amcBucketReady,
   ]);
@@ -5363,6 +5649,67 @@ export default function ServiceBeforeInstallationDetailClient({
 
   const openInstallationActiveCardId = openInstallationKpiCardIdFromFilter(
     appliedFilters.openInstallationBucket,
+  );
+
+  const handleIncompleteRescheduleDecision = useCallback(
+    async ({ id, action }) => {
+      try {
+        const res = await axios.post(INCOMPLETE_SERVICE_REPORTS_RESCHEDULE_DECISION_API, {
+          id,
+          action,
+        });
+        if (!res.data?.success) {
+          toast.error(res.data?.error || "Could not update reschedule");
+          return;
+        }
+        toast.success(
+          action === "approve"
+            ? "Reschedule approved — planned date updated."
+            : "Reschedule rejected — planned date unchanged.",
+        );
+        kpiFetchedKeyRef.current = "";
+        listTotalRef.current = 0;
+        setLoading(true);
+        setCountLoading(true);
+        setIncompleteServiceReportsKpiLoading(true);
+        void fetchIncompleteServiceReportsKpis();
+        void fetchRows();
+      } catch (e) {
+        toast.error(e?.response?.data?.error || e?.message || `Reschedule ${action} failed`);
+      }
+    },
+    [fetchIncompleteServiceReportsKpis, fetchRows],
+  );
+
+  const handleIncompleteServiceReportsBucketSelect = useCallback(
+    (incompleteServiceReportsBucket) => {
+      const nextBucket =
+        normalizeIncompleteServiceReportsBucket(incompleteServiceReportsBucket) ||
+        "not_completed";
+      const current = String(
+        appliedFilters.incompleteServiceReportsBucket || "not_completed",
+      ).trim();
+      if (nextBucket === current) return;
+      stickyBucketRef.current = persistIncompleteServiceReportsBucket(nextBucket);
+      setPage(0);
+      listTotalRef.current = 0;
+      setRows([]);
+      setPagination({ total: 0, hasMore: false });
+      setLoading(true);
+      setCountLoading(true);
+      const estTotal = incompleteServiceReportsBucketRecordCount(
+        nextBucket,
+        incompleteServiceReportsBreakdownRef.current,
+      );
+      if (estTotal > 0) {
+        applyListTotal(estTotal);
+        setPagination({ total: estTotal, hasMore: estTotal > pageSize });
+      }
+      const next = { ...appliedFilters, incompleteServiceReportsBucket: nextBucket };
+      setAppliedFilters(next);
+      setDraftFilters(next);
+    },
+    [appliedFilters, pageSize, applyListTotal],
   );
 
   const handleOpenCompletionsBucketSelect = useCallback(
@@ -5490,6 +5837,17 @@ export default function ServiceBeforeInstallationDetailClient({
           />
         ) : null}
 
+        {segment === "incomplete-service-reports" ? (
+          <ServiceBeforeInstallationIncompleteReportsKpiSection
+            incompleteServiceReportsBucket={
+              appliedFilters.incompleteServiceReportsBucket || "not_completed"
+            }
+            totals={incompleteServiceReportsBreakdown}
+            loading={incompleteServiceReportsKpiLoading}
+            onCardSelect={handleIncompleteServiceReportsBucketSelect}
+          />
+        ) : null}
+
         {segment === "open-installation" ? (
           <ServiceBeforeInstallationOpenInstallationKpiStrip
             openInstallationBucket={appliedFilters.openInstallationBucket}
@@ -5601,6 +5959,15 @@ export default function ServiceBeforeInstallationDetailClient({
                       "total_registered",
                   }
                 : {}),
+              ...(segment === "incomplete-service-reports"
+                ? {
+                    incompleteServiceReportsBucket:
+                      stickyBucketRef.current ||
+                      appliedFilters.incompleteServiceReportsBucket ||
+                      next.incompleteServiceReportsBucket ||
+                      "not_completed",
+                  }
+                : {}),
               ...(segment === "active-warranty"
                 ? {
                     warrantyBucket:
@@ -5638,6 +6005,7 @@ export default function ServiceBeforeInstallationDetailClient({
             setCompletedKpiLoading(true);
             setFeedbackCollectedKpiLoading(true);
             setOpenCompletionsKpiLoading(segment === "open-completions");
+            setIncompleteServiceReportsKpiLoading(segment === "incomplete-service-reports");
             setActiveWarrantyKpiLoading(segment === "active-warranty");
             setActiveAmcKpiLoading(segment === "active-amc");
             if (segment === "open-installation") {
@@ -5661,6 +6029,17 @@ export default function ServiceBeforeInstallationDetailClient({
               setAppliedFilters({
                 ...draftFilters,
                 openCompletionsBucket: keptBucket,
+              });
+            } else if (segment === "incomplete-service-reports") {
+              const keptBucket = persistIncompleteServiceReportsBucket(
+                stickyBucketRef.current ||
+                  appliedFilters.incompleteServiceReportsBucket ||
+                  draftFilters.incompleteServiceReportsBucket,
+              );
+              stickyBucketRef.current = keptBucket;
+              setAppliedFilters({
+                ...draftFilters,
+                incompleteServiceReportsBucket: keptBucket,
               });
             } else if (segment === "active-warranty") {
               const keptBucket = persistWarrantyBucket(
@@ -5707,6 +6086,15 @@ export default function ServiceBeforeInstallationDetailClient({
             if (segment === "open-completions") {
               const keptBucket = persistOpenCompletionsBucket(
                 stickyBucketRef.current || appliedFilters.openCompletionsBucket,
+              );
+              stickyBucketRef.current = keptBucket;
+              const next = initialSbiFiltersForSegment(segment, keptBucket);
+              applyFilterState(setDraftFilters, setAppliedFilters, next);
+              return;
+            }
+            if (segment === "incomplete-service-reports") {
+              const keptBucket = persistIncompleteServiceReportsBucket(
+                stickyBucketRef.current || appliedFilters.incompleteServiceReportsBucket,
               );
               stickyBucketRef.current = keptBucket;
               const next = initialSbiFiltersForSegment(segment, keptBucket);
@@ -5909,6 +6297,11 @@ export default function ServiceBeforeInstallationDetailClient({
                     }
                     onMachineFollowupFollowUp={openMachineFollowupFollowUp}
                     onMachineFollowupHistory={openMachineFollowupHistory}
+                    onIncompleteRescheduleDecision={
+                      segment === "incomplete-service-reports"
+                        ? handleIncompleteRescheduleDecision
+                        : undefined
+                    }
                   />
                 )}
               </tbody>

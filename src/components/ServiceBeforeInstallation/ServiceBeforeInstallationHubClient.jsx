@@ -8,6 +8,7 @@ import { getCurrentMonthThroughTodayIso } from "@/lib/crmDateFormat";
 import { SBI_HUB_PERIOD_OPTIONS, SBI_RANGE_SELECT } from "@/lib/serviceBeforeInstallationFilters";
 import { getServiceBeforeInstallationCards } from "@/lib/serviceBeforeInstallationHub";
 import ServiceBeforeInstallationKpiCard from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
+import { INCOMPLETE_SERVICE_REPORTS_KPI_API } from "@/lib/incompleteServiceReportsHub";
 
 const TECHNICIAN_SRC = "/images/service-before-installation-technician1.jpeg";
 
@@ -110,6 +111,7 @@ export default function ServiceBeforeInstallationHubClient({
   const [loading, setLoading] = useState(!initialCounts);
   const [openInstallationLoading, setOpenInstallationLoading] = useState(!initialCounts);
   const [machineFollowupLoading, setMachineFollowupLoading] = useState(!initialCounts);
+  const [incompleteReportsLoading, setIncompleteReportsLoading] = useState(true);
   const [range, setRange] = useState(SBI_RANGE_SELECT.id);
   const skipInitialFetch = useRef(Boolean(initialCounts));
   const [customFrom, setCustomFrom] = useState(monthDefault.from);
@@ -122,6 +124,29 @@ export default function ServiceBeforeInstallationHubClient({
   useEffect(() => {
     customDraftRef.current = { from: customFrom, to: customTo };
   }, [customFrom, customTo]);
+
+  const loadIncompleteServiceReportsKpis = useCallback((params) => {
+    setIncompleteReportsLoading(true);
+    return axios
+      .get(INCOMPLETE_SERVICE_REPORTS_KPI_API, {
+        params,
+        timeout: 20_000,
+      })
+      .then((res) => {
+        if (res.data?.success) {
+          const total = Number(res.data.breakdown?.total ?? res.data.total ?? 0);
+          if (Number.isFinite(total)) {
+            setCounts((prev) => ({ ...prev, incomplete_service_reports: total }));
+          }
+        }
+      })
+      .catch((err) => {
+        if (err?.code !== "ERR_CANCELED") {
+          console.warn("[sbi hub] incomplete-service-reports kpi skipped:", err?.message || err);
+        }
+      })
+      .finally(() => setIncompleteReportsLoading(false));
+  }, []);
 
   const loadMachineFollowupCount = useCallback((params) => {
     setMachineFollowupLoading(true);
@@ -192,17 +217,20 @@ export default function ServiceBeforeInstallationHubClient({
           : loadOpenInstallationCount(params);
         void afterHub.finally(() => {
           void loadMachineFollowupCount(params);
+          void loadIncompleteServiceReportsKpis(params);
         });
       } else {
         setLoading(false);
         setOpenInstallationLoading(false);
         setMachineFollowupLoading(false);
+        setIncompleteReportsLoading(false);
       }
     } catch (e) {
       console.error(e);
       setLoading(false);
       setOpenInstallationLoading(false);
       setMachineFollowupLoading(false);
+      setIncompleteReportsLoading(false);
     }
   }, [
     range,
@@ -210,6 +238,7 @@ export default function ServiceBeforeInstallationHubClient({
     appliedCustom.to,
     loadOpenInstallationCount,
     loadMachineFollowupCount,
+    loadIncompleteServiceReportsKpis,
   ]);
 
   useEffect(() => {
@@ -246,20 +275,27 @@ export default function ServiceBeforeInstallationHubClient({
             : loadOpenInstallationCount(params);
           void afterHub.finally(() => {
             void loadMachineFollowupCount(params);
+            void loadIncompleteServiceReportsKpis(params);
           });
           return;
         }
         setLoading(false);
         setOpenInstallationLoading(false);
         setMachineFollowupLoading(false);
+        setIncompleteReportsLoading(false);
       })
       .catch((err) => {
         console.error(err);
         setLoading(false);
         setOpenInstallationLoading(false);
         setMachineFollowupLoading(false);
+        setIncompleteReportsLoading(false);
       });
-  }, [loadOpenInstallationCount, loadMachineFollowupCount]);
+  }, [
+    loadOpenInstallationCount,
+    loadMachineFollowupCount,
+    loadIncompleteServiceReportsKpis,
+  ]);
 
   const changes = useMemo(() => {
     const out = {};
@@ -325,6 +361,8 @@ export default function ServiceBeforeInstallationHubClient({
               ? false
               : card.id === "machine-followup"
                 ? machineFollowupLoading || !hasNumber
+                : card.id === "incomplete-service-reports"
+                  ? incompleteReportsLoading || !hasNumber
                 : card.id === "open-installation"
                   ? (openInstallationLoading || loading) && !hasNumber
                   : loading && !hasNumber;
@@ -340,6 +378,7 @@ export default function ServiceBeforeInstallationHubClient({
             );
           })}
         </div>
+
       </div>
     </div>
   );

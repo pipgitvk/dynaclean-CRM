@@ -9,6 +9,7 @@ import {
   Clock,
   MessageCircle,
   MessageCircleOff,
+  FileWarning,
   Package,
   PackageCheck,
   ReceiptIndianRupee,
@@ -56,6 +57,12 @@ export const SBI_CARD_ICONS = {
   "due-amc-expiring": CalendarClock,
   "expense-approval-dashboard": ReceiptIndianRupee,
   "machine-followup": MessageCircle,
+  "isr-followup-engineer": MessageCircle,
+  "isr-reschedule": CalendarClock,
+  "isr-not-completed": AlertTriangle,
+  "isr-accepted": CheckCircle2,
+  "isr-pending-spares": Package,
+  "incomplete-service-reports": FileWarning,
 };
 
 export const SBI_SPARK_SEED = {
@@ -90,6 +97,11 @@ export const SBI_SPARK_SEED = {
   "due-amc-expiring": 23,
   "expense-approval-dashboard": 31,
   "machine-followup": 14,
+  "isr-followup-engineer": 5,
+  "isr-reschedule": 8,
+  "isr-not-completed": 11,
+  "isr-accepted": 14,
+  "isr-pending-spares": 17,
 };
 
 const COMPACT_TITLES = {
@@ -109,6 +121,11 @@ const COMPACT_TITLES = {
   "oc-completed": "Completed",
   "oc-google-feedback": "Google Feedback",
   "machine-followup": "Machine Followup",
+  "isr-followup-engineer": "Follow-up by engineer",
+  "isr-reschedule": "Reschedule requests",
+  "isr-not-completed": "Not completed",
+  "isr-accepted": "Accepted request",
+  "isr-pending-spares": "Pending for spares",
 };
 
 export function formatSbiNum(n) {
@@ -277,7 +294,12 @@ export default function ServiceBeforeInstallationKpiCard({
     card.id.startsWith("oc-") &&
     card.id !== "oc-google-feedback" &&
     card.id !== "oc-pending-48h";
-  const isDetailStripCompact = isOpenInstallationCompact || isOpenComplaintsStripCompact;
+  const isIncompleteReportsStripCompact =
+    variant === "compact" && card.id.startsWith("isr-");
+  const isDetailStripCompact =
+    isOpenInstallationCompact ||
+    isOpenComplaintsStripCompact ||
+    isIncompleteReportsStripCompact;
   const hubLinkCard = Boolean(isHub && card.hubLinkCard);
   const detailStripTint = {
     "open-installation-delivery-pending": "from-sky-50/80 via-white to-blue-50/40",
@@ -291,6 +313,11 @@ export default function ServiceBeforeInstallationKpiCard({
     "oc-completed": "from-emerald-50/80 via-white to-teal-50/40",
     "oc-pending-customer": "from-rose-50/80 via-white to-pink-50/40",
     "oc-pending-spares": "from-orange-50/80 via-white to-amber-50/50",
+    "isr-followup-engineer": "from-cyan-50/80 via-white to-sky-50/40",
+    "isr-reschedule": "from-violet-50/80 via-white to-indigo-50/40",
+    "isr-not-completed": "from-rose-50/80 via-white to-red-50/40",
+    "isr-accepted": "from-emerald-50/80 via-white to-teal-50/40",
+    "isr-pending-spares": "from-amber-50/80 via-white to-orange-50/50",
   }[card.id];
   const detailStripTopAccent = {
     "open-installation-delivery-pending": "border-t-sky-500",
@@ -304,6 +331,11 @@ export default function ServiceBeforeInstallationKpiCard({
     "oc-completed": "border-t-emerald-500",
     "oc-pending-customer": "border-t-rose-500",
     "oc-pending-spares": "border-t-orange-500",
+    "isr-followup-engineer": "border-t-cyan-500",
+    "isr-reschedule": "border-t-violet-600",
+    "isr-not-completed": "border-t-rose-500",
+    "isr-accepted": "border-t-emerald-500",
+    "isr-pending-spares": "border-t-amber-500",
   }[card.id];
   const detailStripActiveBorder = {
     "open-installation-delivery-pending":
@@ -328,6 +360,16 @@ export default function ServiceBeforeInstallationKpiCard({
       "z-[1] border-2 border-rose-500 bg-rose-50/30 shadow-[0_4px_14px_-6px_rgba(244,63,94,0.4)]",
     "oc-pending-spares":
       "z-[1] border-2 border-orange-500 bg-orange-50/30 shadow-[0_4px_14px_-6px_rgba(249,115,22,0.4)]",
+    "isr-followup-engineer":
+      "z-[1] border-2 border-cyan-500 bg-cyan-50/30 shadow-[0_4px_14px_-6px_rgba(6,182,212,0.4)]",
+    "isr-reschedule":
+      "z-[1] border-2 border-violet-600 bg-violet-50/35 shadow-[0_4px_14px_-6px_rgba(124,58,237,0.4)]",
+    "isr-not-completed":
+      "z-[1] border-2 border-rose-500 bg-rose-50/30 shadow-[0_4px_14px_-6px_rgba(244,63,94,0.4)]",
+    "isr-accepted":
+      "z-[1] border-2 border-emerald-500 bg-emerald-50/30 shadow-[0_4px_14px_-6px_rgba(16,185,129,0.4)]",
+    "isr-pending-spares":
+      "z-[1] border-2 border-amber-500 bg-amber-50/30 shadow-[0_4px_14px_-6px_rgba(245,158,11,0.4)]",
   }[card.id];
   const detailStripIdleBorder = `border border-slate-200/90 border-t-[3px] ${detailStripTopAccent}`;
 

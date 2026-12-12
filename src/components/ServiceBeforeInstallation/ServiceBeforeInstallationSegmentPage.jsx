@@ -33,6 +33,11 @@ export default async function ServiceBeforeInstallationSegmentPage({
   const initialAmcBucket = Array.isArray(rawAmcBucket)
     ? String(rawAmcBucket[0] ?? "")
     : String(rawAmcBucket ?? "");
+  const rawIsrBucket =
+    sp.incompleteServiceReportsBucket ?? sp.incomplete_service_reports_bucket;
+  const initialIncompleteServiceReportsBucket = Array.isArray(rawIsrBucket)
+    ? String(rawIsrBucket[0] ?? "")
+    : String(rawIsrBucket ?? "");
 
   return (
     <ServiceBeforeInstallationDetailLoader
@@ -43,6 +48,7 @@ export default async function ServiceBeforeInstallationSegmentPage({
       initialOpenCompletionsBucket={initialOpenCompletionsBucket}
       initialWarrantyBucket={initialWarrantyBucket}
       initialAmcBucket={initialAmcBucket}
+      initialIncompleteServiceReportsBucket={initialIncompleteServiceReportsBucket}
     />
   );
 }

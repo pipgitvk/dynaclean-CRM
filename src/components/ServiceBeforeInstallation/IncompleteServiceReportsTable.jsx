@@ -1,0 +1,163 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Check, ExternalLink, Loader2, X } from "lucide-react";
+import { formatCrmDateOnly } from "@/lib/crmDateFormat";
+import { openInstallationServiceReportHref } from "@/components/installation/OpenInstallationReportButton";
+
+const TH =
+  "px-4 py-3.5 text-left text-xs font-extrabold uppercase tracking-wide text-slate-900 bg-slate-50/95";
+
+function fmtDate(v) {
+  if (v == null || v === "") return "—";
+  const s = String(v).trim();
+  if (!s || s.startsWith("0000-00-00")) return "—";
+  return formatCrmDateOnly(s) || s.slice(0, 10);
+}
+
+function cell(text) {
+  const t = String(text ?? "").trim();
+  return t || "—";
+}
+
+function isReschedulePendingRow(row) {
+  return String(row.latest_bucket || "").trim() === "reschedule_requests";
+}
+
+function installationReportIdsForRow(row) {
+  return String(row.installation_report_ids || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+export function IncompleteServiceReportsTableHead() {
+  return (
+    <tr>
+      <th className={TH}>#</th>
+      <th className={TH}>Service ID</th>
+      <th className={TH}>Serial / Customer</th>
+      <th className={TH}>Model</th>
+      <th className={TH}>Type</th>
+      <th className={TH}>Latest status</th>
+      <th className={TH}>Record status</th>
+      <th className={TH}>Planned date</th>
+      <th className={TH}>Service date</th>
+      <th className={TH}>Reschedule</th>
+      <th className={TH}>Saved at</th>
+      <th className={`${TH} text-right`}>Action</th>
+    </tr>
+  );
+}
+
+export function IncompleteServiceReportsTableRows({
+  rows,
+  dashboardBase,
+  page,
+  pageSize,
+  onRescheduleDecision,
+}) {
+  const tints = ["bg-slate-50/80", "bg-sky-50/50", "bg-violet-50/40", "bg-amber-50/40"];
+  const td = "px-4 py-3.5 text-sm text-slate-800 align-top";
+  const [busyId, setBusyId] = useState(null);
+
+  const runDecision = async (row, action) => {
+    if (!onRescheduleDecision || busyId != null) return;
+    const id = row.id;
+    setBusyId(id);
+    try {
+      await onRescheduleDecision({ id, action, serviceId: row.service_id });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return rows.map((row, idx) => {
+    const tint = tints[(page * pageSize + idx) % tints.length];
+    const serviceId = Number(row.service_id);
+    const showRescheduleActions = isReschedulePendingRow(row);
+    const isBusy = busyId === row.id;
+    const installationReportIds = installationReportIdsForRow(row);
+    const latestReportId = installationReportIds[installationReportIds.length - 1] || "";
+    const reportHref =
+      installationReportIds.length > 0 &&
+      Number.isFinite(serviceId) &&
+      serviceId > 0 &&
+      latestReportId
+        ? openInstallationServiceReportHref(dashboardBase, serviceId, latestReportId)
+        : "";
+
+    return (
+      <tr key={row.id ?? `${row.service_id}-${idx}`} className={`border-b border-slate-100 ${tint}`}>
+        <td className={`${td} font-medium text-slate-500`}>{page * pageSize + idx + 1}</td>
+        <td className={`${td} font-semibold`}>{cell(row.service_id)}</td>
+        <td className={td}>
+          <div className="font-semibold text-slate-900">{cell(row.serial_number)}</div>
+          <div className="text-xs text-slate-500">{cell(row.customer_name)}</div>
+        </td>
+        <td className={td}>{cell(row.model)}</td>
+        <td className={td}>{cell(row.service_type)}</td>
+        <td className={`${td} font-semibold text-slate-900`}>{cell(row.latest_status)}</td>
+        <td className={td}>{cell(row.service_record_status || row.current_service_status)}</td>
+        <td className={td}>{fmtDate(row.planned_date)}</td>
+        <td className={td}>{fmtDate(row.service_date)}</td>
+        <td className={td}>
+          <div className="font-medium text-violet-800">{fmtDate(row.reschedule_date)}</div>
+          {row.reschedule_note ? (
+            <div className="mt-0.5 line-clamp-2 text-xs text-slate-500">{row.reschedule_note}</div>
+          ) : null}
+        </td>
+        <td className={td}>{fmtDate(row.created_at)}</td>
+        <td className={`${td} text-right`}>
+          <div className="flex flex-col items-end gap-2">
+            {showRescheduleActions ? (
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => runDecision(row, "approve")}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => runDecision(row, "reject")}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl bg-rose-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                  Reject
+                </button>
+              </div>
+            ) : null}
+            {reportHref ? (
+              <Link
+                href={reportHref}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700"
+                title={
+                  installationReportIds.length > 1
+                    ? `Open installation report (${installationReportIds.length} saved)`
+                    : "Open installation report"
+                }
+              >
+                Open
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            ) : null}
+          </div>
+        </td>
+      </tr>
+    );
+  });
+}

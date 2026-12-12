@@ -196,6 +196,20 @@ export const SERVICE_BEFORE_INSTALLATION_SEGMENTS = [
     iconSurface: "bg-gradient-to-br from-blue-500 to-indigo-600",
     chartColor: "#3b82f6",
   },
+  {
+    id: "incomplete-service-reports",
+    title: "Incomplete Service Reports",
+    detailTitle: "Incomplete Service Reports",
+    subtitle: "Follow-ups, reschedules & cases saved by engineers",
+    countCaption: "Saved incomplete service reports",
+    countKey: "incomplete_service_reports",
+    accent: "from-sky-500 to-blue-600",
+    surface:
+      "bg-white/90 backdrop-blur-xl border-sky-200/45 shadow-[0_8px_30px_-8px_rgba(14,165,233,0.28)]",
+    glow: "bg-sky-400/25",
+    iconSurface: "bg-gradient-to-br from-sky-500 to-blue-600",
+    chartColor: "#0ea5e9",
+  },
 ];
 
 /** Hub-only link cards (not SBI detail segments). */
@@ -544,14 +558,18 @@ export function openCompletionsBucketFromApiSlug(slug) {
   return "";
 }
 
-export function openCompletionsTableListApi(openCompletionsBucket) {
-  const slug = openCompletionsApiSlugFromBucket(openCompletionsBucket);
-  return `/api/service-before-installation/open-completions/list/${slug}`;
+/** Base routes (query `openCompletionsBucket`). Per-slug /list/{bucket} paths are not used in dev Turbopack. */
+export const OPEN_COMPLETIONS_LIST_API =
+  "/api/service-before-installation/open-completions/list";
+export const OPEN_COMPLETIONS_COUNT_API =
+  "/api/service-before-installation/open-completions/count";
+
+export function openCompletionsTableListApi(_openCompletionsBucket) {
+  return OPEN_COMPLETIONS_LIST_API;
 }
 
-export function openCompletionsTableCountApi(openCompletionsBucket) {
-  const slug = openCompletionsApiSlugFromBucket(openCompletionsBucket);
-  return `/api/service-before-installation/open-completions/count/${slug}`;
+export function openCompletionsTableCountApi(_openCompletionsBucket) {
+  return OPEN_COMPLETIONS_COUNT_API;
 }
 
 export function openInstallationBucketFromKpiCardId(cardId) {
@@ -672,7 +690,10 @@ export function getServiceBeforeInstallationCards(dashboardBase) {
         : `${base}/service-before-installation/${c.id}`,
   });
   const segmentCards = SERVICE_BEFORE_INSTALLATION_SEGMENTS.filter(
-    (c) => c.id !== "overdue-delayed-installation" && c.id !== "machine-followup",
+    (c) =>
+      c.id !== "overdue-delayed-installation" &&
+      c.id !== "machine-followup" &&
+      c.id !== "incomplete-service-reports",
   ).map(toHubCard);
   const linkCards = SERVICE_BEFORE_INSTALLATION_HUB_EXTRA_CARDS.map((c) => ({
     ...c,
@@ -684,7 +705,13 @@ export function getServiceBeforeInstallationCards(dashboardBase) {
   const machineFollowup = SERVICE_BEFORE_INSTALLATION_SEGMENTS.find(
     (c) => c.id === "machine-followup",
   );
-  const lastCards = machineFollowup ? [toHubCard(machineFollowup)] : [];
+  const incompleteServiceReports = SERVICE_BEFORE_INSTALLATION_SEGMENTS.find(
+    (c) => c.id === "incomplete-service-reports",
+  );
+  const lastCards = [
+    machineFollowup ? toHubCard(machineFollowup) : null,
+    incompleteServiceReports ? toHubCard(incompleteServiceReports) : null,
+  ].filter(Boolean);
   return [...segmentCards, ...linkCards, ...lastCards];
 }
 

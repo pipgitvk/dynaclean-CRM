@@ -1,4 +1,5 @@
 import { LEADS_HUB_RANGE_OPTIONS, resolveLeadsHubRange } from "@/lib/leadsManageHubRange";
+import { normalizeIncompleteServiceReportsBucket } from "@/lib/incompleteServiceReportsHub";
 
 export const SBI_RANGE_SELECT = { id: "select", label: "Select" };
 
@@ -31,6 +32,8 @@ export const EMPTY_SBI_FILTERS = {
   openInstallationBucket: "",
   /** open-completions KPI card bucket */
   openCompletionsBucket: "",
+  /** incomplete-service-reports KPI card bucket */
+  incompleteServiceReportsBucket: "",
   /** active-warranty KPI card bucket */
   warrantyBucket: "",
   /** active-amc KPI card bucket */
@@ -123,6 +126,9 @@ export function parseSbiFilters(input) {
     openCompletionsBucket: normalizeOpenCompletionsBucket(
       src.openCompletionsBucket ?? src.open_completions_bucket,
     ),
+    incompleteServiceReportsBucket: normalizeIncompleteServiceReportsBucket(
+      src.incompleteServiceReportsBucket ?? src.incomplete_service_reports_bucket,
+    ),
     warrantyBucket: normalizeWarrantyBucket(src.warrantyBucket ?? src.warranty_bucket),
     amcBucket: normalizeAmcBucket(src.amcBucket ?? src.amc_bucket),
     warrantyRegistration: normalizeWarrantyRegistration(
@@ -164,6 +170,9 @@ export function parseSbiFiltersFromSearchParams(searchParams) {
       searchParams.get("openInstallationBucket") ?? searchParams.get("open_installation_bucket"),
     openCompletionsBucket:
       searchParams.get("openCompletionsBucket") ?? searchParams.get("open_completions_bucket"),
+    incompleteServiceReportsBucket:
+      searchParams.get("incompleteServiceReportsBucket") ??
+      searchParams.get("incomplete_service_reports_bucket"),
     warrantyBucket: searchParams.get("warrantyBucket") ?? searchParams.get("warranty_bucket"),
     amcBucket: searchParams.get("amcBucket") ?? searchParams.get("amc_bucket"),
     warrantyRegistration:
