@@ -24,10 +24,8 @@ import {
   PAYROLL_SHEET_EMPLOYEE_SQL,
   isInactiveRepForAttendanceRegister,
 } from "@/lib/payrollActiveEmployees";
-import {
-  attachEvaluationRulesToRows,
-  loadAttendanceRulesHistoryIndex,
-} from "@/lib/attendanceRulesAsOfDate";
+import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
+import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
 
 export const dynamic = "force-dynamic";
 

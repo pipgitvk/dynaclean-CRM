@@ -11,6 +11,7 @@ import {
   isPayrollHalfDayFromUnapprovedAutoCheckout,
 } from "@/lib/attendanceLogForPayroll";
 import { mergeSameDayAttendanceLogs } from "@/lib/attendanceLogPunchMerge";
+import { attendanceRulesForPayrollLog } from "@/lib/attendanceRulesAsOfDateCore";
 
 function startOfDay(d) {
   const x = new Date(d);
@@ -345,12 +346,17 @@ export function computeSalaryPayDaysForUser(p) {
       if (isOnLeave && leaveType !== "unpaid") {
         leaveWorkedDates.push(dateString);
       }
-      const cls = classifyAttendanceDayForSalary(existingLog, rules, freeGraceUsed);
+      const dayRules = attendanceRulesForPayrollLog(existingLog, rules);
+      const cls = classifyAttendanceDayForSalary(existingLog, dayRules, freeGraceUsed);
       freeGraceUsed = cls.freeGraceUsed;
       if (cls.kind === "lateDay") late_days++;
       else present++;
       // Count half-days for all present days using grace period logic (matching attendance page behavior)
-      const { isHalfDay, graceUsed } = isHalfDayWithGrace(existingLog, rules, halfDayGraceUsed);
+      const { isHalfDay, graceUsed } = isHalfDayWithGrace(
+        existingLog,
+        dayRules,
+        halfDayGraceUsed,
+      );
       halfDayGraceUsed = graceUsed;
       if (isHalfDay) {
         half_day++;

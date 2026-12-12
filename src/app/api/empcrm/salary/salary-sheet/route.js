@@ -44,6 +44,8 @@ import {
   buildMergedPayrollLogsForEmployee,
   loadPayrollMachineByUserDate,
 } from "@/lib/payrollMergedAttendanceLogs";
+import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
+import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
 
 const HR_SALARY_ROLES = [
   "SUPERADMIN",
@@ -134,7 +136,10 @@ export async function GET(request) {
       leavesByUserKey.get(key).push(leave);
     }
 
-    const globalRow = await loadGlobalAttendanceRulesRow(db);
+    const [globalRow, rulesHistory] = await Promise.all([
+      loadGlobalAttendanceRulesRow(db),
+      loadAttendanceRulesHistoryIndex(db),
+    ]);
     const globalRules = rowToAttendanceRulesShape(globalRow);
     await ensureEmployeeAttendanceScheduleTable();
     const [schedules] = await db.query(`SELECT * FROM employee_attendance_schedule`);
@@ -152,6 +157,12 @@ export async function GET(request) {
     `,
       [logRange.from, logRange.to]
     );
+
+    attachEvaluationRulesToRows(attendance || [], {
+      globalRow,
+      scheduleByUser,
+      allHistory: rulesHistory,
+    });
 
     const machineByUserDate = await loadPayrollMachineByUserDate(
       db,
@@ -250,6 +261,11 @@ export async function GET(request) {
         relatedUsernames: related,
         from: logRange.from,
         to: meta.to,
+      });
+      attachEvaluationRulesToRows(logs, {
+        globalRow,
+        scheduleByUser,
+        allHistory: rulesHistory,
       });
       // Only this employee's (and alias accounts') leaves for the month —
       // the payroll math functions scan this list per employee.

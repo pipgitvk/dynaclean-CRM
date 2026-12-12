@@ -13,6 +13,10 @@ import {
   applyCanonicalUsernameToRow,
   normalizeUsernameKey,
 } from "@/lib/attendanceCanonicalUsername";
+import { loadGlobalAttendanceRulesRow } from "@/lib/ensureAttendanceRulesTable";
+import { ensureEmployeeAttendanceScheduleTable } from "@/lib/ensureEmployeeAttendanceScheduleTable";
+import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
+import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
 
 export const dynamic = 'force-dynamic';
 
@@ -147,6 +151,31 @@ export async function GET(request) {
       if (!byKey.has(key)) byKey.set(key, row);
     }
     mergedRows = [...byKey.values()];
+
+    await ensureEmployeeAttendanceScheduleTable();
+    const scheduleUsers = [...new Set([...loginAliases, canonicalLogin].filter(Boolean))];
+    const schedPh = scheduleUsers.map(() => "?").join(", ");
+    const [globalRow, rulesHistory, schedules] = await Promise.all([
+      loadGlobalAttendanceRulesRow(db),
+      loadAttendanceRulesHistoryIndex(db),
+      schedPh
+        ? db.query(
+            `SELECT * FROM employee_attendance_schedule WHERE username IN (${schedPh})`,
+            scheduleUsers,
+          )
+        : Promise.resolve([[]]),
+    ]);
+    const scheduleByUser = new Map(
+      (schedules[0] || schedules || []).map((s) => [
+        normalizeUsernameKey(s.username),
+        s,
+      ]),
+    );
+    attachEvaluationRulesToRows(mergedRows, {
+      globalRow,
+      scheduleByUser,
+      allHistory: rulesHistory,
+    });
 
     const [holidays] = await db.query(
       `SELECT holiday_date, title, description

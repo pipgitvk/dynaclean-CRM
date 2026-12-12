@@ -20,6 +20,7 @@ import {
 } from "@/lib/attendanceLogForPayroll";
 import { eachDayInLeaveRange } from "@/lib/leaveContinuousDays";
 import { mergeSameDayAttendanceLogs } from "@/lib/attendanceLogPunchMerge";
+import { attendanceRulesForPayrollLog } from "@/lib/attendanceRulesAsOfDateCore";
 
 function startOfDay(d) {
   const x = new Date(d);
@@ -145,7 +146,8 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
         leave_dates.push(dateString);
         if (hasRealPunch) {
           summary.present += 0.5;
-          if (isLateDaySummary(existingLog, rules)) {
+          const dayRules = attendanceRulesForPayrollLog(existingLog, rules);
+          if (isLateDaySummary(existingLog, dayRules)) {
             summary.lateDays++;
           }
         } else {
@@ -165,14 +167,15 @@ export function computeAttendanceDetailsCardSummaryForMonth(p) {
     } else if (existingLog && hasRealPunch) {
       // Punch wins over half-day leave on same date (attendance page)
       summary.present++;
+      const dayRules = attendanceRulesForPayrollLog(existingLog, rules);
       const { isHalfDay, graceUsed } = isHalfDayWithGrace(
         existingLog,
-        rules,
+        dayRules,
         halfDayGraceUsed
       );
       halfDayGraceUsed = graceUsed;
       if (isHalfDay) summary.halfDays++;
-      if (isLateDaySummary(existingLog, rules)) summary.lateDays++;
+      if (isLateDaySummary(existingLog, dayRules)) summary.lateDays++;
     } else if (isOnLeave) {
       const leave = leaveMap.get(dateString);
       if (leave?.leave_type === "unpaid") {

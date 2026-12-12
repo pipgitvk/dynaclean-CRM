@@ -35,6 +35,8 @@ import {
   buildMergedPayrollLogsForEmployee,
   loadPayrollMachineByUserDate,
 } from "@/lib/payrollMergedAttendanceLogs";
+import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
+import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
 
 function payrollLogsForEmployee({
   logsByUser,
@@ -52,7 +54,21 @@ function payrollLogsForEmployee({
   });
 }
 
-function mapOneEmployeeSummary(emp, logs, holidays, leaves, globalRules, scheduleByUser) {
+function mapOneEmployeeSummary(
+  emp,
+  logs,
+  holidays,
+  leaves,
+  globalRow,
+  scheduleByUser,
+  rulesHistory,
+) {
+  attachEvaluationRulesToRows(logs, {
+    globalRow,
+    scheduleByUser,
+    allHistory: rulesHistory,
+  });
+  const globalRules = rowToAttendanceRulesShape(globalRow);
   const rules = attendanceRulesForUser(globalRules, scheduleByUser, emp.username);
   const stats = computeSalaryPayDaysForUser({
     monthStr: emp._monthStr,
@@ -197,7 +213,10 @@ export async function GET(request) {
        WHERE status = 'approved'`
     );
 
-    const globalRow = await loadGlobalAttendanceRulesRow(db);
+    const [globalRow, rulesHistory] = await Promise.all([
+      loadGlobalAttendanceRulesRow(db),
+      loadAttendanceRulesHistoryIndex(db),
+    ]);
     const globalRules = rowToAttendanceRulesShape(globalRow);
     await ensureEmployeeAttendanceScheduleTable();
     const [schedules] = await db.query(`SELECT * FROM employee_attendance_schedule`);
@@ -228,6 +247,12 @@ export async function GET(request) {
     `,
       [logRange.from, logRange.to]
     );
+
+    attachEvaluationRulesToRows(attendance || [], {
+      globalRow,
+      scheduleByUser,
+      allHistory: rulesHistory,
+    });
 
     const attendanceInMonth = (attendance || []).filter((row) => {
       const dk = dateToYmdKey(row.date);
@@ -292,8 +317,9 @@ export async function GET(request) {
         mergedLogs,
         holidays,
         leaves,
-        globalRules,
+        globalRow,
         scheduleByUser,
+        rulesHistory,
       );
 
       return NextResponse.json({
@@ -395,8 +421,9 @@ export async function GET(request) {
         logs,
         holidays,
         leaves,
-        globalRules,
+        globalRow,
         scheduleByUser,
+        rulesHistory,
       );
     });
 
