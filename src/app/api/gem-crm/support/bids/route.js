@@ -23,6 +23,10 @@ import {
   GEM_SUPPORT_BID_CREATOR_SELECT,
 } from "@/lib/gemSupportBidSelect";
 import { normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+import {
+  BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS,
+  ensureBidsPaymentFollowupTables,
+} from "@/lib/gemBidsPaymentFollowup";
 
 function parseCreatedDateParam(raw) {
   const s = String(raw || "").trim();
@@ -131,6 +135,9 @@ export async function GET(req) {
       }
     }
 
+    const isBidsPaymentFollowupList =
+      bidSubmitStatus === BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS;
+
     if (bidSubmitStatus) {
       conditions.push("LOWER(TRIM(COALESCE(b.bid_submit_status, ''))) = ?");
       params.push(bidSubmitStatus);
@@ -177,9 +184,11 @@ export async function GET(req) {
             OR ${likeExpr("CONCAT('GEM-', LPAD(gc2.gem_customer_id, 3, '0'))")}
           )
       )`);
-      // Latest / any follow-up note (shown in the Remark column).
+      const followupSearchTable = isBidsPaymentFollowupList
+        ? "bids_payment_followup"
+        : "gem_bid_followups";
       searchParts.push(`EXISTS (
-        SELECT 1 FROM gem_bid_followups f2
+        SELECT 1 FROM ${followupSearchTable} f2
         WHERE f2.bid_id = b.bid_id AND ${likeExpr("f2.note")}
       )`);
 
@@ -194,6 +203,9 @@ export async function GET(req) {
     const conn = await getDbConnection();
     await ensureDeptManualColumns(conn);
     await ensureGemBidFollowupsTables(conn);
+    if (isBidsPaymentFollowupList) {
+      await ensureBidsPaymentFollowupTables(conn);
+    }
     await ensureBidSubmitStatusColumns(conn);
     await ensureGemCustomersTable(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
@@ -309,24 +321,41 @@ export async function GET(req) {
       [...params, limit, offset],
     );
 
-    const [followupRows] = await conn.execute(
-      `SELECT f.*, f.bid_id FROM gem_bid_followups f ORDER BY f.created_at DESC`,
-    );
+    const followupSql = isBidsPaymentFollowupList
+      ? `SELECT * FROM bids_payment_followup ORDER BY created_at DESC`
+      : `SELECT f.*, f.bid_id FROM gem_bid_followups f ORDER BY f.created_at DESC`;
+    const [followupRows] = await conn.execute(followupSql);
     const followupsByBid = new Map();
     for (const f of followupRows) {
-      const id = f.bid_id;
-      if (!followupsByBid.has(id)) followupsByBid.set(id, []);
-      followupsByBid.get(id).push(f);
+      const bidKey = f.bid_id;
+      if (!followupsByBid.has(bidKey)) followupsByBid.set(bidKey, []);
+      followupsByBid.get(bidKey).push(f);
+    }
+
+    let metaByBid = new Map();
+    if (isBidsPaymentFollowupList && rows.length) {
+      const ids = rows.map((r) => r.bid_id);
+      const placeholders = ids.map(() => "?").join(",");
+      const [metaRows] = await conn.execute(
+        `SELECT * FROM bids_payment_followup_meta WHERE bid_id IN (${placeholders})`,
+        ids,
+      );
+      metaByBid = new Map(metaRows.map((m) => [m.bid_id, m]));
     }
 
     const data = rows.map((row) => {
       const list = followupsByBid.get(row.bid_id) || [];
       const latest = list[0] || null;
+      const meta = metaByBid.get(row.bid_id);
       return {
         ...row,
         followup_count: list.length,
         last_followup: latest,
         followups: list,
+        payment_status: meta?.payment_status || "pending",
+        dispatch_status: meta?.dispatch_status || "pending",
+        payment_call_status: meta?.call_status || null,
+        po_number: meta?.po_number || null,
       };
     });
 

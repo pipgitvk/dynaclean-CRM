@@ -24,6 +24,8 @@ function formatInr(value) {
 export default function GemPaymentFollowupDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const pathname = usePathname();
+  const gemCrmBase = getGemCrmBasePath(pathname);
   const source = params?.source;
   const id = params?.id;
   const [loading, setLoading] = useState(true);

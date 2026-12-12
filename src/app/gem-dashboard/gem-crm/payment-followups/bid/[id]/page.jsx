@@ -1,0 +1,1 @@
+export { default } from "@/app/admin-dashboard/gem-crm/payment-followups/bid/[id]/page";

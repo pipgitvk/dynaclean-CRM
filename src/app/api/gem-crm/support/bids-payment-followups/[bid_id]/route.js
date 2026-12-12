@@ -1,0 +1,182 @@
+import { NextResponse } from "next/server";
+import { getDbConnection } from "@/lib/db";
+import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  DISPATCH_STATUSES,
+  ensureBidsPaymentFollowupTables,
+  getOrCreateBidsPaymentFollowupMetaId,
+  PAYMENT_CALL_STATUSES,
+  PAYMENT_STATUSES,
+} from "@/lib/gemBidsPaymentFollowup";
+import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
+
+function bidDisplayLabel(row) {
+  return row.bid_number?.trim() || row.gem_bid_no?.trim() || `Bid #${row.bid_id}`;
+}
+
+function buildPayload(bidRow, meta) {
+  const company =
+    bidRow.dept_company?.trim() || bidRow.customer_company?.trim() || null;
+  const client =
+    bidRow.dept_client_name?.trim() || bidRow.customer_contact_name?.trim() || null;
+  return {
+    bid_id: bidRow.bid_id,
+    link_code: bidDisplayLabel(bidRow),
+    bid_number: bidRow.bid_number,
+    gem_bid_no: bidRow.gem_bid_no,
+    bid_title: bidRow.bid_title,
+    customer_id: bidRow.customer_id,
+    department: {
+      company,
+      client_name: client,
+      contact: bidRow.dept_contact?.trim() || bidRow.customer_phone?.trim() || null,
+      email: bidRow.dept_email?.trim() || bidRow.customer_email?.trim() || null,
+    },
+    product_model: bidRow.model_id || bidRow.bid_title || null,
+    order_date: bidRow.created_at,
+    order_value: parseFloat(bidRow.bid_value) || parseFloat(bidRow.estimated_bid_value) || 0,
+    gem_order_id: meta?.gem_order_id || (bidRow.order_id ? String(bidRow.order_id).trim() : null),
+    po_number: meta?.po_number || null,
+    payment_status: meta?.payment_status || "pending",
+    dispatch_status: meta?.dispatch_status || "pending",
+    call_status: meta?.call_status || null,
+    meta_id: meta?.id || null,
+    source_type: "bid",
+  };
+}
+
+export async function GET(_req, { params }) {
+  try {
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const resolved = await params;
+    const bidId = parseInt(resolved.bid_id, 10);
+    if (!bidId) {
+      return NextResponse.json({ error: "Invalid bid id" }, { status: 400 });
+    }
+
+    const conn = await getDbConnection();
+    await ensureBidsPaymentFollowupTables(conn);
+
+    const bidRow = await loadEligibleBidForPaymentFollowup(conn, bidId, auth.payload);
+    if (!bidRow) {
+      return NextResponse.json({ error: "Not found — order confirmed bid only" }, { status: 404 });
+    }
+
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const [metaRows] = await conn.execute(`SELECT * FROM bids_payment_followup_meta WHERE id = ?`, [
+      metaId,
+    ]);
+    const meta = metaRows[0];
+
+    const [followups] = await conn.execute(
+      `SELECT * FROM bids_payment_followup WHERE bid_id = ? ORDER BY created_at DESC`,
+      [bidId],
+    );
+    const [documents] = await conn.execute(
+      `SELECT * FROM bids_payment_followup_documents WHERE bid_id = ? ORDER BY created_at DESC`,
+      [bidId],
+    );
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...buildPayload(bidRow, meta),
+        followups,
+        documents,
+      },
+    });
+  } catch (error) {
+    console.error("[gem-crm/support/bids-payment-followups GET]", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to load", success: false },
+      { status: 500 },
+    );
+  }
+}
+
+export async function PATCH(req, { params }) {
+  try {
+    const auth = await assertGemSupportApiAccess();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const resolved = await params;
+    const bidId = parseInt(resolved.bid_id, 10);
+    if (!bidId) {
+      return NextResponse.json({ error: "Invalid bid id" }, { status: 400 });
+    }
+
+    const body = await req.json();
+    const conn = await getDbConnection();
+    await ensureBidsPaymentFollowupTables(conn);
+
+    const bidRow = await loadEligibleBidForPaymentFollowup(conn, bidId, auth.payload);
+    if (!bidRow) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+
+    const updates = [];
+    const values = [];
+
+    if (body.po_number !== undefined) {
+      updates.push("po_number = ?");
+      values.push(body.po_number ? String(body.po_number).trim() : null);
+    }
+    if (body.gem_order_id !== undefined) {
+      updates.push("gem_order_id = ?");
+      values.push(body.gem_order_id ? String(body.gem_order_id).trim() : null);
+    }
+    if (body.payment_status !== undefined) {
+      const ps = String(body.payment_status).toLowerCase();
+      if (!PAYMENT_STATUSES.includes(ps)) {
+        return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
+      }
+      updates.push("payment_status = ?");
+      values.push(ps);
+    }
+    if (body.dispatch_status !== undefined) {
+      const ds = String(body.dispatch_status).toLowerCase();
+      if (!DISPATCH_STATUSES.includes(ds)) {
+        return NextResponse.json({ error: "Invalid dispatch status" }, { status: 400 });
+      }
+      updates.push("dispatch_status = ?");
+      values.push(ds);
+    }
+    if (body.call_status !== undefined) {
+      let cs = body.call_status ? String(body.call_status).toLowerCase() : null;
+      if (cs && !PAYMENT_CALL_STATUSES.includes(cs)) {
+        return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
+      }
+      updates.push("call_status = ?");
+      values.push(cs);
+    }
+
+    if (updates.length) {
+      values.push(bidId);
+      await conn.execute(
+        `UPDATE bids_payment_followup_meta SET ${updates.join(", ")} WHERE bid_id = ?`,
+        values,
+      );
+    }
+
+    const [metaRows] = await conn.execute(
+      `SELECT * FROM bids_payment_followup_meta WHERE bid_id = ? LIMIT 1`,
+      [bidId],
+    );
+
+    return NextResponse.json({
+      success: true,
+      data: buildPayload(bidRow, metaRows[0]),
+    });
+  } catch (error) {
+    console.error("[gem-crm/support/bids-payment-followups PATCH]", error);
+    return NextResponse.json({ error: error.message || "Failed" }, { status: 500 });
+  }
+}

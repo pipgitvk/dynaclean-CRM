@@ -2,29 +2,37 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Eye,
   History,
-  Layers,
   Loader2,
-  MessageSquare,
   Search,
-  Upload,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
-import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModal";
-import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
-import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
-import GemCustomerBidsModal from "@/components/gem-crm/GemCustomerBidsModal";
-import { bidDocumentCount } from "@/lib/bidDocuments";
-import { supportBidQueryString } from "@/lib/gemSupportBidNav";
+import GemPaymentFollowupHistoryModal from "@/components/gem-crm/GemPaymentFollowupHistoryModal";
+import {
+  labelDispatchStatus,
+  labelPaymentCallStatus,
+  labelPaymentStatus,
+} from "@/lib/gemPaymentFollowups";
 
 const BID_SUBMIT_FILTER = "order_confirmed";
-const supportReturnQs = supportBidQueryString("submissions");
+
+const PAYMENT_COLORS = {
+  received: "bg-emerald-100 text-emerald-800",
+  pending: "bg-amber-100 text-amber-900",
+  overdue: "bg-rose-100 text-rose-800",
+};
+
+const DISPATCH_COLORS = {
+  dispatch_done: "bg-sky-100 text-sky-800",
+  pending: "bg-slate-100 text-slate-700",
+};
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -133,102 +141,12 @@ function CopyButton({ value }) {
   );
 }
 
-function supportBidRemarkText(row) {
-  const followupNote = String(row?.last_followup?.note ?? "").trim();
-  if (followupNote) return followupNote;
-  return String(row?.remarks ?? "").trim();
-}
-
-function rowCustomerKey(row) {
-  const company =
-    String(row?.dept_company || "").trim() || String(row?.customer_company || "").trim();
-  const contact =
-    String(row?.dept_contact || "").trim() || String(row?.customer_phone || "").trim();
-  return { company, contact };
-}
-
-function SupportActionIcon({ label, onClick, className, children, badge }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-500 shadow-sm transition hover:shadow ${className}`}
-    >
-      {children}
-      {badge}
-    </button>
-  );
-}
-
-function SupportBidActions({
-  row,
-  docCount,
-  bidCount = 1,
-  onFollowup,
-  onDocuments,
-  onHistory,
-  onCustomerBids,
-}) {
-  const { company, contact } = rowCustomerKey(row);
-  const canShowCustomerBids =
-    Boolean(onCustomerBids) && Boolean(company || contact);
-  return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm">
-      {canShowCustomerBids ? (
-        <>
-          <SupportActionIcon
-            onClick={() => onCustomerBids(row)}
-            label={`All bids of this customer (${bidCount})`}
-            className="text-sky-600 hover:border-sky-200 hover:bg-sky-50"
-            badge={
-              bidCount > 1 ? (
-                <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-sky-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-                  {bidCount > 9 ? "9+" : bidCount}
-                </span>
-              ) : null
-            }
-          >
-            <Layers className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-          </SupportActionIcon>
-          <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-        </>
-      ) : null}
-      <SupportActionIcon
-        onClick={() => onDocuments(row)}
-        label="Documents"
-        className="text-violet-600 hover:border-violet-200 hover:bg-violet-50"
-        badge={
-          docCount > 0 ? (
-            <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-              {docCount > 9 ? "9+" : docCount}
-            </span>
-          ) : null
-        }
-      >
-        <Upload className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
-      <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-      <SupportActionIcon
-        onClick={() => onFollowup(row.bid_id)}
-        label="Follow-up"
-        className="text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50"
-      >
-        <MessageSquare className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
-      <SupportActionIcon
-        onClick={() => onHistory(row)}
-        label="Follow-up history"
-        className="text-amber-700 hover:border-amber-200 hover:bg-amber-50"
-      >
-        <History className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
-    </div>
-  );
+function bidLabel(row) {
+  return row.bid_number?.trim() || row.gem_bid_no?.trim() || `Bid #${row.bid_id}`;
 }
 
 export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
+  const router = useRouter();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -240,9 +158,6 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
     totalPages: 0,
   });
   const [historyRow, setHistoryRow] = useState(null);
-  const [documentsRow, setDocumentsRow] = useState(null);
-  const [customerBidsTarget, setCustomerBidsTarget] = useState(null);
-  const [followupBidId, setFollowupBidId] = useState(null);
 
   const fetchRows = useCallback(async () => {
     try {
@@ -275,21 +190,13 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [appliedSearch]);
 
-  const openCustomerBids = useCallback((row) => {
-    const { company, contact } = rowCustomerKey(row);
-    if (!company && !contact) {
-      toast.error("No customer company or contact to group by");
-      return;
-    }
-    setCustomerBidsTarget({ company, contact });
-  }, []);
-
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-bold text-slate-900">Bids Payment followup</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Bids with submit status <strong>Order confirmed</strong> only.
+          Bids with submit status <strong>Order confirmed</strong>. Payment follow-ups are stored
+          separately from bid pipeline follow-ups.
         </p>
       </div>
 
@@ -298,7 +205,7 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
-            placeholder="Search bid no., customer, company…"
+            placeholder="Search bid no., customer, payment note…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -331,98 +238,120 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-indigo-50/60">
                 <tr>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Created by / date
+                  <th className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Bid
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Customer ID
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Bid Number
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
                     Department
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
                     Product
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-600">
-                    Bid Value
+                  <th className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Value
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Status
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    PO
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">
-                    Remark
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Payment
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase text-slate-600">
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Dispatch
+                  </th>
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Call
+                  </th>
+                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase text-slate-600">
+                    Follow-up
+                  </th>
+                  <th className="px-3 py-3 text-right text-xs font-semibold uppercase text-slate-600">
                     Actions
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => {
-                  const docCount = bidDocumentCount(row);
-                  const bidNumber =
-                    row.bid_number?.trim() || row.gem_bid_no?.trim() || `#${row.bid_id}`;
+                  const payKey = String(row.payment_status || "pending").toLowerCase();
+                  const dispKey = String(row.dispatch_status || "pending").toLowerCase();
+                  const count = row.followup_count || 0;
+                  const last = row.last_followup;
+                  const bidNumber = bidLabel(row);
                   return (
                     <tr key={row.bid_id} className="hover:bg-indigo-50/30">
-                      <td className="px-4 py-3 align-top">
+                      <td className="px-3 py-3 align-top">
+                        <BidNumberCell
+                          gemCrmBase={gemCrmBase}
+                          bidId={row.bid_id}
+                          bidNumber={bidNumber}
+                        />
                         <CreatedByDateCell row={row} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        {row.gem_customer_id != null &&
-                        String(row.gem_customer_id).trim() !== "" ? (
-                          <span className="font-semibold text-indigo-700">
-                            GEM-{String(row.gem_customer_id).padStart(3, "0")}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="min-w-[10rem] px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <Link
-                            href={`${gemCrmBase}/bids/${row.bid_id}${supportReturnQs}`}
-                            className="font-medium text-indigo-700 hover:underline"
-                          >
-                            {bidNumber}
-                          </Link>
-                          <CopyButton value={bidNumber} />
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <DepartmentCell row={row} />
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <ModelStateCell row={row} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-3 tabular-nums font-medium text-slate-900">
                         {formatInr(
                           row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value,
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        <BidPipelineTagCell
-                          bidStatus={row.bid_status}
-                          bidSubmitStatus={row.bid_submit_status}
-                        />
-                      </td>
-                      <td className="max-w-xs px-4 py-3">
-                        <span className="line-clamp-2 text-sm">
-                          {supportBidRemarkText(row) || "—"}
+                      <td className="px-3 py-3 text-xs">{row.po_number || "—"}</td>
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                            PAYMENT_COLORS[payKey] || PAYMENT_COLORS.pending
+                          }`}
+                        >
+                          {labelPaymentStatus(payKey)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <SupportBidActions
-                          row={row}
-                          docCount={docCount}
-                          bidCount={Number(row.customer_bid_count) || 1}
-                          onFollowup={setFollowupBidId}
-                          onDocuments={setDocumentsRow}
-                          onHistory={setHistoryRow}
-                          onCustomerBids={openCustomerBids}
-                        />
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                            DISPATCH_COLORS[dispKey] || DISPATCH_COLORS.pending
+                          }`}
+                        >
+                          {labelDispatchStatus(dispKey)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-xs text-slate-600">
+                        {labelPaymentCallStatus(row.payment_call_status)}
+                      </td>
+                      <td className="max-w-[200px] px-3 py-3 align-top">
+                        {last?.note ? (
+                          <p className="line-clamp-2 text-xs text-slate-700" title={last.note}>
+                            {last.note}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-400">—</p>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right">
+                        <div className="inline-flex flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+                          <button
+                            type="button"
+                            onClick={() => setHistoryRow(row)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                            History{count > 0 ? ` (${count})` : ""}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `${gemCrmBase}/payment-followups/bid/${row.bid_id}#followups`,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Follow
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -460,35 +389,27 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
       ) : null}
 
       {historyRow ? (
-        <BidFollowupHistoryModal row={historyRow} onClose={() => setHistoryRow(null)} />
-      ) : null}
-      {documentsRow ? (
-        <GemBidDocumentsModal
-          bid={documentsRow}
-          onClose={() => setDocumentsRow(null)}
-          onBidUpdated={(updated) => {
-            setDocumentsRow(updated);
-            setRows((prev) =>
-              prev.map((r) => (r.bid_id === updated.bid_id ? { ...r, ...updated } : r)),
-            );
-          }}
+        <GemPaymentFollowupHistoryModal
+          subtitle={`${bidLabel(historyRow)}${historyRow.order_id ? ` · Order ${historyRow.order_id}` : ""}`}
+          followupCount={historyRow.followup_count}
+          followups={historyRow.followups || []}
+          onClose={() => setHistoryRow(null)}
         />
       ) : null}
-      {customerBidsTarget ? (
-        <GemCustomerBidsModal
-          company={customerBidsTarget.company}
-          contact={customerBidsTarget.contact}
-          type="submitted"
-          onClose={() => setCustomerBidsTarget(null)}
-        />
-      ) : null}
-      {followupBidId ? (
-        <GemBidFollowupModal
-          bidId={followupBidId}
-          onClose={() => setFollowupBidId(null)}
-          onSaved={fetchRows}
-        />
-      ) : null}
+    </div>
+  );
+}
+
+function BidNumberCell({ gemCrmBase, bidId, bidNumber }) {
+  return (
+    <div className="mb-2 flex items-center gap-1">
+      <Link
+        href={`${gemCrmBase}/bids/${bidId}`}
+        className="font-medium text-indigo-700 hover:underline"
+      >
+        {bidNumber}
+      </Link>
+      <CopyButton value={bidNumber} />
     </div>
   );
 }
