@@ -88,9 +88,15 @@ export async function POST(req, { params }) {
     const note = String(body.note || "").trim();
     if (!note) return NextResponse.json({ error: "Follow-up note is required" }, { status: 400 });
 
-    let call_status = body.call_status ? String(body.call_status).toLowerCase() : null;
-    if (call_status && !BID_FOLLOWUP_CALL_STATUSES.includes(call_status)) {
-      return NextResponse.json({ error: "Invalid call status" }, { status: 400 });
+    let call_status = body.call_status ? String(body.call_status).toLowerCase().trim() : null;
+    if (!call_status) {
+      return NextResponse.json(
+        { error: "Communication mode is required", success: false },
+        { status: 400 },
+      );
+    }
+    if (!BID_FOLLOWUP_CALL_STATUSES.includes(call_status)) {
+      return NextResponse.json({ error: "Invalid communication mode", success: false }, { status: 400 });
     }
 
     const hasBidSubmitStatusKey = Object.hasOwn(body, "bid_submit_status");

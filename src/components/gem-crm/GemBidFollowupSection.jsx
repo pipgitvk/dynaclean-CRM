@@ -21,6 +21,7 @@ import {
 import {
   bidSubmitStatusOptionsForForm,
   closesBidSubmitPipeline,
+  DEFAULT_BID_SUBMIT_STATUS,
   isBidSubmitPipelineClosed,
   labelBidSubmitStatus,
   normalizeBidSubmitStatus,
@@ -73,7 +74,9 @@ function GemBidFollowupSection(
   const [note, setNote] = useState("");
   const [callStatus, setCallStatus] = useState("");
   const [bidSubmitStatus, setBidSubmitStatus] = useState(
-    () => normalizeBidSubmitStatus(initialBidSubmitStatus) || "",
+    () =>
+      normalizeBidSubmitStatus(initialBidSubmitStatus) ||
+      DEFAULT_BID_SUBMIT_STATUS,
   );
   const [nextFollowupDate, setNextFollowupDate] = useState("");
   const [followedDate, setFollowedDate] = useState(() => nowDatetimeLocal());
@@ -126,7 +129,9 @@ function GemBidFollowupSection(
   }, []);
 
   useEffect(() => {
-    setBidSubmitStatus(normalizeBidSubmitStatus(initialBidSubmitStatus) || "");
+    setBidSubmitStatus(
+      normalizeBidSubmitStatus(initialBidSubmitStatus) || DEFAULT_BID_SUBMIT_STATUS,
+    );
   }, [initialBidSubmitStatus, bidId]);
 
   const bidSubmitStatusOptions = useMemo(
@@ -147,7 +152,9 @@ function GemBidFollowupSection(
   useEffect(() => {
     const allowed = new Set(bidSubmitStatusOptions.map((o) => o.value));
     if (bidSubmitStatus && !allowed.has(bidSubmitStatus)) {
-      setBidSubmitStatus(normalizeBidSubmitStatus(initialBidSubmitStatus) || "");
+      setBidSubmitStatus(
+        normalizeBidSubmitStatus(initialBidSubmitStatus) || DEFAULT_BID_SUBMIT_STATUS,
+      );
     }
   }, [bidSubmitStatusOptions, bidSubmitStatus, initialBidSubmitStatus]);
 
@@ -194,6 +201,11 @@ function GemBidFollowupSection(
       toast.error("Follow-up note is required");
       return;
     }
+    const mode = String(callStatus || "").trim().toLowerCase();
+    if (!mode || !BID_FOLLOWUP_CALL_STATUSES.includes(mode)) {
+      toast.error("Communication mode is required");
+      return;
+    }
     const followedAtSave = nowDatetimeLocal();
     setFollowedDate(followedAtSave);
     const closed = isBidSubmitPipelineClosed(initialBidSubmitStatus, bidSubmitStatus);
@@ -218,7 +230,7 @@ function GemBidFollowupSection(
         credentials: "include",
         body: JSON.stringify({
           note: trimmed,
-          call_status: callStatus || null,
+          call_status: mode,
           bid_submit_status: bidSubmitStatus || null,
           followed_date: followedAtSave,
           ...(closed
@@ -339,15 +351,18 @@ function GemBidFollowupSection(
           ) : null}
 
           <div>
-            <label className={labelCls}>Communication mode</label>
+            <label className={labelCls}>
+              Communication mode <span className="text-red-500">*</span>
+            </label>
             <div className="relative">
               <FieldIcon icon={MessageSquare} />
               <select
                 value={callStatus}
                 onChange={(e) => setCallStatus(e.target.value)}
+                required
                 className={`${inputCls} pl-9`}
               >
-                <option value="">—</option>
+                <option value="">Select mode</option>
                 {BID_FOLLOWUP_CALL_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {labelBidFollowupCallStatus(s)}

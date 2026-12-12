@@ -1,14 +1,31 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  gemSupportBidScopeForPayload,
+  isGemSupportSuperAdmin,
+} from "@/lib/gemCrmAuth";
 
 const STATS_TTL_MS = 20_000;
-let statsCache = { at: 0, data: null };
+const statsCacheByKey = new Map();
 
 const amountExpr = "COALESCE(bid_value, estimated_bid_value)";
 
-async function loadSupportStats(conn) {
-  const [[bidAgg]] = await conn.execute(`
+async function loadSupportStats(conn, bidScope) {
+  const bidWhereParts = [];
+  const bidParams = [];
+  if (bidScope?.restrict) {
+    if (bidScope.noAccess) {
+      bidWhereParts.push("1=0");
+    } else {
+      bidWhereParts.push("assigned_employee_id = ?");
+      bidParams.push(bidScope.empId);
+    }
+  }
+  const bidWhereSql = bidWhereParts.length ? `WHERE ${bidWhereParts.join(" AND ")}` : "";
+
+  const [[bidAgg]] = await conn.execute(
+    `
     SELECT
       COUNT(*) AS all_count,
       COALESCE(SUM(${amountExpr}), 0) AS all_amount,
@@ -17,9 +34,27 @@ async function loadSupportStats(conn) {
       SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'lost' THEN 1 ELSE 0 END) AS lost_count,
       COALESCE(SUM(CASE WHEN LOWER(TRIM(bid_status)) = 'lost' THEN ${amountExpr} ELSE 0 END), 0) AS lost_amount,
       SUM(CASE WHEN LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
-      COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled' THEN ${amountExpr} ELSE 0 END), 0) AS cancelled_amount
+      COALESCE(SUM(CASE WHEN LOWER(TRIM(COALESCE(bid_status, ''))) = 'cancelled' THEN ${amountExpr} ELSE 0 END), 0) AS cancelled_amount,
+      SUM(
+        CASE
+          WHEN LOWER(TRIM(COALESCE(bid_submit_status, ''))) = 'order_confirmed' THEN 1
+          ELSE 0
+        END
+      ) AS order_confirmed_count,
+      COALESCE(
+        SUM(
+          CASE
+            WHEN LOWER(TRIM(COALESCE(bid_submit_status, ''))) = 'order_confirmed' THEN ${amountExpr}
+            ELSE 0
+          END
+        ),
+        0
+      ) AS order_confirmed_amount
     FROM bids
-  `);
+    ${bidWhereSql}
+  `,
+    bidParams,
+  );
 
   const l1Promise = conn
     .execute(
@@ -78,6 +113,8 @@ async function loadSupportStats(conn) {
     directL1LinksValue: parseFloat(directRow.v) || 0,
     paymentFollowupCount: payment.count,
     paymentFollowupValue: payment.value,
+    bidsOrderConfirmedCount: Number(bidAgg?.order_confirmed_count) || 0,
+    bidsOrderConfirmedAmount: parseFloat(bidAgg?.order_confirmed_amount) || 0,
   };
 }
 
@@ -89,14 +126,23 @@ export async function GET() {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
+    const role = auth.payload?.role ?? auth.payload?.userRole;
+    const bidScope = await gemSupportBidScopeForPayload(auth.payload);
+    const cacheKey = isGemSupportSuperAdmin(role)
+      ? "all"
+      : bidScope.noAccess
+        ? "none"
+        : `emp:${bidScope.empId}`;
+
     const now = Date.now();
-    if (statsCache.data && now - statsCache.at < STATS_TTL_MS) {
-      return NextResponse.json({ success: true, data: statsCache.data, cached: true });
+    const cached = statsCacheByKey.get(cacheKey);
+    if (cached?.data && now - cached.at < STATS_TTL_MS) {
+      return NextResponse.json({ success: true, data: cached.data, cached: true });
     }
 
     const conn = await getDbConnection();
-    const data = await loadSupportStats(conn);
-    statsCache = { at: now, data };
+    const data = await loadSupportStats(conn, bidScope);
+    statsCacheByKey.set(cacheKey, { at: now, data });
 
     return NextResponse.json({ success: true, data });
   } catch (error) {

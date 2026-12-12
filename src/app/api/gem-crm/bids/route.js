@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { getDbConnection, withPool, dbExecute } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { parseFormData } from "@/lib/parseForm";
-import { resolveGemCrmEmployeeId, isGemCrmAdmin } from "@/lib/gemCrmAuth";
+import {
+  resolveGemCrmEmployeeId,
+  isGemCrmAdmin,
+  isGemSupportSuperAdmin,
+} from "@/lib/gemCrmAuth";
 import {
   BID_DOCUMENT_PARSE_OPTIONS,
   normalizeFormidableFiles,
@@ -584,7 +588,9 @@ export async function POST(req) {
         'pending',
         'pending',
         initialBidStatus,
-        payload.role === "GEM" ? currentEmpId : assigned_employee_id || null,
+        isGemSupportSuperAdmin(payload.role)
+          ? assigned_employee_id || null
+          : currentEmpId || assigned_employee_id || null,
         dd_id || null,
         remarks || null,
         ra_start_date || null,

@@ -10,6 +10,7 @@ import {
   Upload,
   MessageSquare,
   History,
+  Calendar,
 } from "lucide-react";
 import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
@@ -83,6 +84,27 @@ function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN");
+}
+
+function createdByLabel(row) {
+  const name = String(row?.created_by_name ?? "").trim();
+  if (name) return name;
+  if (row?.created_by != null && String(row.created_by).trim() !== "") {
+    return `Employee #${row.created_by}`;
+  }
+  return "—";
+}
+
+function CreatedByDateCell({ row }) {
+  return (
+    <div className="min-w-[7.5rem] text-sm leading-snug">
+      <div className="font-semibold text-slate-800">{createdByLabel(row)}</div>
+      <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
+        <Calendar className="h-3 w-3 shrink-0 text-slate-400" aria-hidden />
+        {formatDate(row.created_date || row.created_at)}
+      </div>
+    </div>
+  );
 }
 
 function remarkText(row) {
@@ -198,20 +220,18 @@ export default function GemCustomerBidsModal({
           ) : rows.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">No bids found.</p>
           ) : (
-            <table className="w-full min-w-[1450px] divide-y divide-slate-200 text-sm">
+            <table className="w-full min-w-[1500px] divide-y divide-slate-200 text-sm">
               <thead className="sticky top-0 bg-amber-50/80 backdrop-blur">
                 <tr>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    #
+                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Created by /<br />
+                    date
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Customer ID
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Bid Number
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Created /<br />Submission Date
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Department (Company Name)
@@ -237,7 +257,7 @@ export default function GemCustomerBidsModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row, idx) => {
+                {rows.map((row) => {
                   const bidNumber =
                     row.bid_number?.trim() || row.gem_bid_no?.trim() || `#${row.bid_id}`;
                   const remark = remarkText(row);
@@ -260,8 +280,8 @@ export default function GemCustomerBidsModal({
                   const product = row.bid_title?.trim() || row.model_id?.trim();
                   return (
                     <tr key={row.bid_id} className="hover:bg-amber-50/30">
-                      <td className="px-3 py-3 text-sm font-medium text-slate-500">
-                        {idx + 1}
+                      <td className="px-4 py-3 align-top">
+                        <CreatedByDateCell row={row} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         {row.gem_customer_id != null &&
@@ -277,16 +297,6 @@ export default function GemCustomerBidsModal({
                         <span className="break-all font-medium text-amber-700" title={bidNumber}>
                           {bidNumber}
                         </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        <div>
-                          <span className="text-slate-400">Created: </span>
-                          {formatDate(row.created_date || row.created_at)}
-                        </div>
-                        <div className="mt-0.5">
-                          <span className="text-slate-400">Submission: </span>
-                          {formatDate(row.submission_date || row.bid_open_date)}
-                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="min-w-[11rem] max-w-sm space-y-0.5 text-xs leading-snug">

@@ -35,8 +35,12 @@ import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 import GemCustomerBidsModal from "@/components/gem-crm/GemCustomerBidsModal";
 import { bidDocumentCount } from "@/lib/bidDocuments";
-import { labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { supportBidQueryString } from "@/lib/gemSupportBidNav";
+import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import TypeableDateFilterInput, {
+  parseFlexibleDateToIso,
+} from "@/components/ui/TypeableDateFilterInput";
 
 const TYPE_META = {
   submissions: {
@@ -70,6 +74,27 @@ function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN");
+}
+
+function createdByLabel(row) {
+  const name = String(row?.created_by_name ?? "").trim();
+  if (name) return name;
+  if (row?.created_by != null && String(row.created_by).trim() !== "") {
+    return `Employee #${row.created_by}`;
+  }
+  return "—";
+}
+
+function CreatedByDateCell({ row }) {
+  return (
+    <div className="min-w-[7.5rem] text-sm leading-snug">
+      <div className="font-semibold text-slate-800">{createdByLabel(row)}</div>
+      <div className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-500">
+        <Calendar className="h-3 w-3 shrink-0 text-slate-400" aria-hidden />
+        {formatDate(row.created_date || row.created_at)}
+      </div>
+    </div>
+  );
 }
 
 /* ---------------- Stat card with gradient + sparkline ---------------- */
@@ -547,16 +572,14 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCusto
       {/* meta row: dates */}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <div>
-          <p className="text-slate-400">Created</p>
+          <p className="text-slate-400">Created by</p>
+          <p className="font-medium text-slate-800">{createdByLabel(row)}</p>
+        </div>
+        <div>
+          <p className="text-slate-400">Created date</p>
           <p className="flex items-center gap-1 font-medium text-slate-700">
             <Calendar className="h-3 w-3 text-slate-400" />
             {formatDate(row.created_date || row.created_at)}
-          </p>
-        </div>
-        <div>
-          <p className="text-slate-400">Submission</p>
-          <p className="font-medium text-slate-700">
-            {formatDate(row.submission_date || row.bid_open_date)}
           </p>
         </div>
       </div>
@@ -590,11 +613,23 @@ export default function GemSupportDetailPage() {
   const slug = String(params?.type || "");
   const meta = TYPE_META[slug];
   const supportReturnQs = supportBidQueryString(slug);
+  const urlBidSubmitStatus =
+    normalizeBidSubmitStatus(searchParams.get("bidSubmitStatus")) || "";
+  const isBidsPaymentFollowup =
+    slug === "submissions" && urlBidSubmitStatus === "order_confirmed";
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [appliedDateFrom, setAppliedDateFrom] = useState("");
+  const [appliedDateTo, setAppliedDateTo] = useState("");
+  const [createdByFilter, setCreatedByFilter] = useState("");
+  const [appliedCreatedByFilter, setAppliedCreatedByFilter] = useState("");
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [createdByOptions, setCreatedByOptions] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -630,10 +665,67 @@ export default function GemSupportDetailPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const meRes = await fetch("/api/me", { credentials: "include" });
+        if (!meRes.ok) return;
+        const me = await meRes.json();
+        if (cancelled) return;
+        const superAdmin = isSuperAdminRole(me?.userRole);
+        setIsSuperAdmin(superAdmin);
+        if (!superAdmin) return;
+        const optRes = await fetch("/api/gem-crm/support/bids/created-by-options", {
+          credentials: "include",
+        });
+        const optJson = await optRes.json();
+        if (!cancelled && optRes.ok && optJson.success) {
+          setCreatedByOptions(Array.isArray(optJson.data) ? optJson.data : []);
+        }
+      } catch {
+        if (!cancelled) setCreatedByOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Search only applies when the user clicks "Search" (or presses Enter).
   const applySearch = useCallback(() => {
+    const toIso = (raw) => {
+      const t = String(raw || "").trim();
+      if (!t) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+      return parseFlexibleDateToIso(t) || "";
+    };
+    const from = toIso(dateFrom);
+    const to = toIso(dateTo);
+    if (String(dateFrom || "").trim() && !from) {
+      toast.error("Invalid created-from date (use DD-MM-YYYY)");
+      return;
+    }
+    if (String(dateTo || "").trim() && !to) {
+      toast.error("Invalid created-to date (use DD-MM-YYYY)");
+      return;
+    }
     setAppliedSearch(search.trim());
-  }, [search]);
+    setAppliedDateFrom(from);
+    setAppliedDateTo(to);
+    setAppliedCreatedByFilter(isSuperAdmin ? createdByFilter : "");
+    setDateFrom(from);
+    setDateTo(to);
+  }, [search, dateFrom, dateTo, createdByFilter, isSuperAdmin]);
+
+  const clearDateFilters = useCallback(() => {
+    setDateFrom("");
+    setDateTo("");
+    setAppliedDateFrom("");
+    setAppliedDateTo("");
+    setCreatedByFilter("");
+    setAppliedCreatedByFilter("");
+  }, []);
 
   const fetchRows = useCallback(async () => {
     if (!meta) return;
@@ -644,6 +736,10 @@ export default function GemSupportDetailPage() {
         page: String(pagination.page),
         limit: String(pagination.limit),
         ...(appliedSearch && { search: appliedSearch }),
+        ...(appliedDateFrom && { dateFrom: appliedDateFrom }),
+        ...(appliedDateTo && { dateTo: appliedDateTo }),
+        ...(appliedCreatedByFilter && { createdBy: appliedCreatedByFilter }),
+        ...(urlBidSubmitStatus && { bidSubmitStatus: urlBidSubmitStatus }),
       });
       const res = await fetch(`/api/gem-crm/support/bids?${qs}`);
       const json = await res.json();
@@ -658,7 +754,16 @@ export default function GemSupportDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [meta, pagination.page, pagination.limit, appliedSearch]);
+  }, [
+    meta,
+    pagination.page,
+    pagination.limit,
+    appliedSearch,
+    appliedDateFrom,
+    appliedDateTo,
+    appliedCreatedByFilter,
+    urlBidSubmitStatus,
+  ]);
 
   useEffect(() => {
     fetchRows();
@@ -680,7 +785,7 @@ export default function GemSupportDetailPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [appliedSearch, slug]);
+  }, [appliedSearch, appliedDateFrom, appliedDateTo, appliedCreatedByFilter, urlBidSubmitStatus, slug]);
 
   const totals = useMemo(() => {
     return rows.reduce(
@@ -728,8 +833,8 @@ export default function GemSupportDetailPage() {
     const headers = [
       "#",
       "Bid Number",
+      "Created By",
       "Created Date",
-      "Submission Date",
       "Customer ID",
       "Company",
       "Client",
@@ -788,8 +893,8 @@ export default function GemSupportDetailPage() {
       return [
         idx + 1,
         row.bid_number?.trim() || row.gem_bid_no?.trim() || "",
+        createdByLabel(row),
         formatDate(row.created_date || row.created_at),
-        formatDate(row.submission_date || row.bid_open_date),
         row.customer_id ? "#" + row.customer_id : "",
         company,
         client,
@@ -840,16 +945,32 @@ export default function GemSupportDetailPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <nav className="mb-2 flex items-center gap-1.5 text-sm text-slate-500">
-            <button
-              type="button"
-              onClick={() => router.push(`${gemCrmBase}/support`)}
-              className="font-medium text-amber-700 hover:text-amber-900"
-            >
-              GEM Support
-            </button>
-            <ChevronRight className="h-4 w-4 text-slate-400" />
-            <span className="font-semibold text-slate-700">Submissions</span>
+          <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+            {isBidsPaymentFollowup ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => router.push(`${gemCrmBase}/payment-followups`)}
+                  className="font-medium text-emerald-700 hover:text-emerald-900"
+                >
+                  GEM payment follow-up
+                </button>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+                <span className="font-semibold text-slate-700">Bids payment</span>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => router.push(`${gemCrmBase}/support`)}
+                  className="font-medium text-amber-700 hover:text-amber-900"
+                >
+                  GEM Support
+                </button>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+                <span className="font-semibold text-slate-700">Submissions</span>
+              </>
+            )}
           </nav>
           <div className="flex items-start gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 shadow-md shadow-amber-200">
@@ -857,36 +978,42 @@ export default function GemSupportDetailPage() {
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                {meta.title}
+                {isBidsPaymentFollowup ? "Bids Payment followup" : meta.title}
               </h1>
-              <p className="mt-0.5 text-sm text-slate-500">{meta.description}</p>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {isBidsPaymentFollowup
+                  ? "Bid submissions with submit status Order confirmed only."
+                  : meta.description}
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {statsLoading ? (
-          <div className="col-span-full flex justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-amber-600" aria-hidden />
-          </div>
-        ) : (
-          BID_OVERVIEW_CARDS.map((card) => (
-            <StatCard
-              key={card.slug}
-              card={card}
-              stats={overviewStats}
-              active={slug === card.slug}
-              onSelect={() => {
-                if (slug !== card.slug) {
-                  router.push(`${gemCrmBase}/support/${card.slug}`);
-                }
-              }}
-            />
-          ))
-        )}
-      </div>
+      {/* Stat cards — hidden on bids payment follow-up (order confirmed) view */}
+      {!isBidsPaymentFollowup ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {statsLoading ? (
+            <div className="col-span-full flex justify-center py-8">
+              <Loader2 className="h-8 w-8 animate-spin text-amber-600" aria-hidden />
+            </div>
+          ) : (
+            BID_OVERVIEW_CARDS.map((card) => (
+              <StatCard
+                key={card.slug}
+                card={card}
+                stats={overviewStats}
+                active={slug === card.slug}
+                onSelect={() => {
+                  if (slug !== card.slug) {
+                    router.push(`${gemCrmBase}/support/${card.slug}`);
+                  }
+                }}
+              />
+            ))
+          )}
+        </div>
+      ) : null}
 
       {/* Info bar + toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -912,7 +1039,51 @@ export default function GemSupportDetailPage() {
             </>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-end justify-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            {isSuperAdmin ? (
+              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+                Created by
+                <select
+                  value={createdByFilter}
+                  onChange={(e) => setCreatedByFilter(e.target.value)}
+                  className="h-[2.375rem] min-w-[11rem] rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                >
+                  <option value="">All creators</option>
+                  {createdByOptions.map((opt) => (
+                    <option key={opt.empId} value={String(opt.empId)}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+              Created from
+              <TypeableDateFilterInput
+                value={dateFrom}
+                onChange={setDateFrom}
+                className="w-[10.5rem] rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+              Created to
+              <TypeableDateFilterInput
+                value={dateTo}
+                onChange={setDateTo}
+                className="w-[10.5rem] rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+              />
+            </label>
+            {appliedDateFrom || appliedDateTo || appliedCreatedByFilter ? (
+              <button
+                type="button"
+                onClick={clearDateFilters}
+                className="mb-0.5 inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
           {/* search */}
           <div className="relative w-full min-w-[220px] sm:w-72">
             <Search
@@ -1015,17 +1186,15 @@ export default function GemSupportDetailPage() {
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-amber-50/60">
                 <tr>
-                  <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    #
+                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Created by /<br />
+                    date
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Customer ID
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Bid Number
-                  </th>
-                  <th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    Created /<br />Submission Date
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Department (Company Name)
@@ -1051,14 +1220,14 @@ export default function GemSupportDetailPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row, idx) => {
+                {rows.map((row) => {
                   const docCount = bidDocumentCount(row);
                   const bidNumber =
                     row.bid_number?.trim() || row.gem_bid_no?.trim() || "#" + row.bid_id;
                   return (
                     <tr key={row.bid_id} className="hover:bg-amber-50/30">
-                      <td className="px-3 py-3 text-sm font-medium text-slate-500">
-                        {idx + 1}
+                      <td className="px-4 py-3 align-top">
+                        <CreatedByDateCell row={row} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         {row.gem_customer_id != null && String(row.gem_customer_id).trim() !== "" ? (
@@ -1079,19 +1248,6 @@ export default function GemSupportDetailPage() {
                             {bidNumber}
                           </Link>
                           <CopyButton value={bidNumber} />
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          <span>
-                            <span className="text-slate-400">Created: </span>
-                            {formatDate(row.created_date || row.created_at)}
-                          </span>
-                        </div>
-                        <div className="mt-0.5">
-                          <span className="text-slate-400">Submission: </span>
-                          {formatDate(row.submission_date || row.bid_open_date)}
                         </div>
                       </td>
                       <td className="px-4 py-3">

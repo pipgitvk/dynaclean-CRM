@@ -10,8 +10,10 @@ import {
   ChevronRight,
   Eye,
   History,
+  Link2,
   Loader2,
   Search,
+  Wallet,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -104,6 +106,32 @@ export default function GemPaymentFollowupsPage() {
     totalPages: 0,
   });
   const [historyRow, setHistoryRow] = useState(null);
+  const [bidsPaymentStats, setBidsPaymentStats] = useState({ count: 0, amount: 0 });
+  const [bidsPaymentStatsLoading, setBidsPaymentStatsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setBidsPaymentStatsLoading(true);
+        const res = await fetch("/api/gem-crm/support/stats");
+        const json = await res.json();
+        if (!cancelled && res.ok && json.success) {
+          setBidsPaymentStats({
+            count: Number(json.data?.bidsOrderConfirmedCount) || 0,
+            amount: Number(json.data?.bidsOrderConfirmedAmount) || 0,
+          });
+        }
+      } catch {
+        if (!cancelled) setBidsPaymentStats({ count: 0, amount: 0 });
+      } finally {
+        if (!cancelled) setBidsPaymentStatsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setSearchDebounced(search.trim()), 350);
@@ -160,7 +188,70 @@ export default function GemPaymentFollowupsPage() {
           <strong className="text-emerald-800">won</strong> L1 links appear here — Sales L1 and Direct
           own orders with status <em>Won</em>.
         </p>
-        <p className="mt-2 text-sm text-slate-600">
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/40 p-5 shadow-sm ring-2 ring-emerald-500/20">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-emerald-900">L1 Direct / Sales</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Won Sales L1 and Direct own orders — payment & dispatch tracking
+              </p>
+              <p className="mt-3 text-3xl font-extrabold tabular-nums text-slate-900">
+                {summary.count.toLocaleString("en-IN")}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-emerald-800">
+                {formatInr(summary.totalValue)}
+              </p>
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100">
+              <Wallet className="h-6 w-6 text-emerald-700" aria-hidden />
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            router.push(
+              `${gemCrmBase}/support/submissions?bidSubmitStatus=order_confirmed`,
+            )
+          }
+          className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-indigo-50 via-white to-violet-50/50 p-5 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-indigo-950">Bids Payment followup</p>
+              <p className="mt-1 text-xs text-slate-600">
+                Bid submissions with status <strong>Order confirmed</strong>
+              </p>
+              {bidsPaymentStatsLoading ? (
+                <Loader2
+                  className="mt-4 h-7 w-7 animate-spin text-indigo-600"
+                  aria-hidden
+                />
+              ) : (
+                <>
+                  <p className="mt-3 text-3xl font-extrabold tabular-nums text-slate-900">
+                    {bidsPaymentStats.count.toLocaleString("en-IN")}
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-indigo-800">
+                    {formatInr(bidsPaymentStats.amount)}
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100">
+              <Link2 className="h-6 w-6 text-indigo-700" aria-hidden />
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <div>
+        <h2 className="text-lg font-bold text-slate-900">L1 Direct / Sales</h2>
+        <p className="mt-1 text-sm text-slate-600">
           Total: <strong>{summary.count.toLocaleString("en-IN")}</strong> orders ·{" "}
           <strong>{formatInr(summary.totalValue)}</strong> order value
         </p>

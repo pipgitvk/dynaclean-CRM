@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  appendGemSupportBidEmployeeFilter,
+  gemSupportBidScopeForPayload,
+} from "@/lib/gemCrmAuth";
 import {
   ensureBidNextFollowupDateColumn,
   ensureBidSubmitStatusColumns,
@@ -13,6 +17,10 @@ import {
   GEM_BID_CONTACT_DIGITS_EXPR,
 } from "@/lib/gemBidCustomerGroup";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
+import {
+  GEM_SUPPORT_BID_CREATOR_JOINS,
+  GEM_SUPPORT_BID_CREATOR_SELECT,
+} from "@/lib/gemSupportBidSelect";
 
 const TYPE_WHERE = {
   all: "1=1",
@@ -55,6 +63,7 @@ export async function GET(req) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const payload = auth.payload;
+    const bidScope = await gemSupportBidScopeForPayload(payload);
 
     const { searchParams } = new URL(req.url);
     const type = (searchParams.get("type") || "submitted").toLowerCase();
@@ -85,6 +94,11 @@ export async function GET(req) {
       ? "b.next_followup_date"
       : "NULL AS next_followup_date";
 
+    const extraConditions = [];
+    const extraParams = [];
+    appendGemSupportBidEmployeeFilter(extraConditions, extraParams, bidScope);
+    const scopeSql = extraConditions.length ? ` AND ${extraConditions.join(" AND ")}` : "";
+
     const [rows] = await conn.execute(
       `SELECT
         b.bid_id,
@@ -113,6 +127,7 @@ export async function GET(req) {
         b.product_upload_document,
         b.document_prepared_document,
         ${nextFollowupSelect},
+        ${GEM_SUPPORT_BID_CREATOR_SELECT}
         b.created_at,
         DATE(b.created_at) AS created_date,
         DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
@@ -131,12 +146,13 @@ export async function GET(req) {
         ) AS gem_customer_id
       FROM bids b
       LEFT JOIN customers c ON c.customer_id = b.customer_id
+      ${GEM_SUPPORT_BID_CREATOR_JOINS}
       WHERE ${typeWhere}
         AND ${GEM_BID_COMPANY_EXPR} = ?
-        AND ${GEM_BID_CONTACT_EXPR} = ?
+        AND ${GEM_BID_CONTACT_EXPR} = ?${scopeSql}
       ORDER BY b.created_at DESC, b.bid_id DESC
       LIMIT 200`,
-      [company, contact],
+      [company, contact, ...extraParams],
     );
 
     const bidIds = rows.map((r) => r.bid_id);

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
-import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportApiAccess,
+  appendGemSupportBidEmployeeFilter,
+  gemSupportBidScopeForPayload,
+  isGemSupportSuperAdmin,
+} from "@/lib/gemCrmAuth";
 import {
   ensureBidNextFollowupDateColumn,
   ensureBidSubmitStatusColumns,
@@ -13,6 +18,17 @@ import {
   GEM_BID_CONTACT_DIGITS_EXPR,
 } from "@/lib/gemBidCustomerGroup";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
+import {
+  GEM_SUPPORT_BID_CREATOR_JOINS,
+  GEM_SUPPORT_BID_CREATOR_SELECT,
+} from "@/lib/gemSupportBidSelect";
+import { normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+
+function parseCreatedDateParam(raw) {
+  const s = String(raw || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  return s;
+}
 
 const TYPE_WHERE = {
   all: "1=1",
@@ -69,12 +85,18 @@ export async function GET(req) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
     const payload = auth.payload;
+    const bidScope = await gemSupportBidScopeForPayload(payload);
 
     const { searchParams } = new URL(req.url);
     const type = (searchParams.get("type") || "").toLowerCase();
     const page = Math.max(1, parseInt(searchParams.get("page"), 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit"), 10) || 25));
     const search = (searchParams.get("search") || "").trim();
+    const dateFrom = parseCreatedDateParam(searchParams.get("dateFrom"));
+    const dateTo = parseCreatedDateParam(searchParams.get("dateTo"));
+    const createdByRaw = searchParams.get("createdBy") || "";
+    const bidSubmitStatus = normalizeBidSubmitStatus(searchParams.get("bidSubmitStatus"));
+    const role = payload?.role ?? payload?.userRole;
     const offset = (page - 1) * limit;
 
     const typeWhere = TYPE_WHERE[type];
@@ -90,6 +112,29 @@ export async function GET(req) {
 
     const conditions = [typeWhere];
     const params = [];
+    appendGemSupportBidEmployeeFilter(conditions, params, bidScope);
+
+    if (dateFrom) {
+      conditions.push("DATE(b.created_at) >= ?");
+      params.push(dateFrom);
+    }
+    if (dateTo) {
+      conditions.push("DATE(b.created_at) <= ?");
+      params.push(dateTo);
+    }
+
+    if (createdByRaw && isGemSupportSuperAdmin(role)) {
+      const creatorEmpId = parseInt(createdByRaw, 10);
+      if (Number.isFinite(creatorEmpId) && creatorEmpId > 0) {
+        conditions.push("b.created_by = ?");
+        params.push(creatorEmpId);
+      }
+    }
+
+    if (bidSubmitStatus) {
+      conditions.push("LOWER(TRIM(COALESCE(b.bid_submit_status, ''))) = ?");
+      params.push(bidSubmitStatus);
+    }
 
     if (search) {
       // Prod DB connection collation (utf8mb4_unicode_ci) alag ho sakti hai, jisse
@@ -166,6 +211,7 @@ export async function GET(req) {
         SELECT ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
         FROM bids b
         ${joinCustomers}
+        ${GEM_SUPPORT_BID_CREATOR_JOINS}
         ${whereClause}
         GROUP BY customer_key
       ) g`,
@@ -232,6 +278,7 @@ export async function GET(req) {
             b.document_prepared_document,
             ${callStatusSelect},
             ${nextFollowupSelect},
+            ${GEM_SUPPORT_BID_CREATOR_SELECT}
             b.created_at,
             DATE(b.created_at) AS created_date,
             DATE(COALESCE(b.bid_open_date, b.created_at)) AS submission_date,
@@ -252,6 +299,7 @@ export async function GET(req) {
             ${selectExtra}
           FROM bids b
           ${joinCustomers}
+          ${GEM_SUPPORT_BID_CREATOR_JOINS}
           ${whereClause}
         ) grouped
       ) t

@@ -1,8 +1,9 @@
-/** Default when a bid is created from GEM Support → Submissions. */
-export const DEFAULT_BID_SUBMIT_STATUS = "under_evaluation";
+/** Default when a bid is created from GEM Support → Submissions (until first follow-up changes it). */
+export const DEFAULT_BID_SUBMIT_STATUS = "submitted";
 
 /** Bid Submit Status — set from GEM bid follow-up modal. */
 export const BID_SUBMIT_STATUS_OPTIONS = [
+  { value: "submitted", label: "Submitted" },
   { value: "under_evaluation", label: "Under evaluation" },
   { value: "technical_pending", label: "Technical pending" },
   { value: "technical_completed", label: "Technical completed" },

@@ -39,6 +39,40 @@ export function isGemCrmAdmin(role) {
   );
 }
 
+/** GEM Support submissions: only SUPERADMIN sees all bids. */
+export function isGemSupportSuperAdmin(role) {
+  const key = normalizeRoleKey(role) || String(role || "").trim().toUpperCase();
+  if (key === "SUPERADMIN") return true;
+  return key.replace(/\s/g, "") === "SUPERADMIN";
+}
+
+/**
+ * Scope for GEM Support bid list/stats — non–super-admins only see bids assigned to them.
+ * @returns {{ restrict: boolean, empId: number|null, noAccess: boolean }}
+ */
+export async function gemSupportBidScopeForPayload(payload) {
+  const role = payload?.role ?? payload?.userRole;
+  if (isGemSupportSuperAdmin(role)) {
+    return { restrict: false, empId: null, noAccess: false };
+  }
+  const empId = await resolveGemCrmEmployeeId(payload);
+  if (!empId) {
+    return { restrict: true, empId: null, noAccess: true };
+  }
+  return { restrict: true, empId, noAccess: false };
+}
+
+/** SQL fragment + params to restrict bids alias `b` to one employee. */
+export function appendGemSupportBidEmployeeFilter(conditions, params, scope, alias = "b") {
+  if (!scope?.restrict) return;
+  if (scope.noAccess) {
+    conditions.push("1=0");
+    return;
+  }
+  conditions.push(`${alias}.assigned_employee_id = ?`);
+  params.push(scope.empId);
+}
+
 export async function resolveGemCrmEmployeeId(payload) {
   const direct = payload?.empId || payload?.id || null;
   if (direct) return direct;
