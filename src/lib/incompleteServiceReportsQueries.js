@@ -588,7 +588,12 @@ export async function fetchIncompleteServiceReportsPage(
         SELECT GROUP_CONCAT(ir.id ORDER BY ir.id SEPARATOR ',')
         FROM installation_reports ir
         WHERE ir.service_id = isr.service_id
-      ) AS installation_report_ids
+      ) AS installation_report_ids,
+      (
+        SELECT GROUP_CONCAT(srep.id ORDER BY srep.id SEPARATOR ',')
+        FROM service_reports srep
+        WHERE srep.service_id = isr.service_id
+      ) AS service_report_ids
     FROM ${LATEST_ISR_SUBQUERY}
     LEFT JOIN service_records sr ON sr.service_id = isr.service_id
     LEFT JOIN warranty_products wp
@@ -604,4 +609,14 @@ export async function fetchIncompleteServiceReportsPage(
   const hasMore = skipTotal ? data.length >= safeLimit : safeSkip + data.length < total;
 
   return { total, data, hasMore };
+}
+
+export async function fetchIncompleteServiceReportById(reportId, conn) {
+  const id = Number(reportId);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const db = conn || (await getDbConnection());
+  const ok = await ensureIncompleteServiceReportsTable(db);
+  if (!ok) return null;
+  const [rows] = await db.query(`SELECT * FROM \`${TABLE}\` WHERE id = ? LIMIT 1`, [id]);
+  return rows?.[0] || null;
 }

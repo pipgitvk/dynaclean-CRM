@@ -14,6 +14,11 @@ import {
   resolveCompletionImageFetchUrl,
 } from "@/components/services/serviceCompletionImageUtils";
 import ServiceCompletionPhotosPanel from "@/components/services/ServiceCompletionPhotosPanel";
+import {
+  SERVICE_REPORT_CHECKLIST_ITEMS as CHECKLIST_ITEMS,
+  isServiceReportChecklistItemChecked,
+  serviceReportChecklistExtraItems,
+} from "@/lib/serviceReportChecklist";
 import "./print.css";
 
 // Lightweight image component with prioritized fallbacks for signatures
@@ -58,27 +63,6 @@ function ImageWithFallback({ src, alt, className, id }) {
     />
   );
 }
-
-const CHECKLIST_ITEMS = [
-  "Voltage (V)",
-  "Condition of Motor",
-  "Check Squeegee blades / Adjust",
-  "Amperages (Amps)",
-  "Greasing Cleaned / Done",
-  "Condition of Handle",
-  "Switches Checked",
-  "Filters Cleaned / Checked",
-  "Condition of Wheels",
-  "Condition of Elec Cable",
-  "Condition of Belt",
-  "Check Oil / TOP UP Done",
-  "Fuse Checked",
-  "Condition of Coupling / Drive Disk",
-  "Check Battery Condition / Electrolyte",
-  "Condition of Carbon Brush",
-  "Condition of Rubber Brush",
-  "Check Brush Condition",
-];
 
 const QUICK_STEP_VIDEO_DEFS = [
   { key: "video_360", label: "360° video of machine with serial number" },
@@ -225,6 +209,7 @@ export default function ViewServiceReport({ params }) {
   const { service_id } = React.use(params);
   const searchParams = useSearchParams();
   const reportId = searchParams.get("reportId");
+  const isrId = searchParams.get("isrId");
 
   const preImages = parseImageList(report?.pre_completion);
   const postImages = parseImageList(report?.after_completion);
@@ -242,7 +227,12 @@ export default function ViewServiceReport({ params }) {
 
   const installationLayout =
     isInstallationReportLayout(report?.complaint_summary) ||
-  String(report?.service_type || "").trim().toUpperCase() === "INSTALLATION";
+    String(report?.service_type || "").trim().toUpperCase() === "INSTALLATION";
+  const checklistExtraItems = report
+    ? serviceReportChecklistExtraItems(report.checklist)
+    : [];
+  const showMaintenanceChecklistSection =
+    !quickReport && (!installationLayout || report?.isr_snapshot_id);
   const showLegacyInstallationExtras = Boolean(
     report &&
       report.service_type === "INSTALLATION" &&
@@ -252,9 +242,11 @@ export default function ViewServiceReport({ params }) {
   useEffect(() => {
     const fetchReport = async () => {
       try {
-        const apiUrl = reportId
-          ? `/api/service-records/${service_id}?reportId=${reportId}`
-          : `/api/service-records/${service_id}`;
+        const apiUrl = isrId
+          ? `/api/service-records/${service_id}?isrId=${encodeURIComponent(isrId)}`
+          : reportId
+            ? `/api/service-records/${service_id}?reportId=${reportId}`
+            : `/api/service-records/${service_id}`;
         const res = await fetch(apiUrl, { cache: "no-store" });
         const data = await res.json();
         if (!res.ok) {
@@ -277,7 +269,7 @@ export default function ViewServiceReport({ params }) {
     };
 
     fetchReport();
-  }, [service_id, reportId]);
+  }, [service_id, reportId, isrId]);
 
   const transformTraineeData = (installData) => {
     const names = installData.trainee_names
@@ -928,22 +920,15 @@ export default function ViewServiceReport({ params }) {
             </div>
           )}
 
-          {/* Checklist (Responsive) */}
-          {!quickReport && !installationLayout && (
+          {showMaintenanceChecklistSection ? (
             <div className="mb-6 p-4 border rounded-md bg-gray-50 print-section">
-              <h3 className="text-lg font-semibold mb-3">
-                CHECKLIST
-              </h3>
+              <h3 className="text-lg font-semibold mb-3">CHECKLIST</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-2 text-sm print-checklist-grid">
                 {CHECKLIST_ITEMS.map((item, index) => (
                   <div key={index} className="flex items-center">
                     <input
                       type="checkbox"
-                      checked={
-                        report && report.checklist
-                          ? report.checklist.includes(item)
-                          : false
-                      }
+                      checked={isServiceReportChecklistItemChecked(report?.checklist, item)}
                       readOnly
                       className="mr-2 h-4 w-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
                     />
@@ -951,8 +936,20 @@ export default function ViewServiceReport({ params }) {
                   </div>
                 ))}
               </div>
+              {checklistExtraItems.length > 0 ? (
+                <div className="mt-4 border-t border-gray-200 pt-4">
+                  <h4 className="text-sm font-semibold text-gray-800 mb-2">
+                    Spares / items marked
+                  </h4>
+                  <ul className="m-0 list-disc space-y-1 pl-5 text-sm text-gray-900">
+                    {checklistExtraItems.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
-          )}
+          ) : null}
 
           {/* new part for the details */}
 

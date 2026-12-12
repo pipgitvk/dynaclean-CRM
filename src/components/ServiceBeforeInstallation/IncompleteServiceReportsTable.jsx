@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, ExternalLink, Loader2, X } from "lucide-react";
+import { Check, Eye, ExternalLink, Loader2, UserPlus, X } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { openInstallationServiceReportHref } from "@/components/installation/OpenInstallationReportButton";
 import {
@@ -64,6 +64,10 @@ function installationReportIdsForRow(row) {
     .filter(Boolean);
 }
 
+function actionIconBtn(colorClass) {
+  return `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-900 shadow-sm transition ${colorClass}`;
+}
+
 export function IncompleteServiceReportsTableHead({
   incompleteServiceReportsBucket = "",
 } = {}) {
@@ -104,6 +108,7 @@ export function IncompleteServiceReportsTableRows({
   pageSize,
   incompleteServiceReportsBucket = "",
   onRescheduleDecision,
+  onAssignEngineer,
 }) {
   const showChecklist = incompleteServiceReportsShowsChecklistColumn(
     incompleteServiceReportsBucket,
@@ -114,6 +119,7 @@ export function IncompleteServiceReportsTableRows({
   const showServiceDate = incompleteServiceReportsShowsServiceDateColumn(
     incompleteServiceReportsBucket,
   );
+  const showPendingSparesActions = showChecklist;
   const tints = ["bg-slate-50/80", "bg-sky-50/50", "bg-violet-50/40", "bg-amber-50/40"];
   const td = "px-4 py-3.5 text-sm text-slate-800 align-top";
   const [busyId, setBusyId] = useState(null);
@@ -136,7 +142,10 @@ export function IncompleteServiceReportsTableRows({
     const isBusy = busyId === row.id;
     const installationReportIds = installationReportIdsForRow(row);
     const latestReportId = installationReportIds[installationReportIds.length - 1] || "";
+    const canViewIsrSnapshot =
+      showPendingSparesActions && row.id != null && String(row.id).trim() !== "";
     const reportHref =
+      !showPendingSparesActions &&
       installationReportIds.length > 0 &&
       Number.isFinite(serviceId) &&
       serviceId > 0 &&
@@ -221,6 +230,42 @@ export function IncompleteServiceReportsTableRows({
                   )}
                   Reject
                 </button>
+              </div>
+            ) : null}
+            {showPendingSparesActions ? (
+              <div className="flex flex-wrap justify-end gap-1.5">
+                {canViewIsrSnapshot ? (
+                  <Link
+                    href={`/${dashboardBase}/view-service-report/${encodeURIComponent(
+                      String(serviceId),
+                    )}?isrId=${encodeURIComponent(String(row.id))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={actionIconBtn("bg-sky-300 hover:bg-sky-400")}
+                    title="View service report (same layout as saved report)"
+                  >
+                    <Eye className="h-4 w-4" aria-hidden />
+                  </Link>
+                ) : null}
+                {onAssignEngineer && Number.isFinite(serviceId) && serviceId > 0 ? (
+                  <button
+                    type="button"
+                    title="Re-assign engineer"
+                    className={actionIconBtn("bg-indigo-300 hover:bg-indigo-400")}
+                    onClick={() =>
+                      onAssignEngineer({
+                        ...row,
+                        service_id: serviceId,
+                        service_type: row.service_type || "COMPLAINT",
+                        status: row.current_service_status || row.service_record_status,
+                        assigned_to: row.assigned_to,
+                        _assignAssignedToOnly: true,
+                      })
+                    }
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden />
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {reportHref ? (

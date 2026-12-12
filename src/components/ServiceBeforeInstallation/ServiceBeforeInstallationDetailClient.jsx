@@ -3552,6 +3552,7 @@ function TableBody({
         pageSize={pageSize}
         incompleteServiceReportsBucket={incompleteServiceReportsBucket}
         onRescheduleDecision={onIncompleteRescheduleDecision}
+        onAssignEngineer={onAssignEngineer}
       />
     );
   }

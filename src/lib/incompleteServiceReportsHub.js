@@ -11,6 +11,8 @@ export const INCOMPLETE_SERVICE_REPORTS_COUNT_API =
   "/api/service-before-installation/incomplete-service-reports/count";
 export const INCOMPLETE_SERVICE_REPORTS_RESCHEDULE_DECISION_API =
   "/api/service-before-installation/incomplete-service-reports/reschedule-decision";
+export const INCOMPLETE_SERVICE_REPORTS_DETAIL_API =
+  "/api/service-before-installation/incomplete-service-reports/detail";
 
 export const INCOMPLETE_SERVICE_REPORTS_BUCKET_STORAGE_KEY =
   "sbi_incomplete_service_reports_bucket";

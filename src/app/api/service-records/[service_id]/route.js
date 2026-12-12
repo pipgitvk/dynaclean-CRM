@@ -90,6 +90,11 @@ import {
   ensureWarrantySitePersonDesignationColumn,
 } from "@/lib/ensureOpenInstallationAssignColumns";
 import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
+import {
+  buildInstallFromIncompleteServiceReport,
+  buildRecordFromIncompleteServiceReport,
+  loadIncompleteServiceReportViewPayload,
+} from "@/lib/incompleteServiceReportViewPayload";
 
 export const dynamic = "force-dynamic";
 
@@ -171,6 +176,7 @@ export async function GET(request, context) {
     const { params } = await context;
     const serviceId = (await params).service_id;
     const reportId = request.nextUrl.searchParams.get("reportId");
+    const isrId = request.nextUrl.searchParams.get("isrId");
 
     if (!serviceId) {
       return NextResponse.json(
@@ -204,8 +210,21 @@ export async function GET(request, context) {
 
     let installationData = null;
     let reportRow = null;
+    let isrSnapshot = null;
 
-    if (reportId) {
+    if (isrId) {
+      isrSnapshot = await loadIncompleteServiceReportViewPayload(serviceId, isrId, db);
+      if (!isrSnapshot) {
+        return NextResponse.json(
+          { error: "Incomplete service report snapshot not found" },
+          { status: 404, headers: noStoreHeaders },
+        );
+      }
+    }
+
+    if (isrSnapshot) {
+      reportRow = null;
+    } else if (reportId) {
       const [specificServiceReportRows] = await db.query(
         `SELECT * FROM service_reports WHERE id = ? AND service_id = ? LIMIT 1`,
         [reportId, serviceId],
@@ -234,7 +253,7 @@ export async function GET(request, context) {
       reportRow = latestReportRows[0] || null;
     }
 
-    if (!installationData) {
+    if (!installationData && !isrSnapshot) {
       const [installationRows] = await db.query(
         `SELECT * FROM installation_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
         [serviceRecord.service_id],
@@ -242,7 +261,27 @@ export async function GET(request, context) {
       installationData = installationRows.length > 0 ? installationRows[0] : null;
     }
 
-    const mergedRecord = mergeServiceReportRow(serviceRecord, reportRow);
+    let isrServiceReportRow = null;
+    if (isrSnapshot) {
+      const [isrSrepRows] = await db.query(
+        `SELECT * FROM service_reports WHERE service_id = ? ORDER BY id DESC LIMIT 1`,
+        [serviceId],
+      );
+      isrServiceReportRow = isrSrepRows?.[0] || null;
+      installationData = buildInstallFromIncompleteServiceReport(
+        isrSnapshot,
+        installationData,
+        isrServiceReportRow,
+      );
+    }
+
+    const mergedRecord = isrSnapshot
+      ? buildRecordFromIncompleteServiceReport(
+          isrSnapshot,
+          serviceRecord,
+          isrServiceReportRow,
+        )
+      : mergeServiceReportRow(serviceRecord, reportRow);
     if (installationData?.id != null) {
       mergedRecord.report_db_id = installationData.id;
       mergedRecord.installation_report_id = installationData.id;
@@ -294,13 +333,15 @@ export async function GET(request, context) {
         install: installationData,
         installationReport: installationData,
         quickReport,
-        reportSource: installationData && String(reportId) === String(installationData.id)
-          ? "installation_reports"
-          : reportRow
-            ? "service_reports"
-            : installationData
-              ? "installation_reports"
-              : null,
+        reportSource: isrSnapshot
+          ? "incomplete_service_reports"
+          : installationData && String(reportId) === String(installationData.id)
+            ? "installation_reports"
+            : reportRow
+              ? "service_reports"
+              : installationData
+                ? "installation_reports"
+                : null,
         fetchedAt: Date.now(),
         // Flat fields for legacy service-report / update pages
         ...mergedRecord,
