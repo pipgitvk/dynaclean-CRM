@@ -14,6 +14,10 @@ import {
   PAYMENT_FOLLOWUP_CALL_TYPES,
   PAYMENT_FOLLOWUP_SOURCES,
 } from "@/lib/gemPaymentFollowups";
+import {
+  parsePartialPaidReceivedFromBody,
+  paymentFollowupSnapshotFromMeta,
+} from "@/lib/gemPaymentFollowupFollowupSnapshot";
 
 async function loadSourceRow(conn, sourceType, id) {
   if (sourceType === "sales") {
@@ -69,12 +73,29 @@ export async function POST(req, { params }) {
     }
 
     const metaId = await getOrCreateMetaId(conn, sourceType, id);
+    const [metaRows] = await conn.execute(
+      `SELECT * FROM gem_payment_followup_meta WHERE id = ? LIMIT 1`,
+      [metaId],
+    );
+    const meta = metaRows[0] || {};
+    const received = parsePartialPaidReceivedFromBody(body);
+    const snap = paymentFollowupSnapshotFromMeta(meta, received);
 
     await conn.execute(
       `INSERT INTO gem_payment_followup_followups
-        (meta_id, note, call_type, next_followup_date, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [metaId, note, call_type, next_followup_date, payload.username || null],
+        (meta_id, note, call_type, next_followup_date, created_by,
+         payment_status, partial_paid_received, payment_remaining)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        metaId,
+        note,
+        call_type,
+        next_followup_date,
+        payload.username || null,
+        snap.payment_status,
+        snap.partial_paid_received,
+        snap.payment_remaining,
+      ],
     );
 
   await conn.execute(

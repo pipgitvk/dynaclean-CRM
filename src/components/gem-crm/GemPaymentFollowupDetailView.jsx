@@ -249,7 +249,12 @@ export default function GemPaymentFollowupDetailView({
         >
           Payment followed
         </SectionTitle>
-        <GemPaymentFollowupStatusFields row={row} updateField={updateField} variant="mockup" />
+        <GemPaymentFollowupStatusFields
+          row={row}
+          updateField={updateField}
+          variant="mockup"
+          orderValue={Number(row?.order_value) || 0}
+        />
         <GemPaymentFollowupModeFields
           callType={followupCallType}
           onCallTypeChange={onFollowupCallTypeChange}

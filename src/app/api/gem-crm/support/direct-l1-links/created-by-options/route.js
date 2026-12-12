@@ -26,7 +26,7 @@ export async function GET() {
           CONCAT('Employee #', l.created_by)
         ) AS label
       FROM gem_direct_l1_links l
-      LEFT JOIN emplist e ON e.empId = l.created_by
+      LEFT JOIN emplist e ON (e.empId = l.created_by OR e.client_index = l.created_by)
       LEFT JOIN rep_list r ON r.empId = l.created_by
       WHERE l.created_by IS NOT NULL
       ORDER BY label ASC

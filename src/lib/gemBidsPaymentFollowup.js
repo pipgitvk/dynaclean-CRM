@@ -5,6 +5,7 @@ import {
   DISPATCH_STATUSES,
 } from "@/lib/gemPaymentFollowups";
 import { normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+import { ensureGemPaymentFollowupHistoryColumns } from "@/lib/gemPaymentFollowupFollowupSnapshot";
 
 export { PAYMENT_CALL_STATUSES, PAYMENT_FOLLOWUP_CALL_TYPES, PAYMENT_STATUSES, DISPATCH_STATUSES };
 
@@ -77,6 +78,8 @@ export async function ensureBidsPaymentFollowupTables(conn) {
   } catch {
     /* non-MySQL 8+ */
   }
+
+  await ensureGemPaymentFollowupHistoryColumns(conn);
 
   await conn.execute(`
     CREATE TABLE IF NOT EXISTS bids_payment_followup_documents (

@@ -10,9 +10,15 @@ import {
   ensureGemPaymentFollowupsTables,
   formatProductModelsDisplay,
   normalizePaymentStatus,
+  paymentReceivedFromOrderAndRemaining,
+  paymentRemainingFromMeta,
 } from "@/lib/gemPaymentFollowups";
 import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
 import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
+import {
+  GEM_SUPPORT_L1_CREATOR_JOINS,
+  GEM_SUPPORT_L1_CREATOR_SELECT,
+} from "@/lib/gemSupportL1CreatorSelect";
 
 function gemOrderIdFromL1(row, meta) {
   const fromL1 = String(row?.gem_order_id || "").trim();
@@ -26,13 +32,22 @@ function mapSalesRow(row, meta) {
     row.customer_contact_name?.trim() ||
     `${row.first_name || ""} ${row.last_name || ""}`.trim() ||
     null;
+  const order_value = parseFloat(row.l1_order_value) || 0;
+  const payment_remaining_amount = paymentRemainingFromMeta(meta);
+  const payment_status = normalizePaymentStatus(meta?.payment_status);
   return {
     source_type: "sales",
     l1_row_id: row.id,
     link_code: row.l1_link_id,
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
-    payment_status: normalizePaymentStatus(meta?.payment_status),
+    payment_status,
+    payment_remaining_amount,
+    payment_received_amount:
+      payment_status === "partial_paid"
+        ? paymentReceivedFromOrderAndRemaining(order_value, payment_remaining_amount)
+        : null,
+    next_followup_date: meta?.next_followup_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
     meta_id: meta?.id || null,
@@ -46,19 +61,33 @@ function mapSalesRow(row, meta) {
     product_display: formatProductModelsDisplay(row.product_model),
     product_model: row.product_model,
     order_date: row.created_date,
-    order_value: parseFloat(row.l1_order_value) || 0,
+    order_value,
     source_label: "L1 (Sales)",
+    sales_person_name:
+      String(row.sales_executive || "").trim() ||
+      String(row.created_by_name || "").trim() ||
+      null,
+    created_by: row.created_by ?? null,
   };
 }
 
 function mapDirectRow(row, meta) {
+  const order_value = parseFloat(row.order_value) || 0;
+  const payment_remaining_amount = paymentRemainingFromMeta(meta);
+  const payment_status = normalizePaymentStatus(meta?.payment_status);
   return {
     source_type: "direct",
     l1_row_id: row.id,
     link_code: row.direct_l1_id,
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
-    payment_status: normalizePaymentStatus(meta?.payment_status),
+    payment_status,
+    payment_remaining_amount,
+    payment_received_amount:
+      payment_status === "partial_paid"
+        ? paymentReceivedFromOrderAndRemaining(order_value, payment_remaining_amount)
+        : null,
+    next_followup_date: meta?.next_followup_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
     meta_id: meta?.id || null,
@@ -72,8 +101,13 @@ function mapDirectRow(row, meta) {
     product_display: formatProductModelsDisplay(row.product_model),
     product_model: row.product_model,
     order_date: row.l1_creation_date,
-    order_value: parseFloat(row.order_value) || 0,
+    order_value,
     source_label: "Direct (own)",
+    sales_person_name:
+      String(row.gem_executive || "").trim() ||
+      String(row.created_by_name || "").trim() ||
+      null,
+    created_by: row.created_by ?? null,
   };
 }
 
@@ -88,6 +122,7 @@ function rowMatchesSearch(mapped, search) {
     mapped.department?.email,
     mapped.product_display,
     mapped.source_label,
+    mapped.sales_person_name,
     String(mapped.customer_id || ""),
   ]
     .filter(Boolean)
@@ -135,9 +170,11 @@ export async function GET(req) {
         c.last_name,
         c.phone AS customer_phone,
         c.email AS customer_email,
-        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name
+        TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
+        ${GEM_SUPPORT_L1_CREATOR_SELECT}
       FROM gem_sales_l1_links l
       LEFT JOIN customers c ON c.customer_id = l.customer_id
+      ${GEM_SUPPORT_L1_CREATOR_JOINS}
       WHERE ${salesConds.join(" AND ")}
     `,
       salesParams,
@@ -145,7 +182,9 @@ export async function GET(req) {
 
     const [directRows] = await conn.execute(
       `
-      SELECT l.* FROM gem_direct_l1_links l
+      SELECT l.*, ${GEM_SUPPORT_L1_CREATOR_SELECT}
+      FROM gem_direct_l1_links l
+      ${GEM_SUPPORT_L1_CREATOR_JOINS}
       WHERE ${directConds.join(" AND ")}
     `,
       directParams,

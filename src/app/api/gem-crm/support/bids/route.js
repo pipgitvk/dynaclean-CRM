@@ -27,6 +27,10 @@ import {
   BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS,
   ensureBidsPaymentFollowupTables,
 } from "@/lib/gemBidsPaymentFollowup";
+import {
+  normalizePaymentStatus,
+  paymentReceivedFromOrderAndRemaining,
+} from "@/lib/gemPaymentFollowups";
 
 function parseCreatedDateParam(raw) {
   const s = String(raw || "").trim();
@@ -347,15 +351,28 @@ export async function GET(req) {
       const list = followupsByBid.get(row.bid_id) || [];
       const latest = list[0] || null;
       const meta = metaByBid.get(row.bid_id);
+      const orderValue =
+        parseFloat(row.bid_value) || parseFloat(row.estimated_bid_value) || 0;
+      const payment_remaining_amount =
+        meta?.payment_partial_amount != null && meta.payment_partial_amount !== ""
+          ? Number(meta.payment_partial_amount)
+          : null;
+      const payment_status = normalizePaymentStatus(meta?.payment_status);
       return {
         ...row,
         followup_count: list.length,
         last_followup: latest,
         followups: list,
-        payment_status: meta?.payment_status || "pending",
+        payment_status,
+        payment_remaining_amount,
+        payment_received_amount:
+          payment_status === "partial_paid"
+            ? paymentReceivedFromOrderAndRemaining(orderValue, payment_remaining_amount)
+            : null,
         dispatch_status: meta?.dispatch_status || "pending",
         payment_call_status: meta?.call_status || null,
         po_number: meta?.po_number || null,
+        next_followup_date: meta?.next_followup_date || null,
       };
     });
 

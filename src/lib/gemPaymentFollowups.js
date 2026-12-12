@@ -1,4 +1,5 @@
 import { ensureGemDirectL1LinksTables, labelDirectCallStatus } from "@/lib/gemDirectL1Links";
+import { ensureGemPaymentFollowupHistoryColumns } from "@/lib/gemPaymentFollowupFollowupSnapshot";
 import {
   ensureGemSalesL1LinksTables,
   formatProductModelsDisplay,
@@ -99,6 +100,57 @@ export function labelPaymentStatus(status) {
 
 export function paymentStatusNeedsPartialAmount(status) {
   return normalizePaymentStatus(status) === "partial_paid";
+}
+
+/** `payment_partial_amount` column stores remaining balance after partial payment(s). */
+export function paymentRemainingFromMeta(meta) {
+  if (meta?.payment_partial_amount == null || meta.payment_partial_amount === "") return null;
+  const n = Number(meta.payment_partial_amount);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Total received so far when DB stores remaining balance (partial paid). */
+export function paymentReceivedFromOrderAndRemaining(orderValue, remaining) {
+  const order = Number(orderValue) || 0;
+  if (remaining == null || !Number.isFinite(Number(remaining)) || order <= 0) return null;
+  const rem = Math.max(0, Number(remaining));
+  const received = Math.round((order - rem) * 100) / 100;
+  return received > 0 ? received : null;
+}
+
+export function computeRemainingAfterPartialPayment(orderValue, currentRemaining, paidNow) {
+  const paid = Number(paidNow);
+  if (!Number.isFinite(paid) || paid <= 0) {
+    return { ok: false, error: "Enter partial paid amount" };
+  }
+  const order = Math.max(0, Number(orderValue) || 0);
+  const basis =
+    currentRemaining != null && Number.isFinite(Number(currentRemaining))
+      ? Math.max(0, Number(currentRemaining))
+      : order;
+  if (basis <= 0) {
+    return { ok: false, error: "No balance left on this order" };
+  }
+  if (paid > basis + 0.009) {
+    return { ok: false, error: `Amount cannot exceed remaining balance (₹${basis.toLocaleString("en-IN")})` };
+  }
+  const remaining = Math.max(0, Math.round((basis - paid) * 100) / 100);
+  return { ok: true, remaining };
+}
+
+export function resolvePartialPaidRemainingForSave({
+  orderValue,
+  currentRemaining,
+  partialPaidAmount,
+  paymentStatus,
+}) {
+  const ps = normalizePaymentStatus(paymentStatus);
+  if (ps !== "partial_paid") {
+    return { remaining: null };
+  }
+  const result = computeRemainingAfterPartialPayment(orderValue, currentRemaining, partialPaidAmount);
+  if (!result.ok) return result;
+  return { remaining: result.remaining };
 }
 
 export function paymentStatusNeedsExpectedDate(status) {
@@ -232,6 +284,8 @@ export async function ensureGemPaymentFollowupsTables(conn) {
   } catch {
     /* non-MySQL 8+ */
   }
+
+  await ensureGemPaymentFollowupHistoryColumns(conn);
 }
 
 export async function getOrCreateMetaId(conn, sourceType, l1RowId) {

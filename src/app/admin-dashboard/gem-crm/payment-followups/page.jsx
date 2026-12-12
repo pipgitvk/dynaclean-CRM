@@ -48,6 +48,10 @@ function formatDate(value) {
   return d.toLocaleDateString("en-IN");
 }
 
+function salesPersonLabel(row) {
+  return String(row?.sales_person_name ?? "").trim() || null;
+}
+
 const L1_ACCENTS = [
   {
     bar: "border-l-violet-500",
@@ -89,6 +93,7 @@ function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
   const productName = line?.name?.trim() || row.product_display || null;
   const productCode = line?.productCode?.trim() || null;
   const initial = sourceLabel.trim().charAt(0).toUpperCase() || "?";
+  const salesPerson = salesPersonLabel(row);
 
   return (
     <div
@@ -104,6 +109,12 @@ function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
           </div>
           <p className="mt-3 text-xs font-medium text-slate-500">{row.link_code || "—"}</p>
           <p className="mt-0.5 text-xs text-slate-400">Order date {formatDate(row.order_date)}</p>
+          {salesPerson ? (
+            <p className="mt-2 text-xs text-slate-500">
+              Sales person:{" "}
+              <span className="font-semibold text-slate-800">{salesPerson}</span>
+            </p>
+          ) : null}
         </div>
 
         <div className="min-w-0">
@@ -128,6 +139,20 @@ function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
           <p className={`mt-1.5 text-[26px] font-extrabold leading-tight tabular-nums ${accent.text}`}>
             {formatInr(row.order_value)}
           </p>
+          {payKey === "partial_paid" ? (
+            <div className="mt-1 space-y-0.5 text-sm font-bold tabular-nums">
+              {row.payment_received_amount != null ? (
+                <p className="text-emerald-700">
+                  Received {formatInr(row.payment_received_amount)}
+                </p>
+              ) : null}
+              {row.payment_remaining_amount != null ? (
+                <p className="text-lime-800">
+                  Remaining {formatInr(row.payment_remaining_amount)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span
               className={`inline-flex rounded-md px-2 py-0.5 font-semibold ${
@@ -136,9 +161,11 @@ function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
             >
               {labelPaymentStatus(payKey)}
             </span>
-            <span className="text-slate-400">
-              PO: <span className="font-semibold text-slate-700">{row.po_number || "—"}</span>
-            </span>
+            {row.po_number ? (
+              <span className="text-slate-400">
+                PO: <span className="font-semibold text-slate-700">{row.po_number}</span>
+              </span>
+            ) : null}
             <span className="text-slate-400">
               Call:{" "}
               <span className="font-semibold text-slate-700">
@@ -147,7 +174,10 @@ function L1PaymentCard({ row, index, onHistory, onFollowUp }) {
             </span>
           </div>
           <p className="mt-1.5 text-xs text-slate-400">
-            Next follow-up: <span className="font-semibold text-slate-700">not set</span>
+            Next follow-up:{" "}
+            <span className="font-semibold text-slate-700">
+              {row.next_followup_date ? formatDate(row.next_followup_date) : "not set"}
+            </span>
           </p>
         </div>
 

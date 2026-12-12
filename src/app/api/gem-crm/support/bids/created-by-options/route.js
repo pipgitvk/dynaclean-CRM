@@ -25,7 +25,7 @@ export async function GET() {
           CONCAT('Employee #', b.created_by)
         ) AS label
       FROM bids b
-      LEFT JOIN emplist e ON e.empId = b.created_by
+      LEFT JOIN emplist e ON (e.empId = b.created_by OR e.client_index = b.created_by)
       LEFT JOIN rep_list r ON r.empId = b.created_by
       WHERE b.created_by IS NOT NULL
       ORDER BY label ASC

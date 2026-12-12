@@ -10,7 +10,8 @@ import {
   PAYMENT_CALL_STATUSES,
   PAYMENT_STATUSES,
 } from "@/lib/gemBidsPaymentFollowup";
-import { normalizePaymentStatus } from "@/lib/gemPaymentFollowups";
+import { normalizePaymentStatus, paymentRemainingFromMeta } from "@/lib/gemPaymentFollowups";
+import { metaRemainingFields, parsePartialPaidPatchBody } from "@/lib/gemPaymentFollowupPartialSave";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
 
 function bidDisplayLabel(row) {
@@ -41,8 +42,7 @@ function buildPayload(bidRow, meta) {
     gem_order_id: bidsPaymentFollowupGemOrderId(bidRow, meta),
     po_number: meta?.po_number || null,
     payment_status: normalizePaymentStatus(meta?.payment_status),
-    payment_partial_amount:
-      meta?.payment_partial_amount != null ? Number(meta.payment_partial_amount) : null,
+    ...metaRemainingFields(meta),
     payment_expected_date: meta?.payment_expected_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || null,
@@ -131,6 +131,14 @@ export async function PATCH(req, { params }) {
     const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
     await ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId);
 
+    const [existingMetaRows] = await conn.execute(
+      `SELECT * FROM bids_payment_followup_meta WHERE bid_id = ? LIMIT 1`,
+      [bidId],
+    );
+    const existingMeta = existingMetaRows[0] || null;
+    const orderValue =
+      parseFloat(bidRow.bid_value) || parseFloat(bidRow.estimated_bid_value) || 0;
+
     const updates = [];
     const values = [];
 
@@ -142,23 +150,47 @@ export async function PATCH(req, { params }) {
       updates.push("gem_order_id = ?");
       values.push(body.gem_order_id ? String(body.gem_order_id).trim() : null);
     }
+    let nextPaymentStatus = existingMeta
+      ? normalizePaymentStatus(existingMeta.payment_status)
+      : "pending";
     if (body.payment_status !== undefined) {
       const ps = normalizePaymentStatus(body.payment_status);
       if (!PAYMENT_STATUSES.includes(ps)) {
         return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
       }
+      nextPaymentStatus = ps;
       updates.push("payment_status = ?");
       values.push(ps);
+      if (ps !== "partial_paid") {
+        updates.push("payment_partial_amount = ?");
+        values.push(null);
+      }
     }
-    if (body.payment_partial_amount !== undefined) {
-      const raw = body.payment_partial_amount;
-      const amt =
-        raw === null || raw === "" || raw === undefined ? null : Number.parseFloat(raw);
-      if (amt != null && (!Number.isFinite(amt) || amt < 0)) {
-        return NextResponse.json({ error: "Invalid partial payment amount" }, { status: 400 });
+    const hasPartialEntry =
+      body.partial_paid_amount !== undefined || body.payment_partial_amount !== undefined;
+    if (hasPartialEntry) {
+      const partial = parsePartialPaidPatchBody(body, {
+        orderValue,
+        meta: existingMeta,
+        paymentStatusAfter: nextPaymentStatus,
+      });
+      if (partial.error) {
+        return NextResponse.json({ error: partial.error }, { status: 400 });
+      }
+      if (nextPaymentStatus !== "partial_paid") {
+        return NextResponse.json(
+          { error: "Set payment status to Partial paid to record a payment" },
+          { status: 400 },
+        );
       }
       updates.push("payment_partial_amount = ?");
-      values.push(amt);
+      values.push(partial.remainingToStore);
+    } else if (
+      body.payment_status !== undefined &&
+      normalizePaymentStatus(body.payment_status) === "partial_paid" &&
+      paymentRemainingFromMeta(existingMeta) == null
+    ) {
+      return NextResponse.json({ error: "Enter partial paid amount" }, { status: 400 });
     }
     if (body.payment_expected_date !== undefined) {
       const d = body.payment_expected_date

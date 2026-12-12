@@ -7,6 +7,10 @@ import {
   PAYMENT_FOLLOWUP_CALL_TYPES,
 } from "@/lib/gemBidsPaymentFollowup";
 import { normalizePaymentFollowupCallType } from "@/lib/gemPaymentFollowups";
+import {
+  parsePartialPaidReceivedFromBody,
+  paymentFollowupSnapshotFromMeta,
+} from "@/lib/gemPaymentFollowupFollowupSnapshot";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
 
 export async function POST(req, { params }) {
@@ -45,12 +49,30 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const [metaRows] = await conn.execute(
+      `SELECT * FROM bids_payment_followup_meta WHERE id = ? LIMIT 1`,
+      [metaId],
+    );
+    const meta = metaRows[0] || {};
+    const received = parsePartialPaidReceivedFromBody(body);
+    const snap = paymentFollowupSnapshotFromMeta(meta, received);
 
     await conn.execute(
-      `INSERT INTO bids_payment_followup (bid_id, note, call_type, next_followup_date, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [bidId, note, call_type, next_followup_date, payload.username || null],
+      `INSERT INTO bids_payment_followup (
+         bid_id, note, call_type, next_followup_date, created_by,
+         payment_status, partial_paid_received, payment_remaining
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        bidId,
+        note,
+        call_type,
+        next_followup_date,
+        payload.username || null,
+        snap.payment_status,
+        snap.partial_paid_received,
+        snap.payment_remaining,
+      ],
     );
 
     await conn.execute(

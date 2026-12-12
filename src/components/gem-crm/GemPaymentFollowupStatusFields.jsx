@@ -6,6 +6,8 @@ import {
   paymentStatusNeedsExpectedDate,
   paymentStatusNeedsPartialAmount,
   normalizePaymentStatus,
+  computeRemainingAfterPartialPayment,
+  paymentRemainingFromMeta,
 } from "@/lib/gemPaymentFollowups";
 
 const mockupControlClass =
@@ -29,12 +31,30 @@ function Field({ label, children, required, mockup }) {
   );
 }
 
-export default function GemPaymentFollowupStatusFields({ row, updateField, variant }) {
+function formatInr(value) {
+  return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
+export default function GemPaymentFollowupStatusFields({
+  row,
+  updateField,
+  variant,
+  orderValue = 0,
+}) {
   const mockup = variant === "mockup";
   if (!row) return null;
   const status = normalizePaymentStatus(row.payment_status);
   const showAmount = paymentStatusNeedsPartialAmount(status);
   const showExpectedDate = paymentStatusNeedsExpectedDate(status);
+  const currentRemaining =
+    row.payment_remaining_amount != null
+      ? Number(row.payment_remaining_amount)
+      : paymentRemainingFromMeta(row);
+  const paidEntry = row.payment_paid_entry;
+  const preview =
+    showAmount && paidEntry !== "" && paidEntry != null
+      ? computeRemainingAfterPartialPayment(orderValue, currentRemaining, paidEntry)
+      : null;
 
   const dateValue = row.payment_expected_date
     ? String(row.payment_expected_date).slice(0, 10)
@@ -66,22 +86,43 @@ export default function GemPaymentFollowupStatusFields({ row, updateField, varia
       </Field>
 
       {showAmount ? (
-        <Field label="Partial paid amount (₹)" mockup={mockup}>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={row.payment_partial_amount ?? ""}
-            onChange={(e) =>
-              updateField(
-                "payment_partial_amount",
-                e.target.value === "" ? null : e.target.value,
-              )
-            }
-            placeholder="Amount received so far"
-            className={mockup ? selectClass : "w-full max-w-xs rounded-lg border border-slate-200 px-3 py-2 text-sm"}
-          />
-        </Field>
+        <>
+          {currentRemaining != null ? (
+            <p className="text-sm text-slate-600">
+              Current remaining balance:{" "}
+              <span className="font-semibold text-slate-900">{formatInr(currentRemaining)}</span>
+            </p>
+          ) : orderValue > 0 ? (
+            <p className="text-sm text-slate-600">
+              Order value: <span className="font-semibold text-slate-900">{formatInr(orderValue)}</span>
+            </p>
+          ) : null}
+          <Field label="Partial paid amount (₹)" mockup={mockup}>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={paidEntry ?? ""}
+              onChange={(e) =>
+                updateField(
+                  "payment_paid_entry",
+                  e.target.value === "" ? null : e.target.value,
+                )
+              }
+              placeholder="Amount received this time"
+              className={
+                mockup ? selectClass : "w-full max-w-xs rounded-lg border border-slate-200 px-3 py-2 text-sm"
+              }
+            />
+          </Field>
+          {preview?.ok ? (
+            <p className="text-sm font-medium text-lime-800">
+              Remaining after save: {formatInr(preview.remaining)}
+            </p>
+          ) : preview?.error ? (
+            <p className="text-sm text-rose-600">{preview.error}</p>
+          ) : null}
+        </>
       ) : null}
 
       {showExpectedDate ? (

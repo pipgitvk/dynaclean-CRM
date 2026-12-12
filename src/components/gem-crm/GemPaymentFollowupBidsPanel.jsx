@@ -175,6 +175,20 @@ function BidPaymentCard({ row, index, gemCrmBase, onHistory, onFollowUp }) {
           <p className={`mt-1.5 text-[26px] font-extrabold leading-tight tabular-nums ${accent.text}`}>
             {formatInr(amount)}
           </p>
+          {payKey === "partial_paid" ? (
+            <div className="mt-1 space-y-0.5 text-sm font-bold tabular-nums">
+              {row.payment_received_amount != null ? (
+                <p className="text-emerald-700">
+                  Received {formatInr(row.payment_received_amount)}
+                </p>
+              ) : null}
+              {row.payment_remaining_amount != null ? (
+                <p className="text-lime-800">
+                  Remaining {formatInr(row.payment_remaining_amount)}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span
               className={`inline-flex rounded-md px-2 py-0.5 font-semibold ${
@@ -183,9 +197,11 @@ function BidPaymentCard({ row, index, gemCrmBase, onHistory, onFollowUp }) {
             >
               {labelPaymentStatus(payKey)}
             </span>
-            <span className="text-slate-400">
-              PO: <span className="font-semibold text-slate-700">{row.po_number || "—"}</span>
-            </span>
+            {row.po_number ? (
+              <span className="text-slate-400">
+                PO: <span className="font-semibold text-slate-700">{row.po_number}</span>
+              </span>
+            ) : null}
             <span className="text-slate-400">
               Call:{" "}
               <span className="font-semibold text-slate-700">

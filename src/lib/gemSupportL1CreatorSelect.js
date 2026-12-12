@@ -1,6 +1,9 @@
 /** Creator display for GEM Support L1 list queries (table alias `l`). */
 export const GEM_SUPPORT_L1_CREATOR_JOINS = `
-  LEFT JOIN emplist gem_l1_cb_emp ON gem_l1_cb_emp.empId = l.created_by
+  LEFT JOIN emplist gem_l1_cb_emp ON (
+    gem_l1_cb_emp.empId = l.created_by
+    OR gem_l1_cb_emp.client_index = l.created_by
+  )
   LEFT JOIN rep_list gem_l1_cb_rep ON gem_l1_cb_rep.empId = l.created_by
 `;
 

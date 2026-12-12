@@ -62,10 +62,16 @@ export default function GemPaymentFollowupDetailPage() {
 
   const patchPaymentFields = async () => {
     const ps = normalizePaymentStatus(row.payment_status);
-    if (paymentStatusNeedsPartialAmount(ps)) {
-      const amt = row.payment_partial_amount;
-      if (amt == null || amt === "" || !Number.isFinite(Number(amt))) {
+    if (paymentStatusNeedsPartialAmount(ps) && row.payment_remaining_amount == null) {
+      const amt = row.payment_paid_entry;
+      if (amt == null || amt === "" || !Number.isFinite(Number(amt)) || Number(amt) <= 0) {
         throw new Error("Enter partial paid amount");
+      }
+    }
+    if (paymentStatusNeedsPartialAmount(ps) && row.payment_paid_entry != null && row.payment_paid_entry !== "") {
+      const amt = Number(row.payment_paid_entry);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        throw new Error("Enter a valid partial paid amount");
       }
     }
     if (paymentStatusNeedsExpectedDate(ps)) {
@@ -79,9 +85,12 @@ export default function GemPaymentFollowupDetailPage() {
       body: JSON.stringify({
         po_number: row.po_number,
         payment_status: ps,
-        payment_partial_amount: paymentStatusNeedsPartialAmount(ps)
-          ? row.payment_partial_amount
-          : null,
+        partial_paid_amount:
+          paymentStatusNeedsPartialAmount(ps) &&
+          row.payment_paid_entry != null &&
+          row.payment_paid_entry !== ""
+            ? row.payment_paid_entry
+            : undefined,
         payment_expected_date: paymentStatusNeedsExpectedDate(ps)
           ? row.payment_expected_date
           : null,
@@ -89,7 +98,9 @@ export default function GemPaymentFollowupDetailPage() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json.error || "Save failed");
-    setRow((r) => (r ? { ...r, ...json.data, payment_status: ps } : r));
+    setRow((r) =>
+      r ? { ...r, ...json.data, payment_status: ps, payment_paid_entry: null } : r,
+    );
   };
 
   const saveFollowup = async () => {
@@ -104,6 +115,10 @@ export default function GemPaymentFollowupDetailPage() {
       return;
     }
     const note = followupNote.trim();
+    const partialPaidReceived =
+      row.payment_paid_entry != null && row.payment_paid_entry !== ""
+        ? row.payment_paid_entry
+        : null;
     try {
       setFollowupSaving(true);
       await patchPaymentFields();
@@ -116,6 +131,7 @@ export default function GemPaymentFollowupDetailPage() {
             note,
             call_type: followupCallType,
             next_followup_date,
+            partial_paid_received: partialPaidReceived,
           }),
         },
       );
