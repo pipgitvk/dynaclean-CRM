@@ -31,6 +31,8 @@ function clientNameFromCustomer(customer) {
 export default function GemDirectL1DetailPage() {
   const params = useParams();
   const router = useRouter();
+  const pathname = usePathname();
+  const gemCrmBase = getGemCrmBasePath(pathname);
   const searchParams = useSearchParams();
   const id = params?.id;
   const isViewMode = searchParams.get("mode") === "view";

@@ -35,6 +35,8 @@ export default function GemL1LinkDetailPage() {
   const scopeCustomersToAssignee = mustScopeGemL1CustomersToAssignee(user?.userRole);
   const params = useParams();
   const router = useRouter();
+  const pathname = usePathname();
+  const gemCrmBase = getGemCrmBasePath(pathname);
   const searchParams = useSearchParams();
   const id = params?.id;
   const isViewMode = searchParams.get("mode") === "view";
