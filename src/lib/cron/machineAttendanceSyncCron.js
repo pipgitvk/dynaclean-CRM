@@ -12,7 +12,7 @@ const GLOBAL_CRON_JOB_KEY = "__machineAttendanceSyncCronJob__";
 const CATCHUP_DEBOUNCE_KEY = "__machineAttendanceSyncCatchupAt__";
 const SYNC_IN_FLIGHT_KEY = "__machineAttendanceSyncInFlight__";
 
-const CATCHUP_MIN_AGE_MS = 25 * 60 * 1000;
+const CATCHUP_MIN_AGE_MS = 9 * 60 * 1000;
 const CATCHUP_DEBOUNCE_MS = 2 * 60 * 1000;
 
 function parseIstSyncAt(at) {
@@ -43,7 +43,7 @@ async function runMachineAttendanceHourlySyncInner() {
     from,
     to,
     empCode: "ALL",
-    source: "cron-30m",
+    source: "cron-10m",
     syncedBy: "cron",
   });
   console.log(
@@ -88,7 +88,7 @@ export async function startMachineAttendanceSyncCron() {
   }
 
   const cronJob = cron.schedule(
-    "*/30 * * * *",
+    "*/10 * * * *",
     () => {
       runMachineAttendanceHourlySync().catch((err) => {
         console.error("❌ Machine attendance sync failed:", err);
@@ -100,7 +100,7 @@ export async function startMachineAttendanceSyncCron() {
   global[GLOBAL_KEY] = true;
   global[GLOBAL_CRON_JOB_KEY] = cronJob;
   console.log(
-    "✅ Machine attendance sync cron scheduled (every 30 minutes, Asia/Kolkata)"
+    "✅ Machine attendance sync cron scheduled (every 10 minutes, Asia/Kolkata)"
   );
 
   void maybeRunCatchUpSync();

@@ -232,14 +232,23 @@ export async function POST(request) {
       auth.payload.email ||
       "unknown";
 
+    const sourceRaw = String(body.source || "manual").trim();
+    const source =
+      sourceRaw === "page-auto" ||
+      sourceRaw === "cron-10m" ||
+      sourceRaw === "cron-30m" ||
+      sourceRaw === "manual"
+        ? sourceRaw
+        : "manual";
+
     const result = await syncMachineAttendanceFromEtimeOffice({
       from,
       to,
       empCode,
       dayStart,
       dayEnd,
-      source: "manual",
-      syncedBy,
+      source,
+      syncedBy: source === "page-auto" ? "page-auto" : syncedBy,
     });
 
     await applyAutomaticCheckouts();

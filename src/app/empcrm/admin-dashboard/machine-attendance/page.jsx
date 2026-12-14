@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Loader2, RefreshCw, Search } from "lucide-react";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
@@ -21,6 +21,8 @@ function currentMonthRange() {
   const first = new Date(now.getFullYear(), now.getMonth(), 1);
   return { from: toYmd(first), to: toYmd(now) };
 }
+
+const AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 
 function formatDateOnly(value) {
   return formatCrmDateOnly(value);
@@ -69,6 +71,7 @@ export default function MachineAttendancePage() {
   const [pageSize, setPageSize] = useState(50);
   const [viewMode, setViewMode] = useState("daily");
   const [lastSync, setLastSync] = useState(null);
+  const syncInFlightRef = useRef(false);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -108,6 +111,61 @@ export default function MachineAttendancePage() {
     return () => clearInterval(id);
   }, [loadRows]);
 
+  const performSync = useCallback(
+    async ({ silent = false } = {}) => {
+      if (syncInFlightRef.current) return false;
+      syncInFlightRef.current = true;
+      const { from: syncFrom, to: syncTo } = currentMonthRange();
+      setSyncing(true);
+      try {
+        const res = await fetch("/api/empcrm/machine-attendance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            from: syncFrom,
+            to: syncTo,
+            empCode: "ALL",
+            source: silent ? "page-auto" : "manual",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || "Sync failed");
+        if (data.lastSync) setLastSync(data.lastSync);
+        if (!silent) {
+          toast.success(
+            `Synced: ${data.fetched ?? 0} fetched, ${data.inserted ?? 0} new, ${data.updated ?? 0} updated.`
+          );
+          setFromDate(syncFrom);
+          setToDate(syncTo);
+          setAppliedFrom(syncFrom);
+          setAppliedTo(syncTo);
+          setPage(1);
+        }
+        await loadRows();
+        return true;
+      } catch (e) {
+        if (silent) {
+          console.warn("Machine attendance auto-sync:", e.message);
+        } else {
+          toast.error(e.message);
+        }
+        return false;
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncing(false);
+      }
+    },
+    [loadRows]
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      void performSync({ silent: true });
+    }, AUTO_SYNC_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [performSync]);
+
   const applyFilters = () => {
     if (fromDate && toDate && fromDate > toDate) {
       toast.error("From date must be before to date.");
@@ -131,6 +189,7 @@ export default function MachineAttendancePage() {
       const res = await fetch("/api/empcrm/machine-attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           from: syncFrom,
           to: syncTo,
@@ -139,6 +198,7 @@ export default function MachineAttendancePage() {
             if (!t || /\s/.test(t)) return "ALL";
             return t;
           })(),
+          source: "manual",
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -153,6 +213,7 @@ export default function MachineAttendancePage() {
       setAppliedTo(syncTo);
       setAppliedEmpCode(empCode.trim());
       setPage(1);
+      await loadRows();
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -177,14 +238,17 @@ export default function MachineAttendancePage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Machine Attendance</h1>
         <p className="text-sm text-gray-500 mt-1">
-          Auto-sync every 30 minutes IST (current month, all employees).
+          Auto-sync every 10 minutes IST (current month, all employees) while
+          this page is open; server cron runs every 10 minutes as well.
         </p>
         <p className="text-sm text-gray-700 mt-2">
           <span className="font-medium text-gray-900">Last sync:</span>{" "}
           {lastSync?.at
             ? `${formatPunchDisplay(lastSync.at)}${
                 lastSync.source === "hourly" ||
-                lastSync.source === "cron-30m"
+                lastSync.source === "cron-30m" ||
+                lastSync.source === "cron-10m" ||
+                lastSync.source === "page-auto"
                   ? " · auto"
                   : lastSync.source === "manual"
                     ? " · manual"
