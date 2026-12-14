@@ -88,3 +88,65 @@ export function scheduleTimeToMinutes(timeStr) {
   if (Number.isNaN(h) || Number.isNaN(m)) return null;
   return h * 60 + m;
 }
+
+/** Tea → lunch → evening slots from employee_attendance_schedule (sorted by start time). */
+export function getEmployeeScheduleBreakSlots(rules) {
+  if (!rules) return [];
+
+  const defs = [
+    {
+      type: "break_morning",
+      scheduleKey: "break_morning",
+      durationKey: "morning_duration_minutes",
+      startField: "break_morning_start",
+      endField: "break_morning_end",
+      label: "Tea Break",
+    },
+    {
+      type: "break_lunch",
+      scheduleKey: "break_lunch",
+      durationKey: "lunch_duration_minutes",
+      startField: "break_lunch_start",
+      endField: "break_lunch_end",
+      label: "Lunch Break",
+    },
+    {
+      type: "break_evening",
+      scheduleKey: "break_evening",
+      durationKey: "evening_duration_minutes",
+      startField: "break_evening_start",
+      endField: "break_evening_end",
+      label: "Evening Break",
+    },
+  ];
+
+  return defs
+    .map((def) => {
+      const start = rules[def.scheduleKey];
+      const startMin = scheduleTimeToMinutes(start);
+      if (startMin == null) return null;
+      const durationMinutes =
+        rules[def.durationKey] ??
+        DEFAULT_EMPLOYEE_SCHEDULE[def.durationKey] ??
+        15;
+      return { ...def, start, startMin, durationMinutes };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.startMin - b.startMin);
+}
+
+export function employeeBreakAllowedUntilMinutes(rules, slot) {
+  const grace =
+    rules?.break_grace_period_minutes ??
+    DEFAULT_EMPLOYEE_SCHEDULE.break_grace_period_minutes;
+  return slot.startMin + slot.durationMinutes + grace;
+}
+
+/** Ended, or never taken after schedule window (+ break grace) — next slot may show. */
+export function isEmployeeBreakSlotCleared(status, rules, slot, currentMinutes) {
+  if (status?.[slot.endField]) return true;
+  if (status?.[slot.startField] && !status?.[slot.endField]) return false;
+  return currentMinutes > employeeBreakAllowedUntilMinutes(rules, slot);
+}
+
+export const isEmployeeBreakSlotSkipped = isEmployeeBreakSlotCleared;

@@ -659,14 +659,9 @@ const AttendanceTracker = ({ username, role }) => {
     }
 
     return (
-      <button
-        onClick={() => handleAction("checkout")}
-        disabled={isBusy}
-        aria-busy={isBusy}
-        className={`${buttonClass} bg-green-600 text-white ${isBusy ? "opacity-60 cursor-not-allowed" : "hover:bg-green-700"}`}
-      >
-        {isBusy ? "Saving..." : "Check Out"}
-      </button>
+      <div className="text-center text-gray-600 font-medium p-4 bg-gray-50 rounded-lg shadow-inner">
+        Breaks completed for today. Check-out is recorded from machine / system.
+      </div>
     );
   };
 

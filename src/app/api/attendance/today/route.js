@@ -1,6 +1,10 @@
 import { getDbConnection } from "@/lib/db";
 import { getISTDateString } from "@/lib/istDateTime";
 import { applyAutomaticCheckouts } from "@/lib/attendanceAutoCheckout";
+import {
+  loadMachineCodeMaps,
+  resolveHasMachineCheckinToday,
+} from "@/lib/attendanceMachineMerge";
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
@@ -24,27 +28,42 @@ export async function GET(req) {
     const username = searchParams.get("username") || payload.username;
 
     const connection = await getDbConnection();
-    await applyAutomaticCheckouts(connection, { username });
+    const { resolveCanonicalUsername } = await loadMachineCodeMaps(connection);
+    const canonicalUsername =
+      resolveCanonicalUsername(username) || String(username || "").trim();
 
-    // Get today's attendance record from attendance_logs
+    await applyAutomaticCheckouts(connection, { username: canonicalUsername });
+
     const todayDate = getISTDateString();
 
-    const [rows] = await connection.execute(
-      `SELECT 
-        id, username, date, checkin_time, checkout_time,
-        break_morning_start, break_morning_end,
-        break_lunch_start, break_lunch_end,
-        break_evening_start, break_evening_end
-      FROM attendance_logs 
-      WHERE username = ? AND date = ?
-      ORDER BY date DESC
-      LIMIT 1`,
-      [username, todayDate]
+    let attendance = null;
+    for (const lookupUser of [canonicalUsername, username]) {
+      if (!lookupUser) continue;
+      const [rows] = await connection.execute(
+        `SELECT 
+          id, username, date, checkin_time, checkout_time,
+          break_morning_start, break_morning_end,
+          break_lunch_start, break_lunch_end,
+          break_evening_start, break_evening_end
+        FROM attendance_logs 
+        WHERE username = ? AND date = ?
+        ORDER BY date DESC
+        LIMIT 1`,
+        [lookupUser, todayDate]
+      );
+      if (rows[0]) {
+        attendance = rows[0];
+        break;
+      }
+    }
+
+    const has_machine_checkin = await resolveHasMachineCheckinToday(
+      connection,
+      canonicalUsername,
+      todayDate
     );
 
-    const attendance = rows[0] || null;
-
-    return Response.json({ attendance });
+    return Response.json({ attendance, has_machine_checkin });
   } catch (error) {
     console.error("Error fetching attendance:", error.message);
     return Response.json({ error: error.message }, { status: 500 });

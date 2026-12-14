@@ -1,6 +1,16 @@
 import { getDbConnection } from "@/lib/db";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
-import { getISTDateString, getISTDateTimeString } from "@/lib/istDateTime";
+import { getEmployeeAttendanceSchedule } from "@/lib/employeeAttendanceSchedule";
+import {
+  employeeBreakAllowedUntilMinutes,
+  getEmployeeScheduleBreakSlots,
+} from "@/lib/employeeAttendanceScheduleUtils";
+import { resolveHasMachineCheckinToday } from "@/lib/attendanceMachineMerge";
+import {
+  getISTDateString,
+  getISTDateTimeString,
+  getNowISTClockMinutes,
+} from "@/lib/istDateTime";
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
@@ -42,6 +52,49 @@ async function getTodayAttendanceRow(connection, username, todayDate) {
     [username, todayDate]
   );
   return rows[0] || null;
+}
+
+async function ensureTodayAttendanceRow(connection, username, todayDate) {
+  let row = await getTodayAttendanceRow(connection, username, todayDate);
+  if (row) return row;
+
+  const ids = await lookupAttendanceEmployeeIds(connection, username);
+  const currentDateTime = getISTDateTimeString();
+  await connection.execute(
+    `INSERT INTO attendance_logs
+      (username, employee_id, machine_code, date, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+      employee_id = COALESCE(employee_id, VALUES(employee_id)),
+      machine_code = COALESCE(machine_code, VALUES(machine_code))`,
+    [
+      username,
+      ids.employee_id,
+      ids.machine_code,
+      todayDate,
+      currentDateTime,
+    ]
+  );
+  row = await getTodayAttendanceRow(connection, username, todayDate);
+  return row;
+}
+
+function priorBreakStillRequired(existing, rules, action, currentMinutes) {
+  const slots = getEmployeeScheduleBreakSlots(rules);
+  const targetIndex = slots.findIndex((s) => s.type === action);
+  if (targetIndex <= 0) return false;
+
+  for (let i = 0; i < targetIndex; i++) {
+    const prior = slots[i];
+    if (existing[prior.endField]) continue;
+    if (existing[prior.startField] && !existing[prior.endField]) {
+      return true;
+    }
+    if (currentMinutes <= employeeBreakAllowedUntilMinutes(rules, prior)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function POST(req) {
@@ -167,12 +220,30 @@ export async function POST(req) {
       case "break_morning":
       case "break_lunch":
       case "break_evening": {
-        if (!existing?.checkin_time) {
-          return Response.json({ error: "Check in first." }, { status: 400 });
+        const hasMachineCheckin = await resolveHasMachineCheckinToday(
+          connection,
+          targetUsername,
+          todayDate
+        );
+        if (!hasMachineCheckin) {
+          return Response.json(
+            { error: "Machine check-in required before breaks." },
+            { status: 400 }
+          );
         }
-        if (existing?.checkout_time) {
+
+        const row = await ensureTodayAttendanceRow(
+          connection,
+          targetUsername,
+          todayDate
+        );
+        if (row?.checkout_time) {
           return Response.json({ error: "Already checked out." }, { status: 400 });
         }
+
+        const { rules: scheduleRules } =
+          await getEmployeeAttendanceSchedule(targetUsername);
+        const istClockMinutes = getNowISTClockMinutes();
 
         const startCol =
           action === "break_morning"
@@ -188,19 +259,21 @@ export async function POST(req) {
               : "break_evening_end";
 
         if (status === "ready") {
-          if (action === "break_lunch" && !existing.break_morning_end) {
-            return Response.json(
-              { error: "Complete tea break before lunch." },
-              { status: 400 }
-            );
+          if (
+            priorBreakStillRequired(
+              row,
+              scheduleRules,
+              action,
+              istClockMinutes
+            )
+          ) {
+            const msg =
+              action === "break_lunch"
+                ? "Complete tea break before lunch."
+                : "Complete lunch break before evening break.";
+            return Response.json({ error: msg }, { status: 400 });
           }
-          if (action === "break_evening" && !existing.break_lunch_end) {
-            return Response.json(
-              { error: "Complete lunch break before evening break." },
-              { status: 400 }
-            );
-          }
-          if (existing[startCol]) {
+          if (row[startCol]) {
             return Response.json(
               { error: "Break already started." },
               { status: 400 }
@@ -217,13 +290,13 @@ export async function POST(req) {
             );
           }
         } else if (status === "in_progress") {
-          if (!existing[startCol]) {
+          if (!row[startCol]) {
             return Response.json(
               { error: "Break has not been started." },
               { status: 400 }
             );
           }
-          if (existing[endCol]) {
+          if (row[endCol]) {
             return Response.json(
               { error: "Break already ended." },
               { status: 400 }

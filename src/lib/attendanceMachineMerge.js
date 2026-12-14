@@ -25,6 +25,127 @@ function isMachineAttendanceAddressValue(address) {
   );
 }
 
+export function isMachineAttendanceCheckinAddress(address) {
+  return isMachineAttendanceAddressValue(address);
+}
+
+/** Header/app breaks: only after biometric machine check-in (not app-only GPS). */
+export function hasMachineCheckinForBreaks(attendanceLog, machineDay) {
+  if (isMeaningfulAttendancePunch(machineDay?.machine_checkin)) {
+    return true;
+  }
+  if (
+    attendanceLog &&
+    isMachineAttendanceAddressValue(attendanceLog.checkin_address)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function pickMachineDayFromMap(byUserDate, canonicalUsername, todayDate) {
+  if (!byUserDate || !canonicalUsername) return null;
+  const direct = byUserDate.get(`${canonicalUsername}|${todayDate}`);
+  if (direct) return direct;
+  const canonNorm = normalizeUsernameKey(canonicalUsername);
+  for (const [key, value] of byUserDate) {
+    if (!key.endsWith(`|${todayDate}`)) continue;
+    const userPart = key.slice(0, -(todayDate.length + 1));
+    if (normalizeUsernameKey(userPart) === canonNorm) {
+      return value;
+    }
+  }
+  return null;
+}
+
+async function loadMachineCheckinDayForEmpCodes(conn, empCodes, todayDate) {
+  const codes = [...new Set(empCodes.map((c) => String(c || "").trim()).filter(Boolean))];
+  if (!codes.length) return null;
+
+  const placeholders = codes.map(() => "?").join(", ");
+  const [rows] = await conn.query(
+    `SELECT MIN(punch_datetime) AS machine_checkin
+     FROM machine_attendance_punches
+     WHERE emp_code IN (${placeholders})
+       AND DATE(CONVERT_TZ(punch_datetime, '+00:00', '+05:30')) = ?`,
+    [...codes, todayDate]
+  );
+  const machine_checkin = rows?.[0]?.machine_checkin ?? null;
+  return isMeaningfulAttendancePunch(machine_checkin)
+    ? { machine_checkin }
+    : null;
+}
+
+export async function resolveHasMachineCheckinToday(conn, username, todayDate) {
+  const { machineCodeToUsername, usernameToMachineCode, resolveCanonicalUsername } =
+    await loadMachineCodeMaps(conn);
+
+  const canonical =
+    resolveCanonicalUsername(username) || String(username || "").trim();
+  if (!canonical) return false;
+
+  const empCodes = new Set();
+  const mappedMachineCode = usernameToMachineCode.get(canonical);
+  if (mappedMachineCode) empCodes.add(String(mappedMachineCode).trim());
+
+  for (const lookupUser of [canonical, username]) {
+    if (!lookupUser) continue;
+    const ids = await lookupAttendanceEmployeeIds(conn, lookupUser);
+    if (ids.machine_code) empCodes.add(String(ids.machine_code).trim());
+    if (ids.employee_id != null && ids.employee_id !== "") {
+      empCodes.add(String(ids.employee_id).trim());
+    }
+  }
+
+  const codes = [...empCodes].filter(Boolean);
+
+  let machineDay = null;
+  if (codes.length > 0) {
+    const byUserDate = await loadMachineDailyByUsername(
+      conn,
+      machineCodeToUsername,
+      {
+        fromDate: todayDate,
+        toDate: todayDate,
+        empCodes: codes,
+      }
+    );
+    machineDay = pickMachineDayFromMap(byUserDate, canonical, todayDate);
+    if (!machineDay) {
+      for (const code of codes) {
+        const mappedUser = machineCodeToUsername.get(code);
+        if (!mappedUser) continue;
+        const day = pickMachineDayFromMap(byUserDate, mappedUser, todayDate);
+        if (day) {
+          machineDay = day;
+          break;
+        }
+      }
+    }
+    if (!machineDay) {
+      machineDay = await loadMachineCheckinDayForEmpCodes(conn, codes, todayDate);
+    }
+  }
+
+  let attendanceLog = null;
+  for (const lookupUser of [canonical, username]) {
+    if (!lookupUser) continue;
+    const [rows] = await conn.execute(
+      `SELECT checkin_time, checkin_address
+       FROM attendance_logs
+       WHERE username = ? AND date = ?
+       LIMIT 1`,
+      [lookupUser, todayDate]
+    );
+    if (rows[0]) {
+      attendanceLog = rows[0];
+      break;
+    }
+  }
+
+  return hasMachineCheckinForBreaks(attendanceLog, machineDay);
+}
+
 /**
  * Raw CRM app punches only (not merged display times).
  * Prefers crm_* fields after a prior merge pass; ignores Machine-address punches
