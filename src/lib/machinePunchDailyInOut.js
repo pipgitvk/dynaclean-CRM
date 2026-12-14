@@ -3,19 +3,20 @@ import {
   parseAttendanceDateTime,
 } from "@/lib/istDateTime";
 
-const NOON_IST_MINUTES = 12 * 60;
+/** Punches at or after 3:00 PM IST count as check-out, not check-in. */
+export const MACHINE_CHECKOUT_AFTER_IST_MINUTES = 15 * 60;
 
 /**
- * Last punch before 12:00 PM IST is not check-out (e.g. two morning scans).
+ * Punch at/after 3:00 PM IST is check-out (not morning scan / lunch).
  */
 export function machinePunchIsEligibleAsCheckout(punchDatetime) {
   const mins = parseAttendanceClockMinutes(punchDatetime);
   if (mins == null) return false;
-  return mins >= NOON_IST_MINUTES;
+  return mins >= MACHINE_CHECKOUT_AFTER_IST_MINUTES;
 }
 
 /**
- * @param {string[]} punchDatetimes sorted not required — MySQL daily punch list
+ * @param {string[]} punchDatetimes human punches, any order
  */
 export function resolveMachineDailyCheckInOut(punchDatetimes) {
   const sorted = (punchDatetimes || [])
@@ -30,12 +31,14 @@ export function resolveMachineDailyCheckInOut(punchDatetimes) {
     return { checkInDatetime: null, checkOutDatetime: null };
   }
 
-  const checkInDatetime = sorted[0].raw;
+  let checkInDatetime = null;
   let checkOutDatetime = null;
-  if (sorted.length > 1) {
-    const last = sorted[sorted.length - 1];
-    if (machinePunchIsEligibleAsCheckout(last.raw)) {
-      checkOutDatetime = last.raw;
+
+  for (const { raw } of sorted) {
+    if (machinePunchIsEligibleAsCheckout(raw)) {
+      checkOutDatetime = raw;
+    } else if (!checkInDatetime) {
+      checkInDatetime = raw;
     }
   }
 

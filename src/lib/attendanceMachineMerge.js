@@ -10,7 +10,10 @@ import {
 } from "@/lib/attendanceCanonicalUsername";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
 import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAttendanceCheckoutGpsTriggers";
-import { machinePunchIsEligibleAsCheckout } from "@/lib/machinePunchDailyInOut";
+import {
+  machinePunchIsEligibleAsCheckout,
+  resolveMachineDailyCheckInOut,
+} from "@/lib/machinePunchDailyInOut";
 import {
   AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
   AUTO_CHECKOUT_WALL_TIME,
@@ -693,22 +696,40 @@ function machinePunchesSameInstant(a, b) {
   return d1.getTime() === d2.getTime();
 }
 
-/**
- * Machine check-out from daily SQL aggregates.
- * Matches {@link resolveMachineDailyCheckInOut}: first punch = check-in;
- * check-out only when 2+ human punches and last punch is after noon.
- */
-export function machineCheckoutFromDailyAggregates(row) {
+function humanPunchListFromDailyRow(row) {
+  const raw = String(row?.human_punch_datetimes ?? "").trim();
+  if (raw) {
+    return raw
+      .split("||")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
   const humanCount = Number(row?.human_punch_count ?? 0);
+  if (humanCount <= 0) return [];
   const inn = row?.machine_checkin ?? null;
   const out = row?.machine_checkout ?? null;
+  const list = [];
+  if (isMeaningfulAttendancePunch(inn)) list.push(inn);
+  if (
+    isMeaningfulAttendancePunch(out) &&
+    !list.some((p) => machinePunchesSameInstant(p, out))
+  ) {
+    list.push(out);
+  }
+  return list;
+}
 
-  if (humanCount <= 1) return null;
+/** In/out from human punches — before 3 PM → check-in; at/after 3 PM → check-out. */
+export function machineInOutFromDailyAggregates(row) {
+  const punches = humanPunchListFromDailyRow(row);
+  return resolveMachineDailyCheckInOut(punches);
+}
 
-  if (!isMeaningfulAttendancePunch(out)) return null;
-  if (machinePunchesSameInstant(inn, out)) return null;
-  if (!machinePunchIsEligibleAsCheckout(out)) return null;
-  return out;
+/**
+ * @deprecated Use machineInOutFromDailyAggregates.
+ */
+export function machineCheckoutFromDailyAggregates(row) {
+  return machineInOutFromDailyAggregates(row).checkOutDatetime;
 }
 
 /** @deprecated No-op; in/out rules live in machineCheckoutFromDailyAggregates. */
@@ -930,6 +951,14 @@ export async function loadMachineDailyByUsername(conn, machineCodeToUsername, op
           THEN punch_datetime
         END
       ) AS machine_checkout,
+      GROUP_CONCAT(
+        CASE
+          WHEN UPPER(COALESCE(m_flag, '')) <> 'AUTO'
+          THEN punch_datetime
+        END
+        ORDER BY punch_datetime ASC
+        SEPARATOR '||'
+      ) AS human_punch_datetimes,
       COUNT(*) AS punch_count,
       SUM(
         CASE
@@ -964,14 +993,15 @@ export async function loadMachineDailyByUsername(conn, machineCodeToUsername, op
     if (!username) continue;
     const dateYmd = attendanceDateKey(row.punch_date);
     if (!dateYmd) continue;
-    const machine_checkout = machineCheckoutFromDailyAggregates(row);
+    const { checkInDatetime, checkOutDatetime } =
+      machineInOutFromDailyAggregates(row);
     byUserDate.set(
       `${username}|${dateYmd}`,
       normalizeMachineDayInOut({
         emp_code: empCode,
         punch_date: dateYmd,
-        machine_checkin: row.machine_checkin,
-        machine_checkout,
+        machine_checkin: checkInDatetime,
+        machine_checkout: checkOutDatetime,
         punch_count: Number(row.punch_count ?? 0),
         human_punch_count: Number(row.human_punch_count ?? 0),
       }),

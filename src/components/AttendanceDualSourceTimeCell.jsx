@@ -8,6 +8,7 @@ import {
   shouldShowLogAndMachineSourceLines,
 } from "@/lib/attendanceMachineMerge";
 import AttendanceSourceInfo from "@/components/AttendanceSourceInfo";
+import { isAutomaticCheckoutAddress } from "@/lib/attendanceAutoCheckoutConstants";
 
 function formatPunch(value) {
   return isMeaningfulAttendancePunch(value) ? formatTime(value) : "—";
@@ -31,6 +32,9 @@ export default function AttendanceDualSourceTimeCell({
 
   const mergedVal =
     field === "checkin" ? log.checkin_time : log.checkout_time;
+
+  const hideMachineLine =
+    field === "checkout" && isAutomaticCheckoutAddress(log.checkout_address);
 
   if (!showDual) {
     const content =
@@ -68,14 +72,18 @@ export default function AttendanceDualSourceTimeCell({
             ? checkoutExtra(formatPunch(logVal), log)
             : formatPunch(logVal)}
         </span>
-        <span className="whitespace-nowrap text-indigo-800">
-          <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-500">
-            Machine
+        {!hideMachineLine ? (
+          <span className="whitespace-nowrap text-indigo-800">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-500">
+              Machine
+            </span>
+            {formatPunch(macVal)}
           </span>
-          {formatPunch(macVal)}
-        </span>
+        ) : null}
       </span>
-      <AttendanceSourceInfo log={log} showOnlyIfMachine={false} />
+      {!hideMachineLine ? (
+        <AttendanceSourceInfo log={log} showOnlyIfMachine={false} />
+      ) : null}
     </span>
   );
 }

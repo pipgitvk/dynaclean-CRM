@@ -67,6 +67,25 @@ function rowShowsAttendanceLogColumns(log) {
   );
 }
 
+function checkoutLogLineExtra(timeStr, log) {
+  if (!isAutomaticCheckoutAddress(log.checkout_address)) return timeStr;
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-red-600 font-bold"
+      title={AUTO_CHECKOUT_WARNING_TITLE}
+    >
+      <AlertTriangle
+        className="w-3.5 h-3.5 shrink-0"
+        aria-label="Automatic checkout warning"
+      />
+      <span>{timeStr}</span>
+      <span className="text-xs sm:text-sm font-bold">
+        {AUTO_CHECKOUT_ATTENDANCE_ADDRESS}
+      </span>
+    </span>
+  );
+}
+
 function CheckoutTimeDisplay({ log }) {
   const time = formatTime(log.checkout_time);
   if (!isAutomaticCheckoutAddress(log.checkout_address)) return time;
@@ -1034,6 +1053,7 @@ const AttendancePage = () => {
                           log={log}
                           field="checkout"
                           mergedFallback={<CheckoutTimeDisplay log={log} />}
+                          checkoutExtra={checkoutLogLineExtra}
                         />
                       </span>
                     </div>
@@ -1333,6 +1353,7 @@ const AttendancePage = () => {
                           log={log}
                           field="checkout"
                           mergedFallback={<CheckoutTimeDisplay log={log} />}
+                          checkoutExtra={checkoutLogLineExtra}
                         />
                         </td>
                         {filterStatus === "regularize" && (
