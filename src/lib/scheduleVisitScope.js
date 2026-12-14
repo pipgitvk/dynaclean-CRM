@@ -1,5 +1,6 @@
 import { normalizeRoleKey } from "@/lib/roleKeyUtils";
 import { buildGemCustomerScopeWhere, getScopedUsername } from "@/lib/dataScope";
+import { isGemRole } from "@/lib/isGemRole";
 import { sqlServiceSupportCustomerScope } from "@/lib/serviceSupportTeamScope";
 
 export function isScheduleVisitSuperAdmin(role) {
@@ -27,7 +28,7 @@ function buildCustomerOwnershipSql({ role, username }) {
     return { sql: "1=0", params: [] };
   }
 
-  if (roleKey === "GEM") {
+  if (isGemRole(role)) {
     const gemScope = buildGemCustomerScopeWhere({ username: u });
     return { sql: gemScope.sql, params: gemScope.params };
   }
@@ -89,6 +90,8 @@ export function buildCustomerOwnershipWhere({ role, username }) {
     params: ownership.params,
   };
 }
+
+export { mustScopeGemL1CustomersToAssignee as mustScopeCustomersToGemAssignee } from "@/lib/roleKeyUtils";
 
 export async function userOwnsCustomer(conn, customerId, payload) {
   if (isScheduleVisitSuperAdmin(payload?.role)) return true;

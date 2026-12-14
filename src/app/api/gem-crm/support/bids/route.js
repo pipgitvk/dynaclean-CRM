@@ -5,7 +5,7 @@ import {
   assertGemSupportApiAccess,
   appendGemSupportBidEmployeeFilter,
   gemSupportBidScopeForPayload,
-  isGemSupportSuperAdmin,
+  isGemSupportSeeAllRole,
 } from "@/lib/gemCrmAuth";
 import {
   ensureBidNextFollowupDateColumn,
@@ -131,7 +131,7 @@ export async function GET(req) {
       params.push(dateTo);
     }
 
-    if (createdByRaw && isGemSupportSuperAdmin(role)) {
+    if (createdByRaw && isGemSupportSeeAllRole(role)) {
       const creatorEmpId = parseInt(createdByRaw, 10);
       if (Number.isFinite(creatorEmpId) && creatorEmpId > 0) {
         conditions.push("b.created_by = ?");

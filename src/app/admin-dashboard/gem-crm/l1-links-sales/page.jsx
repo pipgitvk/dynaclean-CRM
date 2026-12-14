@@ -30,7 +30,7 @@ import GemL1FollowupHistoryModal from "@/components/gem-crm/GemL1FollowupHistory
 import TypeableDateFilterInput, {
   parseFlexibleDateToIso,
 } from "@/components/ui/TypeableDateFilterInput";
-import { isSuperAdminRole } from "@/lib/roleKeyUtils";
+import { canSeeAllGemSupportWork } from "@/lib/roleKeyUtils";
 import { jakartaSans } from "@/lib/plusJakartaSans";
 
 function formatInr(value) {
@@ -74,7 +74,7 @@ export default function GemL1LinksListPage() {
   const [appliedDateTo, setAppliedDateTo] = useState("");
   const [createdByFilter, setCreatedByFilter] = useState("");
   const [appliedCreatedByFilter, setAppliedCreatedByFilter] = useState("");
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [seeAllSupportWork, setSeeAllSupportWork] = useState(false);
   const [createdByOptions, setCreatedByOptions] = useState([]);
   const [summary, setSummary] = useState({
     count: 0,
@@ -100,9 +100,9 @@ export default function GemL1LinksListPage() {
         if (!meRes.ok) return;
         const me = await meRes.json();
         if (cancelled) return;
-        const superAdmin = isSuperAdminRole(me?.userRole);
-        setIsSuperAdmin(superAdmin);
-        if (!superAdmin) return;
+        const seeAll = canSeeAllGemSupportWork(me?.userRole);
+        setSeeAllSupportWork(seeAll);
+        if (!seeAll) return;
         const optRes = await fetch("/api/gem-crm/support/l1-links/created-by-options", {
           credentials: "include",
         });
@@ -139,10 +139,10 @@ export default function GemL1LinksListPage() {
     setAppliedSearch(search.trim());
     setAppliedDateFrom(from);
     setAppliedDateTo(to);
-    setAppliedCreatedByFilter(isSuperAdmin ? createdByFilter : "");
+    setAppliedCreatedByFilter(seeAllSupportWork ? createdByFilter : "");
     setDateFrom(from);
     setDateTo(to);
-  }, [search, dateFrom, dateTo, createdByFilter, isSuperAdmin]);
+  }, [search, dateFrom, dateTo, createdByFilter, seeAllSupportWork]);
 
   const clearExtraFilters = useCallback(() => {
     setDateFrom("");
@@ -287,7 +287,7 @@ export default function GemL1LinksListPage() {
           </p>
           <div className="flex w-full flex-wrap items-end justify-end gap-2 sm:w-auto">
             <div className="flex flex-wrap items-end gap-2">
-              {isSuperAdmin ? (
+              {seeAllSupportWork ? (
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
                   Created by
                   <select

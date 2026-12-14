@@ -25,6 +25,8 @@ export default function CustomerIdSearchField({
   helperText,
   inputClassName,
   iconClassName = "text-slate-400",
+  /** When true, `/api/customers/search` only returns customers assigned to the current user. */
+  scopeOwn = false,
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -40,8 +42,9 @@ export default function CustomerIdSearchField({
   const fetchSuggestions = useCallback(async (q) => {
     setLoading(true);
     try {
+      const scopeQs = scopeOwn ? "&scope=own" : "";
       const res = await fetch(
-        `/api/customers/search?q=${encodeURIComponent(q)}&limit=12`,
+        `/api/customers/search?q=${encodeURIComponent(q)}&limit=12${scopeQs}`,
         { credentials: "include" },
       );
       const json = await res.json();
@@ -52,7 +55,7 @@ export default function CustomerIdSearchField({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scopeOwn]);
 
   const handleInput = (e) => {
     const next = e.target.value;

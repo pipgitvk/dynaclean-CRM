@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
-import { assertGemSupportApiAccess, isGemSupportSuperAdmin } from "@/lib/gemCrmAuth";
+import { assertGemSupportApiAccess, isGemSupportSeeAllRole } from "@/lib/gemCrmAuth";
 import { ensureGemSalesL1LinksTables } from "@/lib/gemSalesL1Links";
 
 export async function GET() {
@@ -11,7 +11,7 @@ export async function GET() {
     }
 
     const role = auth.payload?.role ?? auth.payload?.userRole;
-    if (!isGemSupportSuperAdmin(role)) {
+    if (!isGemSupportSeeAllRole(role)) {
       return NextResponse.json({ success: true, data: [] });
     }
 

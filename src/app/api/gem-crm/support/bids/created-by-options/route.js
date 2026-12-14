@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
-import { assertGemSupportApiAccess, isGemSupportSuperAdmin } from "@/lib/gemCrmAuth";
+import { assertGemSupportApiAccess, isGemSupportSeeAllRole } from "@/lib/gemCrmAuth";
 
-/** Distinct bid creators for SUPERADMIN filter dropdown on GEM Support submissions. */
+/** Distinct bid creators for leadership filter on GEM Support submissions. */
 export async function GET() {
   try {
     const auth = await assertGemSupportApiAccess();
@@ -11,7 +11,7 @@ export async function GET() {
     }
 
     const role = auth.payload?.role ?? auth.payload?.userRole;
-    if (!isGemSupportSuperAdmin(role)) {
+    if (!isGemSupportSeeAllRole(role)) {
       return NextResponse.json({ success: true, data: [] });
     }
 

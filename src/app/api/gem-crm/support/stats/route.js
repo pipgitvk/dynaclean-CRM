@@ -4,7 +4,7 @@ import {
   assertGemSupportApiAccess,
   appendGemSupportL1CreatedByFilter,
   gemSupportBidScopeForPayload,
-  isGemSupportSuperAdmin,
+  isGemSupportSeeAllRole,
 } from "@/lib/gemCrmAuth";
 
 function whereAnd(parts) {
@@ -23,8 +23,19 @@ async function loadSupportStats(conn, bidScope, l1Scope) {
     if (bidScope.noAccess) {
       bidWhereParts.push("1=0");
     } else {
-      bidWhereParts.push("assigned_employee_id = ?");
-      bidParams.push(bidScope.empId);
+      const ownerIds =
+        bidScope.ownerIds?.length > 0
+          ? bidScope.ownerIds
+          : [bidScope.empId].filter((id) => id != null);
+      if (!ownerIds.length) {
+        bidWhereParts.push("1=0");
+      } else {
+        const ph = ownerIds.map(() => "?").join(", ");
+        bidWhereParts.push(
+          `(assigned_employee_id IN (${ph}) OR created_by IN (${ph}))`,
+        );
+        bidParams.push(...ownerIds, ...ownerIds);
+      }
     }
   }
   const bidWhereSql = bidWhereParts.length ? `WHERE ${bidWhereParts.join(" AND ")}` : "";
@@ -158,11 +169,11 @@ export async function GET() {
 
     const role = auth.payload?.role ?? auth.payload?.userRole;
     const bidScope = await gemSupportBidScopeForPayload(auth.payload);
-    const cacheKey = isGemSupportSuperAdmin(role)
+    const cacheKey = isGemSupportSeeAllRole(role)
       ? "all"
       : bidScope.noAccess
         ? "none"
-        : `emp:${bidScope.empId}`;
+        : `emp:${(bidScope.ownerIds || [bidScope.empId]).filter(Boolean).sort().join(",")}`;
 
     const now = Date.now();
     const cached = statsCacheByKey.get(cacheKey);

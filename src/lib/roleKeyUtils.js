@@ -42,6 +42,33 @@ export function isSuperAdminRole(role) {
   return isSuperAdminRoleKey(normalizeRoleKey(role || ""));
 }
 
+export function isDirectorRole(role) {
+  return normalizeRoleKey(role || "") === "DIRECTOR";
+}
+
+/** GEM Support portal users. */
+export function isGemSupportEmployeeRole(role) {
+  const k = normalizeRoleKey(role || "");
+  return k === "GEM" || k === "GEM PORTAL";
+}
+
+/** Sales L1 new form: GEM users only pick customers assigned to them. */
+export function mustScopeGemL1CustomersToAssignee(role) {
+  if (isSuperAdminRole(role) || isDirectorRole(role)) return false;
+  return isGemSupportEmployeeRole(role);
+}
+
+/** GEM Support hub: same full overview for SUPERADMIN, Director, and GEM team. */
+export function canSeeAllGemSupportWork(role) {
+  const k = normalizeRoleKey(role || "");
+  return (
+    isSuperAdminRole(role) ||
+    k === "DIRECTOR" ||
+    k === "GEM" ||
+    k === "GEM PORTAL"
+  );
+}
+
 /** Order list: view delivery details (read-only) for admin and accountant (not superadmin). */
 export function canViewOrderDeliveryDetailsRole(role) {
   const k = normalizeRoleKey(role || "");

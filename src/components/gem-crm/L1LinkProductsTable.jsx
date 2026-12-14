@@ -2,6 +2,18 @@
 
 import { useState, useEffect, useRef } from "react";
 
+/** Keep catalog default text; user may only append (GEM L1). */
+export function clampSpecificationToBase(base, value, previous = "") {
+  const b = String(base ?? "");
+  const v = String(value ?? "");
+  if (!b) return v;
+  if (v.startsWith(b)) return v;
+  if (v.length < b.length) return b;
+  const prev = String(previous ?? "");
+  if (prev.startsWith(b)) return prev;
+  return b;
+}
+
 export function emptyL1ProductLine() {
   return {
     productCode: "",
@@ -9,6 +21,7 @@ export function emptyL1ProductLine() {
     name: "",
     hsn: "",
     specification: "",
+    baseSpecification: "",
     unit: "",
     quantity: 1,
     price: 0,
@@ -156,6 +169,8 @@ export default function L1LinkProductsTable({
   readOnly = false,
   variant = "default",
   deferMinimumPriceValidation = false,
+  /** When true, default catalog specification cannot be removed — only text after it. */
+  specificationPrefixLocked = false,
 }) {
   const lines = coerceProductLines(items);
   const isViolet = variant === "violet";
@@ -201,6 +216,13 @@ export default function L1LinkProductsTable({
       } else {
         updated[index][field] = num;
       }
+    } else if (field === "specification" && specificationPrefixLocked) {
+      const base = updated[index].baseSpecification ?? "";
+      updated[index][field] = clampSpecificationToBase(
+        base,
+        value,
+        lines[index]?.specification,
+      );
     } else {
       updated[index][field] = value;
     }
@@ -230,6 +252,7 @@ export default function L1LinkProductsTable({
 
       const item = data[0];
       const resolvedCode = item.item_code || code;
+      const catalogSpec = String(item.specification || "");
       const gemPrice = parseFloat(item.gem_price) || 0;
       const gemLastNeg = parseFloat(item.gem_last_negotiation_price) || 0;
       const linePrice = initialL1LinePrice({
@@ -250,7 +273,8 @@ export default function L1LinkProductsTable({
           productCode: resolvedCode,
           name: item.item_name || "",
           hsn: item.hsn_sac || "",
-          specification: item.specification || "",
+          specification: catalogSpec,
+          baseSpecification: catalogSpec,
           unit: item.unit || "Nos",
           price: keepManualPrice ? prevRow.price : linePrice,
           gem_price: gemPrice,
@@ -415,6 +439,11 @@ export default function L1LinkProductsTable({
                       value={item.specification ?? ""}
                       onChange={(e) => handleChange(idx, "specification", e.target.value)}
                       rows={3}
+                      title={
+                        specificationPrefixLocked && item.baseSpecification
+                          ? "Default specification cannot be removed; you can add text at the end."
+                          : undefined
+                      }
                       className={`${productInputClass} min-h-[4.5rem] resize-y leading-snug`}
                     />
                   </td>

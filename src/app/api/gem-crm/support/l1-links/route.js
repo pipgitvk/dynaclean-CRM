@@ -5,7 +5,7 @@ import {
   assertGemSupportApiAccess,
   appendGemSupportL1CreatedByFilter,
   gemSupportBidScopeForPayload,
-  isGemSupportSuperAdmin,
+  isGemSupportSeeAllRole,
 } from "@/lib/gemCrmAuth";
 import {
   GEM_SUPPORT_L1_CREATOR_JOINS,
@@ -21,6 +21,8 @@ import {
   parseProductLines,
   serializeProductLines,
 } from "@/lib/gemSalesL1Links";
+import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
+import { userOwnsCustomer } from "@/lib/scheduleVisitScope";
 
 /** GEM customers first, legacy `customers` as fallback. */
 const CUSTOMER_JOINS = `
@@ -93,7 +95,7 @@ export async function GET(req) {
       conditions.push("DATE(l.created_at) <= ?");
       params.push(dateTo);
     }
-    if (createdByRaw && isGemSupportSuperAdmin(role)) {
+    if (createdByRaw && isGemSupportSeeAllRole(role)) {
       const creatorEmpId = parseInt(createdByRaw, 10);
       if (Number.isFinite(creatorEmpId) && creatorEmpId > 0) {
         conditions.push("l.created_by = ?");
@@ -302,6 +304,17 @@ export async function POST(req) {
       const customer = custRows[0];
       const name = `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
       company_name = String(customer.company || "").trim() || name;
+
+      const role = payload?.role ?? payload?.userRole;
+      if (mustScopeGemL1CustomersToAssignee(role)) {
+        const owns = await userOwnsCustomer(conn, customer_id, payload);
+        if (!owns) {
+          return NextResponse.json(
+            { error: "This customer is not assigned to your GEM account." },
+            { status: 403 },
+          );
+        }
+      }
     }
     if (!company_name) {
       return NextResponse.json(

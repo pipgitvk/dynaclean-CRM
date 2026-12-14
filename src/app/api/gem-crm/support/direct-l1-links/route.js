@@ -5,7 +5,7 @@ import {
   assertGemSupportApiAccess,
   appendGemSupportL1CreatedByFilter,
   gemSupportBidScopeForPayload,
-  isGemSupportSuperAdmin,
+  isGemSupportSeeAllRole,
 } from "@/lib/gemCrmAuth";
 import {
   GEM_SUPPORT_L1_CREATOR_JOINS,
@@ -78,7 +78,7 @@ export async function GET(req) {
       conditions.push("DATE(l.created_at) <= ?");
       params.push(dateTo);
     }
-    if (createdByRaw && isGemSupportSuperAdmin(role)) {
+    if (createdByRaw && isGemSupportSeeAllRole(role)) {
       const creatorEmpId = parseInt(createdByRaw, 10);
       if (Number.isFinite(creatorEmpId) && creatorEmpId > 0) {
         conditions.push("l.created_by = ?");
