@@ -15,6 +15,11 @@ import {
   OpenCompletionsStepVideosModal,
   serviceRecordHasStepVideos,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
+import {
+  ExpenseApprovalStatusBadge,
+  formatExpenseStatusLabel,
+} from "@/components/ServiceBeforeInstallation/ExpenseApprovalSbiUi";
+import { sbiExpenseApprovalViewPath } from "@/lib/sbiExpenseApprovalPaths";
 
 function formatCompletedDate(row) {
   const raw = row?.completed_date;
@@ -55,8 +60,72 @@ const HEADERS = [
   ["Complaint Summary", "bg-green-200"],
   ["Assigned By", "bg-rose-200"],
   ["Completed By", "bg-indigo-200"],
+  ["Expenses", "bg-orange-200"],
   ["Reports", "bg-fuchsia-200"],
 ];
+
+function expenseRowAmount(exp) {
+  return (
+    Number(exp?.TicketCost || 0) +
+    Number(exp?.HotelCost || 0) +
+    Number(exp?.MealsCost || 0) +
+    Number(exp?.OtherExpenses || 0)
+  );
+}
+
+function SerialReportsExpensesCell({ expenses, dashboardBase }) {
+  const list = Array.isArray(expenses) ? expenses : [];
+  if (!list.length) {
+    return <span className="text-xs text-slate-400">—</span>;
+  }
+  return (
+    <ul className="min-w-[9rem] max-w-[14rem] space-y-2">
+      {list.map((exp) => {
+        const id = exp?.ID;
+        const href = id ? sbiExpenseApprovalViewPath(dashboardBase, id) : null;
+        const amount = expenseRowAmount(exp);
+        const approved =
+          String(exp?.approval_status || "").trim().toLowerCase() === "approved" &&
+          Number(exp?.approved_amount) > 0
+            ? Number(exp.approved_amount)
+            : null;
+        return (
+          <li
+            key={id}
+            className="rounded-lg border border-orange-200/80 bg-orange-50/60 px-2 py-1.5 text-[11px] leading-snug"
+          >
+            {href ? (
+              <Link
+                href={href}
+                className="font-extrabold tabular-nums text-orange-800 underline decoration-orange-300 hover:text-orange-950"
+              >
+                Expense #{id}
+              </Link>
+            ) : (
+              <span className="font-extrabold text-orange-800">Expense</span>
+            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+              <span className="font-semibold text-slate-700">
+                {formatExpenseStatusLabel(exp?.expense_status)}
+              </span>
+              <span className="tabular-nums font-bold text-slate-900">
+                ₹{amount.toFixed(2)}
+              </span>
+            </div>
+            {approved != null ? (
+              <div className="mt-0.5 text-[10px] font-medium text-emerald-800">
+                Approved ₹{approved.toFixed(2)}
+              </div>
+            ) : null}
+            <div className="mt-1">
+              <ExpenseApprovalStatusBadge status={exp?.approval_status} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function SerialReportsTableHead() {
   return (
@@ -142,6 +211,12 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
             </td>
             <td className="min-w-[8rem] max-w-[12rem] px-3 py-4 align-top text-sm font-extrabold text-slate-900 break-words">
               {completedBy ? completedBy : <span className="font-normal text-slate-400">—</span>}
+            </td>
+            <td className="min-w-[9rem] px-3 py-4 align-top">
+              <SerialReportsExpensesCell
+                expenses={row.expenses}
+                dashboardBase={dashboardBase}
+              />
             </td>
             <td className="min-w-[6.5rem] px-3 py-4 align-top">
               <div className="inline-flex flex-wrap gap-2">

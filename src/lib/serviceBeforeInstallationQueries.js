@@ -1,6 +1,8 @@
 import { getDbConnection } from "@/lib/db";
 import {
+  attachExpensesToServiceRows,
   countExpensePendingApproval,
+  fetchExpensesByServiceIds,
   limitExpenseRowsToServiceEngineers,
 } from "@/lib/fetchExpenseDashboardRows";
 import {
@@ -3120,6 +3122,19 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
     await enrichWarrantyRowsRelocationHistory(conn, rows);
   } catch (err) {
     console.warn("[sbi serial-complaints] relocation history enrich skipped:", err?.message || err);
+  }
+
+  try {
+    const expenseMap = await fetchExpensesByServiceIds(
+      conn,
+      rows.map((r) => r.service_id),
+    );
+    attachExpensesToServiceRows(rows, expenseMap);
+  } catch (err) {
+    console.warn("[sbi serial-reports] expenses enrich skipped:", err?.message || err);
+    for (const row of rows) {
+      if (!Array.isArray(row.expenses)) row.expenses = [];
+    }
   }
 
   let meta = {

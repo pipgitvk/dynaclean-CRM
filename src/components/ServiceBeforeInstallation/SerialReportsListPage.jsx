@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -10,6 +10,34 @@ import {
   SerialReportsTableHead,
   SerialReportsTableRows,
 } from "@/components/ServiceBeforeInstallation/SerialReportsComplaintTable";
+
+function expenseClaimAmount(exp) {
+  return (
+    Number(exp?.TicketCost || 0) +
+    Number(exp?.HotelCost || 0) +
+    Number(exp?.MealsCost || 0) +
+    Number(exp?.OtherExpenses || 0)
+  );
+}
+
+function sumSerialReportExpenses(reports) {
+  const seen = new Set();
+  let count = 0;
+  let amount = 0;
+  for (const row of reports || []) {
+    for (const exp of row?.expenses || []) {
+      const id = exp?.ID;
+      if (id != null) {
+        const key = String(id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      count += 1;
+      amount += expenseClaimAmount(exp);
+    }
+  }
+  return { count, amount };
+}
 
 function decodeSerialParam(value) {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -69,6 +97,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
   }, [load]);
 
   const modelLine = serialReportModelName(meta.product_name, meta.model);
+  const expenseTotals = useMemo(() => sumSerialReportExpenses(reports), [reports]);
 
   const backHref = `/${dashboardBase}/service-before-installation/open-completions?openCompletionsBucket=pending`;
 
@@ -94,8 +123,8 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
               Complaints &amp; installation for this serial
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Completed complaints and installations. Use Reports to open a service report or
-              step videos when available.
+              Completed complaints and installations. Expenses show every claim linked to each
+              service ID. Use Reports to open a service report or step videos when available.
             </p>
           </div>
           <Link
@@ -113,6 +142,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
           customerAddress={String(meta.customer_address || "").trim()}
           deliveryAddress={String(meta.delivery_address || "").trim()}
           count={reports.length}
+          expenseTotals={expenseTotals}
           loading={loading}
         />
 
@@ -131,7 +161,7 @@ export default function SerialReportsListPage({ dashboardBase = "admin-dashboard
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-[1120px] w-full border-collapse text-left text-sm">
+              <table className="min-w-[1240px] w-full border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-10 bg-white">
                   <SerialReportsTableHead />
                 </thead>

@@ -3,7 +3,7 @@
 import { Controller, useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import {
   getSbiFoodAmountError,
@@ -20,10 +20,45 @@ import {
   SBI_EXPENSE_MODE_OPTIONS,
   SBI_SERVICE_TYPE_OPTIONS,
   SBI_TRAVEL_MODE_OPTIONS,
+  sbiExpenseServiceTypeFormValue,
+  sbiExpenseServiceTypeLabel,
 } from "@/lib/sbiExpenseFilterOptions";
 import { SBI_HOTEL_BOOKING_OPTIONS } from "@/lib/sbiHotelBookingOptions";
 
 const SBI_EXPENSE_STATUS_OPTIONS = SBI_EXPENSE_MODE_OPTIONS;
+
+function SbiAssignedServiceDetailsPanel({ detail }) {
+  if (!detail) return null;
+  const delivery =
+    String(detail.delivery_address || "").trim() ||
+    String(detail.customer_address || "").trim() ||
+    "—";
+  const rows = [
+    ["Customer Name", detail.customer_name],
+    ["Company name", detail.product_name],
+    ["Delivery Address", delivery],
+    ["Model Number", detail.model],
+    [
+      "Service Type",
+      detail.service_type_label || sbiExpenseServiceTypeLabel(detail.service_type),
+    ],
+  ];
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-4 shadow-sm">
+      <h3 className="text-sm font-semibold text-slate-900">Assigned service details</h3>
+      <dl className="mt-3 space-y-2.5 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid gap-0.5 sm:grid-cols-[10.5rem_1fr] sm:gap-3">
+            <dt className="font-medium text-slate-600">{label}:</dt>
+            <dd className="font-medium text-slate-900 break-words">
+              {String(value || "").trim() || "—"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 export default function AddExpenseForm({
   successRedirect = "/admin-dashboard/expenses",
@@ -36,6 +71,7 @@ export default function AddExpenseForm({
     defaultValues: {
       expense_status: "",
       service_type: "",
+      service_id: "",
       state: "",
       address: "",
       train_class: "",
@@ -47,11 +83,15 @@ export default function AddExpenseForm({
     },
   });
   const expenseStatus = watch("expense_status");
+  const serviceType = watch("service_type");
+  const selectedServiceId = watch("service_id");
   const hotelBooking = watch("hotel_booking");
   const travelMode = watch("travel_mode");
   const [repEmployees, setRepEmployees] = useState([]);
   const [repEmployeesLoading, setRepEmployeesLoading] = useState(false);
   const [repEmployeesServiceOnly, setRepEmployeesServiceOnly] = useState(false);
+  const [serviceIdCatalog, setServiceIdCatalog] = useState([]);
+  const [serviceIdOptionsLoading, setServiceIdOptionsLoading] = useState(false);
 
   useEffect(() => {
     if (!isSbiUi) return;
@@ -75,6 +115,67 @@ export default function AddExpenseForm({
     };
   }, [isSbiUi]);
 
+  const serviceIdFetchGen = useRef(0);
+
+  const loadServiceIdOptions = useCallback(
+    async (searchQ = "") => {
+      const type = String(serviceType || "").trim();
+      if (!isSbiUi || !type) return;
+      const fetchId = (serviceIdFetchGen.current += 1);
+      setServiceIdOptionsLoading(true);
+      try {
+        const params = new URLSearchParams({ service_type: type });
+        const q = String(searchQ || "").trim();
+        if (q) params.set("q", q);
+        const res = await fetch(`/api/expenses/sbi-service-options?${params}`, {
+          credentials: "include",
+        });
+        const json = await res.json();
+        if (fetchId !== serviceIdFetchGen.current) return;
+        const rows = json.success && Array.isArray(json.data) ? json.data : [];
+        setServiceIdCatalog(rows.filter((row) => String(row.service_id ?? "").trim()));
+      } catch {
+        if (fetchId === serviceIdFetchGen.current) setServiceIdCatalog([]);
+      } finally {
+        if (fetchId === serviceIdFetchGen.current) setServiceIdOptionsLoading(false);
+      }
+    },
+    [isSbiUi, serviceType],
+  );
+
+  useEffect(() => {
+    if (!isSbiUi || !String(serviceType || "").trim()) {
+      setServiceIdCatalog([]);
+      setValue("service_id", "");
+      return;
+    }
+    setValue("service_id", "");
+    void loadServiceIdOptions("");
+  }, [isSbiUi, serviceType, setValue, loadServiceIdOptions]);
+
+  useEffect(() => {
+    if (!isSbiUi || !String(serviceType || "").trim() || !String(selectedServiceId || "").trim()) {
+      return;
+    }
+    const hit = serviceIdCatalog.find(
+      (row) => String(row.service_id) === String(selectedServiceId).trim(),
+    );
+    if (
+      hit &&
+      sbiExpenseServiceTypeFormValue(hit.service_type) &&
+      sbiExpenseServiceTypeFormValue(hit.service_type) !== String(serviceType).trim()
+    ) {
+      setValue("service_id", "");
+    }
+  }, [isSbiUi, serviceType, selectedServiceId, serviceIdCatalog, setValue]);
+
+  const handleServiceIdSearch = useCallback(
+    (q) => {
+      void loadServiceIdOptions(q);
+    },
+    [loadServiceIdOptions],
+  );
+
   useEffect(() => {
     if (isSbiUi && expenseStatus === "hotel") {
       setValue("HotelCost", SBI_HOTEL_MAX_AMOUNT);
@@ -85,6 +186,29 @@ export default function AddExpenseForm({
     () => repEmployees.map((u) => ({ value: u, label: u })),
     [repEmployees],
   );
+  const serviceIdSelectOptions = useMemo(() => {
+    const typeFilter = String(serviceType || "").trim().toLowerCase();
+    let list = serviceIdCatalog;
+    if (typeFilter) {
+      list = list.filter(
+        (row) =>
+          sbiExpenseServiceTypeFormValue(row.service_type).toLowerCase() === typeFilter,
+      );
+    }
+    return [
+      { value: "", label: "Select service ID…" },
+      ...list.map((row) => ({
+        value: String(row.service_id),
+        label: String(row.label || row.service_id),
+      })),
+    ];
+  }, [serviceIdCatalog, serviceType]);
+
+  const assignedServiceDetail = useMemo(() => {
+    const id = String(selectedServiceId || "").trim();
+    if (!id) return null;
+    return serviceIdCatalog.find((row) => String(row.service_id) === id) || null;
+  }, [selectedServiceId, serviceIdCatalog]);
   const isTravelExpense = !isSbiUi || expenseStatus === "travel";
   const isFoodOrHotelExpense =
     isSbiUi && (expenseStatus === "food" || expenseStatus === "hotel");
@@ -96,6 +220,11 @@ export default function AddExpenseForm({
   const onSubmit = async (data) => {
     if (isSbiUi && !data.expense_status) {
       toast.error("Please select expense mode");
+      return;
+    }
+
+    if (isSbiUi && !String(data.service_id || "").trim()) {
+      toast.error("Please select service ID");
       return;
     }
 
@@ -235,16 +364,6 @@ export default function AddExpenseForm({
         {isSbiUi ? (
           <>
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Date of Completion Task *
-              </label>
-              <input
-                type="date"
-                {...register("TravelDate", { required: true })}
-                className={fieldClass}
-              />
-            </div>
-            <div>
               <label className="block text-sm font-medium mb-1">Service Type *</label>
               <select
                 {...register("service_type", { required: true })}
@@ -260,6 +379,65 @@ export default function AddExpenseForm({
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-slate-500">
+                Choose Installation or Complaint first, then pick the service ID.
+              </p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">
+                Date of Completion Task *
+              </label>
+              <input
+                type="date"
+                {...register("TravelDate", { required: true })}
+                className={fieldClass}
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-sm font-medium mb-1">Service ID *</label>
+              <Controller
+                name="service_id"
+                control={control}
+                render={({ field }) => (
+                  <SearchableSelect
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    options={serviceIdSelectOptions}
+                    placeholder={
+                      !serviceType
+                        ? "Select service type first"
+                        : serviceIdOptionsLoading
+                          ? "Loading services…"
+                          : "Search service ID, customer, type…"
+                    }
+                    searchPlaceholder="Search service ID, customer, type…"
+                    className={fieldClass}
+                    disabled={!serviceType || serviceIdOptionsLoading}
+                    onSearchChange={handleServiceIdSearch}
+                  />
+                )}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                {serviceType
+                  ? `All ${serviceType} service records — search by ID or customer${
+                      serviceIdOptionsLoading
+                        ? "…"
+                        : ` (${serviceIdSelectOptions.length - 1} shown)`
+                    }.`
+                  : "Select service type to load service IDs."}
+              </p>
+            </div>
+            <div className="lg:col-span-3">
+              <SbiAssignedServiceDetailsPanel detail={assignedServiceDetail} />
+            </div>
+            <div className="lg:col-span-3">
+              <label className="block text-sm font-medium mb-1">Description *</label>
+              <textarea
+                {...register("description", { required: true })}
+                className={fieldClass}
+                rows={4}
+                placeholder="Describe the expense…"
+              />
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Expense Mode *</label>
@@ -622,14 +800,16 @@ export default function AddExpenseForm({
         ) : null}
       </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-1">Description *</label>
-        <textarea
-          {...register("description", { required: true })}
-          className={fieldClass}
-          rows={4}
-        />
-      </div>
+      {!isSbiUi ? (
+        <div>
+          <label className="block text-sm font-medium mb-1">Description *</label>
+          <textarea
+            {...register("description", { required: true })}
+            className={fieldClass}
+            rows={4}
+          />
+        </div>
+      ) : null}
 
       <div>
         <label className="block text-sm font-medium mb-1">

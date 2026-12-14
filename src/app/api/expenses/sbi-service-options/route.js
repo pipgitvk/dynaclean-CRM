@@ -13,15 +13,13 @@ export async function GET(req) {
     const username = payload.username;
     const { searchParams } = new URL(req.url);
     const serviceType = searchParams.get("service_type") || "";
-
-    if (!String(serviceType).trim()) {
-      return NextResponse.json({ error: "service_type is required" }, { status: 400 });
-    }
+    const search = searchParams.get("q") || searchParams.get("search") || "";
 
     const data = await fetchSbiExpenseServiceOptions({
       username,
       serviceType,
       viewerRole: payload.role,
+      search,
     });
 
     return NextResponse.json({ success: true, data });

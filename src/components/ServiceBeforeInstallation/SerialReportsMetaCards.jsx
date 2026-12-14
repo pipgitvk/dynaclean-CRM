@@ -3,7 +3,15 @@
 import { Layers } from "lucide-react";
 import { formatSbiNum } from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
 
-function SummaryField({ label, value, loading = false, numeric = false, note = "" }) {
+function formatInrAmount(amount) {
+  const n = Number(amount) || 0;
+  return `₹${n.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function SummaryField({ label, value, loading = false, numeric = false, note = "", after = null }) {
   const text = loading
     ? "…"
     : numeric
@@ -21,6 +29,7 @@ function SummaryField({ label, value, loading = false, numeric = false, note = "
         }`}
       >
         {text}
+        {!loading && after ? <div className="mt-2">{after}</div> : null}
       </dd>
       {note ? <p className="mt-1 text-[11px] font-medium text-slate-500">{note}</p> : null}
     </div>
@@ -34,8 +43,11 @@ export default function SerialReportsMetaCards({
   customerAddress,
   deliveryAddress,
   count,
+  expenseTotals = { count: 0, amount: 0 },
   loading = false,
 }) {
+  const expenseCount = Number(expenseTotals?.count) || 0;
+  const expenseAmount = Number(expenseTotals?.amount) || 0;
   return (
     <section
       className="mb-5 overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-sky-50 shadow-sm"
@@ -64,6 +76,23 @@ export default function SerialReportsMetaCards({
           loading={loading}
           numeric
           note="Complaints and installations"
+          after={
+            expenseCount > 0 ? (
+              <p className="text-sm font-bold leading-snug text-orange-900">
+                <span className="text-[10px] font-extrabold uppercase tracking-wide text-orange-700">
+                  Expense total
+                </span>
+                <span className="mt-0.5 block text-lg tabular-nums">
+                  {formatInrAmount(expenseAmount)}
+                </span>
+                <span className="text-[11px] font-semibold text-orange-800/90">
+                  {formatSbiNum(expenseCount)} expense{expenseCount === 1 ? "" : "s"} linked
+                </span>
+              </p>
+            ) : (
+              <p className="text-[11px] font-semibold text-slate-500">Expense total ₹0.00</p>
+            )
+          }
         />
       </dl>
     </section>

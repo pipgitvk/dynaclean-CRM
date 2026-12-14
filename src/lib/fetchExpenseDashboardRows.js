@@ -215,6 +215,55 @@ export async function countExpensePendingLinkedStatements(
   return Number(rows?.[0]?.c || 0);
 }
 
+function normalizeExpenseLinkedServiceId(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/^#+/, "")
+    .toLowerCase();
+}
+
+/** Expenses linked to INSTALLATION / COMPLAINT service IDs (serial-reports table). */
+export async function fetchExpensesByServiceIds(conn, serviceIds = []) {
+  const ids = [
+    ...new Set(
+      (serviceIds || [])
+        .map((id) => String(id || "").trim().replace(/^#+/, ""))
+        .filter(Boolean),
+    ),
+  ];
+  if (!ids.length) return new Map();
+
+  await ensureExpenseServiceIdColumn(conn);
+  const placeholders = ids.map(() => "?").join(",");
+  const [rows] = await conn.execute(
+    `SELECT e.ID, e.service_id, e.expense_status, e.approval_status,
+            e.TicketCost, e.HotelCost, e.MealsCost, e.OtherExpenses,
+            e.TravelDate, e.timestamp, e.username, e.approved_amount
+     FROM expenses e
+     WHERE TRIM(REPLACE(COALESCE(e.service_id, ''), '#', '')) IN (${placeholders})
+     ORDER BY COALESCE(e.TravelDate, e.timestamp) DESC, e.ID DESC`,
+    ids,
+  );
+
+  const map = new Map();
+  for (const row of rows || []) {
+    const key = normalizeExpenseLinkedServiceId(row.service_id);
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(row);
+  }
+  return map;
+}
+
+export function attachExpensesToServiceRows(rows, expenseMap) {
+  const map = expenseMap instanceof Map ? expenseMap : new Map();
+  for (const row of rows || []) {
+    const key = normalizeExpenseLinkedServiceId(row?.service_id);
+    row.expenses = key && map.has(key) ? map.get(key) : [];
+  }
+  return rows;
+}
+
 /** Shared expense list for all-expenses and SBI expense approval dashboard. */
 export async function fetchExpenseDashboardRows({ viewerRole } = {}) {
   const conn = await getDbConnection();

@@ -22,6 +22,7 @@ export default function SearchableSelect({
   className = "",
   searchPlaceholder = "Search...",
   onOpen,
+  onSearchChange,
   disabled = false,
 }) {
   const [open, setOpen] = useState(false);
@@ -39,9 +40,15 @@ export default function SearchableSelect({
   const filtered =
     !search.trim()
       ? options
-      : options.filter((o) =>
-          o.label.toLowerCase().includes(search.toLowerCase().trim()),
-        );
+      : options.filter((o) => {
+          const q = search.toLowerCase().trim();
+          return (
+            o.label.toLowerCase().includes(q) ||
+            String(o.value || "")
+              .toLowerCase()
+              .includes(q)
+          );
+        });
 
   const positionMenu = (optionCount = filtered.length) => {
     const trigger = triggerRef.current;
@@ -94,6 +101,14 @@ export default function SearchableSelect({
   useEffect(() => {
     if (open) setSearch("");
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !onSearchChange) return;
+    const handle = window.setTimeout(() => {
+      onSearchChange(search);
+    }, 280);
+    return () => window.clearTimeout(handle);
+  }, [open, search, onSearchChange]);
 
   useEffect(() => {
     if (!open) return;
