@@ -101,6 +101,7 @@ import {
   openCompletionsShowsLastSummaryColumn,
   openCompletionsTableColumnCount,
   openCompletionsUsesCompletedTableLayout,
+  openCompletionsUsesInstallationAssignForm,
 } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
 import SbiCompletedServiceRecordEditModal, {
   canShowCompletedEdit,
@@ -3544,6 +3545,7 @@ function TableBody({
         onMachineHistory={onMachineHistory}
         onRowUpdated={onOpenCompletionsRowPatch}
         onRefreshRows={onRefreshRows}
+        onAssignEngineer={onAssignEngineer}
         showGoogleFeedbackColumn={showOpenCompletionsGoogleFeedback}
         openCompletionsBucket={openCompletionsBucket}
       />
@@ -6539,11 +6541,16 @@ export default function ServiceBeforeInstallationDetailClient({
           assignRecord?._assignAssignedToOnly ||
           String(assignRecord?.status || "").trim().toUpperCase() === "COMPLETED"
             ? ASSIGN_FORM_ASSIGNED_TO_ONLY
-            : segment === "open-installation" &&
-                normalizeOpenInstallationBucket(openInstallationBucket) ===
-                  "delivered_pending"
-              ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
-              : assignFormVariantForServiceRecord(assignRecord)
+            : segment === "open-completions" &&
+                !openCompletionsUsesInstallationAssignForm(openCompletionsBucket)
+              ? ASSIGN_FORM_ASSIGNED_TO_ONLY
+              : segment === "open-completions"
+                ? assignFormVariantForServiceRecord(assignRecord)
+                : segment === "open-installation" &&
+                    normalizeOpenInstallationBucket(openInstallationBucket) ===
+                      "delivered_pending"
+                  ? ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED
+                  : assignFormVariantForServiceRecord(assignRecord)
         }
         onClose={() => setAssignRecord(null)}
         onAssigned={(patch) => {
