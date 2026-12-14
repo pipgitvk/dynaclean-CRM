@@ -34,7 +34,9 @@ import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModa
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 import GemCustomerBidsModal from "@/components/gem-crm/GemCustomerBidsModal";
-import SupportCrmCustomerIdCell from "@/components/gem-crm/SupportCrmCustomerIdCell";
+import SupportCrmCustomerIdCell, {
+  supportCrmCustomerIdCellPropsFromBidRow,
+} from "@/components/gem-crm/SupportCrmCustomerIdCell";
 import { formatGemCustomerCode } from "@/lib/gemCustomers";
 import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
@@ -888,16 +890,14 @@ export default function GemSupportDetailPage() {
         row.bid_number?.trim() || row.gem_bid_no?.trim() || "",
         createdByLabel(row),
         formatDate(row.created_date || row.created_at),
-        row.support_crm_customer_id
-          ? [
-              "#" + String(row.support_crm_customer_id).trim(),
-              row.support_crm_gem_customer_id != null
-                ? formatGemCustomerCode(row.support_crm_gem_customer_id)
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" / ")
-          : "",
+        (() => {
+          const p = supportCrmCustomerIdCellPropsFromBidRow(row);
+          const gem =
+            p.gemCustomerId != null
+              ? formatGemCustomerCode(p.gemCustomerId)
+              : "";
+          return [p.contactName, p.phone, p.clientName, gem].filter(Boolean).join(" | ");
+        })(),
         company,
         client,
         contact,
@@ -1239,10 +1239,9 @@ export default function GemSupportDetailPage() {
                       <td className="px-4 py-3 align-top">
                         <CreatedByDateCell row={row} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
+                      <td className="px-4 py-3 align-top">
                         <SupportCrmCustomerIdCell
-                          crmCustomerId={row.support_crm_customer_id}
-                          gemCustomerId={row.support_crm_gem_customer_id}
+                          {...supportCrmCustomerIdCellPropsFromBidRow(row)}
                         />
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">

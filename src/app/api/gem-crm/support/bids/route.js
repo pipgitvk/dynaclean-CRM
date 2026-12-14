@@ -302,7 +302,11 @@ export async function GET(req) {
             c.state AS customer_state,
             TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
             b.support_crm_customer_id,
+            TRIM(CONCAT(COALESCE(sc.first_name,''), ' ', COALESCE(sc.last_name,''))) AS support_crm_contact_name,
+            sc.phone AS support_crm_phone,
             gc_sc.gem_customer_id AS support_crm_gem_customer_id,
+            gc_sc.person_name AS support_crm_gem_person_name,
+            gc_sc.contact AS support_crm_gem_contact,
             ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
             ${selectExtra}
           FROM bids b
