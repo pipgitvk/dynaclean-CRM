@@ -20,6 +20,7 @@ export default function GemBidsPaymentFollowupDetailPage() {
   const [row, setRow] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [deletingDocumentId, setDeletingDocumentId] = useState(null);
   const [followupNote, setFollowupNote] = useState("");
   const [followupCallType, setFollowupCallType] = useState("");
   const [followupNextDate, setFollowupNextDate] = useState("");
@@ -95,6 +96,26 @@ export default function GemBidsPaymentFollowupDetailPage() {
     }
   };
 
+  const onDeleteDocument = async (documentId) => {
+    if (!id) return;
+    if (!window.confirm("Remove this document? This cannot be undone.")) return;
+    try {
+      setDeletingDocumentId(documentId);
+      const res = await fetch(
+        `/api/gem-crm/support/bids-payment-followups/${id}/documents/${documentId}`,
+        { method: "DELETE" },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Delete failed");
+      setDocuments(json.data || []);
+      toast.success("Document removed");
+    } catch (err) {
+      toast.error(err.message || "Delete failed");
+    } finally {
+      setDeletingDocumentId(null);
+    }
+  };
+
   const onUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -158,6 +179,8 @@ export default function GemBidsPaymentFollowupDetailPage() {
       documents={documents}
       uploading={uploading}
       onUpload={onUpload}
+      onDeleteDocument={onDeleteDocument}
+      deletingDocumentId={deletingDocumentId}
     />
   );
 }

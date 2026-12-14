@@ -371,6 +371,7 @@ export default function GemPaymentFollowupBidsPanel({ gemCrmBase }) {
           subtitle={`${bidLabel(historyRow)}${historyRow.order_id ? ` · Order ${historyRow.order_id}` : ""}`}
           followupCount={historyRow.followup_count}
           followups={historyRow.followups || []}
+          documents={historyRow.documents || []}
           paymentStatus={historyRow.payment_status}
           onClose={() => setHistoryRow(null)}
         />

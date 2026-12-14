@@ -482,6 +482,7 @@ export default function GemPaymentFollowupsPage() {
           subtitle={`${historyRow.link_code}${historyRow.gem_order_id ? ` · ${historyRow.gem_order_id}` : ""}`}
           followupCount={historyRow.followup_count}
           followups={historyRow.followups || []}
+          documents={historyRow.documents || []}
           paymentStatus={historyRow.payment_status}
           onClose={() => setHistoryRow(null)}
         />

@@ -62,15 +62,37 @@ export async function GET(request) {
       .replace(/[\r\n"]/g, "")
       .slice(0, 180);
     const urlName = decodedUrl.split("/").pop().split("?")[0] || "file";
-    const filename = hintedName || urlName;
-    const ext = (filename.split(".").pop() || urlName.split(".").pop() || "").toLowerCase();
+    let filename = hintedName || urlName;
+
+    const isPdfBytes =
+      buffer.length >= 4 && buffer.subarray(0, 4).toString("utf8") === "%PDF";
+    const isPngBytes =
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47;
+    const isJpegBytes =
+      buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+
+    let ext = (filename.includes(".") ? filename.split(".").pop() : urlName.split(".").pop() || "")
+      .toLowerCase()
+      .replace(/\?.*$/, "");
+
+    if (!ext && isPdfBytes) ext = "pdf";
+    else if (!ext && isPngBytes) ext = "png";
+    else if (!ext && isJpegBytes) ext = "jpg";
+
+    if (ext && !filename.toLowerCase().endsWith(`.${ext}`)) {
+      filename = `${filename.replace(/\.[^./]+$/, "")}.${ext}`;
+    }
 
     // Raw Cloudinary PDFs are served as octet-stream and force a download.
     // Use the original filename so the browser opens them inline.
     let contentType = response.headers.get("content-type") || "application/octet-stream";
-    if (ext === "pdf") contentType = "application/pdf";
-    else if (ext === "jpg" || ext === "jpeg") contentType = "image/jpeg";
-    else if (ext === "png") contentType = "image/png";
+    if (ext === "pdf" || isPdfBytes) contentType = "application/pdf";
+    else if (ext === "jpg" || ext === "jpeg" || isJpegBytes) contentType = "image/jpeg";
+    else if (ext === "png" || isPngBytes) contentType = "image/png";
     else if (ext === "gif") contentType = "image/gif";
     else if (ext === "webp") contentType = "image/webp";
 

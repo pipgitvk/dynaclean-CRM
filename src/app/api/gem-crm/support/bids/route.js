@@ -329,6 +329,7 @@ export async function GET(req) {
     }
 
     let metaByBid = new Map();
+    const documentsByBid = new Map();
     if (isBidsPaymentFollowupList && rows.length) {
       const ids = rows.map((r) => r.bid_id);
       const placeholders = ids.map(() => "?").join(",");
@@ -337,6 +338,15 @@ export async function GET(req) {
         ids,
       );
       metaByBid = new Map(metaRows.map((m) => [m.bid_id, m]));
+
+      const [docRows] = await conn.execute(
+        `SELECT * FROM bids_payment_followup_documents WHERE bid_id IN (${placeholders}) ORDER BY created_at DESC`,
+        ids,
+      );
+      for (const doc of docRows) {
+        if (!documentsByBid.has(doc.bid_id)) documentsByBid.set(doc.bid_id, []);
+        documentsByBid.get(doc.bid_id).push(doc);
+      }
     }
 
     const data = rows.map((row) => {
@@ -355,6 +365,7 @@ export async function GET(req) {
         followup_count: list.length,
         last_followup: latest,
         followups: list,
+        documents: isBidsPaymentFollowupList ? documentsByBid.get(row.bid_id) || [] : [],
         payment_status,
         payment_remaining_amount,
         payment_received_amount:

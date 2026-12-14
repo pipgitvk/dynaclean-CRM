@@ -40,12 +40,33 @@ function toNodeRequest(request) {
   });
 }
 
+/** Formidable v3 returns each file field as an array of PersistentFile. */
+export function pickFormidableFile(files, ...fieldNames) {
+  if (!files) return null;
+  for (const name of fieldNames) {
+    const entry = files[name];
+    if (!entry) continue;
+    if (Array.isArray(entry)) {
+      const first = entry.find((f) => f && (f.filepath || f.filePath));
+      if (first) return first;
+    } else if (entry.filepath || entry.filePath) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 export async function parseFormData(request, options = {}) {
   const nodeReq = toNodeRequest(request);
   const allowedExt = new Set(options.allowedExt || ALLOWED_EXT);
   const allowedMime = new Set(options.allowedMime || ALLOWED_MIME);
   const multiples = options.multiples === true;
   const maxFileSize = options.maxFileSize || MAX_FILE_SIZE;
+  const uploadDir = options.uploadDir || UPLOAD_ROOT;
+  try {
+    fs.mkdirSync(uploadDir, { recursive: true, mode: 0o755 });
+  } catch {
+  }
 
   return new Promise((resolve, reject) => {
     const form = new IncomingForm({
@@ -53,7 +74,7 @@ export async function parseFormData(request, options = {}) {
       maxFileSize,
       maxTotalFileSize:
         options.maxTotalFileSize || (multiples ? maxFileSize * 5 : maxFileSize),
-      uploadDir: UPLOAD_ROOT,
+      uploadDir,
       keepExtensions: false,
 
       /**

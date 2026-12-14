@@ -1,6 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
+import { useState } from "react";
+import { ExternalLink, Eye, X } from "lucide-react";
+import { gemPaymentProofOpenHref } from "@/lib/gemPaymentProofUi";
 import {
   followupRowCallType,
   labelPaymentFollowupCallType,
@@ -33,15 +35,70 @@ const thClass =
   "whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500";
 const tdClass = "px-3 py-2.5 align-top text-sm text-slate-800";
 
+function PaymentProofEyeMenu({ documents }) {
+  const [open, setOpen] = useState(false);
+  const list = Array.isArray(documents) ? documents : [];
+  if (list.length === 0) return null;
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex rounded-lg p-1.5 text-violet-600 transition hover:bg-violet-100 hover:text-violet-800"
+        title="View uploaded payment proof"
+        aria-label="View uploaded payment proof"
+        aria-expanded={open}
+      >
+        <Eye className="h-4 w-4" aria-hidden />
+      </button>
+      {open ? (
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-30 cursor-default"
+            aria-label="Close menu"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute right-0 z-40 mt-1 w-[min(18rem,70vw)] rounded-xl border border-slate-200 bg-white py-2 shadow-lg ring-1 ring-black/5">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Payment proof
+            </p>
+            <ul className="max-h-48 overflow-y-auto">
+              {list.map((doc) => (
+                <li key={doc.document_id}>
+                  <a
+                    href={gemPaymentProofOpenHref(doc.file_url, doc.document_name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
+                    onClick={() => setOpen(false)}
+                  >
+                    <span className="min-w-0 truncate">{doc.document_name || "Payment proof"}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function GemPaymentFollowupHistoryModal({
   title = "Follow-up history",
   subtitle,
   followupCount,
   followups = [],
+  documents = [],
   paymentStatus,
   onClose,
 }) {
   const count = followupCount ?? followups.length;
+  const docList = Array.isArray(documents) ? documents : [];
+  const hasDocs = docList.length > 0;
 
   return (
     <div
@@ -80,7 +137,7 @@ export default function GemPaymentFollowupHistoryModal({
         </div>
 
         <div className="flex-1 overflow-auto px-5 py-4">
-          {count === 0 ? (
+          {count === 0 && !hasDocs ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/80 py-10 text-center">
               <p className="text-sm font-medium text-slate-500">No follow-up history yet.</p>
             </div>
@@ -100,36 +157,57 @@ export default function GemPaymentFollowupHistoryModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {followups.map((f) => (
+                  {(count === 0 ? [{ followup_id: "docs-only" }] : followups).map((f, rowIndex) => (
                     <tr key={f.followup_id} className="hover:bg-violet-50/30">
                       <td className={`${tdClass} font-semibold text-violet-700`}>
-                        {fmtDate(f.created_at)}
+                        {count === 0 ? "—" : fmtDate(f.created_at)}
                       </td>
                       <td className={`${tdClass} font-semibold text-pink-600`}>
-                        {fmtDate(f.next_followup_date)}
+                        {count === 0 ? "—" : fmtDate(f.next_followup_date)}
                       </td>
                       <td className={`${tdClass} font-medium text-emerald-700`}>
-                        {labelPaymentFollowupCallType(followupRowCallType(f))}
+                        {count === 0
+                          ? "—"
+                          : labelPaymentFollowupCallType(followupRowCallType(f))}
                       </td>
                       <td className={`${tdClass} font-medium text-orange-600`}>
-                        {labelPaymentStatus(
-                          normalizePaymentStatus(f.payment_status || paymentStatus),
-                        )}
+                        {count === 0
+                          ? "—"
+                          : labelPaymentStatus(
+                              normalizePaymentStatus(f.payment_status || paymentStatus),
+                            )}
                       </td>
                       <td className={`${tdClass} font-semibold tabular-nums text-emerald-700`}>
-                        {formatInr(f.partial_paid_received)}
+                        {count === 0 ? "—" : formatInr(f.partial_paid_received)}
                       </td>
                       <td className={`${tdClass} font-semibold tabular-nums text-lime-800`}>
-                        {formatInr(f.payment_remaining)}
+                        {count === 0 ? "—" : formatInr(f.payment_remaining)}
                       </td>
                       <td className={tdClass}>
-                        <span className="block max-w-xs whitespace-pre-wrap rounded-md bg-amber-50 px-2 py-1 text-sm ring-1 ring-amber-200/80">
-                          {f.note || "—"}
-                        </span>
+                        {count === 0 ? (
+                          "—"
+                        ) : (
+                          <span className="block max-w-xs whitespace-pre-wrap rounded-md bg-amber-50 px-2 py-1 text-sm ring-1 ring-amber-200/80">
+                            {f.note || "—"}
+                          </span>
+                        )}
                       </td>
                       <td className={`${tdClass} text-xs text-slate-600`}>
-                        <span className="font-semibold text-slate-700">{f.created_by || "—"}</span>
-                        <span className="mt-0.5 block text-slate-400">{fmtDateTime(f.created_at)}</span>
+                        <div className="flex items-start justify-between gap-1">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-slate-700">
+                              {count === 0 ? "—" : f.created_by || "—"}
+                            </span>
+                            {count > 0 ? (
+                              <span className="mt-0.5 block text-slate-400">
+                                {fmtDateTime(f.created_at)}
+                              </span>
+                            ) : null}
+                          </div>
+                          {hasDocs && (count === 0 || rowIndex === 0) ? (
+                            <PaymentProofEyeMenu documents={docList} />
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}

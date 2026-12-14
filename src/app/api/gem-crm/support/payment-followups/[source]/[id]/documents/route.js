@@ -6,30 +6,18 @@ import {
   gemSupportBidScopeForPayload,
   gemSupportL1RowAllowed,
 } from "@/lib/gemCrmAuth";
-import { parseFormData } from "@/lib/parseForm";
+import { parseFormData, pickFormidableFile } from "@/lib/parseForm";
+import { GEM_PAYMENT_PROOF_PARSE_OPTIONS } from "@/lib/gemPaymentFollowupDocuments";
 import {
   ensureGemPaymentFollowupsTables,
   getOrCreateMetaId,
   isWonL1Source,
   PAYMENT_FOLLOWUP_SOURCES,
 } from "@/lib/gemPaymentFollowups";
-import fs from "fs/promises";
-import path from "path";
-
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "gem-payment-order-proofs");
-
-async function saveProofFile(file) {
-  if (!file?.filepath || !file?.originalFilename) {
-    throw new Error("File is missing or invalid");
-  }
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
-  const safeName = `${Date.now()}-${file.originalFilename.replace(/[^\w.\-]+/g, "_")}`;
-  const targetPath = path.join(UPLOAD_DIR, safeName);
-  const content = await fs.readFile(file.filepath);
-  await fs.writeFile(targetPath, content);
-  await fs.unlink(file.filepath).catch(() => {});
-  return `/uploads/gem-payment-order-proofs/${safeName}`;
-}
+import {
+  isGemPaymentProofCloudinaryEnabled,
+  uploadGemPaymentProofToCloudinary,
+} from "@/lib/gemPaymentProofStorage.server";
 
 async function loadSourceRow(conn, sourceType, id) {
   if (sourceType === "sales") {
@@ -70,11 +58,18 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const { fields, files } = await parseFormData(req);
-    const file = files?.file || files?.document;
+    if (!isGemPaymentProofCloudinaryEnabled()) {
+      return NextResponse.json({ error: "Cloudinary is not configured.", success: false }, { status: 500 });
+    }
+
+    const { fields, files } = await parseFormData(req, GEM_PAYMENT_PROOF_PARSE_OPTIONS);
+    const file = pickFormidableFile(files, "file", "document");
     if (!file) return NextResponse.json({ error: "Document file is required" }, { status: 400 });
 
-    const file_url = await saveProofFile(file);
+    const file_url = await uploadGemPaymentProofToCloudinary(
+      file,
+      `gem_crm/payment_followups/${sourceType}/${id}`,
+    );
     const document_name = String(
       fields?.document_name || file.originalFilename || "Payment proof",
     ).trim();

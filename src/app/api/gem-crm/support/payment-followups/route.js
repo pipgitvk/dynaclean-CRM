@@ -207,6 +207,20 @@ export async function GET(req) {
       followupsByKey.get(key).push(f);
     }
 
+    const [paymentDocRows] = await conn.execute(`
+      SELECT d.document_id, d.meta_id, d.document_name, d.file_url, d.uploaded_by, d.created_at,
+             m.source_type, m.l1_row_id
+      FROM gem_payment_followup_documents d
+      INNER JOIN gem_payment_followup_meta m ON m.id = d.meta_id
+      ORDER BY d.created_at DESC
+    `);
+    const documentsByKey = new Map();
+    for (const doc of paymentDocRows) {
+      const key = `${doc.source_type}:${doc.l1_row_id}`;
+      if (!documentsByKey.has(key)) documentsByKey.set(key, []);
+      documentsByKey.get(key).push(doc);
+    }
+
     function attachFollowupSummary(mapped) {
       const key = `${mapped.source_type}:${mapped.l1_row_id}`;
       const list = followupsByKey.get(key) || [];
@@ -216,6 +230,7 @@ export async function GET(req) {
         followup_count: list.length,
         last_followup: latest,
         followups: list,
+        documents: documentsByKey.get(key) || [],
       };
     }
 

@@ -8,11 +8,17 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  Trash2,
   Upload,
   Wallet,
 } from "lucide-react";
 import GemPaymentFollowupModeFields from "@/components/gem-crm/GemPaymentFollowupModeFields";
 import GemPaymentFollowupStatusFields from "@/components/gem-crm/GemPaymentFollowupStatusFields";
+import {
+  GEM_PAYMENT_PROOF_ACCEPT,
+  GEM_PAYMENT_PROOF_MAX_MB,
+  gemPaymentProofOpenHref,
+} from "@/lib/gemPaymentProofUi";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -123,6 +129,8 @@ export default function GemPaymentFollowupDetailView({
   documents = [],
   uploading,
   onUpload,
+  onDeleteDocument,
+  deletingDocumentId = null,
 }) {
   const d = department;
   const modelName = row?.model_name || row?.product_model || "—";
@@ -276,29 +284,57 @@ export default function GemPaymentFollowupDetailView({
         <SectionTitle icon={FileText} iconClass="bg-rose-100 text-rose-600">
           Documents
         </SectionTitle>
-        <p className="mb-3 text-sm font-medium text-slate-600">Upload payment proof if available</p>
+        <p className="mb-3 text-sm font-medium text-slate-600">
+          Upload payment proof or any related file — PNG, PDF, JPG/JPEG (max {GEM_PAYMENT_PROOF_MAX_MB}{" "}
+          MB each). Files are stored on Cloudinary.
+        </p>
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-emerald-300/90 bg-emerald-50/40 px-4 py-10 text-center transition hover:bg-emerald-50/70">
           <Upload className="h-6 w-6 text-emerald-600" aria-hidden />
           <span className="text-sm font-semibold text-emerald-800">
-            {uploading ? "Uploading…" : "Upload payment proof if available"}
+            {uploading ? "Uploading…" : "Choose file (PNG, PDF, JPEG)"}
           </span>
-          <input type="file" className="hidden" onChange={onUpload} disabled={uploading} />
+          <input
+            type="file"
+            className="hidden"
+            accept={GEM_PAYMENT_PROOF_ACCEPT}
+            onChange={onUpload}
+            disabled={uploading}
+          />
         </label>
         <ul className="mt-4 space-y-2">
           {documents.length === 0 ? (
             <li className="text-center text-sm text-slate-400">No documents yet.</li>
           ) : (
             documents.map((doc) => (
-              <li key={doc.document_id}>
+              <li
+                key={doc.document_id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2"
+              >
                 <a
-                  href={doc.file_url}
+                  href={gemPaymentProofOpenHref(doc.file_url, doc.document_name)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sm font-medium text-sky-700 hover:underline"
+                  className="inline-flex min-w-0 items-center gap-1 text-sm font-medium text-sky-700 hover:underline"
                 >
-                  {doc.document_name || "Payment proof"}
-                  <ExternalLink className="h-3 w-3" />
+                  <span className="truncate">{doc.document_name || "Payment proof"}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
+                {onDeleteDocument ? (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteDocument(doc.document_id)}
+                    disabled={deletingDocumentId === doc.document_id || uploading}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                    title="Remove document"
+                  >
+                    {deletingDocumentId === doc.document_id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    )}
+                    Remove
+                  </button>
+                ) : null}
               </li>
             ))
           )}
