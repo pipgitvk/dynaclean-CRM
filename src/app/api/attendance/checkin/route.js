@@ -1,6 +1,7 @@
 // /api/attendance/checkin/route.js
 import { getDbConnection } from "@/lib/db";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
+import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDate";
 import { getISTDateString, getISTDateTimeString } from "@/lib/istDateTime";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -61,70 +62,45 @@ export async function POST() {
     console.log("🔥 IST today:", today);
     console.log("🔥 IST checkinTime:", checkinTime);
 
-    const [existingRows] = await conn.execute(
-      `SELECT id, username, date, checkin_time, created_at
-       FROM attendance_logs
-       WHERE username = ? AND date = ?
-       LIMIT 1`,
-      [username, today]
-    );
-
-    console.log("🔥 Existing attendance rows:", existingRows);
-
-    if (existingRows.length > 0) {
-      return noStoreJson(
-        {
-          success: true,
-          alreadyCheckedIn: true,
-          message: "Already checked in",
-          dbInfo,
-          today,
-          existingRow: existingRows[0],
-        },
-        200
-      );
-    }
-
     const ids = await lookupAttendanceEmployeeIds(conn, username);
-    const [insertResult] = await conn.execute(
-      `INSERT INTO attendance_logs 
-       (username, employee_id, machine_code, date, checkin_time)
-       VALUES (?, ?, ?, ?, ?)`,
-      [username, ids.employee_id, ids.machine_code, today, checkinTime]
-    );
-
-    console.log("🔥 CHECKIN INSERT RESULT:", insertResult);
+    const checkinResult = await upsertAttendanceCheckin(conn, {
+      username,
+      dateYmd: today,
+      checkinTime,
+      employeeId: ids.employee_id,
+      machineCode: ids.machine_code,
+    });
 
     const [verifyRows] = await conn.execute(
       `SELECT id, username, date, checkin_time, created_at
        FROM attendance_logs
-       WHERE id = ?`,
-      [insertResult.insertId]
+       WHERE username = ? AND date = ?
+       ORDER BY id DESC
+       LIMIT 1`,
+      [username, today]
     );
 
-    const [latestRows] = await conn.query(`
-      SELECT id, username, date, checkin_time, created_at
-      FROM attendance_logs
-      ORDER BY id DESC
-      LIMIT 5
-    `);
+    console.log("🔥 CHECKIN RESULT:", checkinResult);
+    console.log("🔥 Inserted/updated row verify:", verifyRows[0] || null);
 
-    console.log("🔥 Inserted row verify:", verifyRows[0] || null);
-    console.log("🔥 Latest rows:", latestRows);
+    if (checkinResult.alreadyCheckedIn) {
+      return noStoreJson({
+        success: true,
+        alreadyCheckedIn: true,
+        message: "Already checked in",
+        dbInfo,
+        today,
+        existingRow: verifyRows[0] || null,
+      });
+    }
 
     return noStoreJson({
       success: true,
-      action: "insert",
+      action: checkinResult.updated ? "update" : "insert",
       dbInfo,
       today,
       checkinTime,
-      queryResult: {
-        insertId: insertResult.insertId,
-        affectedRows: insertResult.affectedRows,
-        warningStatus: insertResult.warningStatus,
-      },
       insertedRow: verifyRows[0] || null,
-      latestRows,
     });
   } catch (error) {
     console.error("❌ CHECKIN API ERROR:", error);

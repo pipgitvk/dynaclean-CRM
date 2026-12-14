@@ -6,6 +6,7 @@ import {
   getEmployeeScheduleBreakSlots,
 } from "@/lib/employeeAttendanceScheduleUtils";
 import { resolveHasMachineCheckinToday } from "@/lib/attendanceMachineMerge";
+import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDate";
 import {
   getISTDateString,
   getISTDateTimeString,
@@ -48,6 +49,7 @@ async function getTodayAttendanceRow(connection, username, todayDate) {
       break_evening_start, break_evening_end
      FROM attendance_logs
      WHERE username = ? AND date = ?
+     ORDER BY (checkin_time IS NULL), id ASC
      LIMIT 1`,
     [username, todayDate]
   );
@@ -153,29 +155,23 @@ export async function POST(req) {
           );
         }
         const ids = await lookupAttendanceEmployeeIds(connection, targetUsername);
-        await connection.execute(
-          `INSERT INTO attendance_logs
-            (username, employee_id, machine_code, date, checkin_time, checkin_latitude, checkin_longitude, checkin_address, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-            checkin_time = IF(checkin_time IS NULL, VALUES(checkin_time), checkin_time),
-            checkin_latitude = COALESCE(checkin_latitude, VALUES(checkin_latitude)),
-            checkin_longitude = COALESCE(checkin_longitude, VALUES(checkin_longitude)),
-            checkin_address = COALESCE(checkin_address, VALUES(checkin_address)),
-            employee_id = COALESCE(employee_id, VALUES(employee_id)),
-            machine_code = COALESCE(machine_code, VALUES(machine_code))`,
-          [
-            targetUsername,
-            ids.employee_id,
-            ids.machine_code,
-            todayDate,
-            currentDateTime,
-            latitude ?? null,
-            longitude ?? null,
-            locationAddress,
-            currentDateTime,
-          ]
-        );
+        const checkinResult = await upsertAttendanceCheckin(connection, {
+          username: targetUsername,
+          dateYmd: todayDate,
+          checkinTime: currentDateTime,
+          latitude: latitude ?? null,
+          longitude: longitude ?? null,
+          address: locationAddress,
+          employeeId: ids.employee_id,
+          machineCode: ids.machine_code,
+        });
+        if (checkinResult.alreadyCheckedIn) {
+          return Response.json({
+            success: true,
+            alreadyCheckedIn: true,
+            message: "Already checked in",
+          });
+        }
         break;
       }
 

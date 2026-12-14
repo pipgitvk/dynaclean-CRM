@@ -1,4 +1,5 @@
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
+import { ensureAttendanceLogsUniqueUserDate } from "@/lib/ensureAttendanceLogsUniqueUserDate";
 
 const GLOBAL_KEY = "__attendanceLogsEmployeeIdMachineCodeColumns__";
 
@@ -61,11 +62,13 @@ export async function ensureAttendanceLogsEmployeeColumns(conn) {
   } catch (err) {
     console.warn("attendance_logs employee_id/machine_code backfill skipped:", err.message);
   }
+  await ensureAttendanceLogsUniqueUserDate(conn);
   global[GLOBAL_KEY] = true;
 }
 
 export async function lookupAttendanceEmployeeIds(conn, username) {
   await ensureAttendanceLogsEmployeeColumns(conn);
+  await ensureAttendanceLogsUniqueUserDate(conn);
   const [rows] = await conn.execute(
     `SELECT empId, TRIM(machine_code) AS machine_code
      FROM rep_list

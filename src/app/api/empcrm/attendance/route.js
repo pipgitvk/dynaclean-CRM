@@ -13,6 +13,7 @@ import {
 import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAttendanceCheckoutGpsTriggers";
 import { ensureAttendanceEditHistoryTable } from "@/lib/ensureAttendanceEditHistoryTable";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
+import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDate";
 
 const HR_ATTENDANCE_ROLES = ["SUPERADMIN", "HR HEAD", "HR", "HR Executive"];
 
@@ -103,10 +104,23 @@ export async function POST(req) {
           );
         }
         const ids = await lookupAttendanceEmployeeIds(conn, username);
-        await conn.execute(
-          "INSERT INTO attendance_logs (username, employee_id, machine_code, date, checkin_time, checkin_latitude, checkin_longitude, checkin_address) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          [username, ids.employee_id, ids.machine_code, today, now, latitude, longitude, locationAddress]
-        );
+        const checkinResult = await upsertAttendanceCheckin(conn, {
+          username,
+          dateYmd: today,
+          checkinTime: now,
+          latitude,
+          longitude,
+          address: locationAddress,
+          employeeId: ids.employee_id,
+          machineCode: ids.machine_code,
+        });
+        if (checkinResult.alreadyCheckedIn) {
+          return NextResponse.json({
+            success: true,
+            alreadyCheckedIn: true,
+            message: "Already checked in",
+          });
+        }
         break;
       }
 

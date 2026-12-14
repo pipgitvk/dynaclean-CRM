@@ -19,6 +19,12 @@ import {
 const PRE_BREAK_SHOW_MINUTES = 1;
 const PRE_CHECKIN_SHOW_MINUTES = 1;
 
+function attendanceLogShowsMachineCheckin(attendance) {
+  return (
+    String(attendance?.checkin_address || "").trim().toLowerCase() === "machine"
+  );
+}
+
 function formatCountdown(totalSeconds) {
   const safe = Math.max(0, totalSeconds);
   const mins = Math.floor(safe / 60);
@@ -29,7 +35,11 @@ function formatCountdown(totalSeconds) {
 const iconButtonBase =
   "flex h-10 w-10 min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl p-2 transition-colors shadow-sm";
 
-export default function AttendanceStatusTracker({ username }) {
+export default function AttendanceStatusTracker({
+  username,
+  /** Emp CRM: no app check-in — breaks only after machine punch. */
+  hideAppCheckin = false,
+}) {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [rules, setRules] = useState(null);
@@ -56,7 +66,10 @@ export default function AttendanceStatusTracker({ username }) {
       if (attendanceRes.ok) {
         const data = await attendanceRes.json();
         setStatus(data.attendance);
-        setHasMachineCheckin(Boolean(data.has_machine_checkin));
+        setHasMachineCheckin(
+          Boolean(data.has_machine_checkin) ||
+            attendanceLogShowsMachineCheckin(data.attendance),
+        );
       }
       if (rulesRes.ok) {
         const rulesData = await rulesRes.json();
@@ -108,11 +121,15 @@ export default function AttendanceStatusTracker({ username }) {
     }
   };
 
-  const shouldShowBreakIcon = useCallback((breakStartStr) => {
-    const breakStartMin = scheduleTimeToMinutes(breakStartStr);
-    if (breakStartMin == null) return false;
-    return currentMinutes >= breakStartMin - PRE_BREAK_SHOW_MINUTES;
-  }, [currentMinutes]);
+  const shouldShowBreakIcon = useCallback(
+    (breakStartStr) => {
+      if (hasMachineCheckin) return true;
+      const breakStartMin = scheduleTimeToMinutes(breakStartStr);
+      if (breakStartMin == null) return false;
+      return currentMinutes >= breakStartMin - PRE_BREAK_SHOW_MINUTES;
+    },
+    [currentMinutes, hasMachineCheckin],
+  );
 
   const canStartBreak = useCallback((breakStartStr) => {
     const breakStartMin = scheduleTimeToMinutes(breakStartStr);
@@ -122,7 +139,7 @@ export default function AttendanceStatusTracker({ username }) {
 
   const getCheckinAction = useCallback(() => {
     if (!rules) return null;
-    if (hasMachineCheckin) return null;
+    if (hideAppCheckin || hasMachineCheckin) return null;
     if (status?.checkout_time) return null;
 
     if (status?.checkin_time) {
@@ -152,7 +169,7 @@ export default function AttendanceStatusTracker({ username }) {
       status: "ready",
       label: "Check In",
     };
-  }, [rules, status, currentMinutes, hasMachineCheckin]);
+  }, [rules, status, currentMinutes, hasMachineCheckin, hideAppCheckin]);
 
   const evaluateBreakSlot = useCallback(
     (slot) => {
