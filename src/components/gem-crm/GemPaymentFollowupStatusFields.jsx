@@ -35,14 +35,80 @@ function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
+function ReadOnlyPaymentFromNeworder({ row, autoOnly }) {
+  const orderIdDisplay = String(row.order_id || "").trim();
+  const fromNeworder = Boolean(row.payment_from_neworder);
+  const statusLabel = fromNeworder
+    ? row.payment_status_display || labelPaymentStatus(normalizePaymentStatus(row.payment_status))
+    : "—";
+  const amountPaid =
+    fromNeworder &&
+    row.payment_received_amount != null &&
+    Number.isFinite(Number(row.payment_received_amount))
+      ? Number(row.payment_received_amount)
+      : null;
+  const currentRemaining =
+    fromNeworder && row.payment_remaining_amount != null
+      ? Number(row.payment_remaining_amount)
+      : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Order ID" mockup>
+          <input
+            readOnly
+            value={orderIdDisplay || "—"}
+            className={`${mockupControlClass} bg-slate-50/90 text-slate-800`}
+          />
+        </Field>
+        <Field label="Payment status" mockup>
+          <input
+            readOnly
+            value={statusLabel}
+            className={`${mockupControlClass} bg-slate-50/90 text-slate-800`}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Payment amount (paid)" mockup>
+          <input
+            readOnly
+            value={amountPaid != null && amountPaid > 0 ? formatInr(amountPaid) : "—"}
+            className={`${mockupControlClass} bg-emerald-50/90 font-semibold text-emerald-800`}
+          />
+        </Field>
+        <Field label="Remaining balance" mockup>
+          <input
+            readOnly
+            value={currentRemaining != null ? formatInr(currentRemaining) : "—"}
+            className={`${mockupControlClass} bg-lime-50/90 font-semibold text-lime-900`}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-slate-500">
+        {autoOnly && !orderIdDisplay
+          ? "No order linked yet. Set Order ID on the won Sales / Direct L1 follow-up — payment status and amount will appear here from New Order."
+          : "From New Order only. Update payment on the CRM order — nothing to enter manually on this screen."}
+      </p>
+    </div>
+  );
+}
+
 export default function GemPaymentFollowupStatusFields({
   row,
   updateField,
   variant,
   orderValue = 0,
+  autoPaymentFromNeworder = false,
 }) {
   const mockup = variant === "mockup";
   if (!row) return null;
+
+  if (mockup && (autoPaymentFromNeworder || row.payment_from_neworder)) {
+    return <ReadOnlyPaymentFromNeworder row={row} autoOnly={autoPaymentFromNeworder} />;
+  }
+
   const status = normalizePaymentStatus(row.payment_status);
   const showAmount = paymentStatusNeedsPartialAmount(status);
   const showExpectedDate = paymentStatusNeedsExpectedDate(status);
@@ -64,19 +130,16 @@ export default function GemPaymentFollowupStatusFields({
     ? mockupControlClass
     : "w-full rounded-lg border border-slate-200 px-3 py-2 text-sm";
 
-  const paymentSelectValue = mockup && status === "pending" ? "" : status;
-
   return (
     <div className="space-y-4">
       <Field label="Payment status" required={mockup} mockup={mockup}>
         <select
-          value={paymentSelectValue}
+          value={status}
           onChange={(e) =>
             updateField("payment_status", e.target.value ? e.target.value : "pending")
           }
-          className={`${selectClass} ${mockup && !paymentSelectValue ? "text-slate-500" : ""}`}
+          className={selectClass}
         >
-          {mockup ? <option value="">Select</option> : null}
           {PAYMENT_STATUSES.map((s) => (
             <option key={s} value={s}>
               {labelPaymentStatus(s)}

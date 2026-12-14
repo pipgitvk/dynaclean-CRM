@@ -118,6 +118,18 @@ export function paymentReceivedFromOrderAndRemaining(orderValue, remaining) {
   return received > 0 ? received : null;
 }
 
+/** Total amount paid so far (full order when Paid, else order − remaining for Partial paid). */
+export function paymentAmountPaidFromMeta(orderValue, meta) {
+  const order = Number(orderValue) || 0;
+  if (order <= 0) return null;
+  const ps = normalizePaymentStatus(meta?.payment_status);
+  if (ps === "paid") return Math.round(order * 100) / 100;
+  if (ps === "partial_paid") {
+    return paymentReceivedFromOrderAndRemaining(order, paymentRemainingFromMeta(meta));
+  }
+  return null;
+}
+
 export function computeRemainingAfterPartialPayment(orderValue, currentRemaining, paidNow) {
   const paid = Number(paidNow);
   if (!Number.isFinite(paid) || paid <= 0) {
@@ -214,6 +226,7 @@ export async function ensureGemPaymentFollowupsTables(conn) {
       source_type ENUM('sales', 'direct') NOT NULL,
       l1_row_id INT NOT NULL,
       gem_order_id VARCHAR(128) NULL,
+      order_id VARCHAR(128) NULL,
       po_number VARCHAR(128) NULL,
       payment_status VARCHAR(64) NOT NULL DEFAULT 'pending',
       payment_partial_amount DECIMAL(15, 2) NULL,
@@ -241,6 +254,9 @@ export async function ensureGemPaymentFollowupsTables(conn) {
     );
     await conn.execute(
       `ALTER TABLE gem_payment_followup_meta ADD COLUMN IF NOT EXISTS next_followup_date DATE NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE gem_payment_followup_meta ADD COLUMN IF NOT EXISTS order_id VARCHAR(128) NULL`,
     );
   } catch {
     /* non-MySQL 8+ */

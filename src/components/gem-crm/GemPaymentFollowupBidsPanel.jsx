@@ -175,14 +175,10 @@ function BidPaymentCard({ row, index, gemCrmBase, onHistory, onFollowUp }) {
           <p className={`mt-1.5 text-[26px] font-extrabold leading-tight tabular-nums ${accent.text}`}>
             {formatInr(amount)}
           </p>
-          {payKey === "partial_paid" ? (
+          {row.payment_received_amount != null && Number(row.payment_received_amount) > 0 ? (
             <div className="mt-1 space-y-0.5 text-sm font-bold tabular-nums">
-              {row.payment_received_amount != null ? (
-                <p className="text-emerald-700">
-                  Received {formatInr(row.payment_received_amount)}
-                </p>
-              ) : null}
-              {row.payment_remaining_amount != null ? (
+              <p className="text-emerald-700">Paid {formatInr(row.payment_received_amount)}</p>
+              {payKey === "partial_paid" && row.payment_remaining_amount != null ? (
                 <p className="text-lime-800">
                   Remaining {formatInr(row.payment_remaining_amount)}
                 </p>

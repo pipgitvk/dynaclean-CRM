@@ -18,17 +18,23 @@ import {
   parsePartialPaidReceivedFromBody,
   paymentFollowupSnapshotFromMeta,
 } from "@/lib/gemPaymentFollowupFollowupSnapshot";
+import {
+  fetchNeworderPaymentRow,
+  gemPaymentKeyFromNeworderStatus,
+  neworderPaymentDisplayPayload,
+} from "@/lib/gemPaymentFollowupNeworder";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
 
 async function loadSourceRow(conn, sourceType, id) {
-  if (sourceType === "sales") {
+    if (sourceType === "sales") {
     const [rows] = await conn.execute(
-      `SELECT id, status, created_by FROM gem_sales_l1_links WHERE id = ?`,
+      `SELECT id, status, created_by, order_id, gem_order_id FROM gem_sales_l1_links WHERE id = ?`,
       [id],
     );
     return rows[0] || null;
   }
   const [rows] = await conn.execute(
-    `SELECT id, status, created_by FROM gem_direct_l1_links WHERE id = ?`,
+    `SELECT id, status, created_by, order_id, gem_order_id FROM gem_direct_l1_links WHERE id = ?`,
     [id],
   );
   return rows[0] || null;
@@ -78,14 +84,34 @@ export async function POST(req, { params }) {
       [metaId],
     );
     const meta = metaRows[0] || {};
-    const received = parsePartialPaidReceivedFromBody(body);
-    const snap = paymentFollowupSnapshotFromMeta(meta, received);
+    const l1OrderId = pickGemCrmOrderId(row, meta);
+    if (l1OrderId && !pickGemCrmOrderId(meta)) {
+      await conn.execute(
+        `UPDATE gem_payment_followup_meta SET order_id = ? WHERE id = ?`,
+        [l1OrderId, metaId],
+      );
+    }
+
+    const neworderRow = l1OrderId ? await fetchNeworderPaymentRow(conn, l1OrderId) : null;
+    const orderPay = neworderPaymentDisplayPayload(neworderRow);
+    let snap;
+    if (orderPay) {
+      snap = {
+        payment_status: gemPaymentKeyFromNeworderStatus(orderPay.order_payment_status),
+        partial_paid_received: orderPay.order_payment_amount,
+        payment_remaining: orderPay.order_payment_remaining,
+        gem_order_id: l1OrderId,
+      };
+    } else {
+      const received = parsePartialPaidReceivedFromBody(body);
+      snap = paymentFollowupSnapshotFromMeta(meta, received, l1OrderId);
+    }
 
     await conn.execute(
       `INSERT INTO gem_payment_followup_followups
         (meta_id, note, call_type, next_followup_date, created_by,
-         payment_status, partial_paid_received, payment_remaining)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         payment_status, partial_paid_received, payment_remaining, gem_order_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         metaId,
         note,
@@ -95,10 +121,11 @@ export async function POST(req, { params }) {
         snap.payment_status,
         snap.partial_paid_received,
         snap.payment_remaining,
+        snap.gem_order_id,
       ],
     );
 
-  await conn.execute(
+    await conn.execute(
       `UPDATE gem_payment_followup_meta SET next_followup_date = ? WHERE id = ?`,
       [next_followup_date, metaId],
     );

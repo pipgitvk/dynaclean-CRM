@@ -10,10 +10,15 @@ import {
   ensureGemPaymentFollowupsTables,
   formatProductModelsDisplay,
   normalizePaymentStatus,
-  paymentReceivedFromOrderAndRemaining,
+  paymentAmountPaidFromMeta,
   paymentRemainingFromMeta,
 } from "@/lib/gemPaymentFollowups";
 import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
+import {
+  loadNeworderPaymentMap,
+  mergeNeworderPaymentIntoFollowupRow,
+} from "@/lib/gemPaymentFollowupNeworder";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
 import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
 import {
   GEM_SUPPORT_L1_CREATOR_JOINS,
@@ -21,9 +26,7 @@ import {
 } from "@/lib/gemSupportL1CreatorSelect";
 
 function gemOrderIdFromL1(row, meta) {
-  const fromL1 = String(row?.gem_order_id || "").trim();
-  if (fromL1) return fromL1;
-  return String(meta?.gem_order_id || "").trim() || null;
+  return pickGemCrmOrderId(row, meta);
 }
 
 function mapSalesRow(row, meta) {
@@ -39,14 +42,12 @@ function mapSalesRow(row, meta) {
     source_type: "sales",
     l1_row_id: row.id,
     link_code: row.l1_link_id,
+    order_id: gemOrderIdFromL1(row, meta),
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
     payment_status,
     payment_remaining_amount,
-    payment_received_amount:
-      payment_status === "partial_paid"
-        ? paymentReceivedFromOrderAndRemaining(order_value, payment_remaining_amount)
-        : null,
+    payment_received_amount: paymentAmountPaidFromMeta(order_value, meta),
     next_followup_date: meta?.next_followup_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
@@ -79,14 +80,12 @@ function mapDirectRow(row, meta) {
     source_type: "direct",
     l1_row_id: row.id,
     link_code: row.direct_l1_id,
+    order_id: gemOrderIdFromL1(row, meta),
     gem_order_id: gemOrderIdFromL1(row, meta),
     po_number: meta?.po_number || null,
     payment_status,
     payment_remaining_amount,
-    payment_received_amount:
-      payment_status === "partial_paid"
-        ? paymentReceivedFromOrderAndRemaining(order_value, payment_remaining_amount)
-        : null,
+    payment_received_amount: paymentAmountPaidFromMeta(order_value, meta),
     next_followup_date: meta?.next_followup_date || null,
     dispatch_status: meta?.dispatch_status || "pending",
     call_status: meta?.call_status || row.call_status || null,
@@ -220,14 +219,39 @@ export async function GET(req) {
       };
     }
 
-    let merged = [];
+    const neworderIdSet = new Set();
     for (const row of salesRows) {
       const meta = metaByKey.get(`sales:${row.id}`) || null;
-      merged.push(attachFollowupSummary(mapSalesRow(row, meta)));
+      const oid = gemOrderIdFromL1(row, meta);
+      if (oid) neworderIdSet.add(oid);
     }
     for (const row of directRows) {
       const meta = metaByKey.get(`direct:${row.id}`) || null;
-      merged.push(attachFollowupSummary(mapDirectRow(row, meta)));
+      const oid = gemOrderIdFromL1(row, meta);
+      if (oid) neworderIdSet.add(oid);
+    }
+    const neworderMap = await loadNeworderPaymentMap(conn, [...neworderIdSet]);
+
+    let merged = [];
+    for (const row of salesRows) {
+      const meta = metaByKey.get(`sales:${row.id}`) || null;
+      const mapped = mapSalesRow(row, meta);
+      const oid = String(mapped.gem_order_id || "").trim();
+      merged.push(
+        attachFollowupSummary(
+          mergeNeworderPaymentIntoFollowupRow(mapped, oid ? neworderMap.get(oid) : null),
+        ),
+      );
+    }
+    for (const row of directRows) {
+      const meta = metaByKey.get(`direct:${row.id}`) || null;
+      const mapped = mapDirectRow(row, meta);
+      const oid = String(mapped.gem_order_id || "").trim();
+      merged.push(
+        attachFollowupSummary(
+          mergeNeworderPaymentIntoFollowupRow(mapped, oid ? neworderMap.get(oid) : null),
+        ),
+      );
     }
 
     if (sourceFilter === "sales" || sourceFilter === "direct") {

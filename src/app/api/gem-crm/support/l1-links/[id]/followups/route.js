@@ -7,6 +7,12 @@ import {
   gemSupportL1RowAllowed,
 } from "@/lib/gemCrmAuth";
 import { ensureGemSalesL1LinksTables, L1_CALL_STATUSES, L1_LINK_STATUSES } from "@/lib/gemSalesL1Links";
+import {
+  normalizeGemCrmOrderIdInput,
+  pickGemCrmOrderId,
+  pushGemCrmOrderIdSql,
+} from "@/lib/gemCrmOrderId";
+import { ensureNeworderOrderExists } from "@/lib/gemPaymentFollowupNeworder";
 
 export async function POST(req, { params }) {
   try {
@@ -34,7 +40,7 @@ export async function POST(req, { params }) {
     await ensureGemSalesL1LinksTables(conn);
 
     const [exists] = await conn.execute(
-      `SELECT id, created_by FROM gem_sales_l1_links WHERE id = ?`,
+      `SELECT id, created_by, order_id, gem_order_id FROM gem_sales_l1_links WHERE id = ?`,
       [id],
     );
     const l1Scope = await gemSupportBidScopeForPayload(payload);
@@ -57,6 +63,24 @@ export async function POST(req, { params }) {
     if (status) {
       updates.push("status = ?");
       updateParams.push(status);
+    }
+    if (status === "won") {
+      const orderFromBody = normalizeGemCrmOrderIdInput(body);
+      const orderExisting = pickGemCrmOrderId(exists[0]);
+      const orderId = orderFromBody || orderExisting;
+      if (!orderId) {
+        return NextResponse.json(
+          { error: "Order ID is required when status is Won", success: false },
+          { status: 400 },
+        );
+      }
+      const orderCheck = await ensureNeworderOrderExists(conn, orderId);
+      if (!orderCheck.ok) {
+        return NextResponse.json({ error: orderCheck.error, success: false }, { status: 400 });
+      }
+      if (orderFromBody) {
+        pushGemCrmOrderIdSql(updates, updateParams, orderFromBody);
+      }
     }
     updateParams.push(id);
     await conn.execute(

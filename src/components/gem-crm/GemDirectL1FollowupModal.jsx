@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, X, MessageSquarePlus, CalendarDays } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -9,6 +9,8 @@ import {
   labelDirectCallStatus,
   labelDirectL1Status,
 } from "@/lib/gemDirectL1Links";
+import GemNeworderPaymentSummary from "@/components/gem-crm/GemNeworderPaymentSummary";
+import GemNeworderOrderIdField from "@/components/gem-crm/GemNeworderOrderIdField";
 
 function GoldenWave() {
   return (
@@ -48,10 +50,19 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
   const [note, setNote] = useState("");
   const [callStatus, setCallStatus] = useState("");
   const [status, setStatus] = useState(link?.status || "pending");
+  const [gemOrderId, setGemOrderId] = useState(() => String(link?.order_id ?? "").trim());
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setNote("");
+    setCallStatus("");
+    setStatus(link?.status || "pending");
+    setGemOrderId(String(link?.order_id ?? "").trim());
+  }, [link?.id, link?.status, link?.order_id]);
 
   if (!link) return null;
 
+  const statusWon = String(status).toLowerCase() === "won";
   const title = link.direct_l1_id || `#${link.id}`;
   const subtitle = link.dept_company || link.gem_customer_company_name || "";
 
@@ -61,13 +72,23 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
       toast.error("Follow-up note is required");
       return;
     }
+    const orderIdForSave = gemOrderId.trim();
+    if (statusWon && !orderIdForSave) {
+      toast.error("Order ID is required when status is Won");
+      return;
+    }
     try {
       setSaving(true);
       const res = await fetch(`/api/gem-crm/support/direct-l1-links/${link.id}/followups`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ note: trimmed, call_status: callStatus || null, status }),
+        body: JSON.stringify({
+          note: trimmed,
+          call_status: callStatus || null,
+          status,
+          ...(statusWon ? { order_id: orderIdForSave } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Failed to add follow-up");
@@ -90,7 +111,6 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
         onClick={onClose}
       />
       <div className="relative flex max-h-[min(92vh,720px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-xl">
-        {/* Header */}
         <div className="relative shrink-0">
           <GoldenWave />
           <div className="relative flex items-start justify-between gap-3 px-5 py-4">
@@ -119,7 +139,6 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
           </div>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5">
           <div className="space-y-4">
             <div>
@@ -136,6 +155,23 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
                 ))}
               </select>
             </div>
+
+            {statusWon ? (
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  Order ID <span className="text-rose-500">*</span>
+                </label>
+                <GemNeworderOrderIdField
+                  value={gemOrderId}
+                  onChange={setGemOrderId}
+                  required
+                  helperText="Required when Won. Search New Order — only saved CRM orders can be linked. Payment loads automatically."
+                />
+                <div className="mt-3">
+                  <GemNeworderPaymentSummary orderId={gemOrderId} />
+                </div>
+              </div>
+            ) : null}
 
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">
@@ -175,7 +211,6 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="shrink-0 flex justify-end gap-3 px-5 py-4 border-t border-amber-100 bg-gradient-to-r from-amber-50/40 to-orange-50/40">
           <button
             type="button"

@@ -15,18 +15,35 @@ import {
   PAYMENT_FOLLOWUP_SOURCES,
   DEFAULT_PAYMENT_FOLLOWUP_STATUS,
   normalizePaymentStatus,
+  paymentAmountPaidFromMeta,
   paymentRemainingFromMeta,
   PAYMENT_STATUSES,
   summarizePaymentFollowupProduct,
 } from "@/lib/gemPaymentFollowups";
 import { metaRemainingFields, parsePartialPaidPatchBody } from "@/lib/gemPaymentFollowupPartialSave";
+import {
+  fetchNeworderPaymentRow,
+  mergeNeworderPaymentIntoFollowupRow,
+} from "@/lib/gemPaymentFollowupNeworder";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
 import { ensureGemDirectL1LinksTables } from "@/lib/gemDirectL1Links";
 import { ensureGemSalesL1LinksTables, parseProductLines } from "@/lib/gemSalesL1Links";
 
 function gemOrderIdFromL1(row, meta) {
-  const fromL1 = String(row?.gem_order_id || "").trim();
-  if (fromL1) return fromL1;
-  return String(meta?.gem_order_id || "").trim() || null;
+  return pickGemCrmOrderId(row, meta);
+}
+
+/** Keep payment meta order id in sync with the won L1 row (manual entry on L1 follow-up). */
+async function syncMetaGemOrderIdFromL1(conn, metaId, meta, l1Row) {
+  const fromL1 = pickGemCrmOrderId(l1Row);
+  if (!fromL1) return meta;
+  const onMeta = pickGemCrmOrderId(meta);
+  if (fromL1 === onMeta) return meta;
+  await conn.execute(`UPDATE gem_payment_followup_meta SET order_id = ? WHERE id = ?`, [
+    fromL1,
+    metaId,
+  ]);
+  return { ...meta, order_id: fromL1 };
 }
 
 async function loadSourceRow(conn, sourceType, id) {
@@ -50,11 +67,12 @@ async function loadSourceRow(conn, sourceType, id) {
   return rows[0] || null;
 }
 
-function metaPaymentPayload(meta) {
+function metaPaymentPayload(meta, orderValue = 0) {
   const payment_status = normalizePaymentStatus(meta?.payment_status);
   return {
     payment_status,
     ...metaRemainingFields(meta),
+    payment_received_amount: paymentAmountPaidFromMeta(orderValue, meta),
     payment_expected_date: meta?.payment_expected_date || null,
     po_number: meta?.po_number,
     dispatch_status: meta?.dispatch_status,
@@ -64,15 +82,17 @@ function metaPaymentPayload(meta) {
   };
 }
 
-function buildPayload(sourceType, row, meta) {
-  const product_lines = parseProductLines(row.product_model);
-  if (sourceType === "sales") {
+function buildPayload(sourceType, row, meta, neworderRow = null) {
+    const product_lines = parseProductLines(row.product_model);
+    const salesOrderValue = parseFloat(row.l1_order_value) || 0;
+    const directOrderValue = parseFloat(row.order_value) || 0;
+    if (sourceType === "sales") {
     const company = row.company_name?.trim() || row.customer_company?.trim() || null;
     const client =
       row.customer_contact_name?.trim() ||
       `${row.first_name || ""} ${row.last_name || ""}`.trim() ||
       null;
-    return {
+    const base = {
       source_type: "sales",
       l1_row_id: row.id,
       link_code: row.l1_link_id,
@@ -87,15 +107,17 @@ function buildPayload(sourceType, row, meta) {
       product_lines,
       product_model: row.product_model,
       order_date: row.created_date,
-      order_value: parseFloat(row.l1_order_value) || 0,
+      order_value: salesOrderValue,
       source_label: "L1 (Sales)",
+      order_id: gemOrderIdFromL1(row, meta),
       gem_order_id: gemOrderIdFromL1(row, meta),
       ...summarizePaymentFollowupProduct(product_lines, gemOrderIdFromL1(row, meta), row.l1_link_id),
-      ...metaPaymentPayload(meta),
+      ...metaPaymentPayload(meta, salesOrderValue),
     };
+    return mergeNeworderPaymentIntoFollowupRow(base, neworderRow);
   }
 
-  return {
+  const base = {
     source_type: "direct",
     l1_row_id: row.id,
     link_code: row.direct_l1_id,
@@ -110,12 +132,14 @@ function buildPayload(sourceType, row, meta) {
     product_lines,
     product_model: row.product_model,
     order_date: row.l1_creation_date,
-    order_value: parseFloat(row.order_value) || 0,
+    order_value: directOrderValue,
     source_label: "Direct (own)",
+    order_id: gemOrderIdFromL1(row, meta),
     gem_order_id: gemOrderIdFromL1(row, meta),
     ...summarizePaymentFollowupProduct(product_lines, gemOrderIdFromL1(row, meta), row.direct_l1_id),
-    ...metaPaymentPayload(meta),
+    ...metaPaymentPayload(meta, directOrderValue),
   };
+  return mergeNeworderPaymentIntoFollowupRow(base, neworderRow);
 }
 
 export async function GET(_req, { params }) {
@@ -148,7 +172,11 @@ export async function GET(_req, { params }) {
     const [metaRows] = await conn.execute(`SELECT * FROM gem_payment_followup_meta WHERE id = ?`, [
       metaId,
     ]);
-    const meta = metaRows[0];
+    let meta = metaRows[0];
+    meta = await syncMetaGemOrderIdFromL1(conn, metaId, meta, row);
+
+    const gemOrderId = gemOrderIdFromL1(row, meta);
+    const neworderRow = gemOrderId ? await fetchNeworderPaymentRow(conn, gemOrderId) : null;
 
     const [followups] = await conn.execute(
       `SELECT * FROM gem_payment_followup_followups WHERE meta_id = ? ORDER BY created_at DESC`,
@@ -161,7 +189,7 @@ export async function GET(_req, { params }) {
 
     return NextResponse.json({
       success: true,
-      data: { ...buildPayload(sourceType, row, meta), followups, documents },
+      data: { ...buildPayload(sourceType, row, meta, neworderRow), followups, documents },
     });
   } catch (error) {
     console.error("[gem-crm/support/payment-followups/[source]/[id] GET]", error);
@@ -206,6 +234,37 @@ export async function PATCH(req, { params }) {
       sourceType === "sales"
         ? parseFloat(row.l1_order_value) || 0
         : parseFloat(row.order_value) || 0;
+
+    let metaForOrder = existingMeta;
+    metaForOrder = await syncMetaGemOrderIdFromL1(conn, metaId, metaForOrder, row);
+    const gemOrderIdForLock = gemOrderIdFromL1(row, metaForOrder);
+    const neworderRowPatch = gemOrderIdForLock
+      ? await fetchNeworderPaymentRow(conn, gemOrderIdForLock)
+      : null;
+    const triesPaymentEdit =
+      body.payment_status != null ||
+      body.partial_paid_amount !== undefined ||
+      body.payment_partial_amount !== undefined ||
+      body.payment_expected_date !== undefined;
+    if (triesPaymentEdit) {
+      return NextResponse.json(
+        {
+          error:
+            "Payment status and amount come from New Order for L1 payment follow-ups — update the CRM order instead.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (body.order_id !== undefined || body.gem_order_id !== undefined) {
+      return NextResponse.json(
+        {
+          error:
+            "Order ID is set on the won Sales / Direct L1 follow-up only, not on payment follow-up.",
+        },
+        { status: 400 },
+      );
+    }
 
     const updates = [];
     const values = [];
@@ -291,10 +350,16 @@ export async function PATCH(req, { params }) {
     const [metaRows] = await conn.execute(`SELECT * FROM gem_payment_followup_meta WHERE id = ?`, [
       metaId,
     ]);
+    const metaRow = metaRows[0] || existingMeta;
+    const linkedOrderId = pickGemCrmOrderId(row, metaRow);
+    const rowForPayload = linkedOrderId ? { ...row, order_id: linkedOrderId } : row;
+    const neworderForPayload = linkedOrderId
+      ? await fetchNeworderPaymentRow(conn, linkedOrderId)
+      : neworderRowPatch;
 
     return NextResponse.json({
       success: true,
-      data: buildPayload(sourceType, row, metaRows[0]),
+      data: buildPayload(sourceType, rowForPayload, metaRow, neworderForPayload),
     });
   } catch (error) {
     console.error("[gem-crm/support/payment-followups PATCH]", error);

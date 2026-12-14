@@ -40,7 +40,7 @@ async function loadSourceRow(conn, sourceType, id) {
     return rows[0] || null;
   }
   const [rows] = await conn.execute(
-    `SELECT id, status, created_by FROM gem_direct_l1_links WHERE id = ?`,
+    `SELECT id, status, created_by, gem_order_id FROM gem_direct_l1_links WHERE id = ?`,
     [id],
   );
   return rows[0] || null;
