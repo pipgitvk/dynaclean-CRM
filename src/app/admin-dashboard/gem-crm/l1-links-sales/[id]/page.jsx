@@ -23,12 +23,16 @@ import {
   parseProductLines,
 } from "@/lib/gemSalesL1Links";
 import { jakartaSans } from "@/lib/plusJakartaSans";
+import { useUser } from "@/context/UserContext";
+import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
 export default function GemL1LinkDetailPage() {
+  const { user } = useUser();
+  const scopeCustomersToAssignee = mustScopeGemL1CustomersToAssignee(user?.userRole);
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -303,7 +307,13 @@ export default function GemL1LinkDetailPage() {
               customerId={customerId}
               required
               commitCustomerIdOn="select"
+              scopeOwn={scopeCustomersToAssignee}
               placeholder="Search CRM ID, name, company, phone or email…"
+              helperText={
+                scopeCustomersToAssignee
+                  ? "Only customers assigned to you (GEM lead / lead source / follow-up)."
+                  : undefined
+              }
               onCustomerIdChange={setCustomerId}
               onQueryChange={(query) => {
                 if (

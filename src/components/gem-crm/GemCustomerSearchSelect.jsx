@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
 
 function customerLabel(customer) {
@@ -41,7 +42,10 @@ export default function GemCustomerSearchSelect({
   const [suggestions, setSuggestions] = useState([]);
   const debounceRef = useRef(null);
   const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
   const selectedLabelRef = useRef("");
+  const [menuRect, setMenuRect] = useState(null);
 
   useEffect(() => {
     if (selected) {
@@ -94,9 +98,40 @@ export default function GemCustomerSearchSelect({
     onClear?.();
   };
 
+  const showPanel =
+    open && (loading || suggestions.length > 0 || query.trim().length > 0);
+
+  const updateMenuPosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setMenuRect({
+      left: rect.left,
+      top: rect.bottom + 4,
+      width: Math.max(rect.width, 220),
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!showPanel) {
+      setMenuRect(null);
+      return;
+    }
+    updateMenuPosition();
+    const onReflow = () => updateMenuPosition();
+    window.addEventListener("resize", onReflow);
+    window.addEventListener("scroll", onReflow, true);
+    return () => {
+      window.removeEventListener("resize", onReflow);
+      window.removeEventListener("scroll", onReflow, true);
+    };
+  }, [showPanel, suggestions.length, loading, query, updateMenuPosition]);
+
   useEffect(() => {
     const onDoc = (e) => {
-      if (!wrapRef.current?.contains(e.target)) setOpen(false);
+      const target = e.target;
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
@@ -109,15 +144,58 @@ export default function GemCustomerSearchSelect({
     [],
   );
 
-  const showPanel = open && (loading || suggestions.length > 0);
+  const suggestionList = showPanel ? (
+    <ul
+      ref={menuRef}
+      className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white text-sm shadow-xl ring-1 ring-black/5"
+      style={
+        menuRect
+          ? {
+              position: "fixed",
+              left: menuRect.left,
+              top: menuRect.top,
+              width: menuRect.width,
+              zIndex: 10050,
+            }
+          : { display: "none" }
+      }
+      role="listbox"
+    >
+      {loading ? (
+        <li className="px-3 py-2.5 text-slate-500">Searching customers…</li>
+      ) : suggestions.length === 0 ? (
+        <li className="px-3 py-2.5 text-slate-500">No customers found.</li>
+      ) : (
+        suggestions.map((customer) => (
+          <li key={customer.gem_customer_id}>
+            <button
+              type="button"
+              className={`w-full border-b border-slate-100 px-3 py-2.5 text-left last:border-b-0 ${suggestionClassName}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(customer)}
+            >
+              <div className="font-medium text-slate-900">
+                {customer.customer_code}
+                {customer.person_name ? ` — ${customer.person_name}` : ""}
+              </div>
+              <div className="mt-0.5 text-xs text-slate-500">
+                {customer.company_name ? `${customer.company_name} · ` : ""}
+                {customer.contact || "—"}
+              </div>
+            </button>
+          </li>
+        ))
+      )}
+    </ul>
+  ) : null;
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative z-0">
       <label className={labelClassName}>
         {label}
         {required ? " *" : ""}
       </label>
-      <div className="relative">
+      <div ref={triggerRef} className="relative">
         <Search
           className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${iconClassName}`}
           aria-hidden
@@ -159,38 +237,9 @@ export default function GemCustomerSearchSelect({
         </p>
       ) : null}
 
-      {showPanel ? (
-        <ul
-          className="absolute z-[60] mt-1 max-h-52 w-full overflow-auto rounded-md border border-slate-200 bg-white text-sm shadow-lg"
-          role="listbox"
-        >
-          {loading ? (
-            <li className="px-3 py-2 text-slate-500">Searching customers…</li>
-          ) : suggestions.length === 0 ? (
-            <li className="px-3 py-2 text-slate-500">No customers found.</li>
-          ) : (
-            suggestions.map((customer) => (
-              <li key={customer.gem_customer_id}>
-                <button
-                  type="button"
-                  className={`w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 ${suggestionClassName}`}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pick(customer)}
-                >
-                  <div className="font-medium text-slate-900">
-                    {customer.customer_code}
-                    {customer.person_name ? ` — ${customer.person_name}` : ""}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    {customer.company_name ? `${customer.company_name} · ` : ""}
-                    {customer.contact || "—"}
-                  </div>
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      ) : null}
+      {typeof document !== "undefined" && suggestionList
+        ? createPortal(suggestionList, document.body)
+        : null}
     </div>
   );
 }

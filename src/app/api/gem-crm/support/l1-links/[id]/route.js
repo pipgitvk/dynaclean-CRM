@@ -15,6 +15,7 @@ import {
   parseProductLines,
   serializeProductLines,
 } from "@/lib/gemSalesL1Links";
+import { ensureGemAssignableCrmCustomer } from "@/lib/scheduleVisitScope";
 
 /** GEM customers first, legacy `customers` as fallback. */
 const CUSTOMER_JOINS = `
@@ -190,6 +191,13 @@ export async function PATCH(req, { params }) {
       );
       if (!custRows.length) {
         return NextResponse.json({ error: "CRM customer not found" }, { status: 404 });
+      }
+      const assignCheck = await ensureGemAssignableCrmCustomer(conn, customer_id, payload);
+      if (!assignCheck.ok) {
+        return NextResponse.json(
+          { error: assignCheck.error },
+          { status: assignCheck.status },
+        );
       }
       const customer = custRows[0];
       const name = `${customer.first_name || ""} ${customer.last_name || ""}`.trim();

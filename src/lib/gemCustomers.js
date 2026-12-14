@@ -8,6 +8,67 @@ export function formatGemCustomerCode(id) {
   return `GEM-${String(id).padStart(3, "0")}`;
 }
 
+/** Last-10-digit phone form for matching `gem_customers.contact`. */
+export function crmPhoneDigitsSql(columnExpr) {
+  return `RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(${columnExpr}, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', ''), ',', ''), 10)`;
+}
+
+/**
+ * SQL JOIN matching `gem_customers` to a CRM `customers` row by company + phone.
+ * Requires aliases: `sc` = customers, `gc_sc` = gem_customers, and `b.support_crm_customer_id`.
+ */
+export const GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL = `LEFT JOIN customers sc ON sc.customer_id = b.support_crm_customer_id
+  LEFT JOIN gem_customers gc_sc ON b.support_crm_customer_id IS NOT NULL
+    AND TRIM(gc_sc.company_name) = TRIM(COALESCE(sc.company, ''))
+    AND gc_sc.contact = ${crmPhoneDigitsSql("sc.phone")}
+    AND TRIM(COALESCE(sc.company, '')) <> ''
+    AND ${crmPhoneDigitsSql("sc.phone")} <> ''`;
+
+/** CRM customer linked from GEM Support follow-up (`customers.customer_id`). */
+export async function ensureBidSupportCrmCustomerIdColumn(conn) {
+  try {
+    const [tableInfo] = await conn.execute("DESCRIBE bids");
+    const existing = new Set(tableInfo.map((row) => row.Field));
+    if (!existing.has("support_crm_customer_id")) {
+      await conn.execute(
+        "ALTER TABLE bids ADD COLUMN support_crm_customer_id VARCHAR(64) NULL",
+      );
+      try {
+        await conn.execute(
+          "ALTER TABLE bids ADD INDEX idx_bids_support_crm_customer_id (support_crm_customer_id)",
+        );
+      } catch (_) {
+        /* index may already exist */
+      }
+    }
+  } catch (e) {
+    console.warn(
+      "[gem support] bids.support_crm_customer_id column:",
+      e?.message || e,
+    );
+  }
+}
+
+/** Links a support bid to a row in `gem_customers` (bid create / L1 flows). */
+export async function ensureBidGemCustomerIdColumn(conn) {
+  try {
+    const [tableInfo] = await conn.execute("DESCRIBE bids");
+    const existing = new Set(tableInfo.map((row) => row.Field));
+    if (!existing.has("gem_customer_id")) {
+      await conn.execute("ALTER TABLE bids ADD COLUMN gem_customer_id INT NULL");
+      try {
+        await conn.execute(
+          "ALTER TABLE bids ADD INDEX idx_bids_gem_customer_id (gem_customer_id)",
+        );
+      } catch (_) {
+        /* index may already exist */
+      }
+    }
+  } catch (e) {
+    console.warn("[gem_customers] bids.gem_customer_id column:", e?.message || e);
+  }
+}
+
 /** Creates the `gem_customers` table on demand (no migration required). */
 export async function ensureGemCustomersTable(conn) {
   await conn.execute(`

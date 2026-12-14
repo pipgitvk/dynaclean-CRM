@@ -13,6 +13,7 @@ import {
   parseL1ListCreatedDateParam,
 } from "@/lib/gemSupportL1CreatorSelect";
 import { ensureGemCustomersTable } from "@/lib/gemCustomers";
+import { ensureGemAssignableCrmCustomer } from "@/lib/scheduleVisitScope";
 import {
   DIRECT_L1_CALL_STATUSES,
   DIRECT_L1_STATUSES,
@@ -256,6 +257,16 @@ export async function POST(req) {
         { error: "Company name or at least one product line is required" },
         { status: 400 },
       );
+    }
+
+    if (customer_id !== null) {
+      const assignCheck = await ensureGemAssignableCrmCustomer(conn, customer_id, payload);
+      if (!assignCheck.ok) {
+        return NextResponse.json(
+          { error: assignCheck.error },
+          { status: assignCheck.status },
+        );
+      }
     }
 
     if (bid_id) {

@@ -34,6 +34,8 @@ import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModa
 import GemBidFollowupModal from "@/components/gem-crm/GemBidFollowupModal";
 import GemBidDocumentsModal from "@/components/gem-crm/GemBidDocumentsModal";
 import GemCustomerBidsModal from "@/components/gem-crm/GemCustomerBidsModal";
+import SupportCrmCustomerIdCell from "@/components/gem-crm/SupportCrmCustomerIdCell";
+import { formatGemCustomerCode } from "@/lib/gemCustomers";
 import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { supportBidQueryString } from "@/lib/gemSupportBidNav";
@@ -229,30 +231,18 @@ function DepartmentDetail({ label, value, mail }) {
 }
 
 function DepartmentCell({ row }) {
-  const customerId = row.customer_id != null && String(row.customer_id).trim() !== "" ? String(row.customer_id).trim() : null;
-  const company =
-    row.dept_company?.trim() || row.customer_company?.trim() || row.item_category?.trim() || null;
-  const client = row.dept_client_name?.trim() || row.customer_contact_name?.trim() || null;
+  const company = row.dept_company?.trim() || null;
+  const client = row.dept_client_name?.trim() || null;
   const designation = row.dept_designation?.trim() || null;
-  const phone = row.dept_contact?.trim() || row.customer_phone?.trim() || null;
-  const email = row.dept_email?.trim() || row.customer_email?.trim() || null;
-  const department =
-    row.item_category?.trim() &&
-    row.customer_company?.trim() &&
-    row.item_category.trim() !== row.customer_company.trim()
-      ? row.item_category.trim()
-      : null;
+  const phone = row.dept_contact?.trim() || null;
+  const email = row.dept_email?.trim() || null;
 
-  if (!customerId && !company && !client && !designation && !phone && !email && !department) {
+  if (!company && !client && !designation && !phone && !email) {
     return <span className="text-slate-400">—</span>;
   }
 
   return (
     <div className="min-w-[11rem] max-w-sm space-y-0.5 text-xs leading-snug">
-      {department ? (
-        <p className="font-semibold text-violet-900">{department}</p>
-      ) : null}
-      <DepartmentDetail label="Customer ID" value={customerId ? `#${customerId}` : null} />
       <DepartmentDetail label="Company" value={company} />
       <DepartmentDetail label="Client" value={client} />
       <DepartmentDetail label="Designation" value={designation} />
@@ -898,7 +888,16 @@ export default function GemSupportDetailPage() {
         row.bid_number?.trim() || row.gem_bid_no?.trim() || "",
         createdByLabel(row),
         formatDate(row.created_date || row.created_at),
-        row.customer_id ? "#" + row.customer_id : "",
+        row.support_crm_customer_id
+          ? [
+              "#" + String(row.support_crm_customer_id).trim(),
+              row.support_crm_gem_customer_id != null
+                ? formatGemCustomerCode(row.support_crm_gem_customer_id)
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" / ")
+          : "",
         company,
         client,
         contact,
@@ -1241,13 +1240,10 @@ export default function GemSupportDetailPage() {
                         <CreatedByDateCell row={row} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        {row.gem_customer_id != null && String(row.gem_customer_id).trim() !== "" ? (
-                          <span className="font-semibold text-amber-700">
-                            GEM-{String(row.gem_customer_id).padStart(3, "0")}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        <SupportCrmCustomerIdCell
+                          crmCustomerId={row.support_crm_customer_id}
+                          gemCustomerId={row.support_crm_gem_customer_id}
+                        />
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">
                         <div className="flex items-center gap-1.5">

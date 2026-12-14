@@ -13,6 +13,7 @@ import {
   DIRECT_L1_STATUSES,
   ensureGemDirectL1LinksTables,
 } from "@/lib/gemDirectL1Links";
+import { ensureGemAssignableCrmCustomer } from "@/lib/scheduleVisitScope";
 import { parseProductLines, serializeProductLines } from "@/lib/gemSalesL1Links";
 
 const GEM_CUSTOMER_SELECT = `
@@ -129,6 +130,13 @@ export async function PATCH(req, { params }) {
         const customer_id = parseInt(String(raw).trim(), 10);
         if (!customer_id || Number.isNaN(customer_id)) {
           return NextResponse.json({ error: "Invalid customer_id" }, { status: 400 });
+        }
+        const assignCheck = await ensureGemAssignableCrmCustomer(conn, customer_id, payload);
+        if (!assignCheck.ok) {
+          return NextResponse.json(
+            { error: assignCheck.error },
+            { status: assignCheck.status },
+          );
         }
         assign("customer_id", customer_id);
       }

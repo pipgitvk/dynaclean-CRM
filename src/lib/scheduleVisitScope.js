@@ -1,4 +1,4 @@
-import { normalizeRoleKey } from "@/lib/roleKeyUtils";
+import { mustScopeGemL1CustomersToAssignee, normalizeRoleKey } from "@/lib/roleKeyUtils";
 import { buildGemCustomerScopeWhere, getScopedUsername } from "@/lib/dataScope";
 import { isGemRole } from "@/lib/isGemRole";
 import { sqlServiceSupportCustomerScope } from "@/lib/serviceSupportTeamScope";
@@ -98,7 +98,7 @@ export async function userOwnsCustomer(conn, customerId, payload) {
 
   const username = getScopedUsername(payload);
   const ownership = buildCustomerOwnershipWhere({
-    role: payload?.role,
+    role: payload?.role ?? payload?.userRole,
     username,
   });
 
@@ -108,4 +108,25 @@ export async function userOwnsCustomer(conn, customerId, payload) {
   );
 
   return rows.length > 0;
+}
+
+/** GEM / GEM Portal: CRM customer must be assigned to the current user. */
+export async function ensureGemAssignableCrmCustomer(conn, customerId, payload) {
+  const role = payload?.role ?? payload?.userRole;
+  if (!mustScopeGemL1CustomersToAssignee(role)) {
+    return { ok: true };
+  }
+  const id = parseInt(String(customerId ?? "").trim(), 10);
+  if (!id || Number.isNaN(id)) {
+    return { ok: false, status: 400, error: "Invalid customer_id" };
+  }
+  const owns = await userOwnsCustomer(conn, id, payload);
+  if (!owns) {
+    return {
+      ok: false,
+      status: 403,
+      error: "This customer is not assigned to your GEM account.",
+    };
+  }
+  return { ok: true };
 }

@@ -2,9 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, X, CalendarDays, Building2, User, Phone, Mail, Paperclip } from "lucide-react";
+import {
+  Loader2,
+  X,
+  Plus,
+  CalendarDays,
+  Building2,
+  User,
+  Phone,
+  Mail,
+  Paperclip,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import GemBidFollowupSection from "@/components/gem-crm/GemBidFollowupSection";
+import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import { useUser } from "@/context/UserContext";
+import { isSuperAdminRole, mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
 
 function GoldenWave() {
   return (
@@ -41,9 +54,14 @@ function GoldenWave() {
 }
 
 export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
+  const { user } = useUser();
+  const scopeOwnCustomers = mustScopeGemL1CustomersToAssignee(user?.userRole);
+  const canUnlinkCrmCustomer = isSuperAdminRole(user?.userRole);
   const [loading, setLoading] = useState(true);
   const [row, setRow] = useState(null);
   const [footerSaving, setFooterSaving] = useState(false);
+  const [crmSaving, setCrmSaving] = useState(false);
+  const [pendingCrmCustomer, setPendingCrmCustomer] = useState(null);
   const sectionRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -68,13 +86,44 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (row?.support_crm_customer_id) {
+      setPendingCrmCustomer(null);
+    }
+  }, [row?.support_crm_customer_id]);
+
   if (!bidId) return null;
 
   const d = row?.department || {};
   const title = row?.display_bid_no || `#${bidId}`;
 
   const hasDeptInfo =
-    d.customer_id || d.company || d.client_name || d.contact || d.email;
+    d.company || d.client_name || d.contact || d.email || d.designation;
+
+  const persistCrmCustomer = async (crmCustomerId) => {
+    try {
+      setCrmSaving(true);
+      const res = await fetch(`/api/gem-crm/support/bids/${bidId}/followup`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          support_crm_customer_id: crmCustomerId != null ? crmCustomerId : null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to update customer");
+      }
+      toast.success(crmCustomerId ? "CRM customer linked" : "CRM customer removed");
+      onSaved?.();
+      await load();
+    } catch (e) {
+      toast.error(e.message || "Failed to update CRM customer");
+    } finally {
+      setCrmSaving(false);
+    }
+  };
 
   const handleFooterSave = async () => {
     const save = sectionRef.current?.save;
@@ -159,6 +208,129 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
             <p className="py-12 text-center text-sm text-slate-500">Bid not found.</p>
           ) : (
             <div className="space-y-4">
+              <div className="relative z-10 rounded-xl border border-violet-100 bg-white shadow-sm">
+                <div className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-violet-50 to-indigo-50 border-b border-violet-100">
+                  <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-violet-100 text-violet-700">
+                    <User className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-bold text-gray-800">CRM Customer ID</h3>
+                </div>
+                <div className="p-4">
+                  {row.support_crm_customer_id ? (
+                    <>
+                      <p className="mb-1 text-sm font-medium text-gray-700">CRM Customer</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5">
+                        <div className="text-sm font-semibold text-violet-900">
+                          <span className="block">
+                            #{row.support_crm_customer_id}
+                            {row.linked_crm_customer?.contact_name
+                              ? ` — ${row.linked_crm_customer.contact_name}`
+                              : ""}
+                            {row.linked_crm_customer?.company
+                              ? ` (${row.linked_crm_customer.company})`
+                              : ""}
+                          </span>
+                          {row.linked_crm_customer?.gem_customer_code ? (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-amber-700">
+                              {row.linked_crm_customer.gem_customer_code}
+                            </span>
+                          ) : null}
+                        </div>
+                        {canUnlinkCrmCustomer ? (
+                          <button
+                            type="button"
+                            disabled={crmSaving}
+                            onClick={() => void persistCrmCustomer(null)}
+                            className="text-xs font-semibold text-violet-700 hover:text-violet-900 underline disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        ) : null}
+                      </div>
+                      {!canUnlinkCrmCustomer ? (
+                        <p className="mt-2 text-xs text-slate-500">
+                          Linked customer cannot be changed. Contact Super Admin to remove the
+                          link.
+                        </p>
+                      ) : (
+                        <p className="mt-2 text-xs text-slate-500">
+                          Remove the link first to assign a different customer.
+                        </p>
+                      )}
+                      {crmSaving ? (
+                        <p className="mt-2 flex items-center gap-2 text-xs text-violet-700">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                          Saving…
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <CustomerIdSearchField
+                        label="Search CRM customer"
+                        customerId={
+                          pendingCrmCustomer?.customer_id
+                            ? String(pendingCrmCustomer.customer_id)
+                            : ""
+                        }
+                        commitCustomerIdOn="select"
+                        scopeOwn={scopeOwnCustomers}
+                        onCustomerSelect={(customer) => setPendingCrmCustomer(customer || null)}
+                        helperText={
+                          scopeOwnCustomers
+                            ? "Pick a customer assigned to you, then click Add."
+                            : "Pick a customer from search, then click Add to link."
+                        }
+                        inputClassName="w-full rounded-xl border border-slate-200/90 bg-white py-2.5 pl-9 pr-3 text-sm shadow-sm focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/15"
+                        iconClassName="text-violet-500"
+                      />
+                      {pendingCrmCustomer ? (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-100 bg-violet-50/50 px-3 py-2.5">
+                          <p className="text-sm font-medium text-violet-900">
+                            #{pendingCrmCustomer.customer_id}
+                            {pendingCrmCustomer.customer_name ||
+                            `${pendingCrmCustomer.first_name || ""} ${pendingCrmCustomer.last_name || ""}`.trim()
+                              ? ` — ${
+                                  pendingCrmCustomer.customer_name ||
+                                  `${pendingCrmCustomer.first_name || ""} ${pendingCrmCustomer.last_name || ""}`.trim()
+                                }`
+                              : ""}
+                            {pendingCrmCustomer.company
+                              ? ` (${pendingCrmCustomer.company})`
+                              : ""}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={crmSaving}
+                            onClick={() => {
+                              const id = String(pendingCrmCustomer.customer_id ?? "").trim();
+                              if (!id) return;
+                              void persistCrmCustomer(id);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50"
+                          >
+                            {crmSaving ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}
+                            Add
+                          </button>
+                        </div>
+                      ) : null}
+                      {crmSaving ? (
+                        <p className="mt-2 flex items-center gap-2 text-xs text-violet-700">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                          Saving…
+                        </p>
+                      ) : !pendingCrmCustomer ? (
+                        <p className="mt-2 text-xs text-slate-500">No CRM customer linked yet.</p>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              </div>
+
               {/* Department card */}
               <div className="rounded-xl border border-amber-100 bg-white shadow-sm overflow-hidden">
                 <div className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-amber-50 to-orange-50 border-b border-amber-100">
@@ -168,14 +340,6 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
                   <h3 className="text-sm font-bold text-gray-800">Department</h3>
                 </div>
                 <div className="p-4">
-                  {d.customer_id ? (
-                    <Link
-                      href={`/admin-dashboard/view-customer/${d.customer_id}`}
-                      className="inline-block mb-2 px-3 py-1 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-sm font-semibold hover:bg-violet-100"
-                    >
-                      Customer #{d.customer_id}
-                    </Link>
-                  ) : null}
                   <div className="mt-1">
                     <DeptRow icon={Building2} label="Company" value={d.company} />
                     <DeptRow icon={User} label="Client" value={d.client_name} />
@@ -194,7 +358,6 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
                 bidId={bidId}
                 embedded
                 hideActionButtons
-                showHistoryWhenEmbedded
                 bidFinancialRow={row}
                 scheduledNextFollowup={row.next_followup_date}
                 initialBidSubmitStatus={row.bid_submit_status}
@@ -208,7 +371,7 @@ export default function GemBidFollowupModal({ bidId, onClose, onSaved }) {
                 }
                 onSaved={() => {
                   onSaved?.();
-                  load();
+                  onClose();
                 }}
               />
             </div>

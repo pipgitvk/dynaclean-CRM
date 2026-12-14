@@ -9,6 +9,7 @@ import {
   getScopedUsername,
 } from "@/lib/dataScope";
 import { normalizeRoleKey } from "@/lib/roleKeyUtils";
+import { isGemRole } from "@/lib/isGemRole";
 import {
   isServiceSupportRole,
   sqlServiceSupportCustomerScope,
@@ -108,7 +109,7 @@ export async function GET(req) {
 
       if (normalizedRole === "SERVICE SUPPORT") {
         whereClause += ` AND ${sqlServiceSupportCustomerScope()}`;
-      } else if (normalizedRole === "GEM") {
+      } else if (isGemRole(role)) {
         const gemScope = buildGemCustomerScopeWhere({ username });
         whereClause += ` AND ${gemScope.sql}`;
         params.push(...gemScope.params);

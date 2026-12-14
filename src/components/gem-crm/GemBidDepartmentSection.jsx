@@ -1,6 +1,8 @@
 "use client";
 
 import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import { useUser } from "@/context/UserContext";
+import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
 import GemCustomerSearchSelect from "@/components/gem-crm/GemCustomerSearchSelect";
 import {
   IdCard,
@@ -45,6 +47,8 @@ export default function GemBidDepartmentSection({
   onGemCustomerSelect,
   onGemCustomerClear,
 }) {
+  const { user } = useUser();
+  const scopeOwnCustomers = mustScopeGemL1CustomersToAssignee(user?.userRole);
   const requireDeptExtras =
     requireDeptContactFields !== undefined ? requireDeptContactFields : requireAll;
   const requiredMark = requireAll ? (
@@ -111,7 +115,12 @@ export default function GemBidDepartmentSection({
               customerId={customerId}
               commitCustomerIdOn="select"
               placeholder="Search by ID, name, company, phone..."
-              helperText=""
+              scopeOwn={scopeOwnCustomers}
+              helperText={
+                scopeOwnCustomers
+                  ? "Only CRM customers assigned to you (GEM lead, lead source, assignment, or follow-up)."
+                  : ""
+              }
               onCustomerIdChange={onCustomerIdChange}
               onCustomerSelect={onCustomerSelect}
               inputClassName={inputClassName}

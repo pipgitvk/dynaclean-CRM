@@ -21,6 +21,7 @@ import L1LinkProductsTable, {
 import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
 import { useUser } from "@/context/UserContext";
 import { jakartaSans } from "@/lib/plusJakartaSans";
+import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -32,6 +33,7 @@ export default function NewDirectL1LinkPage() {
   const router = useRouter();
   const gemCrmBase = getGemCrmBasePath(usePathname());
   const { user } = useUser();
+  const scopeCustomersToAssignee = mustScopeGemL1CustomersToAssignee(user?.userRole);
   const [saving, setSaving] = useState(false);
   const [customerId, setCustomerId] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -167,10 +169,15 @@ export default function NewDirectL1LinkPage() {
                 customerId={customerId}
                 required
                 commitCustomerIdOn="select"
+                scopeOwn={scopeCustomersToAssignee}
                 placeholder="Search CRM ID, name, company, phone or email…"
                 inputClassName="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm shadow-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
                 iconClassName="text-amber-500"
-                helperText="Select a customer to auto-fill customer details."
+                helperText={
+                  scopeCustomersToAssignee
+                    ? "Only customers assigned to you (GEM lead / lead source / follow-up)."
+                    : "Select a customer to auto-fill customer details."
+                }
                 onCustomerIdChange={setCustomerId}
                 onQueryChange={(query) => {
                   if (

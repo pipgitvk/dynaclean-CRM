@@ -21,8 +21,7 @@ import {
   parseProductLines,
   serializeProductLines,
 } from "@/lib/gemSalesL1Links";
-import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
-import { userOwnsCustomer } from "@/lib/scheduleVisitScope";
+import { ensureGemAssignableCrmCustomer } from "@/lib/scheduleVisitScope";
 
 /** GEM customers first, legacy `customers` as fallback. */
 const CUSTOMER_JOINS = `
@@ -305,15 +304,12 @@ export async function POST(req) {
       const name = `${customer.first_name || ""} ${customer.last_name || ""}`.trim();
       company_name = String(customer.company || "").trim() || name;
 
-      const role = payload?.role ?? payload?.userRole;
-      if (mustScopeGemL1CustomersToAssignee(role)) {
-        const owns = await userOwnsCustomer(conn, customer_id, payload);
-        if (!owns) {
-          return NextResponse.json(
-            { error: "This customer is not assigned to your GEM account." },
-            { status: 403 },
-          );
-        }
+      const assignCheck = await ensureGemAssignableCrmCustomer(conn, customer_id, payload);
+      if (!assignCheck.ok) {
+        return NextResponse.json(
+          { error: assignCheck.error },
+          { status: assignCheck.status },
+        );
       }
     }
     if (!company_name) {

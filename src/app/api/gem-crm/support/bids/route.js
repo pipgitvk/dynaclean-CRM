@@ -17,7 +17,11 @@ import {
   GEM_BID_COMPANY_EXPR,
   GEM_BID_CONTACT_DIGITS_EXPR,
 } from "@/lib/gemBidCustomerGroup";
-import { ensureGemCustomersTable } from "@/lib/gemCustomers";
+import {
+  ensureBidSupportCrmCustomerIdColumn,
+  ensureGemCustomersTable,
+  GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL,
+} from "@/lib/gemCustomers";
 import {
   GEM_SUPPORT_BID_CREATOR_JOINS,
   GEM_SUPPORT_BID_CREATOR_SELECT,
@@ -166,6 +170,7 @@ export async function GET(req) {
         "b.bid_status",
         "b.bid_submit_status",
         "CAST(b.customer_id AS CHAR)",
+        "CAST(b.support_crm_customer_id AS CHAR)",
         "b.dept_company",
         "b.dept_client_name",
         "b.dept_contact",
@@ -178,16 +183,6 @@ export async function GET(req) {
         "CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))",
       ];
       const searchParts = searchColumns.map(likeExpr);
-      // GEM customer id (matched by company + contact, like the table column).
-      searchParts.push(`EXISTS (
-        SELECT 1 FROM gem_customers gc2
-        WHERE gc2.company_name = ${GEM_BID_COMPANY_EXPR}
-          AND gc2.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
-          AND (
-            ${likeExpr("CAST(gc2.gem_customer_id AS CHAR)")}
-            OR ${likeExpr("CONCAT('GEM-', LPAD(gc2.gem_customer_id, 3, '0'))")}
-          )
-      )`);
       const followupSearchTable = isBidsPaymentFollowupList
         ? "bids_payment_followup"
         : "gem_bid_followups";
@@ -212,6 +207,7 @@ export async function GET(req) {
     }
     await ensureBidSubmitStatusColumns(conn);
     await ensureGemCustomersTable(conn);
+    await ensureBidSupportCrmCustomerIdColumn(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
     const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const callStatusSelect = hasCallStatus ? "b.call_status" : "NULL AS call_status";
@@ -219,7 +215,8 @@ export async function GET(req) {
       ? "b.next_followup_date"
       : "NULL AS next_followup_date";
 
-    const joinCustomers = "LEFT JOIN customers c ON c.customer_id = b.customer_id";
+    const joinCustomers = `LEFT JOIN customers c ON c.customer_id = b.customer_id
+      ${GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL}`;
 
     // Bids are grouped per customer so one customer occupies a single row.
     const [countRows] = await conn.execute(
@@ -304,13 +301,8 @@ export async function GET(req) {
             c.phone AS customer_phone,
             c.state AS customer_state,
             TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
-            (
-              SELECT gc.gem_customer_id
-              FROM gem_customers gc
-              WHERE gc.company_name = ${GEM_BID_COMPANY_EXPR}
-                AND gc.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
-              LIMIT 1
-            ) AS gem_customer_id,
+            b.support_crm_customer_id,
+            gc_sc.gem_customer_id AS support_crm_gem_customer_id,
             ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
             ${selectExtra}
           FROM bids b
