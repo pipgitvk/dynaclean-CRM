@@ -17,6 +17,13 @@ const SERIAL_NUMBER_CLASS =
   "font-mono text-[12px] font-extrabold tracking-tight text-rose-900";
 const SERIAL_NUMBER_LINK_CLASS = `${SERIAL_NUMBER_CLASS} hover:underline`;
 
+function serialReportsHref(dashboardBase, serialNumber) {
+  const serial = String(serialNumber || "").trim();
+  const base = String(dashboardBase || "").trim();
+  if (!serial || !base) return null;
+  return `/${base}/service-before-installation/serial-reports/${encodeURIComponent(serial)}`;
+}
+
 const MODEL_PILL_CLASSES = [
   "bg-violet-100 text-violet-900 border-violet-200/80",
   "bg-sky-100 text-sky-900 border-sky-200/80",
@@ -335,9 +342,7 @@ export function TotalRegisteredProductsTableRows({
 }) {
   return rows.map((row, idx) => {
     const rowKey = row.id || row.serial_number || `tr-${page * pageSize + idx}`;
-    const serialHref = row.serial_number
-      ? `/${dashboardBase}/warranty/service-records/${encodeURIComponent(row.serial_number)}`
-      : null;
+    const serialHref = serialReportsHref(dashboardBase, row.serial_number);
     const customerHref = row.customer_id
       ? `/${dashboardBase}/view-customer/${row.customer_id}`
       : null;
