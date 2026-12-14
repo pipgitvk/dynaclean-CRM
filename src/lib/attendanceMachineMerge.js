@@ -620,6 +620,22 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
   return merged;
 }
 
+function isRealCrmAppCheckoutForDisplay(merged) {
+  const crmOut = merged?.crm_checkout_time ?? null;
+  if (!isMeaningfulAttendancePunch(crmOut)) return false;
+  if (isAutomaticCheckoutAddress(merged?.checkout_address)) return false;
+  if (isMachineAttendanceAddressValue(merged?.checkout_address)) return false;
+  if (!machinePunchIsEligibleAsCheckout(crmOut)) return false;
+  const inn = merged?.checkin_time ?? merged?.crm_checkin_time ?? null;
+  if (
+    isMeaningfulAttendancePunch(inn) &&
+    compareInstants(crmOut, inn) <= 0
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** Drop log/CRM checkout when it duplicates a single machine punch or is not after check-in. */
 function applyMergedCheckoutGuards(merged, machineDay) {
   const inn = merged.checkin_time;
@@ -628,6 +644,20 @@ function applyMergedCheckoutGuards(merged, machineDay) {
   if (
     isMeaningfulAttendancePunch(out) &&
     isInvalidDisplayCheckout(out, inn, machineDay)
+  ) {
+    merged.checkout_time = null;
+    if (merged.merge_sources) merged.merge_sources.checkout = null;
+  }
+
+  const macIn = machineDay?.machine_checkin ?? null;
+  const macOut = machineDay?.machine_checkout ?? null;
+  const humanPunches = Number(machineDay?.human_punch_count ?? 0);
+  if (
+    isMeaningfulAttendancePunch(macIn) &&
+    !isMeaningfulAttendancePunch(macOut) &&
+    humanPunches <= 1 &&
+    isMeaningfulAttendancePunch(merged.checkout_time) &&
+    !isRealCrmAppCheckoutForDisplay(merged)
   ) {
     merged.checkout_time = null;
     if (merged.merge_sources) merged.merge_sources.checkout = null;
@@ -665,49 +695,25 @@ function machinePunchesSameInstant(a, b) {
 
 /**
  * Machine check-out from daily SQL aggregates.
- * - 2+ human punches: last non-AUTO punch (if after noon and ≠ first punch).
- * - 1 human punch after noon: treat as check-out only (CRM often has check-in).
+ * Matches {@link resolveMachineDailyCheckInOut}: first punch = check-in;
+ * check-out only when 2+ human punches and last punch is after noon.
  */
 export function machineCheckoutFromDailyAggregates(row) {
   const humanCount = Number(row?.human_punch_count ?? 0);
   const inn = row?.machine_checkin ?? null;
   const out = row?.machine_checkout ?? null;
 
-  if (humanCount === 1 && isMeaningfulAttendancePunch(inn)) {
-    if (machinePunchIsEligibleAsCheckout(inn)) {
-      return inn;
-    }
-    return null;
-  }
+  if (humanCount <= 1) return null;
 
-  if (humanCount <= 1 || !isMeaningfulAttendancePunch(out)) return null;
+  if (!isMeaningfulAttendancePunch(out)) return null;
   if (machinePunchesSameInstant(inn, out)) return null;
   if (!machinePunchIsEligibleAsCheckout(out)) return null;
   return out;
 }
 
-/** Sole afternoon/evening punch is out-only — not machine check-in. */
+/** @deprecated No-op; in/out rules live in machineCheckoutFromDailyAggregates. */
 export function normalizeMachineDayInOut(machineDay) {
-  if (!machineDay) return machineDay;
-  const humanCount = Number(machineDay.human_punch_count ?? 0);
-  if (humanCount !== 1) return machineDay;
-
-  let machine_checkin = machineDay.machine_checkin ?? null;
-  let machine_checkout = machineDay.machine_checkout ?? null;
-
-  if (
-    isMeaningfulAttendancePunch(machine_checkin) &&
-    machinePunchIsEligibleAsCheckout(machine_checkin)
-  ) {
-    machine_checkout = machine_checkin;
-    machine_checkin = null;
-  }
-
-  return {
-    ...machineDay,
-    machine_checkin,
-    machine_checkout,
-  };
+  return machineDay;
 }
 
 export async function removeAutoNinePmMachinePunch(conn, empCode, dateYmd) {
