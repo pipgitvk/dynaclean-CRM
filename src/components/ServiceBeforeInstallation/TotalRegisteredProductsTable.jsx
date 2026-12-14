@@ -10,19 +10,13 @@ import { OpenInstallationServiceReportButtons } from "@/components/installation/
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPendingOrderDetailsModal";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const TH = "px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
 
 const SERIAL_NUMBER_CLASS =
   "font-mono text-[12px] font-extrabold tracking-tight text-rose-900";
 const SERIAL_NUMBER_LINK_CLASS = `${SERIAL_NUMBER_CLASS} hover:underline`;
-
-function serialReportsHref(dashboardBase, serialNumber) {
-  const serial = String(serialNumber || "").trim();
-  const base = String(dashboardBase || "").trim();
-  if (!serial || !base) return null;
-  return `/${base}/service-before-installation/serial-reports/${encodeURIComponent(serial)}`;
-}
 
 const MODEL_PILL_CLASSES = [
   "bg-violet-100 text-violet-900 border-violet-200/80",
@@ -342,7 +336,7 @@ export function TotalRegisteredProductsTableRows({
 }) {
   return rows.map((row, idx) => {
     const rowKey = row.id || row.serial_number || `tr-${page * pageSize + idx}`;
-    const serialHref = serialReportsHref(dashboardBase, row.serial_number);
+    const serialHref = sbiSerialReportsHref(dashboardBase, row.serial_number);
     const customerHref = row.customer_id
       ? `/${dashboardBase}/view-customer/${row.customer_id}`
       : null;

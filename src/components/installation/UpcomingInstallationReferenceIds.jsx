@@ -7,6 +7,7 @@ import { listUpcomingInstallationServiceIds } from "@/components/installation/Up
 import { listOpenInstallationSerialNumbers } from "@/lib/openInstallationServiceLineItems";
 import OpenInstallationServicesModal from "@/components/installation/OpenInstallationServicesModal";
 import { openInstallationViewMoreBtnClassCompact } from "@/components/installation/openInstallationViewMoreBtnClass";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const LIST_PREVIEW_COUNT = 3;
 
@@ -107,11 +108,12 @@ export default function UpcomingInstallationReferenceIds({
       </div>
     );
 
-  const renderSerialRow = (sn, idx) =>
-    dashboardBase ? (
+  const renderSerialRow = (sn, idx) => {
+    const href = sbiSerialReportsHref(dashboardBase, sn);
+    return dashboardBase && href ? (
       <div key={`${sn}-${idx}`}>
         <Link
-          href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(sn)}`}
+          href={href}
           className="font-mono text-[12px] font-extrabold tracking-tight text-red-700 hover:underline"
         >
           {sn}
@@ -122,6 +124,7 @@ export default function UpcomingInstallationReferenceIds({
         {sn}
       </div>
     );
+  };
 
   const visibleServiceIds =
     serviceIds.length > LIST_PREVIEW_COUNT
@@ -255,9 +258,9 @@ export default function UpcomingInstallationReferenceIds({
               <span className="font-semibold text-slate-800">S/N </span>
               {!primarySerial ? (
                 <span className="text-slate-500">—</span>
-              ) : dashboardBase ? (
+              ) : dashboardBase && sbiSerialReportsHref(dashboardBase, primarySerial) ? (
                 <Link
-                  href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(primarySerial)}`}
+                  href={sbiSerialReportsHref(dashboardBase, primarySerial)}
                   className={serialValueClass}
                 >
                   {primarySerial}

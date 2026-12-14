@@ -12,6 +12,7 @@ import {
 import { OpenInstallationServiceReportButtons } from "@/components/installation/OpenInstallationReportButton";
 import { patchOpenInstallationRowService } from "@/components/installation/OpenInstallationStatusColumn";
 import MakeReportMethodPickerModal from "@/components/installation/MakeReportMethodPickerModal";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const MAKE_REPORT_CLOSED_STATUSES = new Set(["COMPLETED", "WORKED", "CANCELLED"]);
 
@@ -91,7 +92,18 @@ export function OpenInstallationServiceLineTableRow({
       </td>
       {showSerial ? (
         <td className="max-w-[8rem] px-3 py-2.5 font-mono text-xs font-extrabold tracking-tight text-amber-950">
-          {line.serial || "—"}
+          {(() => {
+            const serial = String(line.serial || "").trim();
+            const href = sbiSerialReportsHref(dashboardBase, serial);
+            if (!serial) return "—";
+            return href ? (
+              <Link href={href} className="text-amber-950 hover:underline">
+                {serial}
+              </Link>
+            ) : (
+              serial
+            );
+          })()}
         </td>
       ) : null}
       <td className="min-w-[12rem] px-3 py-2.5 text-slate-800">
@@ -209,7 +221,17 @@ export default function OpenInstallationServiceLineCard({
           </div>
           {showSerial && line.serial ? (
             <div className="font-mono text-xs font-extrabold tracking-tight text-amber-950">
-              <span className="font-bold text-amber-800">S/N:</span> {line.serial}
+              <span className="font-bold text-amber-800">S/N:</span>{" "}
+              {(() => {
+                const href = sbiSerialReportsHref(dashboardBase, line.serial);
+                return href ? (
+                  <Link href={href} className="hover:underline">
+                    {line.serial}
+                  </Link>
+                ) : (
+                  line.serial
+                );
+              })()}
             </div>
           ) : null}
         </div>

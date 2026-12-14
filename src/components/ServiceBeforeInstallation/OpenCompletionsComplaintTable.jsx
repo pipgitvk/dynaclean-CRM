@@ -17,12 +17,12 @@ import SbiCompletedServiceRecordEditModal, {
 import GoogleFeedbackProofCell from "@/components/services/GoogleFeedbackProofCell";
 import ServiceRecordStatusInlineCell from "@/components/services/ServiceRecordStatusInlineCell";
 import { normalizeOpenCompletionsBucket } from "@/lib/serviceBeforeInstallationFilters";
-import MachineRegistrationModal from "@/components/warranty/MachineRegistrationModal";
 import {
   FollowUpActionButtons,
   toFollowupTarget,
 } from "@/components/service/MachineFollowupModals";
 import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
@@ -176,7 +176,7 @@ function openCompletionsShowSerialReportsIcon(row) {
   return Number(row?.serial_complaint_count ?? 0) > 1;
 }
 
-function OpenCompletionsComplaintDetailsCell({ row, dashboardBase, onSerialClick }) {
+function OpenCompletionsComplaintDetailsCell({ row, dashboardBase }) {
   const orderId = String(row.order_id || "").trim();
   return (
   <div className="min-w-[7rem] space-y-1">
@@ -199,13 +199,21 @@ function OpenCompletionsComplaintDetailsCell({ row, dashboardBase, onSerialClick
       {row.service_id}
     </span>
     {row.serial_number ? (
-      <button
-        type="button"
-        onClick={() => onSerialClick?.(row.serial_number)}
-        className="mt-1 block max-w-[8rem] break-all text-left text-xs font-bold text-teal-700 underline decoration-dotted hover:text-teal-900"
-      >
-        {row.serial_number}
-      </button>
+      (() => {
+        const href = sbiSerialReportsHref(dashboardBase, row.serial_number);
+        return href ? (
+          <Link
+            href={href}
+            className="mt-1 block max-w-[8rem] break-all text-xs font-bold text-teal-700 underline decoration-dotted hover:text-teal-900"
+          >
+            {row.serial_number}
+          </Link>
+        ) : (
+          <span className="mt-1 block max-w-[8rem] break-all text-xs font-bold text-teal-800">
+            {row.serial_number}
+          </span>
+        );
+      })()
     ) : (
       <span className="mt-0.5 block text-xs text-slate-400">—</span>
     )}
@@ -284,9 +292,8 @@ function OpenCompletionsActionsCell({
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
   const videoCallReportHref = `/${dashboardBase}/service-video/${encodeURIComponent(row.service_id)}`;
   const quickReportHref = `/${dashboardBase}/quick-service-report/${encodeURIComponent(row.service_id)}`;
-  const serialReportsHref = row.serial_number
-    ? `/${dashboardBase}/service-before-installation/serial-reports/${encodeURIComponent(row.serial_number)}`
-    : reportHref;
+  const serialReportsHref =
+    sbiSerialReportsHref(dashboardBase, row.serial_number) || reportHref;
   const product = {
     machine_id: row.machine_id,
     service_id: row.service_id,
@@ -596,7 +603,6 @@ export function OpenCompletionsComplaintRows({
   hideSerialReportsLink = false,
   openCompletionsBucket = "total_registered",
 }) {
-  const [machineSerial, setMachineSerial] = useState("");
   const requestAssign = (row) => {
     if (!onAssignEngineer) return;
     onAssignEngineer(openCompletionsAssignPayload(row, openCompletionsBucket));
@@ -671,11 +677,7 @@ export function OpenCompletionsComplaintRows({
             className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
           >
             <td className="min-w-[7rem] px-3 py-4 align-top">
-              <OpenCompletionsComplaintDetailsCell
-                row={row}
-                dashboardBase={dashboardBase}
-                onSerialClick={setMachineSerial}
-              />
+              <OpenCompletionsComplaintDetailsCell row={row} dashboardBase={dashboardBase} />
             </td>
             <td className="min-w-[8rem] px-3 py-4 align-top">
               <OpenCompletionsCompanyCell row={row} />
@@ -769,12 +771,6 @@ export function OpenCompletionsComplaintRows({
           </tr>
         );
       })}
-      <MachineRegistrationModal
-        isOpen={Boolean(machineSerial)}
-        serialNumber={machineSerial}
-        dashboardPath={dashboardBase}
-        onClose={() => setMachineSerial("")}
-      />
     </>
   );
 }

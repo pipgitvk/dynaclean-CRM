@@ -72,6 +72,7 @@ import {
   normalizeTotalRegisteredFilters,
   normalizeWarrantyBucket,
 } from "@/lib/serviceBeforeInstallationFilters";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 import ServiceBeforeInstallationFilters from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationFilters";
 import ServiceBeforeInstallationOpenInstallationKpiStrip from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationOpenInstallationKpiStrip";
 import ServiceBeforeInstallationOpenCompletionsKpiSection from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationOpenCompletionsKpiSection";
@@ -1671,9 +1672,7 @@ function RegisteredProductServiceHistoryModal({
 
   if (!open) return null;
 
-  const fullPageHref = serialNumber
-    ? `/${dashboardBase}/warranty/service-records/${encodeURIComponent(serialNumber)}`
-    : null;
+  const fullPageHref = sbiSerialReportsHref(dashboardBase, serialNumber);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1769,7 +1768,7 @@ function RegisteredProductServiceHistoryModal({
               rel="noopener noreferrer"
               className="text-sm font-semibold text-violet-700 hover:underline"
             >
-              Open full service records page
+              Open serial reports
             </Link>
           ) : (
             <span />
@@ -1869,9 +1868,7 @@ function WarrantyProductRows({
 
   return rows.map((row, idx) => {
     const rowNum = page * pageSize + idx + 1;
-    const serialHref = row.serial_number
-      ? `/${dashboardBase}/warranty/service-records/${encodeURIComponent(row.serial_number)}`
-      : null;
+    const serialHref = sbiSerialReportsHref(dashboardBase, row.serial_number);
     const customerHref = row.customer_id
       ? `/${dashboardBase}/view-customer/${row.customer_id}`
       : null;
@@ -2051,9 +2048,16 @@ function ServiceRows({ rows, dashboardBase, page, pageSize, variant = "complaint
         </td>
         <td className="px-4 py-3.5">
           {row.serial_number ? (
-            <Link href={reportHref(row.service_id)} className="font-semibold text-violet-700 hover:underline">
-              {row.serial_number}
-            </Link>
+            (() => {
+              const href =
+                sbiSerialReportsHref(dashboardBase, row.serial_number) ||
+                reportHref(row.service_id);
+              return (
+                <Link href={href} className="font-semibold text-violet-700 hover:underline">
+                  {row.serial_number}
+                </Link>
+              );
+            })()
           ) : (
             "—"
           )}
@@ -3309,14 +3313,23 @@ function OpenInstallationRows({
   });
 }
 
-function AmcRows({ rows, page, pageSize }) {
+function AmcRows({ rows, page, pageSize, dashboardBase }) {
   return rows.map((row, idx) => {
     const rowNum = page * pageSize + idx + 1;
     const zebra = idx % 2 === 0 ? "bg-white" : "bg-violet-50/35";
+    const serialHref = sbiSerialReportsHref(dashboardBase, row.serial_number);
     return (
       <tr key={row.id || rowNum} className={`${zebra} hover:bg-violet-50/55`}>
         <td className="px-4 py-3.5 text-sm text-slate-500">{rowNum}</td>
-        <td className="px-4 py-3.5 font-mono">{row.serial_number || "—"}</td>
+        <td className="px-4 py-3.5 font-mono">
+          {serialHref ? (
+            <Link href={serialHref} className="font-semibold text-violet-700 hover:underline">
+              {row.serial_number}
+            </Link>
+          ) : (
+            row.serial_number || "—"
+          )}
+        </td>
         <td className="px-4 py-3.5">{row.company_name || "—"}</td>
         <td className="px-4 py-3.5">{row.contact || "—"}</td>
         <td className="px-4 py-3.5">{row.status || "—"}</td>
@@ -3552,7 +3565,9 @@ function TableBody({
     );
   }
   if (segment === "active-amc" || segment === "due-amc-expiring") {
-    return <AmcRows rows={rows} page={page} pageSize={pageSize} />;
+    return (
+      <AmcRows rows={rows} page={page} pageSize={pageSize} dashboardBase={dashboardBase} />
+    );
   }
   if (segment === "incomplete-service-reports") {
     return (

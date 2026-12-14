@@ -12,6 +12,7 @@ import {
   incompleteServiceReportsShowsServiceDateColumn,
   parseIncompleteServiceReportSparesList,
 } from "@/lib/incompleteServiceReportsHub";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const TH =
   "px-4 py-3.5 text-left text-xs font-extrabold uppercase tracking-wide text-slate-900 bg-slate-50/95";
@@ -160,7 +161,21 @@ export function IncompleteServiceReportsTableRows({
         <td className={`${td} font-medium text-slate-500`}>{page * pageSize + idx + 1}</td>
         <td className={`${td} font-semibold`}>{cell(row.service_id)}</td>
         <td className={td}>
-          <div className="font-semibold text-slate-900">{cell(row.serial_number)}</div>
+          {(() => {
+            const serial = cell(row.serial_number);
+            const href = sbiSerialReportsHref(dashboardBase, row.serial_number);
+            return (
+              <div className="font-semibold text-slate-900">
+                {href && serial !== "—" ? (
+                  <Link href={href} className="text-violet-700 hover:underline">
+                    {serial}
+                  </Link>
+                ) : (
+                  serial
+                )}
+              </div>
+            );
+          })()}
           <div className="text-xs text-slate-500">{cell(row.customer_name)}</div>
         </td>
         <td className={td}>{cell(row.model)}</td>

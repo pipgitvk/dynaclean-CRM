@@ -8,6 +8,7 @@ import { serialReportModelName } from "@/lib/serialReportModelName";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 import { MachineFollowupActionButtons } from "@/components/ServiceBeforeInstallation/MachineFollowupCustomerModals";
+import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
@@ -73,9 +74,7 @@ export function MachineFollowupTableRows({
     const orderId = String(row.order_id || "").trim();
     const model = serialReportModelName(row.product_name, row.model);
     const serial = String(row.serial_number || "").trim();
-    const reportHref = serial
-      ? `/${dashboardBase}/warranty/service-records/${encodeURIComponent(serial)}`
-      : null;
+    const reportHref = sbiSerialReportsHref(dashboardBase, serial);
     const lastAt = formatFollowedAtDisplay(row.last_followup_at);
     const lastAction =
       String(row.last_followup_action || row.last_followup_notes || "").trim() || "—";
@@ -125,7 +124,16 @@ export function MachineFollowupTableRows({
             </span>
           ) : null}
           {serial ? (
-            <div className="mt-1 font-mono text-[11px] font-semibold text-orange-700">{serial}</div>
+            reportHref ? (
+              <Link
+                href={reportHref}
+                className="mt-1 block font-mono text-[11px] font-semibold text-orange-700 hover:underline"
+              >
+                {serial}
+              </Link>
+            ) : (
+              <div className="mt-1 font-mono text-[11px] font-semibold text-orange-700">{serial}</div>
+            )
           ) : null}
         </td>
         <td className="min-w-[5rem] px-3 py-4 align-top">
@@ -163,7 +171,7 @@ export function MachineFollowupTableRows({
             {reportHref ? (
               <Link
                 href={reportHref}
-                title="Reports / service records"
+                title="Serial reports"
                 className={viewActionBtnClass()}
               >
                 <Eye className="h-4 w-4" />
