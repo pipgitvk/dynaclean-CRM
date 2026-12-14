@@ -9,7 +9,6 @@ import {
   labelDirectCallStatus,
   labelDirectL1Status,
 } from "@/lib/gemDirectL1Links";
-import GemNeworderPaymentSummary from "@/components/gem-crm/GemNeworderPaymentSummary";
 import GemNeworderOrderIdField from "@/components/gem-crm/GemNeworderOrderIdField";
 
 function GoldenWave() {
@@ -165,11 +164,8 @@ export default function GemDirectL1FollowupModal({ link, onClose, onSaved }) {
                   value={gemOrderId}
                   onChange={setGemOrderId}
                   required
-                  helperText="Required when Won. Search New Order — only saved CRM orders can be linked. Payment loads automatically."
+                  helperText="Required when Won. Paste full Order ID from New Order — company, client and payment show when the order matches."
                 />
-                <div className="mt-3">
-                  <GemNeworderPaymentSummary orderId={gemOrderId} />
-                </div>
               </div>
             ) : null}
 

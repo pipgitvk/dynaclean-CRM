@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, X, MessageSquarePlus, CalendarDays } from "lucide-react";
 import GemNeworderOrderIdField from "@/components/gem-crm/GemNeworderOrderIdField";
-import GemNeworderPaymentSummary from "@/components/gem-crm/GemNeworderPaymentSummary";
 import toast from "react-hot-toast";
 import {
   L1_CALL_STATUSES,
@@ -167,11 +166,8 @@ export default function GemL1FollowupModal({ link, onClose, onSaved }) {
                   value={gemOrderId}
                   onChange={setGemOrderId}
                   required
-                  helperText="Required when Won. Pick a CRM order from New Order — payment status and amount load automatically."
+                  helperText="Required when Won. Paste full Order ID from New Order — details show when the order matches."
                 />
-                <div className="mt-3">
-                  <GemNeworderPaymentSummary orderId={gemOrderId} />
-                </div>
               </div>
             ) : null}
 

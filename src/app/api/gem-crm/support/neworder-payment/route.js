@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import {
+  fetchNeworderOrderLinkPreview,
   fetchNeworderPaymentRow,
   neworderPaymentDisplayPayload,
 } from "@/lib/gemPaymentFollowupNeworder";
@@ -21,7 +22,9 @@ export async function GET(req) {
 
     const conn = await getDbConnection();
     const row = await fetchNeworderPaymentRow(conn, orderId);
-    const data = neworderPaymentDisplayPayload(row);
+    const pay = neworderPaymentDisplayPayload(row);
+    const link = await fetchNeworderOrderLinkPreview(conn, orderId);
+    const data = pay || link ? { ...(pay || {}), ...(link || {}) } : null;
 
     return NextResponse.json({ success: true, data });
   } catch (error) {

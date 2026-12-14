@@ -94,6 +94,41 @@ export async function ensureNeworderOrderExists(conn, orderIdRaw) {
   return { ok: true, row };
 }
 
+/** Exact order match — company / client / sales for GEM paste-only Order ID field. */
+export async function fetchNeworderOrderLinkPreview(conn, orderIdRaw) {
+  const key = String(orderIdRaw || "").trim();
+  if (!key) return null;
+  const [rows] = await conn.execute(
+    `SELECT CAST(o.order_id AS CHAR) AS order_id,
+            o.client_name,
+            o.created_by,
+            c.company AS customer_company,
+            TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
+            qr.company_name AS quotation_company,
+            qr.emp_name AS quotation_emp_name
+     FROM neworder o
+     LEFT JOIN customers c ON c.customer_id = o.customer_id
+     LEFT JOIN quotations_records qr ON qr.quote_number = o.quote_number
+     WHERE CAST(o.order_id AS CHAR) = ? OR TRIM(CAST(o.order_id AS CHAR)) = ?
+     LIMIT 1`,
+    [key, key],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const company_name =
+    String(row.quotation_company || row.customer_company || "").trim() || null;
+  const client_name =
+    String(row.client_name || row.customer_contact_name || "").trim() || null;
+  const sales_person_name =
+    String(row.created_by || row.quotation_emp_name || "").trim() || null;
+  return {
+    order_id: String(row.order_id ?? "").trim(),
+    company_name,
+    client_name,
+    sales_person_name,
+  };
+}
+
 /** Typeahead for manual order_id (CRM neworder.order_id only). */
 export async function searchNeworderOrders(conn, queryRaw, limit = 12) {
   const q = String(queryRaw || "").trim();

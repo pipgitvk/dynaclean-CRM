@@ -37,7 +37,6 @@ import FinancialRankingHistoryBlock from "@/components/gem-crm/FinancialRankingH
 import { financialRankingForFollowupRow } from "@/lib/gemBidFinancialRanking";
 import { BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS } from "@/lib/gemBidsPaymentFollowup";
 import GemNeworderOrderIdField from "@/components/gem-crm/GemNeworderOrderIdField";
-import GemNeworderPaymentSummary from "@/components/gem-crm/GemNeworderPaymentSummary";
 
 const MAX_NOTE = 500;
 
@@ -425,9 +424,8 @@ function GemBidFollowupSection(
               value={crmOrderId}
               onChange={setCrmOrderId}
               inputClassName={`${inputCls} pl-9`}
-              helperText="Required for Order confirmed. Bid will appear in payment follow-up; payment loads from this CRM order."
+              helperText="Required for Order confirmed. Paste full Order ID — company, client, sales person and payment show when matched."
             />
-            <GemNeworderPaymentSummary orderId={crmOrderId} />
           </div>
         ) : null}
 
