@@ -9,6 +9,7 @@ import {
   loadMachineDailyByUsername,
   mergeAttendanceListWithMachine,
 } from "@/lib/attendanceMachineMerge";
+import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
 import {
   applyCanonicalUsernameToRow,
   normalizeUsernameKey,
@@ -118,11 +119,12 @@ export async function GET(request) {
     allowUser(canonicalLogin);
     for (const row of rows) allowUser(row.username);
 
-    const empCodes = [];
+    const empCodesSet = new Set();
     for (const [user, code] of usernameToMachineCode) {
       if (!code || !allowedUserKeys.has(normalizeUsernameKey(user))) continue;
-      empCodes.push(code);
+      addParsedMachineCodesToSet(empCodesSet, code);
     }
+    const empCodes = [...empCodesSet];
     const machineByUserDate = await loadMachineDailyByUsername(
       db,
       machineCodeToUsername,

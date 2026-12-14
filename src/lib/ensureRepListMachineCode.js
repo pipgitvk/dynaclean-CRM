@@ -14,6 +14,15 @@ export async function ensureRepListMachineCodeColumn(conn) {
 
   try {
     await conn.execute(
+      `ALTER TABLE rep_list
+       MODIFY COLUMN machine_code VARCHAR(128) NULL`,
+    );
+  } catch {
+    /* column may not exist yet on fresh DB */
+  }
+
+  try {
+    await conn.execute(
       `UPDATE rep_list r
        INNER JOIN employee_profiles p
          ON p.username COLLATE utf8mb4_unicode_ci = r.username COLLATE utf8mb4_unicode_ci

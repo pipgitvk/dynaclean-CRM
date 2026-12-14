@@ -869,9 +869,13 @@ const QuickEditPage = () => {
               name="machine_code"
               value={employee.machine_code || ""}
               onChange={handleInputChange}
-              placeholder="e.g. 102"
+              placeholder="e.g. 61 or 61, 62"
               className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
             />
+            <p className="mt-1 text-xs text-gray-500">
+              Comma-separated IDs merge machine punches from both codes into this
+              employee&apos;s attendance.
+            </p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Status</label>

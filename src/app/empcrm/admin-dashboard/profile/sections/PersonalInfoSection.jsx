@@ -184,13 +184,13 @@ export default function PersonalInfoSection({
             value={formData.machine_code || ""}
             onChange={handleChange}
             readOnly={ro || !isPrivilegedEditor}
-            placeholder="e.g. 102"
+            placeholder="e.g. 61 or 61, 62"
             className={
               ro || !isPrivilegedEditor
                 ? `${inputClass} bg-gray-100 cursor-not-allowed text-gray-500`
                 : inactive(inputClass)
             }
-            title="eTimeOffice / attendance machine employee ID"
+            title="Machine ID(s); comma-separated for multiple punches"
           />
         </div>
 

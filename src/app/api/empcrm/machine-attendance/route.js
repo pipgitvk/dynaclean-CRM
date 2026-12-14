@@ -41,8 +41,11 @@ function formatPunchTime12h(dt) {
   return `${hour12}:${String(m).padStart(2, "0")} ${ampm}`;
 }
 
+/** CRM-inserted 9 PM auto check-outs — hidden on machine-attendance UI. */
+const EXCLUDE_AUTO_PUNCH_SQL = `UPPER(COALESCE(m_flag, '')) <> 'AUTO'`;
+
 function buildMachinePunchFilters(from, to, employeeSearch) {
-  const where = [];
+  const where = [EXCLUDE_AUTO_PUNCH_SQL];
   const params = [];
   if (from) {
     where.push("punch_datetime >= ?");

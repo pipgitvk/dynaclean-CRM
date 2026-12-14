@@ -17,12 +17,18 @@ import {
   loadMachineCodeMaps,
   loadMachineDailyByUsername,
   machineCheckoutIsBeforeNinePm,
+  machineHumanCheckoutOverridesAutomatic,
   mergeCrmAndMachineDay,
   mergedHasCheckout,
   persistMachineCheckoutBeforeNinePm,
+  persistMachineCheckoutReplacingAutomatic,
   removeAutoNinePmMachinePunch,
 } from "@/lib/attendanceMachineMerge";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
+import {
+  addParsedMachineCodesToSet,
+  primaryMachineEmployeeCode,
+} from "@/lib/machineEmployeeCodes";
 
 const MYSQL_AUTO_CHECKOUT_LOCK = "crm_attendance_auto_checkout";
 const USER_AUTO_CHECKOUT_TTL_MS = 20000;
@@ -191,7 +197,7 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
     if (filterUsername) {
       const codes = new Set();
       const direct = usernameToMachineCode.get(filterUsername);
-      if (direct) codes.add(direct);
+      if (direct) addParsedMachineCodesToSet(codes, direct);
       for (const [code, user] of machineCodeToUsername) {
         if (user === filterUsername) codes.add(code);
       }
@@ -283,7 +289,9 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
       const machineOnlyCheckin = isMachineOnlyCheckinAttendanceDay(crm, machineDay);
       const macOut = machineDay?.machine_checkout ?? null;
       const macIn = machineDay?.machine_checkin ?? null;
-      const empCode = usernameToMachineCode.get(username);
+      const empCode = primaryMachineEmployeeCode(
+        usernameToMachineCode.get(username),
+      );
 
       if (machineCheckoutIsBeforeNinePm(macOut, dateYmd)) {
         if (
@@ -317,9 +325,16 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         crm &&
         isAutomaticCheckoutAddress(crm.checkout_address) &&
         (machineOnlyCheckin ||
-          machineCheckoutIsBeforeNinePm(macOut, dateYmd));
+          machineCheckoutIsBeforeNinePm(macOut, dateYmd) ||
+          machineHumanCheckoutOverridesAutomatic(
+            crm.checkout_time,
+            macOut,
+            crm.checkout_address,
+          ));
 
       if (shouldRevertExistingAuto) {
+        const crmCheckoutBefore = crm.checkout_time ?? null;
+        const crmAddrBefore = crm.checkout_address ?? null;
         const n = await revertCrmAutomaticCheckoutForMachinePreference(conn, {
           username,
           dateYmd,
@@ -330,6 +345,37 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
           updated += n;
           crm.checkout_time = null;
           crm.checkout_address = null;
+        }
+        if (
+          isMeaningfulAttendancePunch(macOut) &&
+          (machineCheckoutIsBeforeNinePm(macOut, dateYmd) ||
+            machineHumanCheckoutOverridesAutomatic(
+              crmCheckoutBefore,
+              macOut,
+              crmAddrBefore,
+            ))
+        ) {
+          const persisted = await persistMachineCheckoutReplacingAutomatic(conn, {
+            username,
+            dateYmd,
+            machineCheckout: macOut,
+            machineCheckin: machineOnlyCheckin ? macIn : null,
+          });
+          if (persisted > 0) updated += persisted;
+        }
+        if (empCode) {
+          const removed = await removeAutoNinePmMachinePunch(conn, empCode, dateYmd);
+          if (removed > 0) updated += removed;
+        }
+        if (
+          isMeaningfulAttendancePunch(macOut) &&
+          machineHumanCheckoutOverridesAutomatic(
+            crmCheckoutBefore,
+            macOut,
+            crmAddrBefore,
+          )
+        ) {
+          continue;
         }
       }
 
@@ -378,6 +424,45 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
       if (!autoAt || autoAt > nowIst) continue;
 
       if (mergedHasCheckout(crmCheckout, machineCheckout)) {
+        if (
+          crm &&
+          isAutomaticCheckoutAddress(crm.checkout_address) &&
+          machineHumanCheckoutOverridesAutomatic(
+            crmCheckout,
+            machineCheckout,
+            crm.checkout_address,
+          )
+        ) {
+          const n = await revertCrmAutomaticCheckoutForMachinePreference(conn, {
+            username,
+            dateYmd,
+            machineDay,
+            machineOnlyCheckin: isMachineOnlyCheckinAttendanceDay(crm, machineDay),
+          });
+          if (n > 0) {
+            updated += n;
+            crm.checkout_time = null;
+            crm.checkout_address = null;
+          }
+          const persisted = await persistMachineCheckoutReplacingAutomatic(conn, {
+            username,
+            dateYmd,
+            machineCheckout,
+            machineCheckin: isMachineOnlyCheckinAttendanceDay(crm, machineDay)
+              ? machineDay?.machine_checkin ?? null
+              : null,
+          });
+          if (persisted > 0) updated += persisted;
+          if (empCode) {
+            const removed = await removeAutoNinePmMachinePunch(
+              conn,
+              empCode,
+              dateYmd,
+            );
+            if (removed > 0) updated += removed;
+          }
+          continue;
+        }
         if (
           isAutomaticCheckoutAddress(crm?.checkout_address) &&
           isMeaningfulAttendancePunch(crmCheckout) &&
@@ -466,7 +551,9 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         updated += result.affectedRows;
       }
 
-      const empCodeForAuto = usernameToMachineCode.get(username);
+      const empCodeForAuto = primaryMachineEmployeeCode(
+        usernameToMachineCode.get(username),
+      );
       if (empCodeForAuto) {
         const punched = await insertAutoMachineCheckoutPunch(conn, {
           empCode: empCodeForAuto,

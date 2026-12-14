@@ -1,6 +1,7 @@
 import { getDbConnection } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
+import { formatMachineEmployeeCodesForStorage } from "@/lib/machineEmployeeCodes";
 import { resolveAllowedEmployeeRole } from "@/lib/crmEmployeeRoles";
 
 export async function POST(request) {
@@ -35,7 +36,7 @@ export async function POST(request) {
 
     const conn = await getDbConnection();
     await ensureRepListMachineCodeColumn(conn);
-    const machineCodeStr = String(machineCode ?? "").trim() || null;
+    const machineCodeStr = formatMachineEmployeeCodesForStorage(machineCode);
     const query = `
       INSERT INTO rep_list (username, email, gender, dob, password, number, userRole, employeeType, machine_code, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

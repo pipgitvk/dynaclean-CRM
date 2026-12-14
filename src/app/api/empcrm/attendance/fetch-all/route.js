@@ -13,6 +13,7 @@ import {
   mergeAttendanceListWithMachine,
   dedupeMergedAttendanceRows,
 } from "@/lib/attendanceMachineMerge";
+import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
 import {
   applyCanonicalUsernameToRow,
   normalizeUsernameKey,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/payrollActiveEmployees";
 import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
 import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
+import { applyAutomaticCheckouts } from "@/lib/attendanceAutoCheckout";
 
 export const dynamic = "force-dynamic";
 
@@ -76,16 +78,15 @@ function buildMachineEmpCodes({
 }) {
   const codes = new Set();
   for (const r of rows || []) {
-    const c = String(r.machine_code || "").trim();
-    if (c) codes.add(c);
+    addParsedMachineCodesToSet(codes, r.machine_code);
   }
 
   const addCodeForCanonUser = (canon) => {
     if (!canon) return;
     const fromMap = usernameToMachineCode.get(canon);
-    if (fromMap) codes.add(fromMap);
+    if (fromMap) addParsedMachineCodesToSet(codes, fromMap);
     const fromIds = idsByUser.get(canon)?.machine_code;
-    if (fromIds) codes.add(String(fromIds).trim());
+    if (fromIds) addParsedMachineCodesToSet(codes, fromIds);
   };
 
   if (usernameParam && usernameAliases.length) {
@@ -102,11 +103,10 @@ function buildMachineEmpCodes({
   }
 
   for (const r of activeEmployees || []) {
-    const c = String(r.machine_code || "").trim();
-    if (c) codes.add(c);
+    addParsedMachineCodesToSet(codes, r.machine_code);
   }
   for (const code of usernameToMachineCode.values()) {
-    if (code) codes.add(String(code).trim());
+    addParsedMachineCodesToSet(codes, code);
   }
   return [...codes];
 }
@@ -146,6 +146,12 @@ export async function GET(request) {
     const usernameParam = String(searchParams.get("username") || "").trim();
 
     const db = await getDbConnection();
+
+    if (usernameParam) {
+      await applyAutomaticCheckouts(db, { username: usernameParam });
+    } else {
+      await applyAutomaticCheckouts(db);
+    }
 
     let usernameAliases = [];
     if (usernameParam) {

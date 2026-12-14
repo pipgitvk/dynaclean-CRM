@@ -19,6 +19,11 @@ import {
   AUTO_CHECKOUT_WALL_TIME,
   isAutomaticCheckoutAddress,
 } from "@/lib/attendanceAutoCheckoutConstants";
+import {
+  addParsedMachineCodesToSet,
+  formatMachineEmployeeCodesForStorage,
+  parseMachineEmployeeCodes,
+} from "@/lib/machineEmployeeCodes";
 export const MACHINE_ATTENDANCE_ADDRESS = "Machine";
 
 function isMachineAttendanceAddressValue(address) {
@@ -89,12 +94,12 @@ export async function resolveHasMachineCheckinToday(conn, username, todayDate) {
 
   const empCodes = new Set();
   const mappedMachineCode = usernameToMachineCode.get(canonical);
-  if (mappedMachineCode) empCodes.add(String(mappedMachineCode).trim());
+  if (mappedMachineCode) addParsedMachineCodesToSet(empCodes, mappedMachineCode);
 
   for (const lookupUser of [canonical, username]) {
     if (!lookupUser) continue;
     const ids = await lookupAttendanceEmployeeIds(conn, lookupUser);
-    if (ids.machine_code) empCodes.add(String(ids.machine_code).trim());
+    if (ids.machine_code) addParsedMachineCodesToSet(empCodes, ids.machine_code);
     if (ids.employee_id != null && ids.employee_id !== "") {
       empCodes.add(String(ids.employee_id).trim());
     }
@@ -194,6 +199,21 @@ export function isMachineOnlyCheckinAttendanceDay(crmRow, machineDay) {
     !isMeaningfulAttendancePunch(crmIn) &&
     isMeaningfulAttendancePunch(macIn)
   );
+}
+
+/** Human/machine punch after automatic 9 PM checkout should replace it in logs. */
+export function machineHumanCheckoutOverridesAutomatic(
+  crmCheckout,
+  machineCheckout,
+  checkoutAddress,
+) {
+  if (!isAutomaticCheckoutAddress(checkoutAddress)) return false;
+  if (!isMeaningfulAttendancePunch(machineCheckout)) return false;
+  if (!isMeaningfulAttendancePunch(crmCheckout)) return true;
+  const crmMs = parseAttendanceDateTime(crmCheckout)?.getTime();
+  const macMs = parseAttendanceDateTime(machineCheckout)?.getTime();
+  if (crmMs == null || macMs == null) return true;
+  return macMs > crmMs;
 }
 
 /** Machine recorded check-out strictly before 9:00 PM IST on that date. */
@@ -748,10 +768,10 @@ export async function removeAutoNinePmMachinePunch(conn, empCode, dateYmd) {
 }
 
 /**
- * Write biometric check-out (before 9 PM) into attendance_logs; clears Automatic auto-checkout.
+ * Write biometric check-out into attendance_logs; replaces Automatic auto-checkout when present.
  * Does not overwrite a real CRM app check-out.
  */
-export async function persistMachineCheckoutBeforeNinePm(
+export async function persistMachineCheckoutReplacingAutomatic(
   conn,
   {
     username,
@@ -761,7 +781,7 @@ export async function persistMachineCheckoutBeforeNinePm(
     ids = null,
   },
 ) {
-  if (!username || !dateYmd || !machineCheckoutIsBeforeNinePm(machineCheckout, dateYmd)) {
+  if (!username || !dateYmd || !isMeaningfulAttendancePunch(machineCheckout)) {
     return 0;
   }
 
@@ -869,6 +889,17 @@ export async function persistMachineCheckoutBeforeNinePm(
   return affected;
 }
 
+/** @deprecated alias — use persistMachineCheckoutReplacingAutomatic */
+export async function persistMachineCheckoutBeforeNinePm(conn, opts) {
+  if (
+    !opts?.dateYmd ||
+    !machineCheckoutIsBeforeNinePm(opts.machineCheckout, opts.dateYmd)
+  ) {
+    return 0;
+  }
+  return persistMachineCheckoutReplacingAutomatic(conn, opts);
+}
+
 export async function loadMachineCodeMaps(conn) {
   await ensureRepListMachineCodeColumn(conn);
   const canonicalMaps = await loadRepListCanonicalUsernameMaps(conn);
@@ -881,15 +912,19 @@ export async function loadMachineCodeMaps(conn) {
   const usernameToMachineCode = new Map();
   const machineCodeToUsername = new Map();
   for (const row of profileRows || []) {
-    const code = String(row.machine_code || "").trim();
-    if (!code) continue;
+    const stored = formatMachineEmployeeCodesForStorage(row.machine_code);
+    if (!stored) continue;
+    const codes = parseMachineEmployeeCodes(stored);
+    if (!codes.length) continue;
     const canon = resolveCanonicalUsername(row.username, canonicalMaps, {
       employee_id: row.empId,
-      machine_code: code,
+      machine_code: stored,
     });
     if (!canon) continue;
-    usernameToMachineCode.set(canon, code);
-    machineCodeToUsername.set(code, canon);
+    usernameToMachineCode.set(canon, stored);
+    for (const code of codes) {
+      machineCodeToUsername.set(code, canon);
+    }
   }
   return {
     usernameToMachineCode,
@@ -917,9 +952,10 @@ export async function loadRepListInfoByMachineEmpCode(conn) {
     const userRole = String(row.userRole ?? "").trim() || null;
     const userDepartment = String(row.userDepartment ?? "").trim() || null;
     const info = { userRole, userDepartment };
-    const machineCode = String(row.machine_code || "").trim();
     const empId = String(row.emp_id ?? "").trim();
-    if (machineCode && !byCode.has(machineCode)) byCode.set(machineCode, info);
+    for (const machineCode of parseMachineEmployeeCodes(row.machine_code)) {
+      if (!byCode.has(machineCode)) byCode.set(machineCode, info);
+    }
     if (empId && !byCode.has(empId)) byCode.set(empId, info);
   }
   return byCode;
@@ -995,17 +1031,17 @@ export async function loadMachineDailyByUsername(conn, machineCodeToUsername, op
     if (!dateYmd) continue;
     const { checkInDatetime, checkOutDatetime } =
       machineInOutFromDailyAggregates(row);
-    byUserDate.set(
-      `${username}|${dateYmd}`,
-      normalizeMachineDayInOut({
-        emp_code: empCode,
-        punch_date: dateYmd,
-        machine_checkin: checkInDatetime,
-        machine_checkout: checkOutDatetime,
-        punch_count: Number(row.punch_count ?? 0),
-        human_punch_count: Number(row.human_punch_count ?? 0),
-      }),
-    );
+    const key = `${username}|${dateYmd}`;
+    const nextDay = normalizeMachineDayInOut({
+      emp_code: empCode,
+      punch_date: dateYmd,
+      machine_checkin: checkInDatetime,
+      machine_checkout: checkOutDatetime,
+      punch_count: Number(row.punch_count ?? 0),
+      human_punch_count: Number(row.human_punch_count ?? 0),
+    });
+    const prevDay = byUserDate.get(key);
+    byUserDate.set(key, prevDay ? combineMachineDays(prevDay, nextDay) : nextDay);
   }
   return byUserDate;
 }

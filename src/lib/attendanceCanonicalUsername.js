@@ -1,4 +1,5 @@
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
+import { parseMachineEmployeeCodes } from "@/lib/machineEmployeeCodes";
 
 export function normalizeUsernameKey(value) {
   return String(value ?? "")
@@ -61,10 +62,10 @@ export async function loadRepListCanonicalUsernameMaps(conn) {
       );
     }
     const mc = String(row.machine_code || "").trim();
-    if (mc) {
+    for (const code of parseMachineEmployeeCodes(mc)) {
       canonicalByMachineCode.set(
-        mc,
-        pickLongerUsername(canonicalByMachineCode.get(mc), canon),
+        code,
+        pickLongerUsername(canonicalByMachineCode.get(code), canon),
       );
     }
   }
@@ -83,8 +84,10 @@ export function resolveCanonicalUsername(rawUsername, maps, extras = {}) {
   if (empId && canonicalByEmpId?.has(empId)) {
     return canonicalByEmpId.get(empId);
   }
-  if (mc && canonicalByMachineCode?.has(mc)) {
-    return canonicalByMachineCode.get(mc);
+  for (const code of parseMachineEmployeeCodes(mc)) {
+    if (canonicalByMachineCode?.has(code)) {
+      return canonicalByMachineCode.get(code);
+    }
   }
   const norm = normalizeUsernameKey(rawUsername);
   if (norm && canonicalByNorm?.has(norm)) {

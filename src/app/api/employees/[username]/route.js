@@ -8,6 +8,7 @@ import { jwtVerify } from "jose";
 import { getMainSessionPayload } from "@/lib/auth";
 import { cacheDelete } from "@/lib/cache";
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
+import { formatMachineEmployeeCodesForStorage } from "@/lib/machineEmployeeCodes";
 import {
   getModuleAccessForDisplay,
   ALL_MODULE_KEYS,
@@ -132,7 +133,9 @@ export async function PUT(request, { params }) {
     const userRole = formData.get("userRole");
     const machineCodeRaw = formData.get("machine_code");
     const machineCode =
-      machineCodeRaw == null ? null : String(machineCodeRaw).trim() || null;
+      machineCodeRaw == null
+        ? null
+        : formatMachineEmployeeCodesForStorage(machineCodeRaw);
     const profilePic = formData.get("profile_pic");
     const statusRaw = formData.get("status");
     const moduleAccessRaw = formData.get("module_access"); // JSON string from frontend

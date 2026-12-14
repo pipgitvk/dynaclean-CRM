@@ -13,6 +13,7 @@ import {
 } from "@/lib/attendanceMachineMerge";
 import { ensureMachineAttendancePunchesTable } from "@/lib/ensureMachineAttendancePunchesTable";
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
+import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
 
 function shiftYmd(ymd, days) {
   const [y, m, d] = ymd.split("-").map(Number);
@@ -102,7 +103,7 @@ async function loadMachineByUserDate(conn, reportees, fromYmd, toYmd, machineMap
     const code =
       machineMaps.usernameToMachineCode.get(canon) ||
       machineMaps.usernameToMachineCode.get(normalizeUsernameKey(username));
-    if (code) codes.add(String(code).trim());
+    if (code) addParsedMachineCodesToSet(codes, code);
   }
   if (!codes.size) return new Map();
 
@@ -144,11 +145,28 @@ async function loadMachineByUserDate(conn, reportees, fromYmd, toYmd, machineMap
       .split("||")
       .map((s) => s.trim())
       .filter(Boolean);
-    map.set(`${normalizeUsernameKey(username)}|${dateYmd}`, {
+    const key = `${normalizeUsernameKey(username)}|${dateYmd}`;
+    const next = {
       machine_checkin: row.machine_checkin,
       machine_checkout: row.machine_checkout,
       punch_count: punchCount,
       all_punch_datetimes: allRaw,
+    };
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, next);
+      continue;
+    }
+    const inPick = pickEarlierCheckin(prev.machine_checkin, next.machine_checkin);
+    const outPick = pickLaterCheckout(prev.machine_checkout, next.machine_checkout);
+    map.set(key, {
+      machine_checkin: inPick.value ?? prev.machine_checkin ?? next.machine_checkin,
+      machine_checkout: outPick.value ?? prev.machine_checkout ?? next.machine_checkout,
+      punch_count: Math.max(prev.punch_count ?? 0, next.punch_count ?? 0),
+      all_punch_datetimes: [
+        ...(prev.all_punch_datetimes || []),
+        ...(next.all_punch_datetimes || []),
+      ],
     });
   }
   return map;

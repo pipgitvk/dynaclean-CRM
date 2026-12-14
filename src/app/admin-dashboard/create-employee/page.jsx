@@ -340,9 +340,12 @@ export default function CreateEmployeeForm() {
             name="machineCode"
             value={formData.machineCode}
             onChange={handleChange}
-            placeholder="e.g. 102"
+            placeholder="e.g. 61 or 61, 62"
             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
           />
+          <p className="mt-1 text-xs text-gray-500">
+            Use comma to link multiple machine IDs to one employee.
+          </p>
         </div>
         <div className="col-span-2">
           <button

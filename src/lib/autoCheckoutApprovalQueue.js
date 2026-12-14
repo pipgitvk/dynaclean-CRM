@@ -12,6 +12,7 @@ import {
   loadMachineDailyByUsername,
 } from "@/lib/attendanceMachineMerge";
 import { ensureAttendanceAutoCheckoutApprovalsTable } from "@/lib/ensureAttendanceAutoCheckoutApprovalsTable";
+import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
 
 const PRUNE_STALE_INTERVAL_MS = 10 * 60 * 1000;
 let lastStalePruneAt = 0;
@@ -231,7 +232,7 @@ async function attachMachineSuppression(conn, items, { fromDate, toDate } = {}) 
   let maxD = toDate || "";
   for (const row of items) {
     const code = usernameToMachineCode.get(row.username);
-    if (code) empCodes.add(code);
+    if (code) addParsedMachineCodesToSet(empCodes, code);
     const d = dateKeyFromRow(row.date);
     if (d) {
       if (!minD || d < minD) minD = d;
