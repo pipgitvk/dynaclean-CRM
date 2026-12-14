@@ -5,13 +5,17 @@ import {
   ensureBidsPaymentFollowupTables,
   getOrCreateBidsPaymentFollowupMetaId,
   PAYMENT_FOLLOWUP_CALL_TYPES,
+  syncBidsPaymentMetaOrderIdFromBid,
 } from "@/lib/gemBidsPaymentFollowup";
 import { normalizePaymentFollowupCallType } from "@/lib/gemPaymentFollowups";
-import {
-  parsePartialPaidReceivedFromBody,
-  paymentFollowupSnapshotFromMeta,
-} from "@/lib/gemPaymentFollowupFollowupSnapshot";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
+import {
+  fetchNeworderPaymentRow,
+  gemPaymentKeyFromNeworderStatus,
+  neworderPaymentDisplayPayload,
+} from "@/lib/gemPaymentFollowupNeworder";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
+import { paymentFollowupSnapshotFromMeta } from "@/lib/gemPaymentFollowupFollowupSnapshot";
 
 export async function POST(req, { params }) {
   try {
@@ -49,20 +53,34 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId);
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
     const [metaRows] = await conn.execute(
       `SELECT * FROM bids_payment_followup_meta WHERE id = ? LIMIT 1`,
       [metaId],
     );
-    const meta = metaRows[0] || {};
-    const received = parsePartialPaidReceivedFromBody(body);
-    const snap = paymentFollowupSnapshotFromMeta(meta, received);
+    let meta = metaRows[0] || {};
+    meta = await syncBidsPaymentMetaOrderIdFromBid(conn, metaId, bidRow, meta);
+
+    const l1OrderId = pickGemCrmOrderId(bidRow, meta);
+    const neworderRow = l1OrderId ? await fetchNeworderPaymentRow(conn, l1OrderId) : null;
+    const orderPay = neworderPaymentDisplayPayload(neworderRow);
+    let snap;
+    if (orderPay) {
+      snap = {
+        payment_status: gemPaymentKeyFromNeworderStatus(orderPay.order_payment_status),
+        partial_paid_received: orderPay.order_payment_amount,
+        payment_remaining: orderPay.order_payment_remaining,
+        gem_order_id: l1OrderId,
+      };
+    } else {
+      snap = paymentFollowupSnapshotFromMeta(meta, null, l1OrderId);
+    }
 
     await conn.execute(
       `INSERT INTO bids_payment_followup (
          bid_id, note, call_type, next_followup_date, created_by,
-         payment_status, partial_paid_received, payment_remaining
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         payment_status, partial_paid_received, payment_remaining, gem_order_id
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         bidId,
         note,
@@ -72,6 +90,7 @@ export async function POST(req, { params }) {
         snap.payment_status,
         snap.partial_paid_received,
         snap.payment_remaining,
+        snap.gem_order_id,
       ],
     );
 

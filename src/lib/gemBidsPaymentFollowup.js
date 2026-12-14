@@ -6,6 +6,7 @@ import {
 } from "@/lib/gemPaymentFollowups";
 import { normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { ensureGemPaymentFollowupHistoryColumns } from "@/lib/gemPaymentFollowupFollowupSnapshot";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
 
 export { PAYMENT_CALL_STATUSES, PAYMENT_FOLLOWUP_CALL_TYPES, PAYMENT_STATUSES, DISPATCH_STATUSES };
 
@@ -21,6 +22,7 @@ export async function ensureBidsPaymentFollowupTables(conn) {
       id INT NOT NULL AUTO_INCREMENT,
       bid_id INT NOT NULL,
       gem_order_id VARCHAR(128) NULL,
+      order_id VARCHAR(128) NULL,
       po_number VARCHAR(128) NULL,
       payment_status VARCHAR(64) NOT NULL DEFAULT 'pending',
       payment_partial_amount DECIMAL(15, 2) NULL,
@@ -48,6 +50,9 @@ export async function ensureBidsPaymentFollowupTables(conn) {
     );
     await conn.execute(
       `ALTER TABLE bids_payment_followup_meta ADD COLUMN IF NOT EXISTS next_followup_date DATE NULL`,
+    );
+    await conn.execute(
+      `ALTER TABLE bids_payment_followup_meta ADD COLUMN IF NOT EXISTS order_id VARCHAR(128) NULL`,
     );
   } catch {
     /* non-MySQL 8+ */
@@ -95,39 +100,21 @@ export async function ensureBidsPaymentFollowupTables(conn) {
   `);
 }
 
-/** Default GEM order id from `bids.bid_number` (then gem_bid_no, then bid_id). */
-export function bidsPaymentFollowupDefaultGemOrderId(bidRow) {
-  const bidNumber = String(bidRow?.bid_number ?? "").trim();
-  if (bidNumber) return bidNumber;
-  const gemBidNo = String(bidRow?.gem_bid_no ?? "").trim();
-  if (gemBidNo) return gemBidNo;
-  return String(bidRow?.bid_id ?? "").trim();
+export function bidsPaymentFollowupOrderId(bidRow, meta) {
+  return pickGemCrmOrderId(bidRow, meta);
 }
 
-export function bidsPaymentFollowupGemOrderId(bidRow, meta) {
-  const fromMeta = String(meta?.gem_order_id ?? "").trim();
-  if (fromMeta) return fromMeta;
-  return bidsPaymentFollowupDefaultGemOrderId(bidRow);
-}
-
-export async function ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId) {
-  const desired = bidsPaymentFollowupDefaultGemOrderId(bidRow);
-  const [rows] = await conn.execute(
-    `SELECT gem_order_id FROM bids_payment_followup_meta WHERE id = ? LIMIT 1`,
-    [metaId],
-  );
-  const current = String(rows[0]?.gem_order_id ?? "").trim();
-  const legacyBidIdOnly =
-    current && bidRow?.bid_id != null && current === String(bidRow.bid_id);
-  if (current && !legacyBidIdOnly && current !== desired) return current;
-  if (!current || legacyBidIdOnly || current !== desired) {
-    await conn.execute(`UPDATE bids_payment_followup_meta SET gem_order_id = ? WHERE id = ?`, [
-      desired,
-      metaId,
-    ]);
-    return desired;
-  }
-  return current || desired;
+/** Keep payment meta `order_id` in sync with bids.order_id (set on Order confirmed follow-up). */
+export async function syncBidsPaymentMetaOrderIdFromBid(conn, metaId, bidRow, meta) {
+  const fromBid = pickGemCrmOrderId(bidRow);
+  if (!fromBid) return meta;
+  const onMeta = pickGemCrmOrderId(meta);
+  if (fromBid === onMeta) return meta;
+  await conn.execute(`UPDATE bids_payment_followup_meta SET order_id = ? WHERE id = ?`, [
+    fromBid,
+    metaId,
+  ]);
+  return { ...meta, order_id: fromBid };
 }
 
 export async function getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow) {
@@ -137,18 +124,9 @@ export async function getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow) 
   );
   if (existing.length) return existing[0].id;
 
-  let row = bidRow;
-  if (!row) {
-    const [bidRows] = await conn.execute(
-      `SELECT bid_id, bid_number, gem_bid_no FROM bids WHERE bid_id = ? LIMIT 1`,
-      [bidId],
-    );
-    row = bidRows[0] || { bid_id: bidId };
-  }
-  const gemOrderId = bidsPaymentFollowupDefaultGemOrderId(row);
   const [result] = await conn.execute(
-    `INSERT INTO bids_payment_followup_meta (bid_id, gem_order_id) VALUES (?, ?)`,
-    [bidId, gemOrderId],
+    `INSERT INTO bids_payment_followup_meta (bid_id) VALUES (?)`,
+    [bidId],
   );
   return result.insertId;
 }

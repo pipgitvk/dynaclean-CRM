@@ -198,9 +198,9 @@ export default function GemPaymentFollowupDetailView({
             <FieldLabel>Order ID</FieldLabel>
             {orderVariant === "bid" ? (
               <input
-                value={row?.gem_order_id || ""}
-                onChange={(e) => updateField("gem_order_id", e.target.value)}
-                className={orderFieldClass}
+                readOnly
+                value={row?.order_id?.trim() || "—"}
+                className={`${orderFieldClass} bg-slate-50/90`}
               />
             ) : (
               <input
@@ -209,15 +209,11 @@ export default function GemPaymentFollowupDetailView({
                 className={`${orderFieldClass} bg-slate-50/90`}
               />
             )}
-            {orderVariant === "l1" ? (
-              <p className="mt-1.5 text-xs font-normal text-slate-400">
-                From won L1 follow-up (New Order). Not editable here.
-              </p>
-            ) : (
-              <p className="mt-1.5 text-xs font-normal text-slate-400">
-                From bids table — defaults to bid number.
-              </p>
-            )}
+            <p className="mt-1.5 text-xs font-normal text-slate-400">
+              {orderVariant === "l1"
+                ? "From won L1 follow-up (New Order). Not editable here."
+                : "From bid follow-up when status is Order confirmed. Not editable here."}
+            </p>
           </Scan>
           <Scan className="lg:col-span-5">
             <FieldLabel>Model name</FieldLabel>
@@ -235,7 +231,7 @@ export default function GemPaymentFollowupDetailView({
             {formatInr(row?.order_value)}
           </StatBox>
           <StatBox label="Amount paid" valueClassName="!text-xl !font-bold tracking-tight text-emerald-700">
-            {orderVariant === "l1" && !row?.payment_from_neworder
+            {(orderVariant === "l1" || orderVariant === "bid") && !row?.payment_from_neworder
               ? "—"
               : row?.payment_received_amount != null && Number(row.payment_received_amount) > 0
                 ? formatInr(row.payment_received_amount)
@@ -261,7 +257,7 @@ export default function GemPaymentFollowupDetailView({
           updateField={updateField}
           variant="mockup"
           orderValue={Number(row?.order_value) || 0}
-          autoPaymentFromNeworder={orderVariant === "l1"}
+          autoPaymentFromNeworder={orderVariant === "l1" || orderVariant === "bid"}
         />
         <GemPaymentFollowupModeFields
           callType={followupCallType}

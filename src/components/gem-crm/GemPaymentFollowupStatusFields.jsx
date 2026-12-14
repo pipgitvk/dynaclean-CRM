@@ -88,7 +88,7 @@ function ReadOnlyPaymentFromNeworder({ row, autoOnly }) {
       </div>
       <p className="text-xs text-slate-500">
         {autoOnly && !orderIdDisplay
-          ? "No order linked yet. Set Order ID on the won Sales / Direct L1 follow-up — payment status and amount will appear here from New Order."
+          ? "No order linked yet. Set Order ID on L1 Won follow-up or bid follow-up (Order confirmed) — payment will load from New Order."
           : "From New Order only. Update payment on the CRM order — nothing to enter manually on this screen."}
       </p>
     </div>

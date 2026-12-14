@@ -2,28 +2,33 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { assertGemSupportApiAccess } from "@/lib/gemCrmAuth";
 import {
-  bidsPaymentFollowupGemOrderId,
+  bidsPaymentFollowupOrderId,
   DISPATCH_STATUSES,
-  ensureBidsPaymentFollowupGemOrderId,
   ensureBidsPaymentFollowupTables,
   getOrCreateBidsPaymentFollowupMetaId,
   PAYMENT_CALL_STATUSES,
-  PAYMENT_STATUSES,
+  syncBidsPaymentMetaOrderIdFromBid,
 } from "@/lib/gemBidsPaymentFollowup";
-import { normalizePaymentStatus, paymentRemainingFromMeta } from "@/lib/gemPaymentFollowups";
-import { metaRemainingFields, parsePartialPaidPatchBody } from "@/lib/gemPaymentFollowupPartialSave";
+import { normalizePaymentStatus } from "@/lib/gemPaymentFollowups";
+import { metaRemainingFields } from "@/lib/gemPaymentFollowupPartialSave";
 import { loadEligibleBidForPaymentFollowup } from "@/lib/gemBidsPaymentFollowupApi";
+import {
+  fetchNeworderPaymentRow,
+  mergeNeworderPaymentIntoFollowupRow,
+} from "@/lib/gemPaymentFollowupNeworder";
+import { pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
 
 function bidDisplayLabel(row) {
   return row.bid_number?.trim() || row.gem_bid_no?.trim() || `Bid #${row.bid_id}`;
 }
 
-function buildPayload(bidRow, meta) {
+function buildPayload(bidRow, meta, neworderRow = null) {
   const company =
     bidRow.dept_company?.trim() || bidRow.customer_company?.trim() || null;
   const client =
     bidRow.dept_client_name?.trim() || bidRow.customer_contact_name?.trim() || null;
-  return {
+  const orderId = bidsPaymentFollowupOrderId(bidRow, meta);
+  const base = {
     bid_id: bidRow.bid_id,
     link_code: bidDisplayLabel(bidRow),
     bid_number: bidRow.bid_number,
@@ -39,7 +44,8 @@ function buildPayload(bidRow, meta) {
     product_model: bidRow.model_id || bidRow.bid_title || null,
     order_date: bidRow.created_at,
     order_value: parseFloat(bidRow.bid_value) || parseFloat(bidRow.estimated_bid_value) || 0,
-    gem_order_id: bidsPaymentFollowupGemOrderId(bidRow, meta),
+    order_id: orderId,
+    gem_order_id: orderId,
     po_number: meta?.po_number || null,
     payment_status: normalizePaymentStatus(meta?.payment_status),
     ...metaRemainingFields(meta),
@@ -50,6 +56,7 @@ function buildPayload(bidRow, meta) {
     meta_id: meta?.id || null,
     source_type: "bid",
   };
+  return mergeNeworderPaymentIntoFollowupRow(base, neworderRow);
 }
 
 export async function GET(_req, { params }) {
@@ -74,11 +81,16 @@ export async function GET(_req, { params }) {
     }
 
     const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
-    await ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId);
     const [metaRows] = await conn.execute(`SELECT * FROM bids_payment_followup_meta WHERE id = ?`, [
       metaId,
     ]);
-    const meta = metaRows[0];
+    let meta = metaRows[0];
+    meta = await syncBidsPaymentMetaOrderIdFromBid(conn, metaId, bidRow, meta);
+
+    const linkedOrderId = pickGemCrmOrderId(bidRow, meta);
+    const neworderRow = linkedOrderId
+      ? await fetchNeworderPaymentRow(conn, linkedOrderId)
+      : null;
 
     const [followups] = await conn.execute(
       `SELECT * FROM bids_payment_followup WHERE bid_id = ? ORDER BY created_at DESC`,
@@ -92,7 +104,7 @@ export async function GET(_req, { params }) {
     return NextResponse.json({
       success: true,
       data: {
-        ...buildPayload(bidRow, meta),
+        ...buildPayload(bidRow, meta, neworderRow),
         followups,
         documents,
       },
@@ -128,16 +140,28 @@ export async function PATCH(req, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
-    await ensureBidsPaymentFollowupGemOrderId(conn, bidRow, metaId);
+    const triesPaymentEdit =
+      body.payment_status != null ||
+      body.partial_paid_amount !== undefined ||
+      body.payment_partial_amount !== undefined ||
+      body.payment_expected_date !== undefined;
+    if (triesPaymentEdit) {
+      return NextResponse.json(
+        {
+          error:
+            "Payment status and amount come from New Order — update the CRM order or set Order ID on bid follow-up (Order confirmed).",
+        },
+        { status: 400 },
+      );
+    }
+    if (body.order_id !== undefined || body.gem_order_id !== undefined) {
+      return NextResponse.json(
+        { error: "Order ID is set on bid follow-up when status is Order confirmed, not here." },
+        { status: 400 },
+      );
+    }
 
-    const [existingMetaRows] = await conn.execute(
-      `SELECT * FROM bids_payment_followup_meta WHERE bid_id = ? LIMIT 1`,
-      [bidId],
-    );
-    const existingMeta = existingMetaRows[0] || null;
-    const orderValue =
-      parseFloat(bidRow.bid_value) || parseFloat(bidRow.estimated_bid_value) || 0;
+    const metaId = await getOrCreateBidsPaymentFollowupMetaId(conn, bidId, bidRow);
 
     const updates = [];
     const values = [];
@@ -145,59 +169,6 @@ export async function PATCH(req, { params }) {
     if (body.po_number !== undefined) {
       updates.push("po_number = ?");
       values.push(body.po_number ? String(body.po_number).trim() : null);
-    }
-    if (body.gem_order_id !== undefined) {
-      updates.push("gem_order_id = ?");
-      values.push(body.gem_order_id ? String(body.gem_order_id).trim() : null);
-    }
-    let nextPaymentStatus = existingMeta
-      ? normalizePaymentStatus(existingMeta.payment_status)
-      : "pending";
-    if (body.payment_status !== undefined) {
-      const ps = normalizePaymentStatus(body.payment_status);
-      if (!PAYMENT_STATUSES.includes(ps)) {
-        return NextResponse.json({ error: "Invalid payment status" }, { status: 400 });
-      }
-      nextPaymentStatus = ps;
-      updates.push("payment_status = ?");
-      values.push(ps);
-      if (ps !== "partial_paid") {
-        updates.push("payment_partial_amount = ?");
-        values.push(null);
-      }
-    }
-    const hasPartialEntry =
-      body.partial_paid_amount !== undefined || body.payment_partial_amount !== undefined;
-    if (hasPartialEntry) {
-      const partial = parsePartialPaidPatchBody(body, {
-        orderValue,
-        meta: existingMeta,
-        paymentStatusAfter: nextPaymentStatus,
-      });
-      if (partial.error) {
-        return NextResponse.json({ error: partial.error }, { status: 400 });
-      }
-      if (nextPaymentStatus !== "partial_paid") {
-        return NextResponse.json(
-          { error: "Set payment status to Partial paid to record a payment" },
-          { status: 400 },
-        );
-      }
-      updates.push("payment_partial_amount = ?");
-      values.push(partial.remainingToStore);
-    } else if (
-      body.payment_status !== undefined &&
-      normalizePaymentStatus(body.payment_status) === "partial_paid" &&
-      paymentRemainingFromMeta(existingMeta) == null
-    ) {
-      return NextResponse.json({ error: "Enter partial paid amount" }, { status: 400 });
-    }
-    if (body.payment_expected_date !== undefined) {
-      const d = body.payment_expected_date
-        ? String(body.payment_expected_date).trim().slice(0, 10)
-        : null;
-      updates.push("payment_expected_date = ?");
-      values.push(d || null);
     }
     if (body.dispatch_status !== undefined) {
       const ds = String(body.dispatch_status).toLowerCase();
@@ -228,10 +199,15 @@ export async function PATCH(req, { params }) {
       `SELECT * FROM bids_payment_followup_meta WHERE bid_id = ? LIMIT 1`,
       [bidId],
     );
+    const meta = metaRows[0];
+    const linkedOrderId = pickGemCrmOrderId(bidRow, meta);
+    const neworderRow = linkedOrderId
+      ? await fetchNeworderPaymentRow(conn, linkedOrderId)
+      : null;
 
     return NextResponse.json({
       success: true,
-      data: buildPayload(bidRow, metaRows[0]),
+      data: buildPayload(bidRow, meta, neworderRow),
     });
   } catch (error) {
     console.error("[gem-crm/support/bids-payment-followups PATCH]", error);

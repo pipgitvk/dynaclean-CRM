@@ -70,6 +70,7 @@ async function loadFollowupBid(conn, bidId) {
         b.dept_email,
         b.dept_designation,
         b.model_id,
+        b.order_id,
         b.financial_our_position,
         b.financial_our_price,
         b.financial_l1_name,

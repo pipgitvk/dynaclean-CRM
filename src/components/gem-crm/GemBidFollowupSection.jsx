@@ -35,6 +35,9 @@ import {
 import GemBidFinancialRankingModal from "@/components/gem-crm/GemBidFinancialRankingModal";
 import FinancialRankingHistoryBlock from "@/components/gem-crm/FinancialRankingHistoryBlock";
 import { financialRankingForFollowupRow } from "@/lib/gemBidFinancialRanking";
+import { BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS } from "@/lib/gemBidsPaymentFollowup";
+import GemNeworderOrderIdField from "@/components/gem-crm/GemNeworderOrderIdField";
+import GemNeworderPaymentSummary from "@/components/gem-crm/GemNeworderPaymentSummary";
 
 const MAX_NOTE = 500;
 
@@ -83,6 +86,9 @@ function GemBidFollowupSection(
   const [financialRanking, setFinancialRanking] = useState(null);
   const [financialModalOpen, setFinancialModalOpen] = useState(false);
   const [statusBeforeFinancial, setStatusBeforeFinancial] = useState("");
+  const [crmOrderId, setCrmOrderId] = useState(() =>
+    String(initialFinancialBid?.order_id ?? "").trim(),
+  );
 
   useEffect(() => {
     const form = financialRankingFromBidRow(initialFinancialBid);
@@ -93,6 +99,10 @@ function GemBidFollowupSection(
       setFinancialRanking(null);
     }
   }, [initialFinancialBid, bidId]);
+
+  useEffect(() => {
+    setCrmOrderId(String(initialFinancialBid?.order_id ?? "").trim());
+  }, [bidId, initialFinancialBid?.order_id]);
 
   const load = useCallback(async () => {
     if (!bidId) return;
@@ -222,6 +232,10 @@ function GemBidFollowupSection(
       toast.error("Complete our position and top 3 companies (L1–L3)");
       return;
     }
+    if (bidSubmitStatus === BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS && !crmOrderId.trim()) {
+      toast.error("Order ID is required when status is Order confirmed");
+      return;
+    }
     try {
       setSaving(true);
       const res = await fetch(`/api/gem-crm/support/bids/${bidId}/followups`, {
@@ -240,6 +254,9 @@ function GemBidFollowupSection(
               : {}),
           ...(bidSubmitStatus === "financial_completed" && financialRanking
             ? { financial_ranking: financialRanking }
+            : {}),
+          ...(bidSubmitStatus === BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS
+            ? { order_id: crmOrderId.trim() }
             : {}),
         }),
       });
@@ -277,6 +294,7 @@ function GemBidFollowupSection(
     onSaved,
     initialBidSubmitStatus,
     financialRanking,
+    crmOrderId,
     embedded,
     showHistoryWhenEmbedded,
     load,
@@ -397,6 +415,21 @@ function GemBidFollowupSection(
             </p>
           ) : null}
         </div>
+
+        {bidSubmitStatus === BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS ? (
+          <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/30 p-3">
+            <label className={labelCls}>
+              Order ID (New Order) <span className="text-red-500">*</span>
+            </label>
+            <GemNeworderOrderIdField
+              value={crmOrderId}
+              onChange={setCrmOrderId}
+              inputClassName={`${inputCls} pl-9`}
+              helperText="Required for Order confirmed. Bid will appear in payment follow-up; payment loads from this CRM order."
+            />
+            <GemNeworderPaymentSummary orderId={crmOrderId} />
+          </div>
+        ) : null}
 
         {/* Note */}
         <div>

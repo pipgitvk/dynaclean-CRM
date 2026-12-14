@@ -13,6 +13,9 @@ import {
   normalizeBidSubmitStatus,
 } from "@/lib/gemBidSubmitStatus";
 import { validateFinancialRankingForm } from "@/lib/gemBidFinancialRanking";
+import { BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS } from "@/lib/gemBidsPaymentFollowup";
+import { normalizeGemCrmOrderIdInput, pickGemCrmOrderId } from "@/lib/gemCrmOrderId";
+import { ensureNeworderOrderExists } from "@/lib/gemPaymentFollowupNeworder";
 
 async function bidExists(conn, bidId) {
   const [rows] = await conn.execute(`SELECT bid_id FROM bids WHERE bid_id = ? LIMIT 1`, [bidId]);
@@ -151,7 +154,29 @@ export async function POST(req, { params }) {
       return NextResponse.json({ error: "Bid not found" }, { status: 404 });
     }
 
-  const insertSql = financialRankingJson
+    let orderIdToSave = null;
+    if (bid_submit_status === BIDS_PAYMENT_FOLLOWUP_SUBMIT_STATUS) {
+      const [bidOrderRows] = await conn.execute(
+        `SELECT order_id FROM bids WHERE bid_id = ? LIMIT 1`,
+        [bidId],
+      );
+      const orderFromBody = normalizeGemCrmOrderIdInput(body);
+      const orderExisting = pickGemCrmOrderId(bidOrderRows[0]);
+      const orderId = orderFromBody || orderExisting;
+      if (!orderId) {
+        return NextResponse.json(
+          { error: "Order ID is required when status is Order confirmed", success: false },
+          { status: 400 },
+        );
+      }
+      const orderCheck = await ensureNeworderOrderExists(conn, orderId);
+      if (!orderCheck.ok) {
+        return NextResponse.json({ error: orderCheck.error, success: false }, { status: 400 });
+      }
+      if (orderFromBody) orderIdToSave = orderFromBody;
+    }
+
+    const insertSql = financialRankingJson
       ? `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by, financial_ranking_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       : `INSERT INTO gem_bid_followups (bid_id, note, call_status, bid_submit_status, next_followup_date, followed_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`;
     const insertParams = financialRankingJson
@@ -205,6 +230,10 @@ export async function POST(req, { params }) {
       } else {
         bidUpdates.push("bid_submit_status = NULL");
       }
+    }
+    if (orderIdToSave) {
+      bidUpdates.push("order_id = ?");
+      bidParams.push(orderIdToSave);
     }
     if (financialRankingJson) {
       try {

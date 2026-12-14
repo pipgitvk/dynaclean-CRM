@@ -5,11 +5,7 @@ import { useParams, useRouter, usePathname } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
-import {
-  paymentStatusNeedsExpectedDate,
-  paymentStatusNeedsPartialAmount,
-  normalizePaymentStatus,
-} from "@/lib/gemPaymentFollowups";
+import { normalizePaymentStatus } from "@/lib/gemPaymentFollowups";
 import GemPaymentFollowupDetailView from "@/components/gem-crm/GemPaymentFollowupDetailView";
 
 export default function GemBidsPaymentFollowupDetailPage() {
@@ -40,6 +36,7 @@ export default function GemBidsPaymentFollowupDetailPage() {
       setRow({
         ...data,
         payment_status: normalizePaymentStatus(data.payment_status),
+        order_id: String(data.order_id || "").trim(),
       });
       setDocuments(json.data.documents || []);
       const nextDate = data.next_followup_date ? String(data.next_followup_date).slice(0, 10) : "";
@@ -60,50 +57,6 @@ export default function GemBidsPaymentFollowupDetailPage() {
     setRow((r) => (r ? { ...r, [name]: value } : r));
   };
 
-  const patchPaymentFields = async () => {
-    const ps = normalizePaymentStatus(row.payment_status);
-    if (paymentStatusNeedsPartialAmount(ps) && row.payment_remaining_amount == null) {
-      const amt = row.payment_paid_entry;
-      if (amt == null || amt === "" || !Number.isFinite(Number(amt)) || Number(amt) <= 0) {
-        throw new Error("Enter partial paid amount");
-      }
-    }
-    if (paymentStatusNeedsPartialAmount(ps) && row.payment_paid_entry != null && row.payment_paid_entry !== "") {
-      const amt = Number(row.payment_paid_entry);
-      if (!Number.isFinite(amt) || amt <= 0) {
-        throw new Error("Enter a valid partial paid amount");
-      }
-    }
-    if (paymentStatusNeedsExpectedDate(ps)) {
-      if (!row.payment_expected_date) {
-        throw new Error("Enter expected payment date");
-      }
-    }
-    const res = await fetch(`/api/gem-crm/support/bids-payment-followups/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        po_number: row.po_number,
-        gem_order_id: row.gem_order_id,
-        payment_status: ps,
-        partial_paid_amount:
-          paymentStatusNeedsPartialAmount(ps) &&
-          row.payment_paid_entry != null &&
-          row.payment_paid_entry !== ""
-            ? row.payment_paid_entry
-            : undefined,
-        payment_expected_date: paymentStatusNeedsExpectedDate(ps)
-          ? row.payment_expected_date
-          : null,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json.error || "Save failed");
-    setRow((r) =>
-      r ? { ...r, ...json.data, payment_status: ps, payment_paid_entry: null } : r,
-    );
-  };
-
   const saveFollowup = async () => {
     if (!row) return;
     if (!followupCallType) {
@@ -116,13 +69,8 @@ export default function GemBidsPaymentFollowupDetailPage() {
       return;
     }
     const note = followupNote.trim();
-    const partialPaidReceived =
-      row.payment_paid_entry != null && row.payment_paid_entry !== ""
-        ? row.payment_paid_entry
-        : null;
     try {
       setFollowupSaving(true);
-      await patchPaymentFields();
       const res = await fetch(`/api/gem-crm/support/bids-payment-followups/${id}/followups`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -130,7 +78,6 @@ export default function GemBidsPaymentFollowupDetailPage() {
           note,
           call_type: followupCallType,
           next_followup_date,
-          partial_paid_received: partialPaidReceived,
         }),
       });
       const json = await res.json();
@@ -140,6 +87,7 @@ export default function GemBidsPaymentFollowupDetailPage() {
       setFollowupNextDate(next_followup_date);
       setRow((r) => (r ? { ...r, next_followup_date } : r));
       toast.success("Follow-up saved");
+      router.push(backHref);
     } catch (e) {
       toast.error(e.message || "Failed to save follow-up");
     } finally {
@@ -192,8 +140,8 @@ export default function GemBidsPaymentFollowupDetailPage() {
       backLabel="GEM payment follow-up"
       onBack={() => router.push(backHref)}
       heroTitle={`Payment follow-up — ${row.link_code}`}
-      sourceBadge="Bid"
-      heroSubtitle="Track payment for this GEM order."
+      sourceBadge="Bid (Order confirmed)"
+      heroSubtitle="Track payment for this GEM bid."
       customerId={row.customer_id}
       department={row.department || {}}
       orderVariant="bid"
