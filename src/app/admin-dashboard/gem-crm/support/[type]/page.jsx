@@ -520,8 +520,7 @@ function SupportBidActions({
 }
 
 /* ---------------- Bid card (grid view) ---------------- */
-function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCustomerBids, supportReturnQs }) {
-  const gemCrmBase = getGemCrmBasePath(usePathname());
+function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCustomerBids }) {
   const totalAmt =
     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
   const docCount = bidDocumentCount(row);
@@ -536,13 +535,12 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCusto
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-amber-600">#{index + 1}</span>
-            <Link
-              href={`${gemCrmBase}/bids/${row.bid_id}${supportReturnQs}`}
-              className="inline-block truncate text-sm font-semibold text-amber-700 hover:underline"
-              title={`View bid ${bidNumber}`}
+            <span
+              className="inline-block truncate text-sm font-semibold text-amber-800"
+              title={bidNumber}
             >
               {bidNumber}
-            </Link>
+            </span>
             <CopyButton value={bidNumber} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -613,7 +611,6 @@ export default function GemSupportDetailPage() {
   const gemCrmBase = getGemCrmBasePath(usePathname());
   const slug = String(params?.type || "");
   const meta = TYPE_META[slug];
-  const supportReturnQs = supportBidQueryString(slug);
   const urlBidSubmitStatus =
     normalizeBidSubmitStatus(searchParams.get("bidSubmitStatus")) || "";
   const isBidsPaymentFollowup =
@@ -1254,13 +1251,12 @@ export default function GemSupportDetailPage() {
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <Link
-                            href={`${gemCrmBase}/bids/${row.bid_id}${supportReturnQs}`}
-                            className="inline-block whitespace-normal break-all leading-snug font-medium text-amber-700 hover:underline"
-                            title={`View bid ${bidNumber}`}
+                          <span
+                            className="inline-block whitespace-normal break-all leading-snug font-semibold text-amber-800"
+                            title={bidNumber}
                           >
                             {bidNumber}
-                          </Link>
+                          </span>
                           <CopyButton value={bidNumber} />
                         </div>
                       </td>
@@ -1345,7 +1341,6 @@ export default function GemSupportDetailPage() {
                 onDocuments={setDocumentsRow}
                 onFollowup={setFollowupBidId}
                 onCustomerBids={openCustomerBids}
-                supportReturnQs={supportReturnQs}
               />
             ))}
           </div>
