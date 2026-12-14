@@ -5,6 +5,7 @@ import {
   reopenOrdersWithoutCompletedServiceReport,
   syncInstallationOrderStatusMarkOnly,
 } from "@/lib/syncInstalledOrdersFromServiceReports";
+import { invalidateOpenInstallationListCaches } from "@/lib/serviceBeforeInstallationQueries";
 
 function normalizePlannedDate(value) {
   if (value == null || String(value).trim() === "") return null;
@@ -115,6 +116,7 @@ export async function POST(req) {
       service_id,
     ]);
 
+    invalidateOpenInstallationListCaches();
     runInstallationSyncInBackground(conn, { wasCompleted, nowCompleted });
 
     return NextResponse.json({ success: true, message: "Status updated" });

@@ -4704,20 +4704,29 @@ export default function ServiceBeforeInstallationDetailClient({
           ]),
         );
         if (patchByQuote.size) {
+          const pendingBucket =
+            String(appliedFilters.openInstallationBucket || "").trim() ===
+            "delivered_pending";
           setRows((prev) =>
             prev
               .map((row) => {
                 const hit = patchByQuote.get(String(row.quote_number || "").trim().toLowerCase());
                 return hit ? { ...row, ...hit } : row;
               })
-              .filter((row) => !isTempSerialNumber(row.serial_number)),
+              .filter((row) => {
+                if (isTempSerialNumber(row.serial_number)) return false;
+                if (!pendingBucket) return true;
+                return (
+                  expandOpenInstallationOrderRow(row, "delivered_pending").length > 0
+                );
+              }),
           );
         }
       }
     } catch (e) {
       if (e?.code !== "ERR_CANCELED") console.error(e);
     }
-  }, []);
+  }, [appliedFilters.openInstallationBucket]);
 
   const fetchOpenInstallationCount = useCallback(async () => {
     if (segment !== "open-installation" && segment !== "overdue-delayed-installation") {
@@ -5680,7 +5689,36 @@ export default function ServiceBeforeInstallationDetailClient({
         return { ...r, ...patchedRow };
       }),
     );
-  }, []);
+
+    const nextStatus = String(patchedRow.status || "").trim().toUpperCase();
+    if (!nextStatus) return;
+    const bucket = normalizeOpenInstallationBucket(openInstallationBucket);
+    const leftPlanned =
+      bucket === "installation_planned" &&
+      nextStatus !== "PLANNED" &&
+      nextStatus !== "IN PROGRESS";
+    const leftPending = bucket === "delivered_pending" && nextStatus !== "PENDING";
+    if (!leftPlanned && !leftPending) return;
+
+    kpiFetchedKeyRef.current = "";
+    setOpenInstallationBreakdown((prev) => {
+      const next = {
+        ...prev,
+        delivered_installation_pending: null,
+        installation_planned: null,
+      };
+      openInstallationBreakdownRef.current = next;
+      return next;
+    });
+    void fetchRows();
+    void fetchOpenInstallationKpis();
+    void fetchOpenInstallationCount();
+  }, [
+    openInstallationBucket,
+    fetchRows,
+    fetchOpenInstallationKpis,
+    fetchOpenInstallationCount,
+  ]);
 
   const handleOpenCompletionsRowPatch = useCallback((serviceId, patch) => {
     const id = String(serviceId || "").trim();

@@ -14,9 +14,8 @@ export const SERVICE_RECORD_FOLLOWUP_STATUS_OPTIONS = [
   "COMPLETED",
 ];
 
-/** Open Installation — status change dropdown (no Cancelled). */
-export const OPEN_INSTALLATION_INLINE_STATUS_OPTIONS =
-  SERVICE_RECORD_INLINE_STATUS_OPTIONS.filter((s) => s !== "CANCELLED");
+/** Open Installation — status change dropdown: Pending ↔ Planned only. */
+export const OPEN_INSTALLATION_INLINE_STATUS_OPTIONS = ["PENDING", "PLANNED"];
 
 /** UI label for service_records.status (DB value unchanged). */
 export function serviceRecordStatusDisplayLabel(status) {

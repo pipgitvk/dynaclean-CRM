@@ -109,7 +109,7 @@ const OPEN_INSTALLATION_KPI_CACHE = new Map();
 const OPEN_INSTALLATION_KPI_INFLIGHT = new Map();
 const OPEN_INSTALLATION_KPI_TTL_MS = 90_000;
 /** Bump when count semantics change so stale under-counts (e.g. forced products) are dropped. */
-const OPEN_INSTALLATION_KPI_CACHE_VER = "v38-completed-sr-only";
+const OPEN_INSTALLATION_KPI_CACHE_VER = "v39-delivered-pending-sr";
 
 /** Drop list/KPI caches after SR status or report changes (remove-report / revert). */
 export function invalidateOpenInstallationListCaches() {
@@ -123,6 +123,8 @@ export function invalidateOpenInstallationListCaches() {
   HUB_COUNTS_INFLIGHT.clear();
   pendingSrQuoteKeysCache = { at: 0, keys: null };
   pendingSrQuoteKeysInflight = null;
+  mixedPendingQuoteKeysCache = { at: 0, keys: null };
+  mixedPendingQuoteKeysInflight = null;
   completedQuoteKeysCache = { at: 0, keys: null };
   completedQuoteKeysInflight = null;
 }
@@ -657,18 +659,13 @@ async function fetchOpenInstallationBreakdownLite(
     return Number(row?.cnt || 0);
   }
 
-  const pendingExcludeKeys = await resolveDeliveredPendingExcludeQuoteKeys(conn);
-  const pendingExcludeSql = pendingExcludeKeys.length
-    ? ` AND ${sqlUtf8TrimExpr("no.quote_number")} NOT IN (${pendingExcludeKeys.map(() => "?").join(",")})`
-    : "";
-
   const data = parseOpenInstallationBreakdownRow({
     total: await countMatching(
       `AND COALESCE(no.installation_status, 0) = 0 AND no.delivery_date IS NOT NULL`,
     ),
-    delivered_installation_pending: await countMatching(
-      `AND COALESCE(no.installation_status, 0) = 0 AND ${DELIVERED_ON_SQL}${pendingExcludeSql}`,
-      pendingExcludeKeys,
+    delivered_installation_pending: await countInstallationPendingServiceRecords(
+      conn,
+      kpiFilters,
     ),
     delivery_pending_after_dispatch: await countMatching(`
       AND COALESCE(no.delivery_status, 0) = 0
@@ -1093,26 +1090,11 @@ async function resolveInstallationPendingSrQuoteKeys(conn) {
 }
 
 /**
- * Pending card: drop completed quotes and planned-only quotes.
- * Mixed planned+pending quotes stay (line-level UI shows only PENDING).
+ * Pending card + table: quotes that still have a PENDING INSTALLATION SR.
+ * Matches the table, which only expands PENDING lines (planned-only is the Planned card).
  */
-async function resolveDeliveredPendingExcludeQuoteKeys(conn) {
-  const [completedKeys, plannedKeys, pendingKeys] = await Promise.all([
-    resolveInstallationCompletedQuoteKeys(conn),
-    resolveInstallationPlannedQuoteKeys(conn, {}),
-    resolveInstallationPendingSrQuoteKeys(conn),
-  ]);
-  const pendingSet = new Set(
-    pendingKeys.map((k) => String(k || "").trim().toLowerCase()).filter(Boolean),
-  );
-  const plannedOnly = plannedKeys.filter(
-    (k) => !pendingSet.has(String(k || "").trim().toLowerCase()),
-  );
-  return [
-    ...new Set(
-      [...completedKeys, ...plannedOnly].map((k) => String(k || "").trim()).filter(Boolean),
-    ),
-  ];
+async function resolveDeliveredPendingIncludeQuoteKeys(conn) {
+  return resolveInstallationPendingSrQuoteKeys(conn);
 }
 
 const MIXED_PENDING_QUOTE_KEYS_TTL_MS = 60_000;
@@ -1521,6 +1503,47 @@ async function countInstallationPlannedServiceRecords(conn, filters = {}) {
   return Number(row?.cnt || 0);
 }
 
+/** Same grain as the Delivered table: PENDING INSTALLATION SRs on delivered orders. */
+async function countInstallationPendingServiceRecords(conn, filters = {}) {
+  const quoteKeys = await resolveDeliveredPendingIncludeQuoteKeys(conn);
+  if (!quoteKeys.length) return 0;
+
+  const pendingFilters = withDefaultOpenInstallationItemType({
+    ...filters,
+    openInstallationBucket: "delivered_pending",
+  });
+  const plan = openInstallationNeworderJoinPlan(pendingFilters);
+  const base = buildOpenInstallationNeworderWhereSql(pendingFilters, {
+    skipItemType: plan.skipItemType,
+    skipWarrantyRegistration: plan.skipWarrantyRegistration,
+    skipDispatchStatus: plan.skipDispatchStatus,
+  });
+  const withKeys = appendNeworderQuoteKeyInSql(base.sql, base.params, quoteKeys);
+  if (plan.extraWhere) withKeys.sql += plan.extraWhere;
+  const serviceId = String(parseSbiFilters(filters).serviceId || "").trim();
+  if (serviceId) {
+    withKeys.sql += ` AND CAST(sr.service_id AS CHAR) = ?`;
+    withKeys.params = [...withKeys.params, serviceId];
+  }
+  const [[row]] = await executeSqlCollationFallback(
+    conn,
+    () => ({
+      sql: `SELECT COUNT(DISTINCT sr.service_id) AS cnt
+       FROM neworder no
+       ${plan.joinSql}
+       INNER JOIN dispatch d_pd_cnt
+         ON ${sqlTrimUtf8EqColumns("d_pd_cnt.quote_number", "no.quote_number")}
+       INNER JOIN service_records sr
+         ON ${sqlTrimUtf8EqColumns("sr.serial_number", "d_pd_cnt.serial_no")}
+       ${withKeys.sql}
+         AND ${SQL_SERVICE_RECORD_INSTALLATION_PENDING}`,
+      params: withKeys.params,
+    }),
+    { modes: ["native", "collate"] },
+  );
+  return Number(row?.cnt || 0);
+}
+
 async function resolveInstCompletedByQuoteKeys(conn, name) {
   const who = String(name || "").trim();
   if (!who) return [];
@@ -1672,10 +1695,10 @@ async function buildOpenInstallationNeworderWhereWithQuotePrefilters(
     };
   }
   if (parsed.openInstallationBucket === "delivered_pending") {
-    const excludeKeys = await resolveDeliveredPendingExcludeQuoteKeys(conn);
+    const includeKeys = await resolveDeliveredPendingIncludeQuoteKeys(conn);
     return {
-      ...appendQuoteKeysNotInSql(base.sql, base.params, excludeKeys),
-      quoteKeys: null,
+      ...appendNeworderQuoteKeyInSql(base.sql, base.params, includeKeys),
+      quoteKeys: includeKeys,
       productTempExists: true,
     };
   }
@@ -2017,10 +2040,10 @@ async function fetchDeliveredPendingFastPage(
     skipDispatchStatus: true,
     skipWarrantyRegistration: true,
   });
-  extra = appendQuoteKeysNotInSql(
+  extra = appendNeworderQuoteKeyInSql(
     extra.sql,
     extra.params,
-    await resolveDeliveredPendingExcludeQuoteKeys(conn),
+    await resolveDeliveredPendingIncludeQuoteKeys(conn),
   );
   const need = skip + limit;
   const overscan = Math.min(250, Math.max(need * 5, need + 20));
@@ -2242,6 +2265,9 @@ export async function fetchOpenInstallationBucketList(
 
 async function countOpenInstallationNeworder(conn, filters, { overdueDelayedOnly = false } = {}) {
   const parsed = parseSbiFilters(withDefaultOpenInstallationItemType(filters));
+  if (parsed.openInstallationBucket === "delivered_pending") {
+    return countInstallationPendingServiceRecords(conn, filters);
+  }
   const plan = openInstallationNeworderJoinPlan(parsed);
   const where = await buildOpenInstallationNeworderWhereWithQuotePrefilters(conn, filters, {
     overdueDelayedOnly,

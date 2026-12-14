@@ -7,6 +7,7 @@ import { sqlTrimUtf8Eq, sqlTrimUtf8EqColumns } from "@/lib/sqlUtf8Compare";
 import { applyInstallationAssignSiteRelocation } from "@/lib/warrantyProductRelocationOnAssign";
 import { relocationChangeSourceFromServiceType } from "@/lib/serviceBeforeInstallationWpList";
 import { ensureServiceRecordsAssignFollowupModeColumn } from "@/lib/ensureOpenInstallationAssignColumns";
+import { invalidateOpenInstallationListCaches } from "@/lib/serviceBeforeInstallationQueries";
 
 function pickFirst(...values) {
   for (const value of values) {
@@ -280,6 +281,8 @@ export async function POST(req) {
         console.warn("[service-status/assign] followup mode:", err?.message);
       }
     }
+
+    invalidateOpenInstallationListCaches();
 
     return NextResponse.json({
       success: true,
