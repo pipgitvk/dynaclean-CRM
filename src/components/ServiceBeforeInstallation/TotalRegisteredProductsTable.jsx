@@ -13,6 +13,10 @@ import PaymentPendingOrderDetailsModal from "@/components/reports/PaymentPending
 
 const TH = "px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500";
 
+const SERIAL_NUMBER_CLASS =
+  "font-mono text-[12px] font-extrabold tracking-tight text-rose-900";
+const SERIAL_NUMBER_LINK_CLASS = `${SERIAL_NUMBER_CLASS} hover:underline`;
+
 const MODEL_PILL_CLASSES = [
   "bg-violet-100 text-violet-900 border-violet-200/80",
   "bg-sky-100 text-sky-900 border-sky-200/80",
@@ -189,11 +193,11 @@ function OrderDetailsCell({ row, dashboardBase, customerHref, serialHref, userRo
         <div className="text-slate-700">
           <span className="font-semibold text-slate-500">Serial: </span>
           {serialHref ? (
-            <Link href={serialHref} className="font-semibold text-violet-700 hover:underline">
+            <Link href={serialHref} className={SERIAL_NUMBER_LINK_CLASS}>
               {row.serial_number}
             </Link>
           ) : (
-            <span>{row.serial_number || "—"}</span>
+            <span className={SERIAL_NUMBER_CLASS}>{row.serial_number || "—"}</span>
           )}
         </div>
         <div className="text-slate-700">
