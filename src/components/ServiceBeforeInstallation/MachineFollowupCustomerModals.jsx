@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, History, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
+import { MACHINE_FOLLOWUP_ACTION_OPTIONS } from "@/lib/machineFollowupFormConstants";
 import { toLocalDT, getISTNow } from "@/components/service/MachineFollowupModals";
 
 export function machineFollowupCustomerTarget(row) {
@@ -16,11 +17,11 @@ export function machineFollowupCustomerTarget(row) {
   };
 }
 
-function ModalShell({ title, subtitle, onClose, children }) {
+function ModalShell({ title, subtitle, onClose, children, wide = false }) {
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
       <div
-        className="flex max-h-[min(90vh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white shadow-xl"
+        className={`flex max-h-[min(90vh,640px)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-xl ${wide ? "max-w-5xl" : "max-w-lg"}`}
         role="dialog"
         aria-modal="true"
       >
@@ -48,7 +49,8 @@ function ModalShell({ title, subtitle, onClose, children }) {
 
 function MachineFollowupFormModal({ target, onClose, onSaved }) {
   const nowIST = getISTNow();
-  const defaultFollowed = toLocalDT(new Date(nowIST.getTime() - 60 * 1000));
+  const minNextFollowup = toLocalDT(new Date(nowIST.getTime() - 60 * 1000));
+  const followedAtLabel = formatFollowedAtDisplay(nowIST) || minNextFollowup;
   const [action, setAction] = useState("");
   const [notes, setNotes] = useState("");
   const [nextFollowup, setNextFollowup] = useState("");
@@ -56,8 +58,16 @@ function MachineFollowupFormModal({ target, onClose, onSaved }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!action.trim() && !notes.trim()) {
-      toast.error("Action or notes required");
+    if (!action.trim()) {
+      toast.error("Select a follow-up action");
+      return;
+    }
+    if (!notes.trim()) {
+      toast.error("Notes are required");
+      return;
+    }
+    if (!nextFollowup.trim()) {
+      toast.error("Next follow-up date is required");
       return;
     }
     setSubmitting(true);
@@ -71,7 +81,7 @@ function MachineFollowupFormModal({ target, onClose, onSaved }) {
           serial_number: target.serial_number,
           last_followup_action: action.trim(),
           notes: notes.trim(),
-          next_followup_date: nextFollowup || null,
+          next_followup_date: nextFollowup.trim(),
         }),
       });
       const data = await res.json();
@@ -115,19 +125,43 @@ function MachineFollowupFormModal({ target, onClose, onSaved }) {
           ) : null}
         </div>
         <div>
-          <label className={labelClass}>Follow-up action</label>
-          <input
-            type="text"
-            className={inputClass}
-            value={action}
-            onChange={(e) => setAction(e.target.value)}
-            placeholder="e.g. Call, Message, Site visit"
-          />
+          <label className={labelClass}>
+            Followed date
+          </label>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold tabular-nums text-amber-800">
+            {followedAtLabel}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Recorded in India time when you save this follow-up.
+          </p>
         </div>
         <div>
-          <label className={labelClass}>Notes</label>
+          <label className={labelClass} htmlFor="mf-followup-action">
+            Follow-up action <span className="text-red-600">*</span>
+          </label>
+          <select
+            id="mf-followup-action"
+            className={inputClass}
+            value={action}
+            required
+            onChange={(e) => setAction(e.target.value)}
+          >
+            <option value="">Select…</option>
+            {MACHINE_FOLLOWUP_ACTION_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor="mf-followup-notes">
+            Notes <span className="text-red-600">*</span>
+          </label>
           <textarea
+            id="mf-followup-notes"
             rows={3}
+            required
             className={inputClass}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -135,12 +169,16 @@ function MachineFollowupFormModal({ target, onClose, onSaved }) {
           />
         </div>
         <div>
-          <label className={labelClass}>Next follow-up</label>
+          <label className={labelClass} htmlFor="mf-next-followup">
+            Next follow-up <span className="text-red-600">*</span>
+          </label>
           <input
+            id="mf-next-followup"
             type="datetime-local"
+            required
             className={inputClass}
             value={nextFollowup}
-            min={defaultFollowed}
+            min={minNextFollowup}
             onChange={(e) => setNextFollowup(e.target.value)}
           />
         </div>
@@ -193,8 +231,13 @@ function MachineFollowupHistoryModal({ target, onClose }) {
     };
   }, [target.customer_id]);
 
+  const thClass =
+    "whitespace-nowrap px-2.5 py-2.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
+  const tdClass = "px-2.5 py-2.5 align-top text-sm text-slate-800";
+
   return (
     <ModalShell
+      wide
       title="Follow-up history"
       subtitle={`Customer ${target.customer_id}${target.customer_name ? ` · ${target.customer_name}` : ""}`}
       onClose={onClose}
@@ -204,39 +247,59 @@ function MachineFollowupHistoryModal({ target, onClose }) {
       ) : rows.length === 0 ? (
         <p className="text-sm text-slate-500">No follow-ups recorded yet for this customer.</p>
       ) : (
-        <ul className="space-y-3">
-          {rows.map((row) => {
-            const at = formatFollowedAtDisplay(row.last_followup_at || row.created_at);
-            const next = formatFollowedAtDisplay(row.next_followup_date);
-            return (
-              <li
-                key={row.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3 text-sm"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-bold tabular-nums text-amber-700">{at || "—"}</span>
-                  {row.added_by ? (
-                    <span className="text-xs font-medium text-slate-500">by {row.added_by}</span>
-                  ) : null}
-                </div>
-                {row.last_followup_action ? (
-                  <p className="mt-1 font-semibold text-slate-900">{row.last_followup_action}</p>
-                ) : null}
-                {row.notes ? (
-                  <p className="mt-1 whitespace-pre-wrap text-slate-700">{row.notes}</p>
-                ) : null}
-                {next ? (
-                  <p className="mt-2 text-xs font-medium text-cyan-800">
-                    Next follow-up: <span className="tabular-nums">{next}</span>
-                  </p>
-                ) : null}
-                {row.serial_number ? (
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">{row.serial_number}</p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <div className="-mx-1 overflow-x-auto">
+          <table className="min-w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className={thClass}>
+                  <div className="rounded-lg bg-amber-100 px-2 py-2">Followed date</div>
+                </th>
+                <th className={thClass}>
+                  <div className="rounded-lg bg-violet-100 px-2 py-2">Action</div>
+                </th>
+                <th className={`${thClass} min-w-[10rem]`}>
+                  <div className="rounded-lg bg-slate-100 px-2 py-2">Notes</div>
+                </th>
+                <th className={thClass}>
+                  <div className="rounded-lg bg-cyan-100 px-2 py-2">Next follow-up</div>
+                </th>
+                <th className={thClass}>
+                  <div className="rounded-lg bg-teal-100 px-2 py-2">By</div>
+                </th>
+                <th className={thClass}>
+                  <div className="rounded-lg bg-pink-100 px-2 py-2">Serial</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, idx) => {
+                const at = formatFollowedAtDisplay(row.last_followup_at || row.created_at);
+                const next = formatFollowedAtDisplay(row.next_followup_date);
+                const action = String(row.last_followup_action || "").trim() || "—";
+                const notes = String(row.notes || "").trim() || "—";
+                const by = String(row.added_by || "").trim() || "—";
+                const serial = String(row.serial_number || "").trim() || "—";
+                const stripe = idx % 2 === 0 ? "bg-white" : "bg-slate-50/80";
+                return (
+                  <tr key={row.id} className={`border-b border-slate-100 ${stripe}`}>
+                    <td className={`${tdClass} font-bold tabular-nums text-amber-800`}>
+                      {at || "—"}
+                    </td>
+                    <td className={`${tdClass} font-semibold text-slate-900`}>{action}</td>
+                    <td className={`${tdClass} max-w-xs whitespace-pre-wrap text-slate-700`}>
+                      {notes}
+                    </td>
+                    <td className={`${tdClass} font-medium tabular-nums text-cyan-900`}>
+                      {next || "—"}
+                    </td>
+                    <td className={`${tdClass} text-slate-600`}>{by}</td>
+                    <td className={`${tdClass} font-mono text-xs text-slate-600`}>{serial}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </ModalShell>
   );

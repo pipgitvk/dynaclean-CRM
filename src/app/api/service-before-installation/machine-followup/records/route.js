@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertSuperAdminApiAccess } from "@/lib/serviceBeforeInstallationAccess";
 import { ensureFollowupMachineTable } from "@/lib/ensureFollowupMachineTable";
 import { getDbConnection } from "@/lib/db";
+import { isAllowedMachineFollowupAction } from "@/lib/machineFollowupFormConstants";
 
 async function ensureFollowupMachineColumns(conn) {
   const [cols] = await conn.execute(
@@ -95,9 +96,21 @@ export async function POST(request) {
     const nextRaw = String(body.next_followup_date || "").trim();
     const next_followup_date = nextRaw || null;
 
-    if (!action && !notes) {
+    if (!action || !isAllowedMachineFollowupAction(action)) {
       return NextResponse.json(
-        { success: false, error: "Action or notes is required" },
+        { success: false, error: "Valid follow-up action is required (Call, Message, or Site visit)" },
+        { status: 400 },
+      );
+    }
+    if (!notes) {
+      return NextResponse.json(
+        { success: false, error: "Notes are required" },
+        { status: 400 },
+      );
+    }
+    if (!next_followup_date) {
+      return NextResponse.json(
+        { success: false, error: "Next follow-up date is required" },
         { status: 400 },
       );
     }
