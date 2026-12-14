@@ -112,13 +112,13 @@ export default function UpcomingInstallationReferenceIds({
       <div key={`${sn}-${idx}`}>
         <Link
           href={`/${dashboardBase}/warranty/service-records/${encodeURIComponent(sn)}`}
-          className="font-mono font-semibold text-red-600 hover:underline"
+          className="font-mono text-[12px] font-extrabold tracking-tight text-red-700 hover:underline"
         >
           {sn}
         </Link>
       </div>
     ) : (
-      <div key={`${sn}-${idx}`} className="font-mono font-semibold text-red-600">
+      <div key={`${sn}-${idx}`} className="font-mono text-[12px] font-extrabold tracking-tight text-red-700">
         {sn}
       </div>
     );
@@ -164,8 +164,10 @@ export default function UpcomingInstallationReferenceIds({
     const primarySerial = serials[0] || "";
     const serviceValueClass = "font-semibold text-rose-800 hover:underline";
     const serviceValueClassStatic = "font-semibold text-rose-800";
-    const serialValueClass = "font-mono font-semibold text-rose-800 hover:underline";
-    const serialValueClassStatic = "font-mono font-semibold text-rose-800";
+    const serialValueClass =
+      "font-mono text-[12px] font-extrabold tracking-tight text-rose-900 hover:underline";
+    const serialValueClassStatic =
+      "font-mono text-[12px] font-extrabold tracking-tight text-rose-900";
 
     const invoicePillContent =
       invoice === "—" ? (

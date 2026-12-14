@@ -90,7 +90,7 @@ export function OpenInstallationServiceLineTableRow({
         )}
       </td>
       {showSerial ? (
-        <td className="max-w-[8rem] px-3 py-2.5 font-mono text-[11px] text-amber-900">
+        <td className="max-w-[8rem] px-3 py-2.5 font-mono text-xs font-extrabold tracking-tight text-amber-950">
           {line.serial || "—"}
         </td>
       ) : null}
@@ -208,8 +208,8 @@ export default function OpenInstallationServiceLineCard({
             </span>
           </div>
           {showSerial && line.serial ? (
-            <div className="font-mono text-[11px] text-amber-900">
-              <span className="font-semibold text-amber-800">S/N:</span> {line.serial}
+            <div className="font-mono text-xs font-extrabold tracking-tight text-amber-950">
+              <span className="font-bold text-amber-800">S/N:</span> {line.serial}
             </div>
           ) : null}
         </div>
