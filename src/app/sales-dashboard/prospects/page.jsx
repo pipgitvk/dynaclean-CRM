@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { getDbConnection } from "@/lib/db";
 import { ensureProspectsTable } from "@/lib/ensureProspectsTable";
 import { getSessionPayload } from "@/lib/auth";
@@ -46,12 +45,13 @@ export default async function ProspectsPage({ searchParams }) {
   const like = searchRaw ? `%${searchRaw}%` : null;
 
   const viewerIsAdmin = isProspectsAdminRole(payload.role);
-  const adminFiltersParsed = viewerIsAdmin
-    ? parseProspectsAdminFiltersFromSearchParams(resolved)
-    : null;
-  const adminFilters = viewerIsAdmin
-    ? mergeProspectAdminCalendarDefaults(resolved, adminFiltersParsed)
-    : null;
+  const adminFiltersParsed = parseProspectsAdminFiltersFromSearchParams(
+    resolved,
+  );
+  const adminFilters = mergeProspectAdminCalendarDefaults(
+    resolved,
+    adminFiltersParsed,
+  );
 
   let rows = [];
   let loadError = null;
@@ -111,7 +111,8 @@ export default async function ProspectsPage({ searchParams }) {
     });
 
     let query = `
-      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.model, p.qty, p.amount,
+      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.lifecycle_status,
+             p.commitment_history, p.model, p.qty, p.amount,
              p.commitment_date, p.notes, p.created_by, p.finalized_at, p.image_1, p.image_2,
              COALESCE(
                NULLIF(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''),
@@ -158,6 +159,22 @@ export default async function ProspectsPage({ searchParams }) {
     qty: row.qty,
     amount: row.amount != null ? String(row.amount) : null,
     commitment_date: commitmentValueToYmd(row.commitment_date),
+    lifecycle_status:
+      row.lifecycle_status != null && String(row.lifecycle_status).trim() !== ""
+        ? String(row.lifecycle_status).trim()
+        : "pending",
+    commitment_history:
+      row.commitment_history != null ? String(row.commitment_history) : null,
+    commitment_dates: Array.isArray(row.commitment_dates)
+      ? row.commitment_dates
+      : [],
+    amount_ex_gst:
+      row.amount_ex_gst != null && Number.isFinite(Number(row.amount_ex_gst))
+        ? Number(row.amount_ex_gst)
+        : null,
+    has_order: Boolean(row.has_order),
+    lifecycle_badge: row.lifecycle_badge ?? null,
+    commitment_passed: Boolean(row.commitment_passed),
     notes: row.notes != null ? String(row.notes) : null,
     created_by: row.created_by != null ? String(row.created_by) : null,
     finalized_at:
@@ -175,14 +192,6 @@ export default async function ProspectsPage({ searchParams }) {
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:p-8 dark:border-slate-200 dark:bg-white">
-      {!viewerIsAdmin && (
-        <Link
-          href="/user-dashboard"
-          className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900 hover:underline"
-        >
-          ← Back to user dashboard
-        </Link>
-      )}
       <h1 className="mb-4 text-xl font-semibold tracking-tight text-slate-900 sm:mb-6 sm:text-2xl">
         Prospects
       </h1>

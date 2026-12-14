@@ -882,10 +882,10 @@ export default function ProspectsListCard({
         />
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Link
-            href="/admin-dashboard/prospects/add-manual"
+            href="/admin-dashboard/prospects/new"
             className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
           >
-            Add prospect (manual)
+            Add quotation
           </Link>
         </div>
         <div className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
@@ -927,14 +927,17 @@ export default function ProspectsListCard({
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Link
-          href="/admin-dashboard/prospects/add-manual"
+          href="/admin-dashboard/prospects/new"
           className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
         >
-          Add prospect (manual)
+          Add quotation
         </Link>
-        <span className="text-xs text-slate-500">
-          No quotation required
-        </span>
+        <Link
+          href="/admin-dashboard/prospects/add-manual"
+          className="text-sm font-medium text-slate-600 underline hover:text-slate-900"
+        >
+          Manual entry (no quotation)
+        </Link>
       </div>
 
       {viewerIsAdmin && !hideDataTable ? (

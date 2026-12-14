@@ -8,19 +8,16 @@ import {
   isProspectsAdminRole,
 } from "@/lib/prospectAccess";
 import EditProspectFormClient from "./EditProspectFormClient";
+import { enrichProspectRowsWithPaymentStatus } from "@/lib/orderPaymentTarget";
+import { commitmentValueToYmd } from "@/lib/orderPaymentTarget";
 
 export const dynamic = "force-dynamic";
 
 const errorMessages = {
-  required: "Customer ID, model, and valid quantity are required.",
-  qty: "Quantity must be at least 1.",
   unauthorized: "You are not allowed to edit this prospect.",
   forbidden: "You can only edit prospects you created.",
-  locked: "This prospect is already submitted and cannot be changed.",
   commitment_past:
     "Commitment date cannot be before today (India time). Pick today or a future date.",
-  final_deadline:
-    "Final submit window has closed for this commitment date (last day of the previous month, IST). Update commitment to a future month or contact admin.",
 };
 
 const inputClass =
@@ -43,62 +40,43 @@ export default async function EditProspectPage({ params, searchParams }) {
   await ensureProspectsTable();
   const conn = await getDbConnection();
   const [data] = await conn.execute(
-    `SELECT id, customer_id, model, qty, amount, commitment_date, notes, created_by, finalized_at
+    `SELECT id, customer_id, quote_number, order_id, model, qty, amount, commitment_date,
+            commitment_history, lifecycle_status, notes, created_by, finalized_at
      FROM prospects WHERE id = ?`,
     [idNum],
   );
-  const row = data?.[0];
-  if (!row) notFound();
+  const raw = data?.[0];
+  if (!raw) notFound();
 
   const admin = isProspectsAdminRole(payload.role);
   const user = String(payload.username ?? "").trim();
   if (!admin) {
-    if (!user || !row.created_by || String(row.created_by) !== user) {
+    if (!user || !raw.created_by || String(raw.created_by) !== user) {
       notFound();
     }
   }
+
+  const [enriched] = await enrichProspectRowsWithPaymentStatus(conn, [raw]);
 
   const resolved = await searchParams;
   const errKey = resolved?.error ? String(resolved.error) : "";
   const errorText = errorMessages[errKey] || null;
 
-  const finalizedAt =
-    row.finalized_at == null
-      ? null
-      : row.finalized_at instanceof Date
-        ? row.finalized_at.toISOString()
-        : String(row.finalized_at);
-
   const serializableRow = {
-    customer_id: row.customer_id,
-    model: row.model,
-    qty: row.qty,
-    amount: row.amount != null ? String(row.amount) : "0",
-    commitment_date:
-      row.commitment_date == null
-        ? null
-        : row.commitment_date instanceof Date
-          ? row.commitment_date.toISOString().slice(0, 10)
-          : String(row.commitment_date).slice(0, 10),
-    notes: row.notes != null ? String(row.notes) : "",
+    customer_id: raw.customer_id,
+    model: raw.model,
+    qty: raw.qty,
+    amount: raw.amount != null ? String(raw.amount) : "0",
+    commitment_date: commitmentValueToYmd(raw.commitment_date),
+    lifecycle_status: enriched?.lifecycle_status ?? raw.lifecycle_status,
+    commitment_dates: enriched?.commitment_dates ?? [],
+    notes: raw.notes != null ? String(raw.notes) : "",
   };
-
-  function formatSubmittedAt(iso) {
-    if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
-    return d.toLocaleString("en-IN", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  }
 
   return (
     <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-200 dark:bg-white">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold text-slate-900">
-          {finalizedAt ? "Prospect (submitted)" : "Edit prospect"}
-        </h1>
+        <h1 className="text-xl font-semibold text-slate-900">Edit prospect</h1>
         <Link
           href="/sales-dashboard/prospects"
           className="text-sm font-medium text-slate-600 hover:text-slate-900"
@@ -113,56 +91,12 @@ export default async function EditProspectPage({ params, searchParams }) {
         </div>
       ) : null}
 
-      {finalizedAt ? (
-        <>
-          <div className="mb-6 rounded-[10px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            This prospect has been submitted. It can no longer be edited.
-            {formatSubmittedAt(finalizedAt) ? (
-              <span className="mt-1 block text-xs text-emerald-800/90">
-                Submitted: {formatSubmittedAt(finalizedAt)}
-              </span>
-            ) : null}
-          </div>
-          <dl className="space-y-4 text-sm">
-            <div>
-              <dt className="font-medium text-slate-600">Customer ID</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.customer_id}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Model</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.model}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Qty</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.qty}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Total amount</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.amount}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Commitment date</dt>
-              <dd className="mt-1 text-slate-900">
-                {serializableRow.commitment_date ?? "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Notes</dt>
-              <dd className="mt-1 whitespace-pre-wrap text-slate-900">
-                {serializableRow.notes || "—"}
-              </dd>
-            </div>
-          </dl>
-        </>
-      ) : (
-        <>
-          <EditProspectFormClient
-            prospectId={idNum}
-            row={serializableRow}
-            inputClass={inputClass}
-          />
-        </>
-      )}
+      <EditProspectFormClient
+        prospectId={idNum}
+        row={serializableRow}
+        inputClass={inputClass}
+        hasOrder={Boolean(enriched?.has_order)}
+      />
     </div>
   );
 }

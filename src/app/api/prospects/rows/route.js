@@ -41,6 +41,22 @@ function mapRows(data) {
     notes: row.notes != null ? String(row.notes) : null,
     created_by: row.created_by != null ? String(row.created_by) : null,
     commitment_date: commitmentValueToYmd(row.commitment_date),
+    lifecycle_status:
+      row.lifecycle_status != null && String(row.lifecycle_status).trim() !== ""
+        ? String(row.lifecycle_status).trim()
+        : "pending",
+    commitment_history:
+      row.commitment_history != null ? String(row.commitment_history) : null,
+    commitment_dates: Array.isArray(row.commitment_dates)
+      ? row.commitment_dates
+      : [],
+    amount_ex_gst:
+      row.amount_ex_gst != null && Number.isFinite(Number(row.amount_ex_gst))
+        ? Number(row.amount_ex_gst)
+        : null,
+    has_order: Boolean(row.has_order),
+    lifecycle_badge: row.lifecycle_badge ?? null,
+    commitment_passed: Boolean(row.commitment_passed),
     finalized_at:
       row.finalized_at == null
         ? null
@@ -67,15 +83,11 @@ export async function GET(req) {
     await ensureProspectsTable();
     const conn = await getDbConnection();
 
-    const adminParsed = isProspectsAdminRole(payload.role)
-      ? parseProspectsAdminFiltersFromUrlSearchParams(searchParams)
-      : null;
-    let adminFilters = isProspectsAdminRole(payload.role)
-      ? mergeProspectAdminCalendarDefaultsFromUrlSearchParams(
-          searchParams,
-          adminParsed,
-        )
-      : null;
+    const adminParsed = parseProspectsAdminFiltersFromUrlSearchParams(searchParams);
+    let adminFilters = mergeProspectAdminCalendarDefaultsFromUrlSearchParams(
+      searchParams,
+      adminParsed,
+    );
     if (
       isProspectsAdminRole(payload.role) &&
       parseProspectTlFollowupOnlyFromUrlSearchParams(searchParams)
@@ -93,7 +105,8 @@ export async function GET(req) {
     });
 
     let query = `
-      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.model, p.qty, p.amount,
+      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.lifecycle_status,
+             p.commitment_history, p.model, p.qty, p.amount,
              p.commitment_date, p.notes, p.created_by, p.finalized_at, p.image_1, p.image_2,
              COALESCE(
                NULLIF(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''),

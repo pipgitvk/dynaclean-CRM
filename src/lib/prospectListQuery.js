@@ -86,13 +86,18 @@ export function buildProspectsListWhereClause({
       parts.push("p.created_by = ?");
       params.push(u);
     }
-  } else if (adminFilters && isAdmin) {
+  }
+
+  if (adminFilters) {
     const {
       parts: calParts,
       params: calParams,
     } = buildCommitmentCalendarFiltersForProspects(adminFilters);
     parts.push(...calParts);
     params.push(...calParams);
+  }
+
+  if (adminFilters && isAdmin) {
     const cb = String(adminFilters.createdBy ?? "").trim();
     if (cb) {
       parts.push(`p.created_by = ?`);

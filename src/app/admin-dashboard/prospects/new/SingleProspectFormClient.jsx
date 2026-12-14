@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { createProspect } from "../actions";
+import { createProspectsBulk } from "../actions";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
+import QuotationProspectAddForm from "@/components/prospects/QuotationProspectAddForm";
+import BulkProspectRowClient from "./BulkProspectRowClient";
 
 function roundMoney(n) {
   return Math.round(Number(n) * 100) / 100;
@@ -23,27 +25,6 @@ function setQtyStrFromInput(raw, setQtyStr) {
   if (/^\d+$/.test(raw)) setQtyStr(raw);
 }
 
-function NotesField({ id, inputClass }) {
-  return (
-    <div>
-      <label
-        htmlFor={id}
-        className="mb-1 block text-sm font-medium text-slate-700"
-      >
-        Notes
-      </label>
-      <textarea
-        id={id}
-        name="notes"
-        rows={3}
-        maxLength={4000}
-        placeholder="Optional — visible to admin and sales on the list"
-        className={`${inputClass} min-h-[88px] resize-y py-2`}
-      />
-    </div>
-  );
-}
-
 /** Order context but amount from quotation — unit price scales with qty. */
 function ProspectOrderQuotationForm({ orderLock, inputClass }) {
   const minCommitmentYmd = useMemo(() => getTodayYmdIST(), []);
@@ -57,13 +38,19 @@ function ProspectOrderQuotationForm({ orderLock, inputClass }) {
   const oqLine = roundMoney(qUnit * oqNum);
 
   return (
-    <form action={createProspect} className="space-y-4">
-      <input type="hidden" name="customer_id" value={orderLock.customer_id} />
+    <form action={createProspectsBulk} className="space-y-4">
+      <input type="hidden" name="customer_count" value={1} />
+      <input type="hidden" name={`customer_id_0`} value={orderLock.customer_id} />
+      <input type="hidden" name={`line_count_0`} value={1} />
+      <input type="hidden" name={`qty_0_0`} value={oqNum} />
+      <input type="hidden" name={`amount_0_0`} value={oqLine} />
       {orderLock.order_id ? (
-        <input type="hidden" name="order_id" value={String(orderLock.order_id)} />
+        <input
+          type="hidden"
+          name={`order_id_0`}
+          value={String(orderLock.order_id)}
+        />
       ) : null}
-      <input type="hidden" name="qty" value={oqNum} />
-      <input type="hidden" name="amount" value={oqLine} />
       <div>
         <label className="mb-1 block text-sm font-medium text-slate-700">
           Customer ID
@@ -82,7 +69,7 @@ function ProspectOrderQuotationForm({ orderLock, inputClass }) {
         >
           Model
         </label>
-        <input id="model" name="model" required className={inputClass} />
+        <input id="model" name={`model_0_0`} required className={inputClass} />
       </div>
       <div>
         <label
@@ -122,13 +109,28 @@ function ProspectOrderQuotationForm({ orderLock, inputClass }) {
         </label>
         <input
           id="commitment_date"
-          name="commitment_date"
+          name="commitment_date_0"
           type="date"
           min={minCommitmentYmd}
           className={inputClass}
         />
       </div>
-      <NotesField id="oq-notes" inputClass={inputClass} />
+      <div>
+        <label
+          htmlFor="oq-notes"
+          className="mb-1 block text-sm font-medium text-slate-700"
+        >
+          Notes
+        </label>
+        <textarea
+          id="oq-notes"
+          name="notes_0"
+          rows={3}
+          maxLength={4000}
+          placeholder="Optional — visible to admin and sales on the list"
+          className={`${inputClass} min-h-[88px] resize-y py-2`}
+        />
+      </div>
       <button
         type="submit"
         className="mt-2 w-full rounded-[10px] bg-slate-900 py-3 text-sm font-medium text-white transition hover:bg-slate-800"
@@ -148,19 +150,9 @@ export default function SingleProspectFormClient({
   inputClass,
   orderLock,
   amountReadOnly = false,
-  /** When set (e.g. from ?quote_number=), customer blur loads this quote only, not latest. */
   prefillQuoteNumber,
+  initialPrefill = null,
 }) {
-  const minCommitmentYmd = useMemo(() => getTodayYmdIST(), []);
-  const [unitPrice, setUnitPrice] = useState(0);
-  const [qtyStr, setQtyStr] = useState("");
-
-  const qtyNum = useMemo(() => parseQtyNum(qtyStr), [qtyStr]);
-  const lineTotal = useMemo(
-    () => roundMoney(unitPrice * qtyNum),
-    [unitPrice, qtyNum],
-  );
-
   if (orderLock?.customer_id) {
     const isOrderTotal = orderLock.amountSource === "order";
 
@@ -173,158 +165,16 @@ export default function SingleProspectFormClient({
     );
   }
 
-  async function onCustomerIdBlur(e) {
-    const id = String(e.target.value ?? "").trim();
-    if (!id) {
-      setUnitPrice(0);
-      setQtyStr("");
-      return;
-    }
-    try {
-      const q =
-        prefillQuoteNumber != null && String(prefillQuoteNumber).trim() !== ""
-          ? `&quote_number=${encodeURIComponent(String(prefillQuoteNumber).trim())}`
-          : "";
-      const res = await fetch(
-        `/api/prospects/customer-quotation-total?customer_id=${encodeURIComponent(id)}${q}`,
-      );
-      const data = await res.json().catch(() => ({}));
-      if (
-        res.ok &&
-        data.success &&
-        data.grand_total != null
-      ) {
-        setUnitPrice(Number(data.grand_total));
-        setQtyStr("");
-      } else {
-        setUnitPrice(0);
-        setQtyStr("");
-      }
-    } catch {
-      /* keep unit price */
-    }
-  }
-
   return (
-    <form action={createProspect} className="space-y-4">
-      {prefillQuoteNumber ? (
-        <div className="text-xs text-slate-600">
-          Quotation{" "}
-          <span className="font-mono font-medium">{prefillQuoteNumber}</span>{" "}
-          prefill
-        </div>
-      ) : null}
-      <div>
-        <label
-          htmlFor="customer_id"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Customer ID
-        </label>
-        <input
-          id="customer_id"
-          name="customer_id"
-          required
-          className={inputClass}
-          onBlur={onCustomerIdBlur}
-          autoComplete="off"
-        />
-      </div>
-      <div>
-        <label
-          htmlFor="model"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Model
-        </label>
-        <input
-          id="model"
-          name="model"
-          required
-          className={inputClass}
-        />
-      </div>
-      <div>
-        <label
-          htmlFor="qty"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Qty
-        </label>
-        <input type="hidden" name="qty" value={qtyNum} />
-        <input
-          id="qty"
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="0"
-          value={qtyStr}
-          onChange={(e) => setQtyStrFromInput(e.target.value, setQtyStr)}
-          className={inputClass}
-        />
-      </div>
-      <div>
-        <label
-          htmlFor="amount_display"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Total amount
-        </label>
-        <input
-          type="hidden"
-          name="amount"
-          value={Number.isFinite(lineTotal) ? lineTotal : 0}
-        />
-        {amountReadOnly ? (
-          <input
-            id="amount_display"
-            type="text"
-            readOnly
-            tabIndex={-1}
-            value={
-              Number.isFinite(lineTotal) ? lineTotal.toFixed(2) : "0.00"
-            }
-            className={`${inputClass} bg-slate-50 text-slate-800`}
-          />
-        ) : (
-          <input
-            id="amount_display"
-            type="number"
-            step="0.01"
-            min={0}
-            value={Number.isFinite(lineTotal) ? lineTotal : 0}
-            onChange={(e) => {
-              const v =
-                parseFloat(String(e.target.value).replace(/,/g, "")) || 0;
-              setUnitPrice(qtyNum > 0 ? roundMoney(v / qtyNum) : v);
-            }}
-            className={inputClass}
-          />
-        )}
-      </div>
-      <div>
-        <label
-          htmlFor="commitment_date"
-          className="mb-1 block text-sm font-medium text-slate-700"
-        >
-          Commitment date
-        </label>
-        <input
-          id="commitment_date"
-          name="commitment_date"
-          type="date"
-          min={minCommitmentYmd}
-          className={inputClass}
-        />
-      </div>
-      <NotesField id="prospect-notes" inputClass={inputClass} />
-      <button
-        type="submit"
-        className="mt-2 w-full rounded-[10px] bg-slate-900 py-3 text-sm font-medium text-white transition hover:bg-slate-800"
-      >
-        Save prospect
-      </button>
-    </form>
+    <QuotationProspectAddForm
+      BulkProspectRowClient={BulkProspectRowClient}
+      inputClass={inputClass}
+      amountReadOnly={amountReadOnly}
+      createProspectsBulk={createProspectsBulk}
+      initialQuoteNumber={prefillQuoteNumber ?? ""}
+      initialPrefill={initialPrefill}
+      manualEntryHref="/admin-dashboard/prospects/add-manual"
+    />
   );
 }
 
@@ -335,13 +185,19 @@ function ProspectOrderTotalForm({ orderLock, inputClass }) {
   const qtyNum = parseQtyNum(qtyStr);
 
   return (
-    <form action={createProspect} className="space-y-4">
-      <input type="hidden" name="customer_id" value={orderLock.customer_id} />
+    <form action={createProspectsBulk} className="space-y-4">
+      <input type="hidden" name="customer_count" value={1} />
+      <input type="hidden" name={`customer_id_0`} value={orderLock.customer_id} />
+      <input type="hidden" name={`line_count_0`} value={1} />
+      <input type="hidden" name={`qty_0_0`} value={qtyNum} />
+      <input type="hidden" name={`amount_0_0`} value={fixedTotal} />
       {orderLock.order_id ? (
-        <input type="hidden" name="order_id" value={String(orderLock.order_id)} />
+        <input
+          type="hidden"
+          name={`order_id_0`}
+          value={String(orderLock.order_id)}
+        />
       ) : null}
-      <input type="hidden" name="amount" value={fixedTotal} />
-      <input type="hidden" name="qty" value={qtyNum} />
       <div>
         <label className="mb-1 block text-sm font-medium text-slate-700">
           Customer ID
@@ -360,7 +216,7 @@ function ProspectOrderTotalForm({ orderLock, inputClass }) {
         >
           Model
         </label>
-        <input id="model" name="model" required className={inputClass} />
+        <input id="model" name={`model_0_0`} required className={inputClass} />
       </div>
       <div>
         <label
@@ -400,13 +256,28 @@ function ProspectOrderTotalForm({ orderLock, inputClass }) {
         </label>
         <input
           id="commitment_date"
-          name="commitment_date"
+          name="commitment_date_0"
           type="date"
           min={minCommitmentYmd}
           className={inputClass}
         />
       </div>
-      <NotesField id="ot-notes" inputClass={inputClass} />
+      <div>
+        <label
+          htmlFor="ot-notes"
+          className="mb-1 block text-sm font-medium text-slate-700"
+        >
+          Notes
+        </label>
+        <textarea
+          id="ot-notes"
+          name="notes_0"
+          rows={3}
+          maxLength={4000}
+          placeholder="Optional"
+          className={`${inputClass} min-h-[88px] resize-y py-2`}
+        />
+      </div>
       <button
         type="submit"
         className="mt-2 w-full rounded-[10px] bg-slate-900 py-3 text-sm font-medium text-white transition hover:bg-slate-800"

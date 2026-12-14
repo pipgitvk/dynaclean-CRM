@@ -15,6 +15,13 @@ import {
   canFinalSubmitWithCommitment,
 } from "@/lib/prospectCommitmentRules";
 import { userMayUseCustomerForProspect } from "@/lib/prospectCustomerAccess";
+import {
+  appendCommitmentHistory,
+  getOrderExistsByQuoteNumbers,
+  PROSPECT_LIFECYCLE,
+  resolveProspectLifecycleStatus,
+} from "@/lib/prospectLifecycle";
+import { commitmentValueToYmd } from "@/lib/orderPaymentTarget";
 
 const NOTES_MAX = 4000;
 
@@ -168,26 +175,11 @@ export async function updateProspect(formData) {
     redirect("/sales-dashboard/prospects?error=required");
   }
 
-  const customer_id = String(formData.get("customer_id") ?? "").trim();
-  const model = String(formData.get("model") ?? "").trim();
-  const qtyRaw = formData.get("qty");
-  const amountRaw = formData.get("amount");
   const commitmentRaw = String(formData.get("commitment_date") ?? "").trim();
-
-  if (!customer_id || !model) {
-    redirect(
-      `/sales-dashboard/prospects/${idNum}/edit?error=required`,
-    );
-  }
-
-  const qtyParsed = parseInt(String(qtyRaw ?? "").trim(), 10);
-  if (!Number.isFinite(qtyParsed) || qtyParsed < 1) {
-    redirect(`/sales-dashboard/prospects/${idNum}/edit?error=qty`);
-  }
-  const qty = qtyParsed;
-  const amount = parseFloat(String(amountRaw).replace(/,/g, "")) || 0;
-  const commitment_date = commitmentRaw ? commitmentRaw : null;
   const notes = normalizeNotes(formData);
+  const lifecycleRaw = String(formData.get("lifecycle_status") ?? "")
+    .trim()
+    .toLowerCase();
 
   const todayIst = getTodayYmdIST();
   const updateCommitCheck = validateCommitmentDateForCreate(
@@ -197,43 +189,93 @@ export async function updateProspect(formData) {
   if (!updateCommitCheck.ok) {
     redirect(`/sales-dashboard/prospects/${idNum}/edit?error=commitment_past`);
   }
-  if (!canFinalSubmitWithCommitment(commitmentRaw, todayIst)) {
-    redirect(`/sales-dashboard/prospects/${idNum}/edit?error=final_deadline`);
-  }
+
+  const commitment_date = commitmentRaw ? commitmentRaw : null;
 
   await ensureProspectsTable();
   const conn = await getDbConnection();
   const admin = isProspectsAdminRole(payload.role);
   const user = String(payload.username ?? "").trim();
 
-  let result;
-  if (admin) {
-    [result] = await conn.execute(
-      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?, finalized_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND finalized_at IS NULL`,
-      [model, qty, amount, commitment_date, notes, idNum],
-    );
-  } else {
+  const [existingRows] = await conn.execute(
+    `SELECT customer_id, quote_number, order_id, commitment_date, commitment_history, lifecycle_status
+     FROM prospects WHERE id = ?`,
+    [idNum],
+  );
+  const existing = existingRows?.[0];
+  if (!existing) {
+    redirect(`/sales-dashboard/prospects/${idNum}/edit?error=forbidden`);
+  }
+
+  if (!admin) {
     if (!user) {
       redirect(`/sales-dashboard/prospects/${idNum}/edit?error=unauthorized`);
     }
+    const [own] = await conn.execute(
+      `SELECT id FROM prospects WHERE id = ? AND created_by = ?`,
+      [idNum, user],
+    );
+    if (!own?.length) {
+      redirect(`/sales-dashboard/prospects/${idNum}/edit?error=forbidden`);
+    }
+  }
+
+  const quoteNumber = String(existing.quote_number ?? "").trim();
+  const ordersSet = await getOrderExistsByQuoteNumbers(
+    conn,
+    quoteNumber ? [quoteNumber] : [],
+  );
+  const hasOrder =
+    Boolean(String(existing.order_id ?? "").trim()) ||
+    (quoteNumber &&
+      (ordersSet.has(quoteNumber) || ordersSet.has(quoteNumber.toUpperCase())));
+
+  let lifecycle_status = resolveProspectLifecycleStatus(existing, hasOrder);
+  if (lifecycleRaw === PROSPECT_LIFECYCLE.cancelled && !hasOrder) {
+    lifecycle_status = PROSPECT_LIFECYCLE.cancelled;
+  }
+
+  const prevYmd = commitmentValueToYmd(existing.commitment_date);
+  const nextYmd = commitmentValueToYmd(commitment_date);
+  let commitment_history = existing.commitment_history ?? null;
+  if (prevYmd !== nextYmd) {
+    commitment_history = appendCommitmentHistory(
+      commitment_history,
+      nextYmd,
+      { previousYmd: prevYmd, at: new Date().toISOString() },
+    );
+  }
+
+  let result;
+  if (admin) {
     [result] = await conn.execute(
-      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?, finalized_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND created_by = ? AND finalized_at IS NULL`,
-      [model, qty, amount, commitment_date, notes, idNum, user],
+      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?
+       WHERE id = ?`,
+      [
+        commitment_date,
+        notes,
+        lifecycle_status,
+        commitment_history,
+        idNum,
+      ],
+    );
+  } else {
+    [result] = await conn.execute(
+      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?
+       WHERE id = ? AND created_by = ?`,
+      [
+        commitment_date,
+        notes,
+        lifecycle_status,
+        commitment_history,
+        idNum,
+        user,
+      ],
     );
   }
 
   const affected = result?.affectedRows ?? 0;
   if (affected < 1) {
-    const [again] = await conn.execute(
-      `SELECT finalized_at FROM prospects WHERE id = ?`,
-      [idNum],
-    );
-    const againRow = again?.[0];
-    if (againRow?.finalized_at != null) {
-      redirect(`/sales-dashboard/prospects/${idNum}/edit?error=locked`);
-    }
     redirect(`/sales-dashboard/prospects/${idNum}/edit?error=forbidden`);
   }
 

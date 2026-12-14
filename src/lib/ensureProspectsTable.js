@@ -118,4 +118,18 @@ export async function ensureProspectsTable() {
   } catch (e) {
     if (e?.errno !== 1060) throw e;
   }
+  try {
+    await conn.execute(
+      `ALTER TABLE prospects ADD COLUMN lifecycle_status VARCHAR(32) NOT NULL DEFAULT 'pending'`,
+    );
+  } catch (e) {
+    if (e?.errno !== 1060) throw e;
+  }
+  try {
+    await conn.execute(
+      `ALTER TABLE prospects ADD COLUMN commitment_history TEXT NULL`,
+    );
+  } catch (e) {
+    if (e?.errno !== 1060) throw e;
+  }
 }

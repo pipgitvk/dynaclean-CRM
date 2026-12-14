@@ -11,7 +11,8 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { ChevronRight, Eye, Pencil, Search, User } from "lucide-react";
+import { ChevronRight, Pencil, Search, User } from "lucide-react";
+import QuotationViewModal from "@/components/Quotation/QuotationViewModal";
 import ProspectsSearchBar from "./ProspectsSearchBar";
 // import { deleteProspect } from "./actions";
 import {
@@ -34,6 +35,68 @@ function formatDate(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
   return formatCrmDateOnly(d);
+}
+
+function formatYmdLabel(ymd) {
+  if (!ymd) return "—";
+  const d = new Date(`${String(ymd).slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return String(ymd);
+  return formatCrmDateOnly(d);
+}
+
+function computeProspectSummary(rows) {
+  const sumBucket = () => ({ count: 0, amount: 0 });
+  const total = sumBucket();
+  const completed = sumBucket();
+  const cancelled = sumBucket();
+  for (const row of rows || []) {
+    const amt =
+      Number(row.amount_ex_gst ?? row.amount) ||
+      0;
+    total.count += 1;
+    total.amount += amt;
+    const s = String(row.lifecycle_status ?? "pending").toLowerCase();
+    if (s === "completed") {
+      completed.count += 1;
+      completed.amount += amt;
+    } else if (s === "cancelled") {
+      cancelled.count += 1;
+      cancelled.amount += amt;
+    }
+  }
+  return { total, completed, cancelled };
+}
+
+function CommitmentDatesCell({ row }) {
+  const dates =
+    Array.isArray(row.commitment_dates) && row.commitment_dates.length
+      ? row.commitment_dates
+      : row.commitment_date
+        ? [row.commitment_date]
+        : [];
+  if (!dates.length) return <span className="text-slate-400">—</span>;
+  return (
+    <ul className="space-y-0.5">
+      {dates.map((d) => (
+        <li key={d} className="text-xs text-slate-800 sm:text-sm">
+          {formatYmdLabel(d)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LifecycleStatusPill({ row }) {
+  const badge = row.lifecycle_badge;
+  if (!badge?.label) {
+    return <span className="text-slate-400">—</span>;
+  }
+  return (
+    <span className={badge.cls} title="Pending until order is received; completed when order exists; cancelled if you mark it cancelled.">
+      <span className={badge.dotCls} aria-hidden />
+      {badge.label}
+    </span>
+  );
 }
 
 function formatNotesPreview(text, maxLen = 72) {
@@ -410,6 +473,7 @@ export default function ProspectsListCard({
     buildSelectedFromIdsAndQuotes(initialCustomerIds, initialQuoteNumbers),
   );
   const [tableLoading, setTableLoading] = useState(false);
+  const [modalQuote, setModalQuote] = useState(null);
 
   const adminFiltersRef = useRef(
     normalizeAdminFilterState(initialAdminFilters),
@@ -444,7 +508,6 @@ export default function ProspectsListCard({
   }, [initialRows, syncKey, initialCustomerIds, initialQuoteNumbers, initialSearch]);
 
   useEffect(() => {
-    if (!viewerIsAdmin) return;
     adminFiltersRef.current = normalizeAdminFilterState(initialAdminFilters);
     setCommitmentYearSelect(initialYearSelectFromAdmin(initialAdminFilters));
     setCommitmentMonthSelect(initialMonthSelectFromAdmin(initialAdminFilters));
@@ -483,9 +546,36 @@ export default function ProspectsListCard({
     router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
   }, [viewerIsAdmin, searchParams, lockedCreatorName, router]);
 
+  const syncCalendarFiltersToUrl = useCallback(
+    (snapshot) => {
+      const p = new URLSearchParams(searchParams.toString());
+      const y = snapshot.commitmentYear;
+      if (y != null && Number.isFinite(Number(y))) {
+        p.set("commitment_year", String(Number(y)));
+      } else {
+        p.set("commitment_year", "all");
+      }
+      const m = snapshot.commitmentMonth;
+      if (m != null && Number.isFinite(Number(m))) {
+        p.set("commitment_month", String(Number(m)));
+      } else {
+        p.set("commitment_month", "all");
+      }
+      const qs = p.toString();
+      const base = lockedCreatorName
+        ? `/sales-dashboard/prospects/by-creator/${encodeURIComponent(lockedCreatorName)}`
+        : "/sales-dashboard/prospects";
+      router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
+    },
+    [searchParams, router, lockedCreatorName],
+  );
+
   const syncAdminFiltersToUrl = useCallback(
     (snapshot) => {
-      if (!viewerIsAdmin) return;
+      if (!viewerIsAdmin) {
+        syncCalendarFiltersToUrl(snapshot);
+        return;
+      }
       const p = new URLSearchParams(searchParams.toString());
       const y = snapshot.commitmentYear;
       if (y != null && Number.isFinite(Number(y))) {
@@ -522,16 +612,14 @@ export default function ProspectsListCard({
         : "/sales-dashboard/prospects";
       router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
     },
-    [viewerIsAdmin, searchParams, router, lockedCreatorName],
+    [viewerIsAdmin, searchParams, router, lockedCreatorName, syncCalendarFiltersToUrl],
   );
 
   const refreshRows = useCallback(
     async (customerIds, text, quoteNums = [], adminSnapshot) => {
       setTableLoading(true);
       try {
-        const adminF = viewerIsAdmin
-          ? adminSnapshot ?? adminFiltersRef.current
-          : null;
+        const adminF = adminSnapshot ?? adminFiltersRef.current;
         const url = buildProspectsRowsApiUrl(customerIds, text, adminF);
         const res = await fetch(url);
         const data = await res.json();
@@ -544,7 +632,7 @@ export default function ProspectsListCard({
         setTableLoading(false);
       }
     },
-    [viewerIsAdmin],
+    [],
   );
 
   const onCommitmentYearChange = useCallback(
@@ -710,14 +798,10 @@ export default function ProspectsListCard({
     return false;
   }, [viewerIsAdmin, adminFilterKey, initialAdminFilters, lockedCreatorName]);
 
-  const tableTotalAmount = useMemo(() => {
-    let sum = 0;
-    for (const row of rows) {
-      const n = Number(row.amount);
-      if (Number.isFinite(n)) sum += n;
-    }
-    return sum;
-  }, [rows]);
+  const prospectSummary = useMemo(
+    () => computeProspectSummary(rows),
+    [rows],
+  );
 
   const allCreatorsCardsTotalAmount = useMemo(() => {
     let sum = 0;
@@ -742,10 +826,10 @@ export default function ProspectsListCard({
         />
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Link
-            href="/sales-dashboard/prospects/add-manual"
+            href="/sales-dashboard/prospects/new"
             className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
           >
-            Add prospect (manual)
+            Add quotation
           </Link>
         </div>
         <div className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
@@ -775,6 +859,11 @@ export default function ProspectsListCard({
 
   return (
     <>
+      <QuotationViewModal
+        quoteNumber={modalQuote}
+        onClose={() => setModalQuote(null)}
+        showAddProspectLink
+      />
       <ProspectsSearchBar
         searchText={searchText}
         onSearchTextChange={setSearchText}
@@ -787,14 +876,17 @@ export default function ProspectsListCard({
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Link
-          href="/sales-dashboard/prospects/add-manual"
+          href="/sales-dashboard/prospects/new"
           className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
         >
-          Add prospect (manual)
+          Add quotation
         </Link>
-        <span className="text-xs text-slate-500">
-          No quotation required
-        </span>
+        <Link
+          href="/sales-dashboard/prospects/add-manual"
+          className="text-sm font-medium text-slate-600 underline hover:text-slate-900"
+        >
+          Manual entry (no quotation)
+        </Link>
       </div>
 
       {viewerIsAdmin ? (
@@ -810,7 +902,7 @@ export default function ProspectsListCard({
                     Total amount
                   </p>
                   <p className="text-sm font-semibold tabular-nums text-slate-900">
-                    {formatAmount(tableTotalAmount)}
+                    {formatAmount(prospectSummary.total.amount)}
                   </p>
                 </div>
               </div>
@@ -871,6 +963,84 @@ export default function ProspectsListCard({
         </div>
       ) : null}
 
+      {!hideDataTable && !viewerIsAdmin ? (
+        <div className="mb-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 sm:p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Total prospects
+              </p>
+              <p className="text-lg font-semibold text-slate-900">
+                {prospectSummary.total.count}
+              </p>
+              <p className="text-xs text-slate-600">
+                {formatAmount(prospectSummary.total.amount)} (ex-GST)
+              </p>
+            </div>
+            <div className="rounded-lg border border-green-200 bg-green-50/50 px-3 py-2 shadow-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-green-800">
+                Completed
+              </p>
+              <p className="text-lg font-semibold text-green-900">
+                {prospectSummary.completed.count}
+              </p>
+              <p className="text-xs text-green-800">
+                {formatAmount(prospectSummary.completed.amount)} (ex-GST)
+              </p>
+            </div>
+            <div className="rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-2 shadow-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-rose-800">
+                Cancelled
+              </p>
+              <p className="text-lg font-semibold text-rose-900">
+                {prospectSummary.cancelled.count}
+              </p>
+              <p className="text-xs text-rose-800">
+                {formatAmount(prospectSummary.cancelled.amount)} (ex-GST)
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                Year
+              </span>
+              <select
+                className={adminTableSelectClass}
+                value={commitmentYearSelect}
+                onChange={onCommitmentYearChange}
+                aria-label="Filter by commitment year"
+              >
+                <option value="all">All years</option>
+                {buildCommitmentYearOptions().map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                Month
+              </span>
+              <select
+                className={adminTableSelectClass}
+                value={commitmentMonthSelect}
+                onChange={onCommitmentMonthChange}
+                aria-label="Filter by commitment month"
+              >
+                <option value="">All months</option>
+                {MONTH_LABELS.map((label, i) => (
+                  <option key={label} value={String(i + 1)}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      ) : null}
+
       {!hideDataTable ? (
       <div className="relative overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-sm">
         {tableLoading ? (
@@ -912,16 +1082,27 @@ export default function ProspectsListCard({
                     viewerIsAdmin,
                     viewerUsername,
                   );
-                  const isFinalized = Boolean(row.finalized_at);
-                  const canEdit = canMutate && !isFinalized;
-                  const canViewSubmitted = canMutate && isFinalized;
+                  const canEdit = canMutate;
+                  const rowOverdue =
+                    row.commitment_passed &&
+                    String(row.lifecycle_status ?? "").toLowerCase() ===
+                      "pending";
                   return (
                   <tr
                     key={row.id}
-                    className="bg-white hover:bg-slate-50/80"
+                    className={
+                      rowOverdue
+                        ? "bg-red-50/90 hover:bg-red-50"
+                        : "bg-white hover:bg-slate-50/80"
+                    }
                   >
-                    <td className="whitespace-nowrap px-2 py-2.5 font-medium text-slate-900 sm:px-4 sm:py-3">
-                      {row.customer_id}
+                    <td className="whitespace-nowrap px-2 py-2.5 font-medium sm:px-4 sm:py-3">
+                      <Link
+                        href={`/user-dashboard/view-customer/${encodeURIComponent(String(row.customer_id))}`}
+                        className="text-blue-700 hover:text-blue-900 hover:underline"
+                      >
+                        {row.customer_id}
+                      </Link>
                     </td>
                     <td
                       className="max-w-[10rem] px-2 py-2.5 text-slate-800 sm:max-w-[14rem] sm:px-4 sm:py-3"
@@ -939,8 +1120,18 @@ export default function ProspectsListCard({
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="max-w-[9rem] whitespace-nowrap px-2 py-2.5 font-mono text-xs text-slate-700 sm:max-w-none sm:px-4 sm:py-3 sm:text-sm">
-                      {row.quote_number || "—"}
+                    <td className="max-w-[9rem] whitespace-nowrap px-2 py-2.5 font-mono text-xs sm:max-w-none sm:px-4 sm:py-3 sm:text-sm">
+                      {row.quote_number ? (
+                        <button
+                          type="button"
+                          onClick={() => setModalQuote(row.quote_number)}
+                          className="text-blue-700 hover:text-blue-900 hover:underline"
+                        >
+                          {row.quote_number}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td
                       className="min-w-[10rem] max-w-xl px-2 py-2.5 align-top text-slate-800 sm:min-w-[14rem] sm:px-4 sm:py-3"
@@ -954,8 +1145,8 @@ export default function ProspectsListCard({
                     <td className="whitespace-nowrap px-2 py-2.5 text-xs text-slate-800 sm:px-4 sm:py-3 sm:text-sm">
                       {formatAmount(row.amount)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-xs text-slate-800 sm:px-4 sm:py-3 sm:text-sm">
-                      {formatDate(row.commitment_date)}
+                    <td className="min-w-[6.5rem] px-2 py-2.5 text-slate-800 sm:px-4 sm:py-3">
+                      <CommitmentDatesCell row={row} />
                     </td>
                     <td
                       className="min-w-[8rem] max-w-md px-2 py-2.5 text-slate-700 sm:min-w-[10rem] sm:px-4 sm:py-3"
@@ -964,16 +1155,7 @@ export default function ProspectsListCard({
                       {formatNotesPreview(row.notes, 48)}
                     </td>
                     <td className="whitespace-nowrap px-2 py-2.5 sm:px-4 sm:py-3">
-                      {row.order_payment_target?.label ? (
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.order_payment_target.cls}`}
-                          title="Uses linked Order ID when set; else matches order total to this row. Paid by commitment → achieved; paid after → not-achieved; else pending."
-                        >
-                          {row.order_payment_target.label}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
+                      <LifecycleStatusPill row={row} />
                     </td>
                     {viewerIsAdmin ? (
                       <td
@@ -999,19 +1181,10 @@ export default function ProspectsListCard({
                           <Link
                             href={`/sales-dashboard/prospects/${row.id}/edit`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                            title="Edit & final submit"
+                            title="Edit commitment, notes, status"
                             aria-label="Edit prospect"
                           >
                             <Pencil className="h-4 w-4" />
-                          </Link>
-                        ) : canViewSubmitted ? (
-                          <Link
-                            href={`/sales-dashboard/prospects/${row.id}/edit`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                            title="View prospect"
-                            aria-label="View prospect"
-                          >
-                            <Eye className="h-4 w-4" />
                           </Link>
                         ) : null}
                         {/* Delete hidden for admin + user — restore with handleDelete + deleteProspect if needed.

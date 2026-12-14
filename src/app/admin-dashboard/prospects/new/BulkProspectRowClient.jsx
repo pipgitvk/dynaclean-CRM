@@ -110,10 +110,14 @@ export default function BulkProspectRowClient({
       <fieldset className="rounded-[10px] border border-slate-200 bg-slate-50/50 p-4 sm:p-5">
         <CustomerLegend customerId={customerId} customerName={customerName} />
         {prefillQuoteNumber ? (
-          <p className="mt-2 text-xs text-slate-600">
-            Quotation{" "}
-            <span className="font-mono font-medium">{prefillQuoteNumber}</span>
-          </p>
+          <div className="mt-3">
+            <span className="text-xs font-medium text-slate-600">
+              Quotation ID
+            </span>
+            <p className="mt-0.5 font-mono text-sm font-medium text-slate-900">
+              {prefillQuoteNumber}
+            </p>
+          </div>
         ) : null}
         <input type="hidden" name={`customer_id_${i}`} value={customerId} />
         {orderCtx?.order_id ? (
@@ -249,10 +253,14 @@ export default function BulkProspectRowClient({
       <input type="hidden" name={`line_count_${i}`} value={lines.length} />
 
       {prefillQuoteNumber ? (
-        <p className="mt-2 text-xs text-slate-600">
-          Quotation{" "}
-          <span className="font-mono font-medium">{prefillQuoteNumber}</span>
-        </p>
+        <div className="mt-3">
+          <span className="text-xs font-medium text-slate-600">
+            Quotation ID
+          </span>
+          <p className="mt-0.5 font-mono text-sm font-medium text-slate-900">
+            {prefillQuoteNumber}
+          </p>
+        </div>
       ) : null}
 
       <div className="mt-4 space-y-3">

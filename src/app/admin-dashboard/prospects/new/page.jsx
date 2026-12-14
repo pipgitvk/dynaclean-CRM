@@ -392,7 +392,7 @@ export default async function NewProspectPage({ searchParams }) {
   return (
     <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-200 dark:bg-white">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold text-slate-900">Add Prospect</h1>
+        <h1 className="text-xl font-semibold text-slate-900">Add quotation</h1>
         <Link
           href="/admin-dashboard/prospects"
           className="text-sm font-medium text-slate-600 hover:text-slate-900"
@@ -408,11 +408,10 @@ export default async function NewProspectPage({ searchParams }) {
       ) : null}
 
       <p className="mb-4 text-sm text-slate-500">
-        Tip: select one or more customers on the Prospects page, then use{" "}
-        <strong>Add Prospects</strong> to open a form for each ID. From an
-        order page you can use <strong>Add prospect from this order</strong> to
-        pass <code className="text-xs">order_id</code> — amount matches{" "}
-        <strong>Total Amount</strong> on that order (read-only).
+        Enter a <strong>Quotation ID</strong> — Customer ID, model, qty, and
+        total amount load from that quotation. You can also search a quotation
+        on the Prospects page and click a suggestion to open this form
+        pre-filled.
       </p>
 
       <SingleProspectFormClient

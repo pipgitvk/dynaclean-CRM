@@ -341,5 +341,9 @@ export async function enrichProspectRowsWithPaymentStatus(conn, rows) {
   });
 
   await persistProspectPaymentStatusesToDb(conn, enriched);
-  return enriched;
+
+  const { enrichProspectRowsWithLifecycle } = await import(
+    "@/lib/prospectLifecycle"
+  );
+  return enrichProspectRowsWithLifecycle(conn, enriched);
 }
