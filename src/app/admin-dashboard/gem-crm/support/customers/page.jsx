@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowLeft,
@@ -226,10 +226,14 @@ function AddCustomerModal({ onClose, onCreated }) {
 
 export default function GemSupportCustomersPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(usePathname());
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => {
+    const q = String(searchParams.get("search") ?? "").trim();
+    return q;
+  });
   const [searchDebounced, setSearchDebounced] = useState("");
   const [pagination, setPagination] = useState({
     page: 1,

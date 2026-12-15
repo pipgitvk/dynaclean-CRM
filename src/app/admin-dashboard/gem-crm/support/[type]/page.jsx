@@ -978,7 +978,8 @@ export default function GemSupportDetailPage() {
             p.gemCustomerId != null
               ? formatGemCustomerCode(p.gemCustomerId)
               : "";
-          return [p.contactName, p.phone, p.clientName, gem].filter(Boolean).join(" | ");
+          const crm = p.crmCustomerId ? `#${p.crmCustomerId}` : "";
+          return [gem, crm].filter(Boolean).join(" | ");
         })(),
         company,
         client,
@@ -1324,6 +1325,7 @@ export default function GemSupportDetailPage() {
                       <td className="px-4 py-3 align-top">
                         <SupportCrmCustomerIdCell
                           {...supportCrmCustomerIdCellPropsFromBidRow(row)}
+                          gemCrmBase={gemCrmBase}
                         />
                       </td>
                       <td className="min-w-[11rem] max-w-md px-4 py-3">

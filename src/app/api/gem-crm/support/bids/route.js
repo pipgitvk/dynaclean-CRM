@@ -24,6 +24,7 @@ import {
   GEM_BID_CONTACT_DIGITS_EXPR,
 } from "@/lib/gemBidCustomerGroup";
 import {
+  ensureBidGemCustomerIdColumn,
   ensureBidSupportCrmCustomerIdColumn,
   ensureGemCustomersTable,
   GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL,
@@ -233,6 +234,7 @@ export async function GET(req) {
     await ensureBidSubmitStatusColumns(conn);
     await ensureGemCustomersTable(conn);
     await ensureBidSupportCrmCustomerIdColumn(conn);
+    await ensureBidGemCustomerIdColumn(conn);
     const hasCallStatus = await bidHasCallStatusColumn(conn);
     const hasNextFollowup = await ensureBidNextFollowupDateColumn(conn);
     const callStatusSelect = hasCallStatus ? "b.call_status" : "NULL AS call_status";
@@ -241,7 +243,12 @@ export async function GET(req) {
       : "NULL AS next_followup_date";
 
     const joinCustomers = `LEFT JOIN customers c ON c.customer_id = b.customer_id
-      ${GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL}`;
+      ${GEM_CUSTOMER_JOIN_ON_SUPPORT_CRM_SQL}
+      LEFT JOIN gem_customers gc_dept
+        ON gc_dept.company_name = ${GEM_BID_COMPANY_EXPR}
+       AND gc_dept.contact = ${GEM_BID_CONTACT_DIGITS_EXPR}
+       AND TRIM(${GEM_BID_COMPANY_EXPR}) <> ''
+       AND ${GEM_BID_CONTACT_DIGITS_EXPR} <> ''`;
 
     // Bids are grouped per customer so one customer occupies a single row.
     const [countRows] = await conn.execute(
@@ -326,12 +333,14 @@ export async function GET(req) {
             c.phone AS customer_phone,
             c.state AS customer_state,
             TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
+            b.gem_customer_id,
             b.support_crm_customer_id,
             TRIM(CONCAT(COALESCE(sc.first_name,''), ' ', COALESCE(sc.last_name,''))) AS support_crm_contact_name,
             sc.phone AS support_crm_phone,
             gc_sc.gem_customer_id AS support_crm_gem_customer_id,
             gc_sc.person_name AS support_crm_gem_person_name,
             gc_sc.contact AS support_crm_gem_contact,
+            gc_dept.gem_customer_id AS dept_gem_customer_id,
             ${GEM_BID_CUSTOMER_KEY_SQL} AS customer_key
             ${selectExtra}
           FROM bids b

@@ -1,66 +1,82 @@
+import Link from "next/link";
 import { formatGemCustomerCode } from "@/lib/gemCustomers";
 
-function gemLabelFromProps(gemCustomerId, gemCustomerCode) {
-  const gemRaw = gemCustomerId ?? gemCustomerCode;
-  if (gemCustomerCode && String(gemCustomerCode).trim()) {
-    return String(gemCustomerCode).trim();
+function isPlaceholderText(value) {
+  const t = String(value ?? "").trim();
+  if (!t) return true;
+  return /^(n\/?a|none|null|-|—)$/i.test(t);
+}
+
+function normalizedCrmId(crmCustomerId) {
+  if (crmCustomerId == null) return "";
+  const t = String(crmCustomerId).trim();
+  if (isPlaceholderText(t)) return "";
+  return t;
+}
+
+function resolveGemCustomerId(
+  gemCustomerId,
+  supportCrmGemCustomerId,
+  deptGemCustomerId,
+) {
+  for (const raw of [gemCustomerId, supportCrmGemCustomerId, deptGemCustomerId]) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return n;
   }
-  if (gemRaw != null && String(gemRaw).trim() !== "") {
-    return formatGemCustomerCode(gemRaw);
+  return null;
+}
+
+function gemLabelFromId(gemCustomerId, gemCustomerCode) {
+  const codeRaw = gemCustomerCode != null ? String(gemCustomerCode).trim() : "";
+  if (codeRaw && !isPlaceholderText(codeRaw)) return codeRaw;
+  if (gemCustomerId != null && Number(gemCustomerId) > 0) {
+    return formatGemCustomerCode(gemCustomerId);
   }
   return "";
 }
 
 /**
- * Submissions table — stacked customer snapshot:
- * contact name, phone, client (dept), GEM code.
+ * Customer ID column: GEM code on top, CRM # below (only when each is linked).
  */
+const idLinkFocus =
+  "rounded-sm hover:underline focus:outline-none focus:ring-2 focus:ring-amber-300 focus:ring-offset-1";
+
 export default function SupportCrmCustomerIdCell({
   crmCustomerId,
   gemCustomerId,
   gemCustomerCode,
-  contactName,
-  phone,
-  clientName,
+  gemCrmBase = "/admin-dashboard/gem-crm",
 }) {
-  const crm =
-    crmCustomerId != null && String(crmCustomerId).trim() !== ""
-      ? String(crmCustomerId).trim()
-      : "";
+  const crm = normalizedCrmId(crmCustomerId);
+  const gem = gemLabelFromId(gemCustomerId, gemCustomerCode);
 
-  const name = String(contactName || "").trim();
-  const ph = String(phone || "").trim();
-  let client = String(clientName || "").trim();
-  if (client && name && client.toLowerCase() === name.toLowerCase()) {
-    client = "";
+  if (!crm && !gem) {
+    return null;
   }
-  const gem = gemLabelFromProps(gemCustomerId, gemCustomerCode);
 
-  const lines = [];
-  if (name) lines.push({ text: name, className: "font-semibold text-slate-900" });
-  if (ph) lines.push({ text: ph, className: "font-medium tabular-nums text-slate-700" });
-  if (client) lines.push({ text: client, className: "font-medium text-slate-600" });
-  if (gem) lines.push({ text: gem, className: "text-[11px] font-bold text-amber-700" });
-
-  if (lines.length === 0) {
-    if (!crm) {
-      return <span className="text-slate-400">—</span>;
-    }
-    return (
-      <div className="flex flex-col gap-0.5 leading-tight">
-        <span className="font-semibold text-violet-700">#{crm}</span>
-        {gem ? <span className="text-[11px] font-semibold text-amber-700">{gem}</span> : null}
-      </div>
-    );
-  }
+  const gemHref = `${gemCrmBase.replace(/\/$/, "")}/support/customers?search=${encodeURIComponent(gem)}`;
+  const crmHref = `/admin-dashboard/view-customer/${encodeURIComponent(crm)}`;
 
   return (
-    <div className="min-w-[6.5rem] max-w-[10rem] space-y-0.5 text-sm leading-snug">
-      {lines.map((line) => (
-        <div key={line.text} className={line.className} title={line.text}>
-          {line.text}
-        </div>
-      ))}
+    <div className="min-w-[5.5rem] max-w-[10rem] space-y-1 leading-tight">
+      {gem ? (
+        <Link
+          href={gemHref}
+          className={`block text-sm font-bold text-amber-700 ${idLinkFocus}`}
+          title={`GEM customer ${gem}`}
+        >
+          {gem}
+        </Link>
+      ) : null}
+      {crm ? (
+        <Link
+          href={crmHref}
+          className={`block text-sm font-semibold text-violet-700 ${idLinkFocus}`}
+          title={`CRM customer ${crm}`}
+        >
+          #{crm}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -68,23 +84,17 @@ export default function SupportCrmCustomerIdCell({
 /** Resolve display fields from a support bids list row. */
 export function supportCrmCustomerIdCellPropsFromBidRow(row) {
   if (!row) return {};
-  const contactName =
-    row.support_crm_contact_name?.trim() ||
-    row.customer_contact_name?.trim() ||
-    row.support_crm_gem_person_name?.trim() ||
-    "";
-  const phone =
-    row.support_crm_phone?.trim() ||
-    row.dept_contact?.trim() ||
-    row.customer_phone?.trim() ||
-    row.support_crm_gem_contact?.trim() ||
-    "";
-  const clientName = row.dept_client_name?.trim() || "";
+  const crm =
+    normalizedCrmId(row.support_crm_customer_id) ||
+    normalizedCrmId(row.customer_id);
+  const gemId = resolveGemCustomerId(
+    row.gem_customer_id,
+    row.support_crm_gem_customer_id,
+    row.dept_gem_customer_id,
+  );
   return {
-    crmCustomerId: row.support_crm_customer_id,
-    gemCustomerId: row.support_crm_gem_customer_id,
-    contactName,
-    phone,
-    clientName,
+    crmCustomerId: crm || null,
+    gemCustomerId: gemId,
+    gemCustomerCode: null,
   };
 }

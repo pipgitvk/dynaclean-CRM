@@ -57,10 +57,23 @@ export default async function ProspectsPage({ searchParams }) {
 
   let rows = [];
   let loadError = null;
+  let createdByOptions = [];
 
   try {
     await ensureProspectsTable();
     const conn = await getDbConnection();
+
+    if (viewerIsAdmin) {
+      const [creatorRows] = await conn.execute(
+        `SELECT DISTINCT TRIM(created_by) AS u
+         FROM prospects
+         WHERE created_by IS NOT NULL AND TRIM(created_by) <> ''
+         ORDER BY u ASC`,
+      );
+      createdByOptions = (creatorRows || [])
+        .map((r) => String(r.u ?? "").trim())
+        .filter(Boolean);
+    }
 
     const { whereSql, params } = buildProspectsListWhereClause({
       customerIds,
@@ -166,6 +179,7 @@ export default async function ProspectsPage({ searchParams }) {
           initialCustomerIds={customerIds}
           initialQuoteNumbers={quoteNumbers}
           initialAdminFilters={adminFilters}
+          createdByOptions={createdByOptions}
           loadError={loadError}
           viewerUsername={viewerUsername}
           viewerIsAdmin={viewerIsAdmin}

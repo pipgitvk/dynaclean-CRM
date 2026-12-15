@@ -223,6 +223,12 @@ function initialMonthSelectFromAdmin(initialFilters) {
   return "";
 }
 
+function initialCreatedBySelectFromAdmin(initialFilters, lockedCreatorName) {
+  if (lockedCreatorName) return "";
+  const cb = normalizeAdminFilterState(initialFilters).createdBy;
+  return cb ? String(cb) : "";
+}
+
 function ProspectEmployeeViewModal({ employeeName, rows, onClose }) {
   if (!employeeName) return null;
   return (
@@ -342,6 +348,9 @@ function ProspectEmployeeSummaryTable({
   onCommitmentMonthChange,
   tlFollowupOnly,
   onTlFollowupChange,
+  createdBySelect,
+  createdByOptions,
+  onCreatedByChange,
 }) {
   const totals = useMemo(() => {
     let count = 0;
@@ -423,6 +432,24 @@ function ProspectEmployeeSummaryTable({
               />
               TL follow-up clients only
             </label>
+            <label className="flex min-w-[10rem] flex-col gap-1 sm:min-w-[12rem]">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                Created by
+              </span>
+              <select
+                className={`${adminTableSelectClass} max-w-[14rem]`}
+                value={createdBySelect}
+                onChange={onCreatedByChange}
+                aria-label="Filter by created by"
+              >
+                <option value="">All sales</option>
+                {createdByOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="flex flex-col gap-1">
               <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
                 Year
@@ -479,6 +506,7 @@ export default function ProspectsListCard({
   initialCustomerIds = [],
   initialQuoteNumbers = [],
   initialAdminFilters = null,
+  createdByOptions = [],
   loadError = null,
   viewerUsername = "",
   viewerIsAdmin = false,
@@ -519,7 +547,20 @@ export default function ProspectsListCard({
     const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
     return s ? String(s) : "";
   });
+  const [createdBySelect, setCreatedBySelect] = useState(() =>
+    initialCreatedBySelectFromAdmin(initialAdminFilters, lockedCreatorName),
+  );
   const adminCustomerFilterDebounceSkipRef = useRef(true);
+
+  const createdByDropdownOptions = useMemo(() => {
+    const list = Array.isArray(createdByOptions) ? [...createdByOptions] : [];
+    const seen = new Set(list);
+    const current = String(createdBySelect ?? "").trim();
+    if (current && !seen.has(current)) {
+      list.unshift(current);
+    }
+    return list;
+  }, [createdByOptions, createdBySelect]);
 
   const searchTextRef = useRef(searchText);
   searchTextRef.current = searchText;
@@ -549,9 +590,12 @@ export default function ProspectsListCard({
     );
     const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
     setAdminCustomerFilter(s ? String(s) : "");
+    setCreatedBySelect(
+      initialCreatedBySelectFromAdmin(initialAdminFilters, lockedCreatorName),
+    );
     adminCustomerFilterDebounceSkipRef.current = true;
     setTableLoading(false);
-  }, [viewerIsAdmin, adminFilterKey, initialAdminFilters]);
+  }, [viewerIsAdmin, adminFilterKey, initialAdminFilters, lockedCreatorName]);
 
   const syncAdminFiltersToUrl = useCallback(
     (snapshot) => {
@@ -688,6 +732,21 @@ export default function ProspectsListCard({
     [syncAdminFiltersToUrl],
   );
 
+  const onCreatedByChange = useCallback(
+    (e) => {
+      const v = String(e.target.value ?? "").trim();
+      setCreatedBySelect(v);
+      const next = {
+        ...adminFiltersRef.current,
+        createdBy: v || null,
+      };
+      adminFiltersRef.current = next;
+      setTableLoading(true);
+      syncAdminFiltersToUrl(next);
+    },
+    [syncAdminFiltersToUrl],
+  );
+
   const addSuggestion = useCallback((s) => {
     setSelectedCustomers((prev) => {
       const qn = s.quote_number ?? extractQuoteNumberFromProspectSearch(searchTextRef.current);
@@ -804,6 +863,7 @@ export default function ProspectsListCard({
     if (commitmentMonthSelect !== "") return true;
     if (adminCustomerFilter.trim() !== "") return true;
     if (tlFollowupOnly) return true;
+    if (createdBySelect !== "") return true;
     return false;
   }, [
     viewerIsAdmin,
@@ -811,6 +871,7 @@ export default function ProspectsListCard({
     commitmentYearSelect,
     commitmentMonthSelect,
     tlFollowupOnly,
+    createdBySelect,
   ]);
 
   if (loadError) {
@@ -877,6 +938,9 @@ export default function ProspectsListCard({
             onCommitmentMonthChange={onCommitmentMonthChange}
             tlFollowupOnly={tlFollowupOnly}
             onTlFollowupChange={onTlFollowupChange}
+            createdBySelect={createdBySelect}
+            createdByOptions={createdByDropdownOptions}
+            onCreatedByChange={onCreatedByChange}
           />
         </div>
       ) : null}
