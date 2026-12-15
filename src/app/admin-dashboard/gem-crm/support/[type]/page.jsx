@@ -44,6 +44,7 @@ import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
 import { canSeeAllGemSupportWork } from "@/lib/roleKeyUtils";
 import { jakartaSans } from "@/lib/plusJakartaSans";
+import { gemSupportSlugFromRoute } from "@/lib/gemSupportRouteSlug";
 import TypeableDateFilterInput, {
   parseFlexibleDateToIso,
 } from "@/components/ui/TypeableDateFilterInput";
@@ -644,8 +645,9 @@ export default function GemSupportDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const gemCrmBase = getGemCrmBasePath(usePathname());
-  const slug = String(params?.type || "");
+  const pathname = usePathname();
+  const gemCrmBase = getGemCrmBasePath(pathname);
+  const slug = gemSupportSlugFromRoute(pathname, params);
   const meta = TYPE_META[slug];
   const urlBidSubmitStatus =
     normalizeBidSubmitStatus(searchParams.get("bidSubmitStatus")) || "";

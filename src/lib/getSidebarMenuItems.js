@@ -1261,21 +1261,21 @@ const allMenuItems = [
   {
     name: "GEM CRM",
     moduleKey: "gem-crm",
-    roles: ["ALL"],
+    roles: ["GEM", "GEM PORTAL"],
     icon: "Gavel",
     children: [
       {
         path: "/gem-dashboard/gem-crm/bids",
         name: "Bids",
         moduleKey: "gem-crm-bids",
-        roles: ["ALL"],
+        roles: ["GEM", "GEM PORTAL"],
         icon: "FileText",
       },
       {
         path: "/gem-dashboard/gem-crm/reports",
         name: "Reports",
         moduleKey: "gem-crm-reports",
-        roles: ["ALL"],
+        roles: ["GEM", "GEM PORTAL"],
         icon: "BarChart3",
       },
     ],
