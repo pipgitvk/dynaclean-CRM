@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useParams, useRouter, useSearchParams, usePathname } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import { Loader2 } from "lucide-react";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 import { normalizeSupportType } from "@/lib/gemSupportBidNav";
 
 /** Legacy URL — opens follow-up on support list via query (modal there). */
@@ -23,7 +23,7 @@ export default function GemBidFollowupRedirectPage() {
   }, [bidId, router, supportType, gemCrmBase]);
 
   return (
-    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex justify-center py-20`}>
+    <div className={`${jakartaFontClassName} flex justify-center py-20`}>
       <Loader2 className="h-8 w-8 animate-spin text-emerald-600" aria-hidden />
     </div>
   );

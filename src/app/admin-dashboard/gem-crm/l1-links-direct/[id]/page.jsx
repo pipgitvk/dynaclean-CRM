@@ -16,7 +16,7 @@ import {
   labelDirectL1Status,
 } from "@/lib/gemDirectL1Links";
 import { parseProductLines } from "@/lib/gemSalesL1Links";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 
 function formatInr(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -209,7 +209,7 @@ export default function GemDirectL1DetailPage() {
 
   if (loading) {
     return (
-      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex justify-center py-20`}>
+      <div className={`${jakartaFontClassName} flex justify-center py-20`}>
         <Loader2 className="h-10 w-10 animate-spin text-amber-600" />
       </div>
     );
@@ -217,7 +217,7 @@ export default function GemDirectL1DetailPage() {
 
   if (!row) {
     return (
-      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] p-4`}>
+      <div className={`${jakartaFontClassName} p-4`}>
         <p className="text-slate-600">Record not found.</p>
         <button
           type="button"
@@ -233,7 +233,7 @@ export default function GemDirectL1DetailPage() {
   const viewOnly = isViewMode;
 
   return (
-    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] mx-auto max-w-[96rem] space-y-6 p-1 sm:p-2`}>
+    <div className={`${jakartaFontClassName} mx-auto max-w-[96rem] space-y-6 p-1 sm:p-2`}>
       <button
         type="button"
         onClick={() => router.push(`${gemCrmBase}/l1-links-direct`)}

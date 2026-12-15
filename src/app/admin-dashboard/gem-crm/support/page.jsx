@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import {
   ArrowRight,
@@ -145,7 +145,7 @@ export default function GemSupportPage() {
 
   return (
     <div
-      className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] relative isolate -mx-2 -my-2 min-h-[max(100%,calc(100dvh-5rem))] px-2 py-4 sm:-mx-3 sm:-my-3 sm:px-3 md:-mx-4 md:-my-4 md:px-4`}
+      className={`${jakartaFontClassName} relative isolate -mx-2 -my-2 min-h-[max(100%,calc(100dvh-5rem))] px-2 py-4 sm:-mx-3 sm:-my-3 sm:px-3 md:-mx-4 md:-my-4 md:px-4`}
     >
       <div
         className="pointer-events-none absolute inset-0 z-0 bg-cover bg-center bg-no-repeat"

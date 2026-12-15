@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 import {
   ArrowLeft,
   Building2,
@@ -138,7 +138,7 @@ export default function GemPaymentFollowupDetailView({
 
   return (
     <div
-      className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] mx-auto w-full max-w-6xl space-y-5 pb-10`}
+      className={`${jakartaFontClassName} mx-auto w-full max-w-6xl space-y-5 pb-10`}
     >
       <button
         type="button"

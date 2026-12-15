@@ -47,7 +47,7 @@ import {
 import BidWorkflowStatusTags from "@/components/gem-crm/BidWorkflowStatusTags";
 import GemSupportSubmissionNewBidForm from "@/components/gem-crm/GemSupportSubmissionNewBidForm";
 import { isSupportSubmissionsNewBid } from "@/lib/gemSupportSubmissionBidOptions";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -280,14 +280,14 @@ export default function NewBidPage() {
 
   if (supportSubmissionsForm) {
     return (
-      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)]`}>
+      <div className={`${jakartaFontClassName}`}>
         <GemSupportSubmissionNewBidForm backHref={backHref} />
       </div>
     );
   }
 
   return (
-    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-5`}>
+    <div className={`${jakartaFontClassName} space-y-5`}>
       {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">

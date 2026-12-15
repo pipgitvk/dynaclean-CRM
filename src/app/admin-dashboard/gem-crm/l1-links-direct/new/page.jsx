@@ -20,7 +20,7 @@ import L1LinkProductsTable, {
 } from "@/components/gem-crm/L1LinkProductsTable";
 import L1CustomerSummaryCard from "@/components/gem-crm/L1CustomerSummaryCard";
 import { useUser } from "@/context/UserContext";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 import { mustScopeGemL1CustomersToAssignee } from "@/lib/roleKeyUtils";
 
 function clientNameFromCustomer(customer) {
@@ -135,7 +135,7 @@ export default function NewDirectL1LinkPage() {
   };
 
   return (
-    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6`}>
+    <div className={`${jakartaFontClassName} min-h-screen bg-[#f3f4f6] px-2 py-4 sm:px-5 sm:py-6`}>
       <div className="mx-auto w-full max-w-[96rem] space-y-4">
       <button
         type="button"

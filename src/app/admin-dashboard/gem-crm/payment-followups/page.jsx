@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { jakartaSans } from "@/lib/plusJakartaSans";
+import { jakartaFontClassName } from "@/lib/plusJakartaSans";
 import GemPaymentFollowupBidsPanel from "@/components/gem-crm/GemPaymentFollowupBidsPanel";
 import GemPaymentFollowupHistoryModal from "@/components/gem-crm/GemPaymentFollowupHistoryModal";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
@@ -295,7 +295,7 @@ export default function GemPaymentFollowupsPage() {
   }, [searchDebounced, paymentFilter, sourceFilter]);
 
   return (
-    <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] space-y-6 p-1 sm:p-2`}>
+    <div className={`${jakartaFontClassName} space-y-6 p-1 sm:p-2`}>
       <div>
         <button
           type="button"
