@@ -1,4 +1,4 @@
-/** Must match ADMIN_EDIT_ATTENDANCE_ADDRESS in attendanceEditHistory.js */
+/** Must match ADMIN_EDIT_ATTENDANCE_ADDRESS in attendanceAddressConstants.js */
 const ADMIN_ADDR = "Admin";
 /** Must match AUTO_CHECKOUT_ATTENDANCE_ADDRESS in attendanceAutoCheckoutConstants.js */
 const AUTO_ADDR = "Automatic";

@@ -64,20 +64,25 @@ export function findLeaveForUserOnDate(leaves, username, dateYmd) {
  *
  * @returns {{ wallTime: string, skipAuto: boolean, leaveStartMinutes: number|null }}
  */
+export function resolveAutoCheckoutWallTimeForDay() {
+  return AUTO_CHECKOUT_WALL_TIME;
+}
+
 export function resolveAutoCheckoutForAttendanceDay({
   leave,
   dateYmd: _dateYmd,
   scheduleRow: _scheduleRow,
   checkinTime: _checkinTime,
+  machineCheckinTime: _machineCheckinTime,
 }) {
-  const defaultWall = AUTO_CHECKOUT_WALL_TIME;
+  const wallTime = resolveAutoCheckoutWallTimeForDay();
   if (!leave) {
-    return { wallTime: defaultWall, skipAuto: false, leaveStartMinutes: null };
+    return { wallTime, skipAuto: false, leaveStartMinutes: null };
   }
 
   if (isLeaveActiveForAutoCheckout(leave)) {
-    return { wallTime: defaultWall, skipAuto: true, leaveStartMinutes: null };
+    return { wallTime, skipAuto: true, leaveStartMinutes: null };
   }
 
-  return { wallTime: defaultWall, skipAuto: false, leaveStartMinutes: null };
+  return { wallTime, skipAuto: false, leaveStartMinutes: null };
 }

@@ -1,15 +1,23 @@
 import {
   AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+  AUTO_CHECKOUT_NO_CHECKIN_WALL_TIME,
+  AUTO_CHECKOUT_WALL_TIME,
+  isAutomaticCheckinAddress,
   isAutomaticCheckoutAddress,
 } from "@/lib/attendanceAutoCheckoutConstants";
 import {
   findLeaveForUserOnDate,
   resolveAutoCheckoutForAttendanceDay,
 } from "@/lib/attendanceAutoCheckoutLeave";
-import { isMeaningfulAttendancePunch } from "@/lib/attendanceMeaningfulPunch";
 import {
+  isAbsentAutomaticMarkerRow,
+  isMeaningfulAttendancePunch,
+} from "@/lib/attendanceMeaningfulPunch";
+import {
+  hasRealCheckinForAttendance,
   loadMachineCodeMaps,
   loadMachineDailyByUsername,
+  MACHINE_ATTENDANCE_ADDRESS,
 } from "@/lib/attendanceMachineMerge";
 import { ensureAttendanceAutoCheckoutApprovalsTable } from "@/lib/ensureAttendanceAutoCheckoutApprovalsTable";
 import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
@@ -96,6 +104,78 @@ async function loadLeaveAndScheduleMaps(conn, fromDate, toDate, usernames) {
   return { leaves, scheduleByUser };
 }
 
+function isMachineLogCheckoutAddress(address) {
+  return (
+    String(address ?? "").trim().toLowerCase() ===
+    MACHINE_ATTENDANCE_ADDRESS.toLowerCase()
+  );
+}
+
+function machineDayForApprovalRow(row) {
+  return {
+    machine_checkin: row.machine_checkin ?? null,
+    machine_checkout: row.machine_checkout ?? null,
+  };
+}
+
+/** CRM check-out from machine sync, no real check-in — still needs auto check-out approval. */
+export function isMachineOnlyCheckoutPendingAutoApproval(row) {
+  const machineDay = machineDayForApprovalRow(row);
+  return (
+    isMachineLogCheckoutAddress(row.checkout_address) &&
+    isMeaningfulAttendancePunch(row.checkout_time) &&
+    !hasRealCheckinForAttendance(row, machineDay)
+  );
+}
+
+export function isAutomaticCheckoutApprovalRow(row) {
+  return (
+    isAutomaticCheckoutAddress(row.checkout_address) &&
+    isMeaningfulAttendancePunch(row.checkout_time)
+  );
+}
+
+function approvalAutoCheckoutWallTime(row) {
+  const machineDay = machineDayForApprovalRow(row);
+  if (hasRealCheckinForAttendance(row, machineDay)) {
+    return String(row.suggested_checkout_time || AUTO_CHECKOUT_WALL_TIME).trim();
+  }
+  return AUTO_CHECKOUT_NO_CHECKIN_WALL_TIME;
+}
+
+function approvalAutoCheckoutDatetime(row) {
+  const dk = dateKeyFromRow(row.date);
+  if (!dk) return null;
+  const wall = approvalAutoCheckoutWallTime(row);
+  const norm = /^\d{1,2}:\d{2}$/.test(wall) ? `${wall}:00` : wall;
+  return `${dk} ${norm}`;
+}
+
+function automaticCheckoutTimeForApprovalColumn(row) {
+  if (
+    !isAutomaticCheckoutApprovalRow(row) &&
+    !isMachineOnlyCheckoutPendingAutoApproval(row)
+  ) {
+    return null;
+  }
+  const machineDay = machineDayForApprovalRow(row);
+  if (
+    isAutomaticCheckoutApprovalRow(row) &&
+    hasRealCheckinForAttendance(row, machineDay) &&
+    isMeaningfulAttendancePunch(row.checkout_time)
+  ) {
+    return row.checkout_time;
+  }
+  return approvalAutoCheckoutDatetime(row);
+}
+
+function attendanceLogPunchForApprovalDisplay(time, address) {
+  if (isAutomaticCheckinAddress(address) || isAutomaticCheckoutAddress(address)) {
+    return null;
+  }
+  return isMeaningfulAttendancePunch(time) ? time : null;
+}
+
 function enrichAutoCheckoutRow(row, leaves, scheduleByUser) {
   const dateYmd = parseYmd(
     row.date instanceof Date
@@ -110,15 +190,34 @@ function enrichAutoCheckoutRow(row, leaves, scheduleByUser) {
     scheduleRow,
     checkinTime: row.checkin_time,
   });
+  const rawCheckout = row.checkout_time;
   return {
     ...row,
     date: dateYmd,
     leave_status: leave?.status || null,
     leave_type: leave?.leave_type || null,
     suggested_checkout_time: resolved.wallTime,
-    current_checkout_time: checkoutTimeFromDb(row.checkout_time),
+    current_checkout_time: checkoutTimeFromDb(rawCheckout),
     has_active_leave: Boolean(leave),
     skips_auto_checkout: resolved.skipAuto,
+  };
+}
+
+function applyApprovalDisplayTimes(row) {
+  const rawCheckin = row.checkin_time;
+  const rawCheckout = row.checkout_time;
+  return {
+    ...row,
+    checkin_time: attendanceLogPunchForApprovalDisplay(
+      rawCheckin,
+      row.checkin_address,
+    ),
+    checkout_time: nonAutomaticCheckoutForApprovalDisplay(row),
+    automatic_checkout_time: automaticCheckoutTimeForApprovalColumn(row),
+    suggested_checkout_time: checkoutTimeFromDb(approvalAutoCheckoutWallTime(row)),
+    queue_kind: isMachineOnlyCheckoutPendingAutoApproval(row)
+      ? "machine_only_checkout"
+      : "automatic_checkout",
   };
 }
 
@@ -132,20 +231,69 @@ export async function pruneStaleAutoCheckoutApprovals(conn) {
         OR (
           ap.status <> 'approved'
           AND (
-            TRIM(COALESCE(a.checkout_address, '')) <> ?
-            OR a.checkout_time IS NULL
+            a.checkout_time IS NULL
             OR TRIM(a.checkout_time) = ''
+            OR (
+              TRIM(COALESCE(a.checkout_address, '')) <> ?
+              AND LOWER(TRIM(COALESCE(a.checkout_address, ''))) <> 'machine'
+            )
+          )
+          AND NOT (
+            LOWER(TRIM(COALESCE(a.checkout_address, ''))) = 'machine'
+            AND a.checkout_time IS NOT NULL
+            AND TRIM(CAST(a.checkout_time AS CHAR)) <> ''
+            AND (
+              a.checkin_time IS NULL
+              OR TRIM(CAST(a.checkin_time AS CHAR)) = ''
+              OR LOWER(TRIM(COALESCE(a.checkin_address, ''))) = 'automatic'
+            )
           )
         )`,
     [AUTO_CHECKOUT_ATTENDANCE_ADDRESS],
   );
 }
 
+/** Real check-in, or real (non-automatic) check-out — not absent automatic-only rows. */
+export function hasRealCheckinOrCheckoutForAutoApproval(row) {
+  const machineDay = {
+    machine_checkin: row.machine_checkin ?? null,
+    machine_checkout: row.machine_checkout ?? null,
+  };
+  const probe = { ...row, machine_day: machineDay };
+  if (isAbsentAutomaticMarkerRow(probe)) return false;
+
+  if (hasRealCheckinForAttendance(row, machineDay)) return true;
+  if (isMeaningfulAttendancePunch(machineDay.machine_checkin)) return true;
+
+  if (isMeaningfulAttendancePunch(machineDay.machine_checkout)) return true;
+  if (
+    isMeaningfulAttendancePunch(row.checkout_time) &&
+    !isAutomaticCheckoutAddress(row.checkout_address)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function nonAutomaticCheckoutForApprovalDisplay(row) {
+  const fromLog = attendanceLogPunchForApprovalDisplay(
+    row.checkout_time,
+    row.checkout_address,
+  );
+  if (isMeaningfulAttendancePunch(fromLog)) return fromLog;
+  if (isMeaningfulAttendancePunch(row.machine_checkout)) {
+    return row.machine_checkout;
+  }
+  return null;
+}
+
 export function qualifiesForAutoCheckoutApprovalQueue(row, statusFilter = "pending") {
-  if (!isAutomaticCheckoutAddress(row.checkout_address)) return false;
-  if (!isMeaningfulAttendancePunch(row.checkout_time)) return false;
+  const isAutoRow = isAutomaticCheckoutApprovalRow(row);
+  const isMachineOnlyRow = isMachineOnlyCheckoutPendingAutoApproval(row);
+  if (!isAutoRow && !isMachineOnlyRow) return false;
+  if (!hasRealCheckinOrCheckoutForAutoApproval(row)) return false;
   if (row.skips_auto_checkout) return false;
-  if (row.suppressed_by_machine_checkout) return false;
   if (statusFilter === "pending" && row.has_active_leave) return false;
   return true;
 }
@@ -191,6 +339,7 @@ async function fetchAutomaticCheckoutRows(conn, {
       a.username,
       a.date,
       a.checkin_time,
+      a.checkin_address,
       a.checkout_time,
       a.checkout_address,
       a.employee_id,
@@ -202,18 +351,32 @@ async function fetchAutomaticCheckoutRows(conn, {
     FROM attendance_logs a
     LEFT JOIN attendance_auto_checkout_approvals ap
       ON ap.username = a.username AND ap.log_date = a.date
-    WHERE a.checkout_address = ?
-      AND a.checkout_time IS NOT NULL
-      AND a.checkout_time <> ''
-      AND NOT EXISTS (
-        SELECT 1
-        FROM attendance_logs crm_checkout
-        WHERE crm_checkout.username = a.username
-          AND crm_checkout.date = a.date
-          AND crm_checkout.checkout_time IS NOT NULL
-          AND TRIM(CAST(crm_checkout.checkout_time AS CHAR)) <> ''
-          AND LOWER(TRIM(COALESCE(crm_checkout.checkout_address, ''))) <> LOWER(?)
+    WHERE (
+      (
+        LOWER(TRIM(COALESCE(a.checkout_address, ''))) = LOWER(?)
+        AND a.checkout_time IS NOT NULL
+        AND TRIM(CAST(a.checkout_time AS CHAR)) <> ''
+        AND NOT EXISTS (
+          SELECT 1
+          FROM attendance_logs crm_checkout
+          WHERE crm_checkout.username = a.username
+            AND crm_checkout.date = a.date
+            AND crm_checkout.checkout_time IS NOT NULL
+            AND TRIM(CAST(crm_checkout.checkout_time AS CHAR)) <> ''
+            AND LOWER(TRIM(COALESCE(crm_checkout.checkout_address, ''))) <> LOWER(?)
+        )
       )
+      OR (
+        LOWER(TRIM(COALESCE(a.checkout_address, ''))) = 'machine'
+        AND a.checkout_time IS NOT NULL
+        AND TRIM(CAST(a.checkout_time AS CHAR)) <> ''
+        AND (
+          a.checkin_time IS NULL
+          OR TRIM(CAST(a.checkin_time AS CHAR)) = ''
+          OR LOWER(TRIM(COALESCE(a.checkin_address, ''))) = 'automatic'
+        )
+      )
+    )
     ${dateSql}
     ${statusSql}
     ORDER BY a.date DESC, a.username ASC
@@ -250,9 +413,13 @@ async function attachMachineSuppression(conn, items, { fromDate, toDate } = {}) 
   );
   return items.map((row) => {
     const key = `${row.username}|${row.date}`;
-    const macOut = machineByUserDate.get(key)?.machine_checkout ?? null;
+    const machineDay = machineByUserDate.get(key) || null;
+    const macIn = machineDay?.machine_checkin ?? null;
+    const macOut = machineDay?.machine_checkout ?? null;
     return {
       ...row,
+      machine_checkin: macIn,
+      machine_checkout: macOut,
       suppressed_by_machine_checkout: isMeaningfulAttendancePunch(macOut),
     };
   });
@@ -296,7 +463,7 @@ export async function buildAutoCheckoutApprovalItems(
     fromDate: bounds.from,
     toDate: bounds.to,
   });
-  return items.filter((row) =>
-    qualifiesForAutoCheckoutApprovalQueue(row, statusFilter),
-  );
+  return items
+    .filter((row) => qualifiesForAutoCheckoutApprovalQueue(row, statusFilter))
+    .map(applyApprovalDisplayTimes);
 }

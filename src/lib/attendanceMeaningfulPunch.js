@@ -3,6 +3,44 @@
  * Used by bulk import, salary pay-days, and attendance timelines.
  */
 
+import {
+  isAutomaticCheckinAddress,
+  isAutomaticCheckoutAddress,
+} from "@/lib/attendanceAutoCheckoutConstants";
+
+function rowHasMeaningfulCheckoutPunch(row) {
+  if (!row) return false;
+  if (isMeaningfulAttendancePunch(row.checkout_time)) return true;
+  if (isMeaningfulAttendancePunch(row.crm_checkout_time)) return true;
+  const md = row.machine_day;
+  return isMeaningfulAttendancePunch(md?.machine_checkout);
+}
+
+/** Automatic check-in (or legacy auto marker) with no check-out → treat as absent, not a work punch. */
+export function isAbsentAutomaticMarkerRow(row) {
+  if (!row) return false;
+  const md = row.machine_day;
+  if (
+    isMeaningfulAttendancePunch(md?.machine_checkin) ||
+    isMeaningfulAttendancePunch(md?.machine_checkout)
+  ) {
+    return false;
+  }
+  if (rowHasMeaningfulCheckoutPunch(row)) return false;
+
+  if (isAutomaticCheckinAddress(row.checkin_address)) return true;
+
+  if (
+    isAutomaticCheckoutAddress(row.checkout_address) &&
+    isMeaningfulAttendancePunch(row.checkin_time) &&
+    !isAutomaticCheckinAddress(row.checkin_address)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function isMeaningfulAttendancePunch(value) {
   if (value == null) return false;
   if (typeof Buffer !== "undefined" && Buffer.isBuffer(value)) {
@@ -26,6 +64,7 @@ export function isMeaningfulAttendancePunch(value) {
 
 export function rowHasMeaningfulCheckinOrCheckout(row) {
   if (!row) return false;
+  if (isAbsentAutomaticMarkerRow(row)) return false;
   if (
     isMeaningfulAttendancePunch(row.checkin_time) ||
     isMeaningfulAttendancePunch(row.checkout_time)

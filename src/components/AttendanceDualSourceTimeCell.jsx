@@ -23,6 +23,7 @@ export default function AttendanceDualSourceTimeCell({
   field,
   mergedFallback,
   checkoutExtra = null,
+  checkinExtra = null,
 }) {
   const showDual = shouldShowLogAndMachineSourceLines(log);
   const logs = getLogsTableTimes(log);
@@ -50,10 +51,17 @@ export default function AttendanceDualSourceTimeCell({
     );
   }
 
-  const usedLine =
-    field === "checkout" && checkoutExtra
-      ? checkoutExtra(formatPunch(mergedVal), log)
-      : formatPunch(mergedVal);
+  const formatLine = (timeStr) => {
+    if (field === "checkout" && checkoutExtra) {
+      return checkoutExtra(timeStr, log);
+    }
+    if (field === "checkin" && checkinExtra) {
+      return checkinExtra(timeStr, log);
+    }
+    return timeStr;
+  };
+
+  const usedLine = formatLine(formatPunch(mergedVal));
 
   return (
     <span className="inline-flex items-start gap-1">
@@ -68,9 +76,7 @@ export default function AttendanceDualSourceTimeCell({
           <span className="mr-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
             Log
           </span>
-          {field === "checkout" && checkoutExtra
-            ? checkoutExtra(formatPunch(logVal), log)
-            : formatPunch(logVal)}
+          {formatLine(formatPunch(logVal))}
         </span>
         {!hideMachineLine ? (
           <span className="whitespace-nowrap text-indigo-800">

@@ -1,5 +1,11 @@
-import { isMeaningfulAttendancePunch } from "@/lib/attendanceMeaningfulPunch";
-import { parseAttendanceDateTime } from "@/lib/istDateTime";
+import {
+  isAbsentAutomaticMarkerRow,
+  isMeaningfulAttendancePunch,
+} from "@/lib/attendanceMeaningfulPunch";
+import {
+  getISTDateTimeString,
+  parseAttendanceDateTime,
+} from "@/lib/istDateTime";
 import { attendanceDateKey } from "@/lib/leaveDateRange";
 import { ensureRepListMachineCodeColumn } from "@/lib/ensureRepListMachineCode";
 import { ensureMachineAttendancePunchesTable } from "@/lib/ensureMachineAttendancePunchesTable";
@@ -15,8 +21,11 @@ import {
   resolveMachineDailyCheckInOut,
 } from "@/lib/machinePunchDailyInOut";
 import {
+  AUTO_CHECKIN_ABSENT_WALL_TIME,
   AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
   AUTO_CHECKOUT_WALL_TIME,
+  isAutomaticAttendanceVisible,
+  isAutomaticCheckinAddress,
   isAutomaticCheckoutAddress,
 } from "@/lib/attendanceAutoCheckoutConstants";
 import {
@@ -24,7 +33,41 @@ import {
   formatMachineEmployeeCodesForStorage,
   parseMachineEmployeeCodes,
 } from "@/lib/machineEmployeeCodes";
+import { ADMIN_EDIT_ATTENDANCE_ADDRESS } from "@/lib/attendanceAddressConstants";
+
 export const MACHINE_ATTENDANCE_ADDRESS = "Machine";
+
+function isAdminEditAttendanceCheckoutAddress(address) {
+  return (
+    String(address ?? "").trim().toLowerCase() ===
+    ADMIN_EDIT_ATTENDANCE_ADDRESS.toLowerCase()
+  );
+}
+
+/** HR-approved auto check-out or admin-edited punch on attendance_logs. */
+export function isAdminApprovedAttendanceCheckout(crmRow) {
+  if (!crmRow) return false;
+  if (
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkin_address) &&
+    isMeaningfulAttendancePunch(crmRow.checkin_time)
+  ) {
+    return true;
+  }
+  if (
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkout_address) &&
+    isMeaningfulAttendancePunch(crmRow.checkout_time)
+  ) {
+    return true;
+  }
+  const approval = String(crmRow.auto_checkout_approval_status ?? "")
+    .trim()
+    .toLowerCase();
+  if (approval !== "approved") return false;
+  return (
+    isMeaningfulAttendancePunch(crmRow.checkin_time) ||
+    isMeaningfulAttendancePunch(crmRow.checkout_time)
+  );
+}
 
 function isMachineAttendanceAddressValue(address) {
   return (
@@ -159,6 +202,123 @@ export async function resolveHasMachineCheckinToday(conn, username, todayDate) {
  * Prefers crm_* fields after a prior merge pass; ignores Machine-address punches
  * that were written into attendance_logs from biometric sync.
  */
+/** CRM log row shows a real app/machine check-in (not auto-checkout time mirrored into check-in). */
+export function hasRealCheckinEvidence(crmRow, machineDay = null) {
+  if (isMeaningfulAttendancePunch(machineDay?.machine_checkin)) return true;
+  if (!crmRow || crmRow._syntheticMachineOnly) return false;
+  if (crmRow.has_checkin_photo) return true;
+  const addr = String(crmRow.checkin_address ?? "").trim();
+  if (!addr) return false;
+  if (isAutomaticCheckinAddress(addr)) return false;
+  return true;
+}
+
+export function hasRealCheckinForAttendance(crmRow, machineDay = null) {
+  const probe = {
+    ...(crmRow || {}),
+    machine_day: machineDay ?? crmRow?.machine_day ?? null,
+  };
+  if (isAbsentAutomaticMarkerRow(probe)) return false;
+  if (isMeaningfulAttendancePunch(machineDay?.machine_checkin)) return true;
+  if (hasRealCheckinEvidence(crmRow, machineDay)) return true;
+  if (!crmRow || crmRow._syntheticMachineOnly) return false;
+  const rawIn = crmRow.checkin_time ?? crmRow.crm_checkin_time ?? null;
+  if (!isMeaningfulAttendancePunch(rawIn)) return false;
+  return !isAutomaticCheckinAddress(crmRow.checkin_address);
+}
+
+/** System automatic check-in at absent cutoff (checkout stays empty unless punched). */
+export function isAutomaticSystemCheckinDay(log) {
+  return (
+    Boolean(log) &&
+    isAutomaticCheckinAddress(log.checkin_address) &&
+    isMeaningfulAttendancePunch(log.checkin_time)
+  );
+}
+
+function isLegacyMorningAutoCheckoutOnAbsentDay(crmRow, machineDay, times) {
+  if (!times?.checkout || !crmRow) return false;
+  if (hasRealCheckinForAttendance(crmRow, machineDay)) return false;
+  if (isMeaningfulAttendancePunch(machineDay?.machine_checkout)) return false;
+  if (!isAutomaticCheckoutAddress(crmRow.checkout_address)) return false;
+  const outClock = String(times.checkout).match(/(\d{1,2}):(\d{2})/);
+  const absentClock = AUTO_CHECKIN_ABSENT_WALL_TIME.slice(0, 5);
+  if (outClock && `${outClock[1].padStart(2, "0")}:${outClock[2]}` === absentClock) {
+    return true;
+  }
+  return !isMeaningfulAttendancePunch(times.checkin);
+}
+
+function normalizeAbsentAutoCheckinDisplayTimes(crmRow, machineDay, times) {
+  if (!times) return times;
+  const md = machineDay ?? crmRow?.machine_day ?? null;
+
+  if (isLegacyMorningAutoCheckoutOnAbsentDay(crmRow, md, times)) {
+    return { checkin: null, checkout: null };
+  }
+
+  if (
+    isAutomaticCheckinAddress(crmRow?.checkin_address) &&
+    isMeaningfulAttendancePunch(times.checkin) &&
+    !hasRealCheckinForAttendance(crmRow, md) &&
+    isAutomaticCheckoutAddress(crmRow?.checkout_address) &&
+    !isMeaningfulAttendancePunch(md?.machine_checkout)
+  ) {
+    return { ...times, checkout: null };
+  }
+
+  return times;
+}
+
+function hideAutomaticAttendanceUntilNinePm(merged, dateYmdForRow, nowIst) {
+  if (!merged || !dateYmdForRow) return;
+  if (isAutomaticAttendanceVisible(dateYmdForRow, nowIst)) return;
+
+  if (isAutomaticCheckinAddress(merged.checkin_address)) {
+    merged.checkin_time = null;
+    merged.crm_checkin_time = null;
+    merged.checkin_address = null;
+    if (merged.merge_sources) merged.merge_sources.checkin = null;
+    if (merged.logs_table_times) {
+      merged.logs_table_times = {
+        ...merged.logs_table_times,
+        checkin: null,
+      };
+    }
+    if (merged.attendance_sources_detail?.crm) {
+      merged.attendance_sources_detail = {
+        ...merged.attendance_sources_detail,
+        crm: {
+          ...merged.attendance_sources_detail.crm,
+          checkin: null,
+        },
+      };
+    }
+  }
+
+  if (isAutomaticCheckoutAddress(merged.checkout_address)) {
+    merged.checkout_time = null;
+    merged.crm_checkout_time = null;
+    merged.checkout_address = null;
+    if (merged.merge_sources) merged.merge_sources.checkout = null;
+    if (merged.logs_table_times) {
+      merged.logs_table_times = {
+        ...merged.logs_table_times,
+        checkout: null,
+      };
+    }
+    if (merged.attendance_sources_detail?.crm) {
+      merged.attendance_sources_detail = {
+        ...merged.attendance_sources_detail,
+        crm: {
+          ...merged.attendance_sources_detail.crm,
+          checkout: null,
+        },
+      };
+    }
+  }
+}
+
 export function extractCrmPunchesFromAttendanceLogRow(crmRow) {
   if (!crmRow || crmRow._syntheticMachineOnly) {
     return { checkin: null, checkout: null };
@@ -185,10 +345,11 @@ export function extractCrmPunchesFromAttendanceLogRow(crmRow) {
     }
   }
 
-  return {
+  const punches = {
     checkin: isMeaningfulAttendancePunch(checkin) ? checkin : null,
     checkout: isMeaningfulAttendancePunch(checkout) ? checkout : null,
   };
+  return normalizeAbsentAutoCheckinDisplayTimes(crmRow, null, punches);
 }
 
 /** CRM app check-in missing, but biometric/machine recorded check-in. */
@@ -236,7 +397,7 @@ export function snapshotLogsTableTimes(crmRow) {
   if (!crmRow || crmRow._syntheticMachineOnly) {
     return { checkin: null, checkout: null };
   }
-  return {
+  const times = {
     checkin: isMeaningfulAttendancePunch(crmRow.checkin_time)
       ? crmRow.checkin_time
       : null,
@@ -244,6 +405,11 @@ export function snapshotLogsTableTimes(crmRow) {
       ? crmRow.checkout_time
       : null,
   };
+  return normalizeAbsentAutoCheckinDisplayTimes(
+    crmRow,
+    crmRow?.machine_day ?? null,
+    times,
+  );
 }
 
 export function combineLogsTableTimes(a, b) {
@@ -640,12 +806,193 @@ export function mergeCrmAndMachineDay(crmRow, machineDay) {
 
   applyMergedCheckoutGuards(merged, machineDay);
 
+  if (
+    isLegacyMorningAutoCheckoutOnAbsentDay(
+      crmRow,
+      machineDay,
+      merged.logs_table_times ?? snapshotLogsTableTimes(crmRow),
+    )
+  ) {
+    merged.checkin_time = null;
+    merged.crm_checkin_time = null;
+    merged.checkin_address = null;
+    merged.checkout_time = null;
+    merged.crm_checkout_time = null;
+    merged.checkout_address = null;
+    if (merged.merge_sources) {
+      merged.merge_sources.checkin = null;
+      merged.merge_sources.checkout = null;
+    }
+    merged.logs_table_times = { checkin: null, checkout: null };
+  } else if (
+    isAutomaticSystemCheckinDay(merged) &&
+    isAutomaticCheckoutAddress(merged.checkout_address) &&
+    !isMeaningfulAttendancePunch(machineDay?.machine_checkout)
+  ) {
+    merged.checkout_time = null;
+    merged.crm_checkout_time = null;
+    merged.checkout_address = null;
+    if (merged.merge_sources) merged.merge_sources.checkout = null;
+    if (merged.logs_table_times) {
+      merged.logs_table_times = {
+        ...merged.logs_table_times,
+        checkout: null,
+      };
+    }
+  }
+
+  hideAutomaticAttendanceUntilNinePm(
+    merged,
+    dateYmdForRow,
+    getISTDateTimeString(),
+  );
+
+  if (isAbsentAutomaticMarkerRow(merged)) {
+    merged.checkin_time = null;
+    merged.crm_checkin_time = null;
+    merged.checkin_address = null;
+    merged.checkout_time = null;
+    merged.crm_checkout_time = null;
+    merged.checkout_address = null;
+    if (merged.merge_sources) {
+      merged.merge_sources.checkin = null;
+      merged.merge_sources.checkout = null;
+    }
+    merged.logs_table_times = { checkin: null, checkout: null };
+  } else if (isAdminApprovedAttendanceCheckout(crmRow)) {
+    applyHrApprovedPunchToMergedRow(
+      merged,
+      crmRow,
+      crmIn,
+      crmOut,
+      logsTableTimes,
+      machineDay,
+    );
+  }
+
   return merged;
+}
+
+function hrApprovedAdminPunchDatetime(crmRow, crmIn, crmOut, logsTableTimes) {
+  if (
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkin_address) &&
+    isMeaningfulAttendancePunch(crmRow.checkin_time)
+  ) {
+    return crmRow.checkin_time;
+  }
+  if (
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkout_address) &&
+    isMeaningfulAttendancePunch(crmRow.checkout_time)
+  ) {
+    return crmRow.checkout_time;
+  }
+  return (
+    (isMeaningfulAttendancePunch(crmOut) ? crmOut : null) ??
+    (isMeaningfulAttendancePunch(crmRow.checkout_time)
+      ? crmRow.checkout_time
+      : null) ??
+    (isMeaningfulAttendancePunch(logsTableTimes?.checkout)
+      ? logsTableTimes.checkout
+      : null) ??
+    (isMeaningfulAttendancePunch(crmIn) ? crmIn : null) ??
+  null);
+}
+
+function applyHrApprovedPunchToMergedRow(
+  merged,
+  crmRow,
+  crmIn,
+  crmOut,
+  logsTableTimes,
+  machineDay,
+) {
+  const approvedPunch = hrApprovedAdminPunchDatetime(
+    crmRow,
+    crmIn,
+    crmOut,
+    logsTableTimes,
+  );
+  if (!isMeaningfulAttendancePunch(approvedPunch)) return;
+
+  const macOut = machineDay?.machine_checkout ?? null;
+  const crmOutForDisplay =
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkout_address)
+      ? null
+      : crmOut;
+  const logsOutForDisplay =
+    isAdminEditAttendanceCheckoutAddress(crmRow.checkout_address)
+      ? null
+      : logsTableTimes?.checkout;
+
+  if (crmRow.auto_checkout_approval_status != null) {
+    merged.auto_checkout_approval_status = crmRow.auto_checkout_approval_status;
+  }
+
+  if (!machinePunchIsEligibleAsCheckout(approvedPunch)) {
+    merged.checkin_time = approvedPunch;
+    merged.crm_checkin_time = approvedPunch;
+    merged.checkin_address = ADMIN_EDIT_ATTENDANCE_ADDRESS;
+    merged.checkin_latitude = crmRow.checkin_latitude ?? null;
+    merged.checkin_longitude = crmRow.checkin_longitude ?? null;
+
+    const checkoutPick = pickLatestCheckoutForMerge(
+      crmOutForDisplay,
+      macOut,
+      logsOutForDisplay,
+    );
+    merged.checkout_time = checkoutPick.value;
+    merged.crm_checkout_time = isMeaningfulAttendancePunch(crmOutForDisplay)
+      ? crmOutForDisplay
+      : null;
+    if (checkoutPick.source === "machine") {
+      merged.checkout_address = MACHINE_ATTENDANCE_ADDRESS;
+      merged.checkout_latitude = null;
+      merged.checkout_longitude = null;
+    } else if (isMeaningfulAttendancePunch(checkoutPick.value)) {
+      merged.checkout_address = crmRow.checkout_address;
+      merged.checkout_latitude = crmRow.checkout_latitude ?? null;
+      merged.checkout_longitude = crmRow.checkout_longitude ?? null;
+    }
+
+    if (merged.merge_sources) {
+      merged.merge_sources.checkin = "crm";
+      merged.merge_sources.checkout = checkoutPick.source;
+    }
+    if (merged.logs_table_times) {
+      merged.logs_table_times = {
+        ...merged.logs_table_times,
+        checkin: merged.checkin_time,
+        checkout: checkoutPick.value,
+      };
+    }
+    return;
+  }
+
+  merged.checkout_time = approvedPunch;
+  merged.crm_checkout_time = isMeaningfulAttendancePunch(crmOut)
+    ? crmOut
+    : approvedPunch;
+  merged.checkout_address =
+    crmRow.checkout_address ?? ADMIN_EDIT_ATTENDANCE_ADDRESS;
+  merged.checkout_latitude = crmRow.checkout_latitude ?? null;
+  merged.checkout_longitude = crmRow.checkout_longitude ?? null;
+  if (merged.merge_sources) {
+    merged.merge_sources.checkout = "crm";
+  }
+  if (merged.logs_table_times) {
+    merged.logs_table_times = {
+      ...merged.logs_table_times,
+      checkout: approvedPunch,
+    };
+  }
 }
 
 function isRealCrmAppCheckoutForDisplay(merged) {
   const crmOut = merged?.crm_checkout_time ?? null;
   if (!isMeaningfulAttendancePunch(crmOut)) return false;
+  if (isAdminEditAttendanceCheckoutAddress(merged?.checkout_address)) {
+    return true;
+  }
   if (isAutomaticCheckoutAddress(merged?.checkout_address)) return false;
   if (isMachineAttendanceAddressValue(merged?.checkout_address)) return false;
   if (!machinePunchIsEligibleAsCheckout(crmOut)) return false;

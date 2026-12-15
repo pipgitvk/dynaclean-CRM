@@ -148,10 +148,14 @@ export async function GET(request) {
 
     const db = await getDbConnection();
 
+    const autoCheckoutOpts = { fromDate: queryFrom, toDate: queryTo };
     if (usernameParam) {
-      await applyAutomaticCheckouts(db, { username: usernameParam });
+      await applyAutomaticCheckouts(db, {
+        username: usernameParam,
+        ...autoCheckoutOpts,
+      });
     } else {
-      await applyAutomaticCheckouts(db);
+      await applyAutomaticCheckouts(db, autoCheckoutOpts);
     }
 
     let usernameAliases = [];
@@ -205,6 +209,7 @@ export async function GET(request) {
         sample.checkout_address,
         sample.checkout_latitude,
         sample.checkout_longitude,
+        ap.status AS auto_checkout_approval_status,
         agg.has_checkin_photo
       FROM (
         SELECT
@@ -252,6 +257,9 @@ export async function GET(request) {
       INNER JOIN attendance_logs sample ON sample.id = agg.sample_id
       LEFT JOIN rep_list r
         ON agg.username COLLATE utf8mb4_unicode_ci = r.username COLLATE utf8mb4_unicode_ci
+      LEFT JOIN attendance_auto_checkout_approvals ap
+        ON ap.username = agg.username
+       AND ap.log_date = agg.day_date
       ORDER BY agg.day_date DESC`;
 
     const leaveParams = [queryTo, queryFrom];

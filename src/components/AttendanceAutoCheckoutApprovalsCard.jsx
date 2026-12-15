@@ -75,10 +75,15 @@ export default function AttendanceAutoCheckoutApprovalsCard({
 
   const openApproveModal = (item) => {
     const dateKey = attendanceDateYmd(item.date);
-    const defaultTime =
-      wallTimeToInput(item.current_checkout_time) ||
-      wallTimeToInput(item.suggested_checkout_time) ||
-      "21:00";
+    const checkinBlank = !item.checkin_time;
+    const defaultTime = checkinBlank
+      ? wallTimeToInput(item.suggested_checkout_time) ||
+        wallTimeToInput(item.automatic_checkout_time) ||
+        "09:30"
+      : wallTimeToInput(item.suggested_checkout_time) ||
+        wallTimeToInput(item.current_checkout_time) ||
+        wallTimeToInput(item.automatic_checkout_time) ||
+        "21:00";
     setApproveModal({ item, dateKey });
     setApproveCheckoutTime(defaultTime);
     setApproveRemark("");
@@ -163,6 +168,7 @@ export default function AttendanceAutoCheckoutApprovalsCard({
                 <th className="px-3 py-2.5 font-semibold">Employee</th>
                 <th className="px-3 py-2.5 font-semibold">Emp ID</th>
                 <th className="px-3 py-2.5 font-semibold">Check-in</th>
+                <th className="px-3 py-2.5 font-semibold">Check-out</th>
                 <th className="px-3 py-2.5 font-semibold">Auto check-out</th>
                 <th className="px-3 py-2.5 font-semibold">Leave</th>
                 <th className="px-3 py-2.5 font-semibold">Status</th>
@@ -187,15 +193,11 @@ export default function AttendanceAutoCheckoutApprovalsCard({
                     <td className="px-3 py-2.5">
                       {formatTime(item.checkin_time) || "—"}
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-red-700">
+                    <td className="px-3 py-2.5">
                       {formatTime(item.checkout_time) || "—"}
-                      {item.suggested_checkout_time &&
-                      wallTimeToInput(item.suggested_checkout_time) !==
-                        wallTimeToInput(item.current_checkout_time) ? (
-                        <div className="mt-0.5 text-[10px] font-normal text-amber-700">
-                          Suggested: {formatTime(item.suggested_checkout_time)}
-                        </div>
-                      ) : null}
+                    </td>
+                    <td className="px-3 py-2.5 font-medium text-red-700">
+                      {formatTime(item.automatic_checkout_time) || "—"}
                     </td>
                     <td className="px-3 py-2.5 text-xs">
                       {item.has_active_leave ? (

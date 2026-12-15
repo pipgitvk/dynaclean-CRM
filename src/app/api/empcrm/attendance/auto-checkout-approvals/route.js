@@ -2,7 +2,15 @@ import { NextResponse } from "next/server";
 import { withDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { getISTDateTimeString } from "@/lib/istDateTime";
-import { AUTO_CHECKOUT_ATTENDANCE_ADDRESS } from "@/lib/attendanceAutoCheckoutConstants";
+import {
+  AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+  AUTO_CHECKOUT_NO_CHECKIN_WALL_TIME,
+} from "@/lib/attendanceAutoCheckoutConstants";
+import {
+  hasRealCheckinForAttendance,
+  MACHINE_ATTENDANCE_ADDRESS,
+} from "@/lib/attendanceMachineMerge";
+import { machinePunchIsEligibleAsCheckout } from "@/lib/machinePunchDailyInOut";
 import { ADMIN_EDIT_ATTENDANCE_ADDRESS } from "@/lib/attendanceEditHistory";
 import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAttendanceCheckoutGpsTriggers";
 import { ensureAttendanceAutoCheckoutApprovalsTable } from "@/lib/ensureAttendanceAutoCheckoutApprovalsTable";
@@ -206,7 +214,7 @@ export async function POST(request) {
       await ensureAttendanceCheckoutGpsTriggersAllowAdmin(conn);
 
       const [logs] = await conn.query(
-        `SELECT checkout_address, checkin_time, checkout_time FROM attendance_logs
+        `SELECT checkout_address, checkin_address, checkin_time, checkout_time FROM attendance_logs
          WHERE username = ? AND date = ? LIMIT 1`,
         [username, logDate]
       );
@@ -215,9 +223,14 @@ export async function POST(request) {
         err.status = 404;
         throw err;
       }
-      const addr = String(logs[0].checkout_address ?? "").trim();
-      if (addr.toLowerCase() !== AUTO_CHECKOUT_ATTENDANCE_ADDRESS.toLowerCase()) {
-        const err = new Error("This record is not an automatic check-out.");
+      const addr = String(logs[0].checkout_address ?? "").trim().toLowerCase();
+      const isAutomaticAddr =
+        addr === AUTO_CHECKOUT_ATTENDANCE_ADDRESS.toLowerCase();
+      const isMachineAddr = addr === MACHINE_ATTENDANCE_ADDRESS.toLowerCase();
+      if (!isAutomaticAddr && !isMachineAddr) {
+        const err = new Error(
+          "This record is not an automatic or machine check-out pending approval.",
+        );
         err.status = 400;
         throw err;
       }
@@ -240,8 +253,13 @@ export async function POST(request) {
           }
 
           let wallTime = parseWallClockTime(checkoutTimeRaw);
+          const hasRealCheckin = hasRealCheckinForAttendance(logs[0], null);
           if (!wallTime) {
-            wallTime = checkoutTimeFromDb(logs[0].checkout_time);
+            if (hasRealCheckin) {
+              wallTime = checkoutTimeFromDb(logs[0].checkout_time);
+            } else {
+              wallTime = checkoutTimeFromDb(AUTO_CHECKOUT_NO_CHECKIN_WALL_TIME);
+            }
           }
           if (!wallTime) {
             const resolved = resolveAutoCheckoutForAttendanceDay({
@@ -250,26 +268,68 @@ export async function POST(request) {
               scheduleRow: scheduleByUser.get(username) || null,
               checkinTime: logs[0].checkin_time,
             });
-            wallTime = resolved.wallTime;
+            wallTime = hasRealCheckin
+              ? resolved.wallTime
+              : checkoutTimeFromDb(AUTO_CHECKOUT_NO_CHECKIN_WALL_TIME);
           }
 
-          await conn.query(
-            `UPDATE attendance_logs
-             SET checkout_time = TIMESTAMP(?, ?),
-                 checkout_address = ?,
-                 checkout_latitude = NULL,
-                 checkout_longitude = NULL
-             WHERE username = ? AND date = ?
-               AND TRIM(COALESCE(checkout_address, '')) = ?`,
-            [
-              logDate,
-              wallTime,
-              ADMIN_EDIT_ATTENDANCE_ADDRESS,
-              username,
-              logDate,
-              AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
-            ]
-          );
+          const approvedAt = `${logDate} ${wallTime}`;
+          const approveAsCheckout = machinePunchIsEligibleAsCheckout(approvedAt);
+
+          if (approveAsCheckout) {
+            const checkoutAddrMatch = isAutomaticAddr
+              ? AUTO_CHECKOUT_ATTENDANCE_ADDRESS
+              : MACHINE_ATTENDANCE_ADDRESS;
+            await conn.query(
+              `UPDATE attendance_logs
+               SET checkout_time = TIMESTAMP(?, ?),
+                   checkout_address = ?,
+                   checkout_latitude = NULL,
+                   checkout_longitude = NULL
+               WHERE username = ? AND date = ?
+                 AND LOWER(TRIM(COALESCE(checkout_address, ''))) = LOWER(?)`,
+              [
+                logDate,
+                wallTime,
+                ADMIN_EDIT_ATTENDANCE_ADDRESS,
+                username,
+                logDate,
+                checkoutAddrMatch,
+              ],
+            );
+          } else {
+            await conn.query(
+              `UPDATE attendance_logs
+               SET checkin_time = TIMESTAMP(?, ?),
+                   checkin_address = ?,
+                   checkin_latitude = NULL,
+                   checkin_longitude = NULL
+               WHERE username = ? AND date = ?`,
+              [
+                logDate,
+                wallTime,
+                ADMIN_EDIT_ATTENDANCE_ADDRESS,
+                username,
+                logDate,
+              ],
+            );
+            if (isAutomaticAddr) {
+              await conn.query(
+                `UPDATE attendance_logs
+                 SET checkout_time = NULL,
+                     checkout_address = NULL,
+                     checkout_latitude = NULL,
+                     checkout_longitude = NULL
+                 WHERE username = ? AND date = ?
+                   AND LOWER(TRIM(COALESCE(checkout_address, ''))) = LOWER(?)`,
+                [
+                  username,
+                  logDate,
+                  AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+                ],
+              );
+            }
+          }
 
           await conn.query(
             `INSERT INTO attendance_auto_checkout_approvals

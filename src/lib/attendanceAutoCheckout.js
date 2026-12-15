@@ -5,12 +5,14 @@ import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAtten
 import {
   AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
   AUTO_CHECKOUT_WALL_TIME,
+  isAutomaticAttendanceVisible,
   isAutomaticCheckoutAddress,
 } from "@/lib/attendanceAutoCheckoutConstants";
 import {
   findLeaveForUserOnDate,
   resolveAutoCheckoutForAttendanceDay,
 } from "@/lib/attendanceAutoCheckoutLeave";
+import { machinePunchIsEligibleAsCheckout } from "@/lib/machinePunchDailyInOut";
 import {
   insertAutoMachineCheckoutPunch,
   isMachineOnlyCheckinAttendanceDay,
@@ -18,6 +20,7 @@ import {
   loadMachineDailyByUsername,
   machineCheckoutIsBeforeNinePm,
   machineHumanCheckoutOverridesAutomatic,
+  hasRealCheckinForAttendance,
   mergeCrmAndMachineDay,
   mergedHasCheckout,
   persistMachineCheckoutBeforeNinePm,
@@ -136,8 +139,70 @@ async function revertCrmAutomaticCheckoutForMachinePreference(
   return Number(revertResult?.affectedRows ?? 0);
 }
 
+async function clearAutomaticCheckoutWithoutMachineOut(
+  conn,
+  { username, dateYmd, machineDay },
+) {
+  if (isMeaningfulAttendancePunch(machineDay?.machine_checkout)) return 0;
+  const [result] = await conn.query(
+    `UPDATE attendance_logs
+     SET checkout_time = NULL,
+         checkout_address = NULL,
+         checkout_latitude = NULL,
+         checkout_longitude = NULL
+     WHERE username = ?
+       AND date = ?
+       AND LOWER(TRIM(COALESCE(checkout_address, ''))) = 'automatic'`,
+    [username, dateYmd],
+  );
+  return Number(result?.affectedRows ?? 0);
+}
+
+async function purgeAutomaticAttendanceForAbsentDay(
+  conn,
+  { username, dateYmd, machineDay },
+) {
+  if (
+    isMeaningfulAttendancePunch(machineDay?.machine_checkin) ||
+    isMeaningfulAttendancePunch(machineDay?.machine_checkout)
+  ) {
+    return 0;
+  }
+
+  let updated = 0;
+  const [rowResult] = await conn.query(
+    `UPDATE attendance_logs
+     SET checkin_time = NULL,
+         checkin_latitude = NULL,
+         checkin_longitude = NULL,
+         checkin_address = NULL,
+         checkout_time = NULL,
+         checkout_address = NULL,
+         checkout_latitude = NULL,
+         checkout_longitude = NULL
+     WHERE username = ?
+       AND date = ?
+       AND (
+         LOWER(TRIM(COALESCE(checkin_address, ''))) = 'automatic'
+         OR (
+           LOWER(TRIM(COALESCE(checkout_address, ''))) = 'automatic'
+           AND (checkout_time IS NULL OR TRIM(checkout_time) = '')
+         )
+       )`,
+    [username, dateYmd],
+  );
+  updated += Number(rowResult?.affectedRows ?? 0);
+  updated += await clearAutomaticCheckoutWithoutMachineOut(conn, {
+    username,
+    dateYmd,
+    machineDay,
+  });
+  return updated;
+}
+
 /**
- * Apply system check-out at 9:00 PM IST when employee did not check out manually.
+ * Apply system check-out at 9:00 PM IST when employee had a real check-in and no manual check-out.
+ * Days with no check-in / check-out stay absent (no automatic punches).
  * Uses one pool connection + MySQL advisory lock to avoid deadlocks with cron / parallel fetches.
  * @returns {Promise<number>} rows updated
  */
@@ -152,7 +217,7 @@ export async function applyAutomaticCheckouts(_connIgnored, options = {}) {
 }
 
 async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
-  const { username: filterUsername } = options;
+  const { username: filterUsername, fromDate, toDate } = options;
   if (filterUsername) {
     const last = recentUserAutoCheckout.get(filterUsername) || 0;
     if (Date.now() - last < USER_AUTO_CHECKOUT_TTL_MS) return 0;
@@ -223,20 +288,11 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         AND (
           a.checkout_time IS NULL
           OR a.checkout_time = ''
-          OR (
-            TRIM(COALESCE(a.checkout_address, '')) = ?
-            AND TIME(a.checkout_time) <> TIME(?)
-          )
+          OR TRIM(COALESCE(a.checkout_address, '')) = ?
         )`;
-      params.push(
-        filterUsername,
-        AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
-        AUTO_CHECKOUT_WALL_TIME,
-      );
+      params.push(filterUsername, AUTO_CHECKOUT_ATTENDANCE_ADDRESS);
     } else {
       sql += `
-        AND a.checkin_time IS NOT NULL
-        AND TRIM(a.checkin_time) <> ''
         AND (
           a.checkout_time IS NULL
           OR TRIM(a.checkout_time) = ''
@@ -388,19 +444,37 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         machineDay
       );
 
-      if (!isMeaningfulAttendancePunch(merged.checkin_time)) continue;
-
       const leave = findLeaveForUserOnDate(leaves, username, dateYmd);
       const scheduleRow = scheduleByUser.get(username) || null;
-      const { wallTime, skipAuto } = resolveAutoCheckoutForAttendanceDay({
+      const { skipAuto } = resolveAutoCheckoutForAttendanceDay({
         leave,
         dateYmd,
         scheduleRow,
         checkinTime: merged.checkin_time,
+        machineCheckinTime: machineDay?.machine_checkin ?? null,
       });
 
       const crmCheckout = crm?.checkout_time ?? null;
       const machineCheckout = machineDay?.machine_checkout ?? null;
+      const crmRowForCheckin = crm || {
+        username,
+        date: dateYmd,
+        checkin_time: null,
+        checkin_address: null,
+      };
+      const hasRealCheckin = hasRealCheckinForAttendance(
+        crmRowForCheckin,
+        machineDay,
+      );
+
+      if (!hasRealCheckin) {
+        updated += await purgeAutomaticAttendanceForAbsentDay(conn, {
+          username,
+          dateYmd,
+          machineDay,
+        });
+        continue;
+      }
 
       if (skipAuto) {
         if (isAutomaticCheckoutAddress(crm?.checkout_address)) {
@@ -420,6 +494,17 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         continue;
       }
 
+      const wallTime = AUTO_CHECKOUT_WALL_TIME;
+      if (!isAutomaticAttendanceVisible(dateYmd, nowIst)) {
+        if (isAutomaticCheckoutAddress(crm?.checkout_address)) {
+          updated += await clearAutomaticCheckoutWithoutMachineOut(conn, {
+            username,
+            dateYmd,
+            machineDay,
+          });
+        }
+        continue;
+      }
       const autoAt = autoCheckoutDateTimeForDate(dateYmd, wallTime);
       if (!autoAt || autoAt > nowIst) continue;
 
@@ -491,7 +576,9 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
         continue;
       }
 
-      const checkinForRow = merged.checkin_time;
+      const checkinForRow = isMeaningfulAttendancePunch(merged.checkin_time)
+        ? merged.checkin_time
+        : null;
 
       const [result] = await conn.query(
         `UPDATE attendance_logs
@@ -554,7 +641,12 @@ async function applyAutomaticCheckoutsOnConn(conn, options = {}) {
       const empCodeForAuto = primaryMachineEmployeeCode(
         usernameToMachineCode.get(username),
       );
-      if (empCodeForAuto) {
+      const punchAt = autoCheckoutDateTimeForDate(dateYmd, wallTime);
+      if (
+        empCodeForAuto &&
+        punchAt &&
+        machinePunchIsEligibleAsCheckout(punchAt)
+      ) {
         const punched = await insertAutoMachineCheckoutPunch(conn, {
           empCode: empCodeForAuto,
           employeeName: displayNameByUser.get(username) || username,

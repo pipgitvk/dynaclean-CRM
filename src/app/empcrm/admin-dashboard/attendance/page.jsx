@@ -33,9 +33,13 @@ import AttendanceAddressMapModal, {
 } from "@/components/AttendanceAddressMapModal";
 import {
   AUTO_CHECKOUT_ATTENDANCE_ADDRESS,
+  isAutomaticCheckinAddress,
   isAutomaticCheckoutAddress,
 } from "@/lib/attendanceAutoCheckoutConstants";
-import { MACHINE_ATTENDANCE_ADDRESS } from "@/lib/attendanceMachineMerge";
+import {
+  MACHINE_ATTENDANCE_ADDRESS,
+  isAutomaticSystemCheckinDay,
+} from "@/lib/attendanceMachineMerge";
 import {
   attendanceDateKey as attendanceDateYmd,
   leaveDateRangeKeys,
@@ -69,7 +73,9 @@ function combineDateAndTimeForDb(dateYmd, timeHHmm) {
 }
 
 const AUTO_CHECKOUT_WARNING_TITLE =
-  "No manual check-out — automatic check-out at 9:00 PM only.";
+  "No manual check-out — automatic check-out at 9:00 PM (shown after 9:00 PM).";
+const AUTO_CHECKIN_ABSENT_WARNING_TITLE =
+  "System automatic check-in marker (only when a real check-in exists elsewhere).";
 
 function isMachineAttendanceAddress(address) {
   return (
@@ -93,6 +99,32 @@ function checkoutLogLineExtra(timeStr, log) {
     </span>
   );
 }
+
+function checkinLogLineExtra(timeStr, log) {
+  if (
+    isAutomaticSystemCheckinDay(log) ||
+    isAutomaticCheckinAddress(log.checkin_address)
+  ) {
+    return (
+      <span
+        className="inline-flex items-center gap-1"
+        title={AUTO_CHECKIN_ABSENT_WARNING_TITLE}
+      >
+        <AlertTriangle
+          className="w-3.5 h-3.5 shrink-0 text-red-600"
+          aria-label="Automatic check-in warning"
+        />
+        <span>{timeStr}</span>
+      </span>
+    );
+  }
+  return timeStr;
+}
+
+function CheckinTimeDisplay({ log }) {
+  return checkinLogLineExtra(formatTime(log.checkin_time), log);
+}
+
 function CheckoutTimeDisplay({ log }) {
   return checkoutLogLineExtra(formatTime(log.checkout_time), log);
 }
@@ -1606,6 +1638,12 @@ const AttendancePage = () => {
                         </span>
                         <span
                           className={`text-sm ${(() => {
+                            if (
+                              isAutomaticSystemCheckinDay(log) ||
+                              isAutomaticCheckinAddress(log.checkin_address)
+                            ) {
+                              return "text-red-600 font-bold";
+                            }
                             const status = getCheckinStatus(log.checkin_time, log);
                             if (status === 'halfDay') return 'text-yellow-600';
                             if (status === 'late') return 'text-red-600';
@@ -1616,7 +1654,12 @@ const AttendancePage = () => {
                             }`}
                         >
                           <span className="inline-flex items-center gap-0.5">
-                            <AttendanceDualSourceTimeCell log={log} field="checkin" />
+                            <AttendanceDualSourceTimeCell
+                              log={log}
+                              field="checkin"
+                              mergedFallback={<CheckinTimeDisplay log={log} />}
+                              checkinExtra={checkinLogLineExtra}
+                            />
                           </span>
                         </span>
                       </div>
@@ -1624,7 +1667,15 @@ const AttendancePage = () => {
                         <span className="text-sm font-semibold text-gray-900">
                           Check-in Address:
                         </span>
-                        {isMachineAttendanceAddress(log.checkin_address) ? (
+                        {isAutomaticCheckinAddress(log.checkin_address) ? (
+                          <span
+                            className="inline-flex items-center gap-1 text-sm text-red-600 font-bold"
+                            title={AUTO_CHECKIN_ABSENT_WARNING_TITLE}
+                          >
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                            {AUTO_CHECKOUT_ATTENDANCE_ADDRESS}
+                          </span>
+                        ) : isMachineAttendanceAddress(log.checkin_address) ? (
                           <span className="text-sm font-medium text-indigo-700">
                             {MACHINE_ATTENDANCE_ADDRESS}
                           </span>
@@ -1973,6 +2024,12 @@ const AttendancePage = () => {
                         <>
                           <td
                             className={`relative overflow-visible px-6 py-4 whitespace-nowrap text-sm text-gray-500 ${(() => {
+                              if (
+                                isAutomaticSystemCheckinDay(log) ||
+                                isAutomaticCheckinAddress(log.checkin_address)
+                              ) {
+                                return "bg-red-100";
+                              }
                               const status = getCheckinStatus(log.checkin_time, log);
                               if (status === 'halfDay') return 'bg-yellow-100';
                               if (status === 'late') return 'bg-red-100';
@@ -1982,7 +2039,12 @@ const AttendancePage = () => {
                             })()
                               }`}
                           >
-                            <AttendanceDualSourceTimeCell log={log} field="checkin" />
+                            <AttendanceDualSourceTimeCell
+                              log={log}
+                              field="checkin"
+                              mergedFallback={<CheckinTimeDisplay log={log} />}
+                              checkinExtra={checkinLogLineExtra}
+                            />
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-500">
                             <CheckinPhotoCell
@@ -1992,7 +2054,15 @@ const AttendancePage = () => {
                             />
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-500">
-                            {isMachineAttendanceAddress(log.checkin_address) ? (
+                            {isAutomaticCheckinAddress(log.checkin_address) ? (
+                              <span
+                                className="inline-flex items-center gap-1 text-red-600 font-bold"
+                                title={AUTO_CHECKIN_ABSENT_WARNING_TITLE}
+                              >
+                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                {AUTO_CHECKOUT_ATTENDANCE_ADDRESS}
+                              </span>
+                            ) : isMachineAttendanceAddress(log.checkin_address) ? (
                               <span className="font-medium text-indigo-700">
                                 {MACHINE_ATTENDANCE_ADDRESS}
                               </span>

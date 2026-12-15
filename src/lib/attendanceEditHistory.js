@@ -1,7 +1,7 @@
 import { ensureAttendanceEditHistoryTable } from "@/lib/ensureAttendanceEditHistoryTable";
+import { ADMIN_EDIT_ATTENDANCE_ADDRESS } from "@/lib/attendanceAddressConstants";
 
-/** Check-in/out address when HR edits punch times (no employee GPS). */
-export const ADMIN_EDIT_ATTENDANCE_ADDRESS = "Admin";
+export { ADMIN_EDIT_ATTENDANCE_ADDRESS };
 
 export const ATTENDANCE_EDIT_TRACKED_FIELDS = [
   "checkin_time",
