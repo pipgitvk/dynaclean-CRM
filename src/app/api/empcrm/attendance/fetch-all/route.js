@@ -20,11 +20,6 @@ import {
 } from "@/lib/attendanceCanonicalUsername";
 import { attendanceDateKey } from "@/lib/leaveDateRange";
 import { getAttendanceRegularizationCreatedBy } from "@/lib/ensureAttendanceRegularizationCreatedBy";
-import {
-  collectUsernamesWithAttendanceSheetActivity,
-  PAYROLL_SHEET_EMPLOYEE_SQL,
-  isInactiveRepForAttendanceRegister,
-} from "@/lib/payrollActiveEmployees";
 import { attachEvaluationRulesToRows } from "@/lib/attendanceRulesAsOfDateCore";
 import { loadAttendanceRulesHistoryIndex } from "@/lib/attendanceRulesAsOfDateServer";
 import { applyAutomaticCheckouts } from "@/lib/attendanceAutoCheckout";
@@ -118,7 +113,13 @@ export async function GET(request) {
     if (searchParams.get("meta") === "1") {
       const db = await getDbConnection();
       const [activeEmployees] = await db.query(
-        `SELECT username FROM rep_list WHERE status = 1 ORDER BY username ASC`,
+        `SELECT r.username
+         FROM rep_list r
+         WHERE r.status = 1
+           AND UPPER(TRIM(COALESCE(r.userRole, ''))) <> 'SUPERADMIN'
+           AND LOWER(TRIM(r.username)) <> 'admin'
+           AND LOWER(TRIM(r.username)) <> 'neha'
+         ORDER BY r.username ASC`,
       );
       const employeeNames = (activeEmployees || [])
         .map((r) => String(r.username || "").trim())
@@ -285,8 +286,13 @@ export async function GET(request) {
       ),
       db.query(`SELECT * FROM employee_attendance_schedule`),
       db.query(
-        `SELECT username, empId, TRIM(machine_code) AS machine_code
-         FROM rep_list WHERE status = 1`,
+        `SELECT r.username, r.empId, TRIM(r.machine_code) AS machine_code
+         FROM rep_list r
+         WHERE r.status = 1
+           AND UPPER(TRIM(COALESCE(r.userRole, ''))) <> 'SUPERADMIN'
+           AND LOWER(TRIM(r.username)) <> 'admin'
+           AND LOWER(TRIM(r.username)) <> 'neha'
+         ORDER BY r.username ASC`,
       ),
       loadGlobalAttendanceRulesRow(db),
       loadAttendanceRulesHistoryIndex(db),
@@ -310,19 +316,7 @@ export async function GET(request) {
     );
     const globalRules = rowToAttendanceRulesShape(globalRow);
 
-    const rowsInRange = (rows || []).filter((row) => {
-      const dk = attendanceDateKey(row.date);
-      return dk && dk >= fromParam && dk <= toParam;
-    });
-    const activityKeys = collectUsernamesWithAttendanceSheetActivity(
-      rowsInRange,
-      leaves,
-      fromParam,
-      toParam,
-    );
-
     const employeeNameSet = new Set();
-    const inactiveEmployees = new Set();
     const activeCanonKeys = new Set();
     const idsByUser = new Map();
 
@@ -340,39 +334,12 @@ export async function GET(request) {
       });
     }
 
-    const needsInactive = [...activityKeys].some(
-      (uk) => !activeCanonKeys.has(uk),
-    );
-    if (needsInactive) {
-      const [allRepRows] = await db.query(PAYROLL_SHEET_EMPLOYEE_SQL);
-      for (const r of allRepRows || []) {
-        if (!isInactiveRepForAttendanceRegister(r)) continue;
-        const canon = resolveCanon(r.username, canonicalMaps, {
-          employee_id: r.empId,
-          machine_code: r.machine_code,
-        });
-        if (!canon) continue;
-        const uk = normalizeUserKey(canon);
-        if (!activityKeys.has(uk)) continue;
-        if (activeCanonKeys.has(uk)) continue;
-        employeeNameSet.add(canon);
-        inactiveEmployees.add(canon);
-        if (!idsByUser.has(canon)) {
-          idsByUser.set(canon, {
-            employee_id: r.empId ?? null,
-            machine_code: String(r.machine_code || "").trim() || null,
-          });
-        }
-      }
-      for (const uk of activityKeys) {
-        if ([...employeeNameSet].some((n) => normalizeUserKey(n) === uk)) continue;
-        const raw =
-          rowsInRange.find((row) => normalizeUserKey(row.username) === uk)
-            ?.username || uk;
-        employeeNameSet.add(raw);
-        inactiveEmployees.add(raw);
-      }
-    }
+    const isActiveAttendanceUser = (username) => {
+      const key = normalizeUserKey(
+        resolveCanon(username, canonicalMaps) || username,
+      );
+      return activeCanonKeys.has(key);
+    };
 
     const employeeNames = [...employeeNameSet].sort((a, b) =>
       String(a).localeCompare(String(b)),
@@ -406,6 +373,10 @@ export async function GET(request) {
     } else {
       mergedRows = dedupeMergedAttendanceRows(mergedRows);
     }
+
+    mergedRows = (mergedRows || []).filter((row) =>
+      isActiveAttendanceUser(row.username),
+    );
 
     const regMap = new Map();
     try {
@@ -462,12 +433,14 @@ export async function GET(request) {
       allHistory: rulesHistory,
     });
 
-    const normalizedLeaves = (leaves || []).map((leave) => ({
-      ...leave,
-      username: resolveCanon(leave.username, canonicalMaps),
-      from_date: attendanceDateKey(leave.from_date),
-      to_date: attendanceDateKey(leave.to_date),
-    }));
+    const normalizedLeaves = (leaves || [])
+      .map((leave) => ({
+        ...leave,
+        username: resolveCanon(leave.username, canonicalMaps),
+        from_date: attendanceDateKey(leave.from_date),
+        to_date: attendanceDateKey(leave.to_date),
+      }))
+      .filter((leave) => isActiveAttendanceUser(leave.username));
     const normalizedHolidays = (holidays || []).map((h) => ({
       ...h,
       holiday_date: attendanceDateKey(h.holiday_date),
@@ -479,7 +452,7 @@ export async function GET(request) {
       leaves: normalizedLeaves,
       rulesByUsername,
       employees: employeeNames,
-      inactiveEmployees: [...inactiveEmployees],
+      inactiveEmployees: [],
       range: { from: fromParam, to: toParam, queryFrom, queryTo },
     });
   } catch (error) {
