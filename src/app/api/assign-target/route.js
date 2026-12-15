@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
+import { isTargetAssignPeriodEditable } from "@/lib/targetPeriodLock";
 
 export async function POST(request) {
   try {
@@ -9,6 +10,16 @@ export async function POST(request) {
     if (!username || !target || !target_start_date || !target_end_date) {
       return NextResponse.json(
         { message: "Username, target, start date, and end date are required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isTargetAssignPeriodEditable(target_end_date)) {
+      return NextResponse.json(
+        {
+          message:
+            "Past month targets are locked. Assign only for the current month.",
+        },
         { status: 400 }
       );
     }

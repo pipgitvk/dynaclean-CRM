@@ -11,6 +11,7 @@ import AssignTargetModal from "./AssignTargetModal";
 import TargetMonitorChart from "./TargetMonitorChart";
 import { useUser } from "@/context/UserContext";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
+import { isTargetRecordEditable } from "@/lib/targetPeriodLock";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -357,7 +358,8 @@ const TargetTable = () => {
                         <Eye size={16} />
                         View
                       </button>
-                      {user?.userRole === "SUPERADMIN" && (
+                      {user?.userRole === "SUPERADMIN" &&
+                      isTargetRecordEditable(target) ? (
                         <button
                           onClick={() => openEditModal(target)}
                           className="inline-flex items-center gap-1 bg-green-500 text-white px-3 py-2 rounded-lg hover:bg-green-600 transition-colors duration-200"
@@ -366,7 +368,7 @@ const TargetTable = () => {
                           <Edit size={16} />
                           Edit
                         </button>
-                      )}
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -416,7 +418,8 @@ const TargetTable = () => {
                   <Eye size={16} />
                   View
                 </button>
-                {user?.userRole === "SUPERADMIN" && (
+                {user?.userRole === "SUPERADMIN" &&
+                isTargetRecordEditable(target) ? (
                   <button
                     onClick={() => openEditModal(target)}
                     className="flex-1 inline-flex items-center justify-center gap-2 bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors duration-200"
@@ -424,7 +427,7 @@ const TargetTable = () => {
                     <Edit size={16} />
                     Edit
                   </button>
-                )}
+                ) : null}
                 {/* <button
                   onClick={() => openEditModal(target)}
                   className="flex-1 inline-flex items-center justify-center gap-2 bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition-colors duration-200"

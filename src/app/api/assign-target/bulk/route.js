@@ -5,6 +5,7 @@ import {
   sqlActiveTargetEligibleEmployees,
   TARGET_ELIGIBLE_EMPLOYEE_ROLE_PARAMS,
 } from "@/lib/targetEligibleEmployeesSql";
+import { isTargetAssignPeriodEditable } from "@/lib/targetPeriodLock";
 
 const ASSIGN_ROLES = new Set(["SUPERADMIN", "ADMIN"]);
 
@@ -163,6 +164,16 @@ export async function POST(request) {
 
     const startYmd = startRaw <= endRaw ? startRaw : endRaw;
     const endYmd = startRaw <= endRaw ? endRaw : startRaw;
+
+    if (!isTargetAssignPeriodEditable(endYmd)) {
+      return NextResponse.json(
+        {
+          message:
+            "Past month targets are locked. Assignments are allowed only for the current month.",
+        },
+        { status: 400 },
+      );
+    }
 
     if (!rows.length) {
       return NextResponse.json(

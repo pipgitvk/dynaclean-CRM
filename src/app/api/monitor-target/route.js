@@ -1,6 +1,7 @@
 // src/app/api/targets/route.js
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
+import { isTargetRecordEditable } from "@/lib/targetPeriodLock";
 
 export async function GET() {
   try {
@@ -38,6 +39,16 @@ export async function PUT(request) {
       return NextResponse.json(
         { message: "Target not found." },
         { status: 404 }
+      );
+    }
+
+    if (!isTargetRecordEditable(existing[0])) {
+      return NextResponse.json(
+        {
+          message:
+            "Past month targets are locked. Only the current month can be edited.",
+        },
+        { status: 400 }
       );
     }
 

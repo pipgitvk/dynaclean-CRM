@@ -3,6 +3,10 @@
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { X, Loader2 } from "lucide-react";
+import {
+  isTargetAssignPeriodEditable,
+  isTargetRowInputEditable,
+} from "@/lib/targetPeriodLock";
 
 const MONTH_NAMES = [
   "January",
@@ -53,6 +57,20 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
     const currentYear = new Date().getFullYear();
     return Array.from({ length: 8 }, (_, index) => currentYear - 5 + index);
   }, []);
+
+  const periodEndForLock = endDate || startDate;
+  const periodEditable = useMemo(
+    () => isTargetAssignPeriodEditable(periodEndForLock),
+    [periodEndForLock],
+  );
+
+  const hasEditableRowToSave = useMemo(() => {
+    if (!periodEditable) return false;
+    return rows.some((r) => {
+      const n = Number(r.target);
+      return r.target !== "" && Number.isFinite(n) && n > 0;
+    });
+  }, [rows, periodEditable]);
 
   const applyMonthRange = useCallback((year, month) => {
     const range = monthDateRange(year, month);
@@ -155,7 +173,16 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
       return;
     }
 
+    if (!periodEditable) {
+      setMessage(
+        "Past month targets are locked. You can assign only for the current month.",
+      );
+      setMessageOk(false);
+      return;
+    }
+
     const withValue = rows.filter((r) => {
+      if (!isTargetRowInputEditable(r, periodEndForLock)) return false;
       const n = Number(r.target);
       return r.target !== "" && Number.isFinite(n) && n > 0;
     });
@@ -179,7 +206,7 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
         body: JSON.stringify({
           target_start_date: start,
           target_end_date: end,
-          rows: rows.map((r) => ({
+          rows: withValue.map((r) => ({
             username: r.username,
             target: r.target,
             id: r.id,
@@ -231,8 +258,8 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
               Assign Targets (Bulk)
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              Month or date range for all employees · edit targets and save
-              together
+              Current month targets can be assigned or updated. Older months are
+              view-only.
             </p>
           </div>
           <button
@@ -325,6 +352,11 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
               </div>
             </div>
 
+            {!periodEditable && !loading ? (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
+                This period is in a past month — targets are read-only.
+              </p>
+            ) : null}
             {message ? (
               <div
                 className={`rounded-lg p-3 text-center text-sm font-medium ${
@@ -359,27 +391,34 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {rows.map((row) => (
-                    <tr key={row.username} className="hover:bg-gray-50/80">
-                      <td className="py-2.5 pr-4 font-medium text-gray-900">
-                        {row.username}
-                      </td>
-                      <td className="py-2 pl-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={row.target}
-                          onChange={(e) =>
-                            handleTargetChange(row.username, e.target.value)
-                          }
-                          disabled={saving}
-                          placeholder="—"
-                          className="w-full min-w-[8rem] rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-600 disabled:opacity-60"
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                  {rows.map((row) => {
+                    const rowEditable = isTargetRowInputEditable(
+                      row,
+                      periodEndForLock,
+                    );
+                    return (
+                      <tr key={row.username} className="hover:bg-gray-50/80">
+                        <td className="py-2.5 pr-4 font-medium text-gray-900">
+                          {row.username}
+                        </td>
+                        <td className="py-2 pl-2">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={row.target}
+                            onChange={(e) =>
+                              handleTargetChange(row.username, e.target.value)
+                            }
+                            disabled={saving || !rowEditable}
+                            readOnly={!rowEditable}
+                            placeholder="—"
+                            className="w-full min-w-[8rem] rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-600 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-80"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -388,7 +427,9 @@ export default function AssignTargetModal({ isOpen, onClose, onSuccess }) {
           <div className="border-t border-gray-100 px-6 py-4">
             <button
               type="submit"
-              disabled={saving || loading || rows.length === 0}
+              disabled={
+                saving || loading || rows.length === 0 || !hasEditableRowToSave
+              }
               className="w-full rounded-lg bg-gray-700 px-4 py-3 text-lg font-bold text-white hover:bg-gray-800 disabled:opacity-60"
             >
               {saving ? "Saving…" : "Save All Targets"}
