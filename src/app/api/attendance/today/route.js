@@ -41,7 +41,7 @@ export async function GET(req) {
       if (!lookupUser) continue;
       const [rows] = await connection.execute(
         `SELECT 
-          id, username, date, checkin_time, checkout_time,
+          id, username, date, checkin_time, checkin_address, checkout_time,
           break_morning_start, break_morning_end,
           break_lunch_start, break_lunch_end,
           break_evening_start, break_evening_end

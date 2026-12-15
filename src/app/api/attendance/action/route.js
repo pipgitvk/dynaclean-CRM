@@ -14,6 +14,10 @@ import {
 } from "@/lib/istDateTime";
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import {
+  CRM_APP_CHECKIN_DISABLED,
+  crmAppCheckinForbiddenJson,
+} from "@/lib/crmAppCheckin";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret";
 
@@ -136,6 +140,9 @@ export async function POST(req) {
 
     switch (action) {
       case "checkin": {
+        if (CRM_APP_CHECKIN_DISABLED) {
+          return Response.json(crmAppCheckinForbiddenJson(), { status: 403 });
+        }
         if (existing?.checkin_time) {
           return Response.json({
             success: true,

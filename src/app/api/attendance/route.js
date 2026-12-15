@@ -5,6 +5,10 @@ import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeC
 import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDate";
 import { getISTDateString, getISTDateTimeString } from "@/lib/istDateTime";
 import { NextResponse } from "next/server";
+import {
+  CRM_APP_CHECKIN_DISABLED,
+  crmAppCheckinForbiddenJson,
+} from "@/lib/crmAppCheckin";
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +78,9 @@ export async function POST(req) {
     return await withPool(async (conn) => {
       switch (action) {
         case 'checkin': {
+          if (CRM_APP_CHECKIN_DISABLED) {
+            return NextResponse.json(crmAppCheckinForbiddenJson(), { status: 403 });
+          }
           const locationless =
             latitude == null ||
             latitude === "" ||

@@ -1,6 +1,16 @@
 // src/components/empcrm/AttendanceTracker.jsx
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
+import {
+  CRM_APP_CHECKIN_DISABLED_MESSAGE,
+  attendanceRowAllowsCrmBreaks,
+} from "@/lib/crmAppCheckin";
+import {
+  formatScheduleTimeLabel,
+  getEmployeeScheduleBreakSlots,
+  scheduleTimeToMinutes,
+} from "@/lib/employeeAttendanceScheduleUtils";
+import { getNowISTClockMinutes } from "@/lib/istDateTime";
 
 const DEFAULT_BREAK_RULES = {
   morning: { start_time: "11:15:00", duration_minutes: 15 },
@@ -49,11 +59,25 @@ const AttendanceTracker = ({ username }) => {
   const [locationLoading, setLocationLoading] = useState(false); // getting location
   const [isSubmitting, setIsSubmitting] = useState(false); // prevent double click
   const [schedulePayload, setSchedulePayload] = useState(null);
+  const [hasMachineCheckin, setHasMachineCheckin] = useState(false);
 
   const breakRules = useMemo(
     () => scheduleToBreakRules(schedulePayload),
     [schedulePayload]
   );
+
+  const scheduleBreakSlots = useMemo(
+    () => getEmployeeScheduleBreakSlots(schedulePayload),
+    [schedulePayload]
+  );
+
+  const [nowMs, setNowMs] = useState(Date.now());
+  const istClockMinutes = useMemo(() => getNowISTClockMinutes(), [nowMs]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,12 +100,29 @@ const AttendanceTracker = ({ username }) => {
   const fetchAttendance = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/empcrm/attendance?username=${username}`);
+      const [response, todayRes] = await Promise.all([
+        fetch(`/api/empcrm/attendance?username=${username}`),
+        fetch(
+          `/api/attendance/today?username=${encodeURIComponent(username)}`,
+          { credentials: "include" },
+        ),
+      ]);
       if (!response.ok) {
         throw new Error("Failed to fetch attendance data.");
       }
       const data = await response.json();
       setAttendanceData(data);
+      if (todayRes.ok) {
+        const todayPayload = await todayRes.json();
+        setHasMachineCheckin(
+          Boolean(todayPayload.has_machine_checkin) ||
+            String(todayPayload?.attendance?.checkin_address || "")
+              .trim()
+              .toLowerCase() === "machine",
+        );
+      } else {
+        setHasMachineCheckin(false);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -104,7 +145,12 @@ const AttendanceTracker = ({ username }) => {
     setIsSubmitting(true);
 
     // If the action is check-in or checkout, get location first
-    if (actionType === "checkin" || actionType === "checkout") {
+    if (actionType === "checkin") {
+      alert(CRM_APP_CHECKIN_DISABLED_MESSAGE);
+      setIsSubmitting(false);
+      return;
+    }
+    if (actionType === "checkout") {
       setLocationLoading(true);
       if (!navigator.geolocation) {
         alert("Geolocation is not supported by your browser.");
@@ -222,9 +268,8 @@ const AttendanceTracker = ({ username }) => {
 
       if (
         !remainingBreakTime &&
-        attendanceData &&
-        attendanceData.checkin_time &&
-        !attendanceData.checkout_time
+        attendanceRowAllowsCrmBreaks(attendanceData, hasMachineCheckin) &&
+        !attendanceData?.checkout_time
       ) {
         for (const breakName in breakRules) {
           const rule = breakRules[breakName];
@@ -254,7 +299,7 @@ const AttendanceTracker = ({ username }) => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [attendanceData, breakRules, remainingBreakTime]);
+  }, [attendanceData, breakRules, remainingBreakTime, hasMachineCheckin]);
 
   // Helper function to format time
   const formatTime = (ms) => {
@@ -301,16 +346,11 @@ const AttendanceTracker = ({ username }) => {
       );
     }
 
-    if (!attendanceData) {
+    if (!attendanceRowAllowsCrmBreaks(attendanceData, hasMachineCheckin)) {
       return (
-        <button
-          onClick={() => handleAction("checkin")}
-          disabled={isBusy}
-          aria-busy={isBusy}
-          className={`${buttonClass} bg-blue-600 text-white ${isBusy ? "opacity-60 cursor-not-allowed" : "hover:bg-blue-700"}`}
-        >
-          {isBusy ? "Saving..." : "Check In"}
-        </button>
+        <div className="text-center text-gray-600 font-medium p-4 bg-gray-50 rounded-lg shadow-inner text-sm">
+          {CRM_APP_CHECKIN_DISABLED_MESSAGE}
+        </div>
       );
     }
     const {
@@ -321,7 +361,21 @@ const AttendanceTracker = ({ username }) => {
       break_evening_start,
       break_evening_end,
       checkout_time,
-    } = attendanceData;
+    } = attendanceData || {};
+
+    const breakStartAllowed = (scheduleKey) => {
+      const start = schedulePayload?.[scheduleKey];
+      const min = scheduleTimeToMinutes(start);
+      if (min == null) return true;
+      return istClockMinutes >= min - 1;
+    };
+
+    const waitingForBreak = (slot) => (
+      <div className="text-center text-gray-600 font-medium p-4 bg-gray-50 rounded-lg shadow-inner text-sm">
+        {slot.label} at {formatScheduleTimeLabel(slot.start)}
+      </div>
+    );
+
     if (checkout_time) {
       return (
         <div className="text-center text-green-600 font-semibold p-4 bg-green-100 rounded-lg shadow-inner">
@@ -350,6 +404,10 @@ const AttendanceTracker = ({ username }) => {
       </button>
     );
     if (!break_morning_start) {
+      const slot = scheduleBreakSlots.find((s) => s.type === "break_morning");
+      if (slot && !breakStartAllowed("break_morning")) {
+        return waitingForBreak(slot);
+      }
       return breakStartButton("break_morning", "Morning Break");
     }
     if (break_morning_start && !break_morning_end) {
@@ -363,6 +421,10 @@ const AttendanceTracker = ({ username }) => {
       );
     }
     if (!break_lunch_start) {
+      const slot = scheduleBreakSlots.find((s) => s.type === "break_lunch");
+      if (slot && !breakStartAllowed("break_lunch")) {
+        return waitingForBreak(slot);
+      }
       return breakStartButton("break_lunch", "Lunch Break");
     }
     if (break_lunch_start && !break_lunch_end) {
@@ -376,6 +438,10 @@ const AttendanceTracker = ({ username }) => {
       );
     }
     if (!break_evening_start) {
+      const slot = scheduleBreakSlots.find((s) => s.type === "break_evening");
+      if (slot && !breakStartAllowed("break_evening")) {
+        return waitingForBreak(slot);
+      }
       return breakStartButton("break_evening", "Evening Break");
     }
     if (break_evening_start && !break_evening_end) {

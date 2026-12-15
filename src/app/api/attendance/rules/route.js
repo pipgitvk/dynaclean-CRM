@@ -22,16 +22,44 @@ export async function GET(req) {
     );
 
     const { searchParams } = new URL(req.url);
-    const username =
-      searchParams.get("username") || payload.username || null;
+    const fromQuery = searchParams.get("username")?.trim() || null;
+    const fromToken = payload.username ? String(payload.username).trim() : null;
+    const username = fromQuery || fromToken;
 
     if (!username) {
       return Response.json({ error: "Username required" }, { status: 400 });
     }
 
-    const { rules, source } = await getEmployeeAttendanceSchedule(username);
+    const tried = new Set();
+    let rules = null;
+    let source = "default";
+    let resolvedFor = username;
+    for (const name of [fromQuery, fromToken, username].filter(Boolean)) {
+      const key = String(name).trim();
+      if (!key || tried.has(key)) continue;
+      tried.add(key);
+      const row = await getEmployeeAttendanceSchedule(key);
+      if (row.source === "employee") {
+        rules = row.rules;
+        source = row.source;
+        resolvedFor = key;
+        break;
+      }
+      if (!rules) {
+        rules = row.rules;
+        source = row.source;
+        resolvedFor = key;
+      }
+    }
 
-    return Response.json({ rules, source, table: "employee_attendance_schedule" });
+    return Response.json(
+      { rules, source, table: "employee_attendance_schedule", resolvedFor },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+      },
+    );
   } catch (error) {
     console.error("Error fetching attendance rules:", error.message);
     return Response.json({ error: error.message }, { status: 500 });

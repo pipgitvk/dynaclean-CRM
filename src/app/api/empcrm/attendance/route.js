@@ -14,6 +14,10 @@ import { ensureAttendanceCheckoutGpsTriggersAllowAdmin } from "@/lib/ensureAtten
 import { ensureAttendanceEditHistoryTable } from "@/lib/ensureAttendanceEditHistoryTable";
 import { lookupAttendanceEmployeeIds } from "@/lib/ensureAttendanceLogsEmployeeColumns";
 import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDate";
+import {
+  CRM_APP_CHECKIN_DISABLED,
+  crmAppCheckinForbiddenJson,
+} from "@/lib/crmAppCheckin";
 
 const HR_ATTENDANCE_ROLES = ["SUPERADMIN", "HR HEAD", "HR", "HR Executive"];
 
@@ -92,6 +96,9 @@ export async function POST(req) {
   try {
     switch (action) {
       case 'checkin': {
+        if (CRM_APP_CHECKIN_DISABLED) {
+          return NextResponse.json(crmAppCheckinForbiddenJson(), { status: 403 });
+        }
         const checkinLocationless =
           latitude == null ||
           latitude === "" ||

@@ -91,7 +91,6 @@ function scheduleRowToForm(row) {
 
 export default function AttendanceRulesAdminClient({
   onRulesChanged,
-  onHistoryRefresh,
   editEmployeeRow = null,
 } = {}) {
   const [form, setForm] = useState(emptyForm);
@@ -243,9 +242,6 @@ export default function AttendanceRulesAdminClient({
       toast.success(
         `Saved timings for ${data.applied ?? selectedUsernames.size} employee(s)${skipped}.`
       );
-      if (onHistoryRefresh) {
-        await Promise.resolve(onHistoryRefresh());
-      }
       if (onRulesChanged) {
         await Promise.resolve(onRulesChanged());
       }
@@ -281,9 +277,6 @@ export default function AttendanceRulesAdminClient({
           breakDurations: { ...data.rules.breakDurations },
           breakGracePeriodMinutes: data.rules.breakGracePeriodMinutes,
         });
-      }
-      if (onHistoryRefresh) {
-        await Promise.resolve(onHistoryRefresh());
       }
     } catch (e) {
       toast.error(e.message || "Save failed");

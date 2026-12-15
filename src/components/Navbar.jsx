@@ -314,8 +314,6 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
   const shouldShowAttendanceTracker =
     Boolean(username) && normalizeRoleKey(userRole) !== "SUPERADMIN";
 
-  const hideEmpCrmAppCheckin = Boolean(pathname?.startsWith("/empcrm/"));
-
   const isThirdPartyEngineerPortal =
     pathname?.startsWith("/third-party-engineer-dashboard") ||
     normalizeRoleKey(userRole) === "THIRD PARTY ENGINEER";
@@ -419,10 +417,7 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
         <ProspectHeaderButton userRole={userRole} username={username} />
       )}
       {shouldShowAttendanceTracker && !isThirdPartyEngineerPortal && (
-        <AttendanceStatusTracker
-          username={username}
-          hideAppCheckin={hideEmpCrmAppCheckin}
-        />
+        <AttendanceStatusTracker username={username} hideAppCheckin />
       )}
     </>
   );

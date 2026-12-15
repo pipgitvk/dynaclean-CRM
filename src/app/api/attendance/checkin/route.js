@@ -5,6 +5,10 @@ import { upsertAttendanceCheckin } from "@/lib/ensureAttendanceLogsUniqueUserDat
 import { getISTDateString, getISTDateTimeString } from "@/lib/istDateTime";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import {
+  CRM_APP_CHECKIN_DISABLED,
+  crmAppCheckinForbiddenJson,
+} from "@/lib/crmAppCheckin";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -22,6 +26,9 @@ function noStoreJson(data, status = 200) {
 
 export async function POST() {
   try {
+    if (CRM_APP_CHECKIN_DISABLED) {
+      return noStoreJson(crmAppCheckinForbiddenJson(), 403);
+    }
     console.log("🔥 CHECKIN API HIT");
     console.log("🔥 Request time:", new Date().toISOString());
 

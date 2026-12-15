@@ -37,8 +37,8 @@ const iconButtonBase =
 
 export default function AttendanceStatusTracker({
   username,
-  /** Emp CRM: no app check-in — breaks only after machine punch. */
-  hideAppCheckin = false,
+  /** CRM: no app check-in — breaks only after machine punch. */
+  hideAppCheckin = true,
 }) {
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +84,7 @@ export default function AttendanceStatusTracker({
 
   useEffect(() => {
     refreshData();
-    const refreshInterval = setInterval(refreshData, 30000);
+    const refreshInterval = setInterval(refreshData, 15_000);
     return () => clearInterval(refreshInterval);
   }, [refreshData]);
 
@@ -123,12 +123,11 @@ export default function AttendanceStatusTracker({
 
   const shouldShowBreakIcon = useCallback(
     (breakStartStr) => {
-      if (hasMachineCheckin) return true;
       const breakStartMin = scheduleTimeToMinutes(breakStartStr);
       if (breakStartMin == null) return false;
       return currentMinutes >= breakStartMin - PRE_BREAK_SHOW_MINUTES;
     },
-    [currentMinutes, hasMachineCheckin],
+    [currentMinutes],
   );
 
   const canStartBreak = useCallback((breakStartStr) => {
@@ -184,6 +183,15 @@ export default function AttendanceStatusTracker({
       if (!shouldShowBreakIcon(start)) {
         return null;
       }
+      if (!hasMachineCheckin) {
+        return {
+          type,
+          status: "pending",
+          label: canStartBreak(start)
+            ? `${label} (machine check-in required)`
+            : `${label} at ${formatScheduleTimeLabel(start)}`,
+        };
+      }
       if (canStartBreak(start)) {
         return { type, status: "ready", label: `Start ${label}` };
       }
@@ -193,7 +201,7 @@ export default function AttendanceStatusTracker({
         label: `${label} at ${formatScheduleTimeLabel(start)}`,
       };
     },
-    [status, rules, shouldShowBreakIcon, canStartBreak, currentMinutes]
+    [status, rules, shouldShowBreakIcon, canStartBreak, currentMinutes, hasMachineCheckin]
   );
 
   const priorBreaksAllowSlot = useCallback(
@@ -214,7 +222,6 @@ export default function AttendanceStatusTracker({
   );
 
   const getBreakAction = useCallback(() => {
-    if (!hasMachineCheckin) return null;
     if (!rules || scheduleBreakSlots.length === 0) return null;
     if (status?.checkout_time) return null;
 
@@ -252,7 +259,6 @@ export default function AttendanceStatusTracker({
 
     return null;
   }, [
-    hasMachineCheckin,
     rules,
     status,
     scheduleBreakSlots,
