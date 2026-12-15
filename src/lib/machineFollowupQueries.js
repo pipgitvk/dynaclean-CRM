@@ -15,6 +15,7 @@ const WP_LIST_SLIM = `
        wp.id,
        wp.serial_number,
        wp.customer_name,
+       wp.contact_person,
        wp.model,
        wp.product_name,
        wp.contact,

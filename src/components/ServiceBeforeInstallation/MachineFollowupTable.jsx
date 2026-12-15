@@ -38,6 +38,31 @@ function salesPersonLabel(row) {
   );
 }
 
+function MachineFollowupCompanyCell({ row }) {
+  const company = String(row.customer_name || "").trim();
+  const person = String(row.contact_person || row.site_person || "").trim();
+  const phone = String(row.contact || "").trim();
+  const email = String(row.email || "").trim();
+  const hasAny = company || person || phone || email;
+  if (!hasAny) return <span className="text-slate-400">—</span>;
+  return (
+    <div className="min-w-[9rem] max-w-[14rem] space-y-0.5">
+      {company ? (
+        <div className="break-words text-sm font-semibold text-slate-900">{company}</div>
+      ) : null}
+      {person ? (
+        <div className="break-words text-xs font-medium text-slate-800">{person}</div>
+      ) : null}
+      {phone ? (
+        <div className="text-xs font-extrabold tabular-nums text-slate-900">{phone}</div>
+      ) : null}
+      {email ? (
+        <div className="break-all text-xs text-slate-600">{email}</div>
+      ) : null}
+    </div>
+  );
+}
+
 function viewActionBtnClass() {
   return "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-300 text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 hover:bg-sky-400";
 }
@@ -139,8 +164,8 @@ export function MachineFollowupTableRows({
         <td className="min-w-[5rem] px-3 py-4 align-top">
           <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
         </td>
-        <td className="min-w-[9rem] max-w-[14rem] px-3 py-4 align-top text-sm font-semibold text-slate-900 break-words">
-          {row.customer_name || "—"}
+        <td className="min-w-[9rem] max-w-[14rem] px-3 py-4 align-top">
+          <MachineFollowupCompanyCell row={row} />
         </td>
         <td className="min-w-[10rem] max-w-[18rem] px-3 py-4 align-top text-xs">
           <SbiInstallationAddressCell row={row} />
