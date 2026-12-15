@@ -18,7 +18,7 @@ import {
   buildProspectsRowsApiUrl,
   extractQuoteNumberFromProspectSearch,
 } from "@/lib/prospectFilterUtils";
-import { aggregateProspectsByEmployee } from "@/lib/prospectEmployeeAggregates";
+import ProspectFieldsHistoryButton from "./ProspectFieldsHistoryButton";
 
 function formatAmount(value) {
   const n = Number(value);
@@ -36,6 +36,17 @@ function formatDate(value) {
   if (Number.isNaN(d.getTime())) return "—";
   return formatCrmDateOnly(d);
 }
+
+function prospectCustomerHref(customerId) {
+  return `/admin-dashboard/view-customer/${encodeURIComponent(String(customerId))}`;
+}
+
+function prospectQuotationHref(quoteNumber) {
+  return `/admin-dashboard/quotations/${encodeURIComponent(String(quoteNumber))}`;
+}
+
+const prospectLinkClass =
+  "font-medium text-blue-700 hover:text-blue-900 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-1 rounded-sm";
 
 function formatNotesPreview(text, maxLen = 72) {
   if (text == null || String(text).trim() === "") return "—";
@@ -101,6 +112,37 @@ function formatSuggestionSubtitle(s) {
   if (name) parts.push(name);
   if (s.phone) parts.push(s.phone);
   return parts.length ? parts.join(" · ") : "";
+}
+
+function prospectPaymentStatusKey(row) {
+  const label = String(row?.order_payment_target?.label ?? "")
+    .trim()
+    .toLowerCase();
+  if (label === "completed" || label === "achieved") return "completed";
+  if (label === "pending") return "pending";
+  if (label === "not-achieved" || label === "not achieved") return "not-achieved";
+
+  const status = String(row?.status ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-");
+  if (status === "achieved" || status === "completed") return "completed";
+  if (status === "pending") return "pending";
+  if (status === "not-achieved") return "not-achieved";
+  return null;
+}
+
+function prospectTableRowClass(row) {
+  switch (prospectPaymentStatusKey(row)) {
+    case "completed":
+      return "bg-green-50 hover:bg-green-100/80";
+    case "pending":
+      return "bg-amber-50 hover:bg-amber-100/80";
+    case "not-achieved":
+      return "bg-red-50 hover:bg-red-100/80";
+    default:
+      return "bg-white hover:bg-slate-50/80";
+  }
 }
 
 function canDeleteProspectRow(row, viewerIsAdmin, viewerUsername) {
@@ -182,22 +224,6 @@ function initialMonthSelectFromAdmin(initialFilters) {
   return "";
 }
 
-/** True when the user did a full browser reload (F5 / refresh), not client-side navigation. */
-function isBrowserReload() {
-  if (typeof window === "undefined") return false;
-  const navEntry = performance.getEntriesByType("navigation")[0];
-  if (navEntry && "type" in navEntry && navEntry.type === "reload") {
-    return true;
-  }
-  try {
-    const legacy = performance.navigation;
-    if (legacy && legacy.type === legacy.TYPE_RELOAD) return true;
-  } catch {
-    /* ignore */
-  }
-  return false;
-}
-
 function ProspectEmployeeViewModal({ employeeName, rows, onClose }) {
   if (!employeeName) return null;
   return (
@@ -250,13 +276,31 @@ function ProspectEmployeeViewModal({ employeeName, rows, onClose }) {
               {rows.map((row) => (
                 <tr key={row.id} className="text-slate-800">
                   <td className="px-3 py-2.5 sm:px-4">
-                    <div className="font-medium">{row.customer_id}</div>
+                    {row.customer_id != null && String(row.customer_id) !== "" ? (
+                      <Link
+                        href={prospectCustomerHref(row.customer_id)}
+                        className={prospectLinkClass}
+                      >
+                        {row.customer_id}
+                      </Link>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                     {row.customer_name ? (
                       <div className="text-xs text-slate-500">{row.customer_name}</div>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 sm:px-4">
-                    {row.quote_number || "—"}
+                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs sm:px-4 sm:text-sm">
+                    {row.quote_number ? (
+                      <Link
+                        href={prospectQuotationHref(row.quote_number)}
+                        className={prospectLinkClass}
+                      >
+                        {row.quote_number}
+                      </Link>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
                   <td className="max-w-[12rem] px-3 py-2.5 sm:max-w-xs sm:px-4">
                     <ModelCodesChips rowId={row.id} model={row.model} />
@@ -291,6 +335,8 @@ function ProspectEmployeeViewModal({ employeeName, rows, onClose }) {
 
 function ProspectEmployeeSummaryTable({
   rows,
+  customerIdFilter,
+  onCustomerIdFilterChange,
   commitmentYearSelect,
   commitmentMonthSelect,
   onCommitmentYearChange,
@@ -298,39 +344,19 @@ function ProspectEmployeeSummaryTable({
   tlFollowupOnly,
   onTlFollowupChange,
 }) {
-  const [customerIdQuery, setCustomerIdQuery] = useState("");
-  const [viewEmployee, setViewEmployee] = useState(null);
-
-  const employeeRows = useMemo(
-    () => aggregateProspectsByEmployee(rows),
-    [rows],
-  );
-
-  const filteredEmployees = useMemo(() => {
-    const q = customerIdQuery.trim();
-    if (!q) return employeeRows;
-    return employeeRows.filter((s) =>
-      s.customerIds.some((id) => String(id).trim() === q),
-    );
-  }, [employeeRows, customerIdQuery]);
-
   const totals = useMemo(() => {
     let count = 0;
     let totalQty = 0;
     let totalAmount = 0;
-    for (const e of filteredEmployees) {
-      count += e.count;
-      totalQty += e.totalQty;
-      totalAmount += e.totalAmount;
+    for (const row of rows) {
+      count += 1;
+      const q = Number(row.qty);
+      if (Number.isFinite(q)) totalQty += q;
+      const a = Number(row.amount);
+      if (Number.isFinite(a)) totalAmount += a;
     }
     return { count, totalQty, totalAmount };
-  }, [filteredEmployees]);
-
-  const modalRows = useMemo(() => {
-    if (!viewEmployee) return [];
-    const hit = employeeRows.find((e) => e.name === viewEmployee);
-    return hit?.rows ?? [];
-  }, [viewEmployee, employeeRows]);
+  }, [rows]);
 
   return (
     <>
@@ -382,8 +408,8 @@ function ProspectEmployeeSummaryTable({
                   id="employee-table-customer-id"
                   type="search"
                   autoComplete="off"
-                  value={customerIdQuery}
-                  onChange={(e) => setCustomerIdQuery(e.target.value)}
+                  value={customerIdFilter}
+                  onChange={(e) => onCustomerIdFilterChange(e.target.value)}
                   placeholder="Filter by customer ID…"
                   className="h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
                 />
@@ -436,64 +462,14 @@ function ProspectEmployeeSummaryTable({
             </label>
           </div>
         </div>
+        {/* Per-employee summary table (View modal) — use merged prospect detail table below.
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-3 py-3 font-medium sm:px-4">Employee name</th>
-                <th className="px-3 py-3 font-medium sm:px-4">Amount</th>
-                <th className="px-3 py-3 font-medium sm:px-4">Machine models (qty)</th>
-                <th className="px-3 py-3 font-medium sm:px-4">View</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredEmployees.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-4 py-10 text-center text-sm text-slate-500"
-                  >
-                    No prospects for this period
-                    {tlFollowupOnly ? " (TL follow-up filter on)" : ""}.
-                  </td>
-                </tr>
-              ) : (
-                filteredEmployees.map((emp) => (
-                  <tr key={emp.name} className="text-slate-800">
-                    <td className="px-3 py-3 font-medium sm:px-4">{emp.name}</td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums sm:px-4">
-                      {formatAmount(emp.totalAmount)}
-                    </td>
-                    <td
-                      className="max-w-md px-3 py-3 text-xs leading-relaxed text-slate-700 sm:max-w-xl sm:px-4 sm:text-sm"
-                      title={emp.modelsText}
-                    >
-                      <span className="line-clamp-3">{emp.modelsText || "—"}</span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 sm:px-4">
-                      <button
-                        type="button"
-                        onClick={() => setViewEmployee(emp.name)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800"
-                      >
-                        <Eye className="h-4 w-4" aria-hidden />
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
+            ...
           </table>
         </div>
+        */}
       </div>
-      {viewEmployee ? (
-        <ProspectEmployeeViewModal
-          employeeName={viewEmployee}
-          rows={modalRows}
-          onClose={() => setViewEmployee(null)}
-        />
-      ) : null}
     </>
   );
 }
@@ -517,8 +493,8 @@ export default function ProspectsListCard({
     pathname === "/admin-dashboard/prospects" ||
     pathname === "/admin-dashboard/prospects/";
 
-  /** Admins see employee summary table on the main list; detail table on by-creator. */
-  const hideDataTable =
+  /** Admins see employee summary above the prospect detail table on the main list. */
+  const showEmployeeSummaryOnMain =
     viewerIsAdmin && lockedCreatorName == null && isMainProspectsList;
   const [rows, setRows] = useState(initialRows);
   const [searchText, setSearchText] = useState(initialSearch);
@@ -540,14 +516,16 @@ export default function ProspectsListCard({
   const [tlFollowupOnly, setTlFollowupOnly] = useState(
     () => normalizeAdminFilterState(initialAdminFilters).tlFollowupOnly,
   );
+  const [adminCustomerFilter, setAdminCustomerFilter] = useState(() => {
+    const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
+    return s ? String(s) : "";
+  });
+  const adminCustomerFilterDebounceSkipRef = useRef(true);
 
   const searchTextRef = useRef(searchText);
   searchTextRef.current = searchText;
   const selectedRef = useRef(selectedCustomers);
   selectedRef.current = selectedCustomers;
-
-  /** On full page refresh, drop admin filter query params so UI resets to server defaults. */
-  const reloadAdminFiltersStripDoneRef = useRef(false);
 
   const syncKey = `${initialCustomerIds.join("|")}__${initialQuoteNumbers.join("|")}__${initialSearch}`;
   const adminFilterKey = viewerIsAdmin
@@ -570,41 +548,11 @@ export default function ProspectsListCard({
     setTlFollowupOnly(
       normalizeAdminFilterState(initialAdminFilters).tlFollowupOnly,
     );
+    const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
+    setAdminCustomerFilter(s ? String(s) : "");
+    adminCustomerFilterDebounceSkipRef.current = true;
+    setTableLoading(false);
   }, [viewerIsAdmin, adminFilterKey, initialAdminFilters]);
-
-  useEffect(() => {
-    if (!viewerIsAdmin) return;
-    if (reloadAdminFiltersStripDoneRef.current) return;
-    if (!isBrowserReload()) {
-      reloadAdminFiltersStripDoneRef.current = true;
-      return;
-    }
-
-    const p = new URLSearchParams(searchParams.toString());
-    const stripKeys = [
-      "commitment_year",
-      "commitment_month",
-      "commitment_day",
-      "admin_search",
-      "created_by",
-      "tl_followup",
-    ];
-    let changed = false;
-    for (const k of stripKeys) {
-      if (p.has(k)) {
-        p.delete(k);
-        changed = true;
-      }
-    }
-    reloadAdminFiltersStripDoneRef.current = true;
-    if (!changed) return;
-
-    const base = lockedCreatorName
-      ? `/admin-dashboard/prospects/by-creator/${encodeURIComponent(lockedCreatorName)}`
-      : "/admin-dashboard/prospects";
-    const qs = p.toString();
-    router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
-  }, [viewerIsAdmin, searchParams, lockedCreatorName, router]);
 
   const syncAdminFiltersToUrl = useCallback(
     (snapshot) => {
@@ -649,9 +597,31 @@ export default function ProspectsListCard({
         ? `/admin-dashboard/prospects/by-creator/${encodeURIComponent(lockedCreatorName)}`
         : "/admin-dashboard/prospects";
       router.replace(qs ? `${base}?${qs}` : base, { scroll: false });
+      router.refresh();
     },
     [viewerIsAdmin, searchParams, router, lockedCreatorName],
   );
+
+  useEffect(() => {
+    if (!viewerIsAdmin) return;
+    if (adminCustomerFilterDebounceSkipRef.current) {
+      adminCustomerFilterDebounceSkipRef.current = false;
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      const q = adminCustomerFilter.trim();
+      const prev = String(adminFiltersRef.current.adminSearch ?? "").trim();
+      if (q === prev) return;
+      const next = {
+        ...adminFiltersRef.current,
+        adminSearch: q || null,
+      };
+      adminFiltersRef.current = next;
+      setTableLoading(true);
+      syncAdminFiltersToUrl(next);
+    }, 350);
+    return () => window.clearTimeout(handle);
+  }, [adminCustomerFilter, viewerIsAdmin, syncAdminFiltersToUrl]);
 
   const refreshRows = useCallback(
     async (customerIds, text, quoteNums = [], adminSnapshot) => {
@@ -684,16 +654,10 @@ export default function ProspectsListCard({
         commitmentYear: v === "all" ? null : Number(v),
       };
       adminFiltersRef.current = next;
+      setTableLoading(true);
       syncAdminFiltersToUrl(next);
-      const sel = selectedRef.current;
-      void refreshRows(
-        sel.map((c) => c.customer_id),
-        "",
-        sel.map((c) => c.quote_number ?? ""),
-        next,
-      );
     },
-    [syncAdminFiltersToUrl, refreshRows],
+    [syncAdminFiltersToUrl],
   );
 
   const onCommitmentMonthChange = useCallback(
@@ -705,16 +669,10 @@ export default function ProspectsListCard({
         commitmentMonth: v === "" ? null : Number(v),
       };
       adminFiltersRef.current = next;
+      setTableLoading(true);
       syncAdminFiltersToUrl(next);
-      const sel = selectedRef.current;
-      void refreshRows(
-        sel.map((c) => c.customer_id),
-        "",
-        sel.map((c) => c.quote_number ?? ""),
-        next,
-      );
     },
-    [syncAdminFiltersToUrl, refreshRows],
+    [syncAdminFiltersToUrl],
   );
 
   const onTlFollowupChange = useCallback(
@@ -725,16 +683,10 @@ export default function ProspectsListCard({
         tlFollowupOnly: checked,
       };
       adminFiltersRef.current = next;
+      setTableLoading(true);
       syncAdminFiltersToUrl(next);
-      const sel = selectedRef.current;
-      void refreshRows(
-        sel.map((c) => c.customer_id),
-        searchTextRef.current.trim(),
-        sel.map((c) => c.quote_number ?? ""),
-        next,
-      );
     },
-    [syncAdminFiltersToUrl, refreshRows],
+    [syncAdminFiltersToUrl],
   );
 
   const addSuggestion = useCallback((s) => {
@@ -849,15 +801,18 @@ export default function ProspectsListCard({
 
   const hasAdminUiFilter = useMemo(() => {
     if (!viewerIsAdmin) return false;
-    const norm = normalizeAdminFilterState(initialAdminFilters);
-    if (norm.commitmentYear != null) return true;
-    if (norm.commitmentMonth != null) return true;
-    if (norm.commitmentDay != null) return true;
-    if (norm.adminSearch && String(norm.adminSearch).trim() !== "") return true;
-    if (!lockedCreatorName && norm.createdBy) return true;
-    if (norm.tlFollowupOnly) return true;
+    if (commitmentYearSelect !== "all") return true;
+    if (commitmentMonthSelect !== "") return true;
+    if (adminCustomerFilter.trim() !== "") return true;
+    if (tlFollowupOnly) return true;
     return false;
-  }, [viewerIsAdmin, adminFilterKey, initialAdminFilters, lockedCreatorName]);
+  }, [
+    viewerIsAdmin,
+    adminCustomerFilter,
+    commitmentYearSelect,
+    commitmentMonthSelect,
+    tlFollowupOnly,
+  ]);
 
   const tableTotalAmount = useMemo(() => {
     let sum = 0;
@@ -932,15 +887,9 @@ export default function ProspectsListCard({
         >
           Add quotation
         </Link>
-        <Link
-          href="/admin-dashboard/prospects/add-manual"
-          className="text-sm font-medium text-slate-600 underline hover:text-slate-900"
-        >
-          Manual entry (no quotation)
-        </Link>
       </div>
 
-      {viewerIsAdmin && !hideDataTable ? (
+      {viewerIsAdmin ? (
         <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/90 p-3 sm:p-4">
           <div className="flex flex-wrap items-end gap-3">
             <div
@@ -998,7 +947,27 @@ export default function ProspectsListCard({
         </div>
       ) : null}
 
-      {!hideDataTable ? (
+      {showEmployeeSummaryOnMain ? (
+        <div className="relative mb-6">
+          {tableLoading ? (
+            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-[10px] bg-white/60 text-sm text-slate-500">
+              Updating…
+            </div>
+          ) : null}
+          <ProspectEmployeeSummaryTable
+            rows={rows}
+            customerIdFilter={adminCustomerFilter}
+            onCustomerIdFilterChange={setAdminCustomerFilter}
+            commitmentYearSelect={commitmentYearSelect}
+            commitmentMonthSelect={commitmentMonthSelect}
+            onCommitmentYearChange={onCommitmentYearChange}
+            onCommitmentMonthChange={onCommitmentMonthChange}
+            tlFollowupOnly={tlFollowupOnly}
+            onTlFollowupChange={onTlFollowupChange}
+          />
+        </div>
+      ) : null}
+
       <div className="relative overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-sm">
         {tableLoading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 text-sm text-slate-500">
@@ -1045,10 +1014,19 @@ export default function ProspectsListCard({
                   return (
                   <tr
                     key={row.id}
-                    className="bg-white hover:bg-slate-50/80"
+                    className={prospectTableRowClass(row)}
                   >
-                    <td className="whitespace-nowrap px-2 py-2.5 font-medium text-slate-900 sm:px-4 sm:py-3">
-                      {row.customer_id}
+                    <td className="whitespace-nowrap px-2 py-2.5 font-medium sm:px-4 sm:py-3">
+                      {row.customer_id != null && String(row.customer_id) !== "" ? (
+                        <Link
+                          href={prospectCustomerHref(row.customer_id)}
+                          className={prospectLinkClass}
+                        >
+                          {row.customer_id}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td
                       className="max-w-[10rem] px-2 py-2.5 text-slate-800 sm:max-w-[14rem] sm:px-4 sm:py-3"
@@ -1066,8 +1044,17 @@ export default function ProspectsListCard({
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="max-w-[9rem] whitespace-nowrap px-2 py-2.5 font-mono text-xs text-slate-700 sm:max-w-none sm:px-4 sm:py-3 sm:text-sm">
-                      {row.quote_number || "—"}
+                    <td className="max-w-[9rem] whitespace-nowrap px-2 py-2.5 font-mono text-xs sm:max-w-none sm:px-4 sm:py-3 sm:text-sm">
+                      {row.quote_number ? (
+                        <Link
+                          href={prospectQuotationHref(row.quote_number)}
+                          className={prospectLinkClass}
+                        >
+                          {row.quote_number}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td
                       className="min-w-[10rem] max-w-xl px-2 py-2.5 align-top text-slate-800 sm:min-w-[14rem] sm:px-4 sm:py-3"
@@ -1094,7 +1081,7 @@ export default function ProspectsListCard({
                       {row.order_payment_target?.label ? (
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.order_payment_target.cls}`}
-                          title="Uses linked Order ID when set; else matches order total to this row. Paid by commitment → achieved; paid after → not-achieved; else pending."
+                          title="Uses linked Order ID when set; else matches order total to this row. Paid by commitment → completed; paid after → not-achieved; else pending."
                         >
                           {row.order_payment_target.label}
                         </span>
@@ -1126,7 +1113,7 @@ export default function ProspectsListCard({
                           <Link
                             href={`/admin-dashboard/prospects/${row.id}/edit`}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                            title="Edit & final submit"
+                            title="Edit prospect"
                             aria-label="Edit prospect"
                           >
                             <Pencil className="h-4 w-4" />
@@ -1141,6 +1128,7 @@ export default function ProspectsListCard({
                             <Eye className="h-4 w-4" />
                           </Link>
                         ) : null}
+                        <ProspectFieldsHistoryButton row={row} />
                         {/* Delete hidden for admin + user — restore with handleDelete + deleteProspect if needed.
                         {canMutate ? (
                           <button
@@ -1165,24 +1153,6 @@ export default function ProspectsListCard({
           </table>
         </div>
       </div>
-      ) : (
-        <div className="relative">
-          {tableLoading ? (
-            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-[10px] bg-white/60 text-sm text-slate-500">
-              Updating…
-            </div>
-          ) : null}
-          <ProspectEmployeeSummaryTable
-            rows={rows}
-            commitmentYearSelect={commitmentYearSelect}
-            commitmentMonthSelect={commitmentMonthSelect}
-            onCommitmentYearChange={onCommitmentYearChange}
-            onCommitmentMonthChange={onCommitmentMonthChange}
-            tlFollowupOnly={tlFollowupOnly}
-            onTlFollowupChange={onTlFollowupChange}
-          />
-        </div>
-      )}
     </>
   );
 }

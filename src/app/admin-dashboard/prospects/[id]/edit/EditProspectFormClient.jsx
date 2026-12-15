@@ -3,12 +3,8 @@
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useMemo, useState } from "react";
 import { updateProspect } from "../../actions";
-import {
-  getTodayYmdIST,
-  getFinalSubmitDeadlineYmd,
-  canFinalSubmitWithCommitment,
-  formatYmdLongEnIN,
-} from "@/lib/prospectCommitmentRules";
+import ProspectFieldsHistoryPanel from "./ProspectFieldsHistoryPanel";
+import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
 
 function setQtyStrFromInput(raw, setQtyStr) {
   if (raw === "") {
@@ -38,6 +34,8 @@ export default function EditProspectFormClient({
   prospectId,
   row,
   inputClass,
+  fieldsHistory = [],
+  commitmentDates = [],
 }) {
   const amountNum = Number(row.amount);
 
@@ -55,15 +53,6 @@ export default function EditProspectFormClient({
   );
 
   const minCommitmentYmd = useMemo(() => getTodayYmdIST(), []);
-  const canSubmit = useMemo(
-    () => canFinalSubmitWithCommitment(commitmentStr, getTodayYmdIST()),
-    [commitmentStr],
-  );
-  const deadlineYmd = useMemo(() => {
-    const s = String(commitmentStr ?? "").trim();
-    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
-    return getFinalSubmitDeadlineYmd(s);
-  }, [commitmentStr]);
 
   return (
     <form action={updateProspect} className="space-y-4">
@@ -139,6 +128,11 @@ export default function EditProspectFormClient({
         />
       </div>
 
+      <ProspectFieldsHistoryPanel
+        fieldsHistory={fieldsHistory}
+        commitmentDates={commitmentDates}
+      />
+
       <div>
         <label
           htmlFor="commitment_date"
@@ -146,20 +140,14 @@ export default function EditProspectFormClient({
         >
           Commitment date
         </label>
-        {deadlineYmd ? (
-          <p className="mb-1 text-xs text-slate-600">
-            Last day to final submit for this commitment (IST):{" "}
-            <strong>{formatYmdLongEnIN(deadlineYmd)}</strong>.
-          </p>
-        ) : null}
-        {!canSubmit ? (
-          <div className="mb-2 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            The final submit deadline (IST) for this commitment has passed, or the
-            commitment date is before today. Update the commitment date to a valid
-            date on or after today to final submit.
-          </div>
-        ) : null}
-        <TypeableDateFilterInput value={commitmentStr} onChange={setCommitmentStr} id="commitment_date" min={minCommitmentYmd} className={inputClass}/>
+        <input type="hidden" name="commitment_date" value={commitmentStr} />
+        <TypeableDateFilterInput
+          value={commitmentStr}
+          onChange={setCommitmentStr}
+          id="commitment_date"
+          min={minCommitmentYmd}
+          className={inputClass}
+        />
       </div>
 
       <div>
@@ -182,10 +170,9 @@ export default function EditProspectFormClient({
 
       <button
         type="submit"
-        disabled={!canSubmit}
-        className="mt-2 w-full rounded-[10px] bg-slate-900 py-3 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-2 w-full rounded-[10px] bg-slate-900 py-3 text-sm font-medium text-white transition hover:bg-slate-800"
       >
-        Final submit
+        Save changes
       </button>
     </form>
   );

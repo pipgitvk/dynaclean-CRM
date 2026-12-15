@@ -12,9 +12,13 @@ import {
 import {
   getTodayYmdIST,
   validateCommitmentDateForCreate,
-  canFinalSubmitWithCommitment,
 } from "@/lib/prospectCommitmentRules";
 import { userMayUseCustomerForProspect } from "@/lib/prospectCustomerAccess";
+import { commitmentValueToYmd } from "@/lib/orderPaymentTarget";
+import {
+  appendCommitmentHistory,
+  appendProspectFieldsHistory,
+} from "@/lib/prospectLifecycle";
 
 const NOTES_MAX = 4000;
 
@@ -48,6 +52,128 @@ function normalizeNotes(formData, key = "notes") {
   const raw = String(formData.get(key) ?? "").trim();
   if (!raw) return null;
   return raw.length > NOTES_MAX ? raw.slice(0, NOTES_MAX) : raw;
+}
+
+function prospectCommitmentNotesHistory(existing, commitment_date, notes) {
+  const prevYmd = commitmentValueToYmd(existing.commitment_date);
+  const nextYmd = commitmentValueToYmd(commitment_date);
+  const prevNotes = existing.notes;
+  const prevNotesNorm =
+    prevNotes == null ? "" : String(prevNotes).trim();
+  const nextNotesNorm = notes == null ? "" : String(notes).trim();
+
+  let commitment_history = existing.commitment_history ?? null;
+  if (prevYmd !== nextYmd) {
+    commitment_history = appendCommitmentHistory(
+      commitment_history,
+      nextYmd,
+      { previousYmd: prevYmd, at: new Date().toISOString() },
+    );
+  }
+
+  let fields_history = existing.fields_history ?? null;
+  if (prevYmd !== nextYmd || prevNotesNorm !== nextNotesNorm) {
+    fields_history = appendProspectFieldsHistory(
+      fields_history,
+      { commitment_date, notes },
+      { previous_commitment: prevYmd, previous_notes: prevNotes },
+    );
+  }
+
+  return {
+    commitment_history,
+    fields_history,
+    changed: prevYmd !== nextYmd || prevNotesNorm !== nextNotesNorm,
+  };
+}
+
+export async function updateProspectCommitmentNotes(formData) {
+  const payload = await getSessionPayload();
+  if (!payload || !canAccessProspectsRole(payload.role)) {
+    redirect("/admin-dashboard/prospects?error=unauthorized");
+  }
+
+  const idNum = parseInt(String(formData.get("prospect_id") ?? "").trim(), 10);
+  if (!Number.isFinite(idNum) || idNum < 1) {
+    redirect("/admin-dashboard/prospects?error=required");
+  }
+
+  const commitmentRaw = String(formData.get("commitment_date") ?? "").trim();
+  const commitment_date = commitmentRaw ? commitmentRaw : null;
+  const notes = normalizeNotes(formData);
+
+  await ensureProspectsTable();
+  const conn = await getDbConnection();
+  const admin = isProspectsAdminRole(payload.role);
+  const user = String(payload.username ?? "").trim();
+
+  const [existingRows] = await conn.execute(
+    `SELECT commitment_date, notes, commitment_history, fields_history, created_by
+     FROM prospects WHERE id = ?`,
+    [idNum],
+  );
+  const existing = existingRows?.[0];
+  if (!existing) {
+    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=forbidden`);
+  }
+
+  if (!admin) {
+    if (!user || !existing.created_by || String(existing.created_by) !== user) {
+      redirect(`/admin-dashboard/prospects/${idNum}/edit?error=forbidden`);
+    }
+  }
+
+  const prevYmd = commitmentValueToYmd(existing.commitment_date);
+  const nextYmd = commitmentValueToYmd(commitment_date);
+  if (prevYmd !== nextYmd) {
+    const todayIst = getTodayYmdIST();
+    const updateCommitCheck = validateCommitmentDateForCreate(
+      commitmentRaw,
+      todayIst,
+    );
+    if (!updateCommitCheck.ok) {
+      redirect(
+        `/admin-dashboard/prospects/${idNum}/edit?error=commitment_past`,
+      );
+    }
+  }
+
+  const { commitment_history, fields_history } = prospectCommitmentNotesHistory(
+    existing,
+    commitment_date,
+    notes,
+  );
+
+  let result;
+  if (admin) {
+    [result] = await conn.execute(
+      `UPDATE prospects SET commitment_date = ?, notes = ?, commitment_history = ?, fields_history = ?
+       WHERE id = ?`,
+      [commitment_date, notes, commitment_history, fields_history, idNum],
+    );
+  } else {
+    [result] = await conn.execute(
+      `UPDATE prospects SET commitment_date = ?, notes = ?, commitment_history = ?, fields_history = ?
+       WHERE id = ? AND created_by = ?`,
+      [
+        commitment_date,
+        notes,
+        commitment_history,
+        fields_history,
+        idNum,
+        user,
+      ],
+    );
+  }
+
+  const affected = result?.affectedRows ?? 0;
+  if (affected < 1) {
+    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=forbidden`);
+  }
+
+  revalidatePath("/admin-dashboard/prospects");
+  revalidatePath(`/admin-dashboard/prospects/${idNum}/edit`);
+  redirect("/admin-dashboard/prospects");
 }
 
 export async function createProspect(formData) {
@@ -189,38 +315,84 @@ export async function updateProspect(formData) {
   const commitment_date = commitmentRaw ? commitmentRaw : null;
   const notes = normalizeNotes(formData);
 
-  const todayIst = getTodayYmdIST();
-  const updateCommitCheck = validateCommitmentDateForCreate(
-    commitmentRaw,
-    todayIst,
-  );
-  if (!updateCommitCheck.ok) {
-    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=commitment_past`);
-  }
-  if (!canFinalSubmitWithCommitment(commitmentRaw, todayIst)) {
-    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=final_deadline`);
-  }
-
   await ensureProspectsTable();
   const conn = await getDbConnection();
   const admin = isProspectsAdminRole(payload.role);
   const user = String(payload.username ?? "").trim();
 
-  let result;
-  if (admin) {
-    [result] = await conn.execute(
-      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?, finalized_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND finalized_at IS NULL`,
-      [model, qty, amount, commitment_date, notes, idNum],
-    );
-  } else {
+  const [existingRows] = await conn.execute(
+    `SELECT commitment_date, notes, commitment_history, fields_history, finalized_at, created_by
+     FROM prospects WHERE id = ?`,
+    [idNum],
+  );
+  const existing = existingRows?.[0];
+  if (!existing) {
+    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=forbidden`);
+  }
+  if (existing.finalized_at != null) {
+    redirect(`/admin-dashboard/prospects/${idNum}/edit?error=locked`);
+  }
+  if (!admin) {
     if (!user) {
       redirect(`/admin-dashboard/prospects/${idNum}/edit?error=unauthorized`);
     }
+    if (!existing.created_by || String(existing.created_by) !== user) {
+      redirect(`/admin-dashboard/prospects/${idNum}/edit?error=forbidden`);
+    }
+  }
+
+  const prevYmd = commitmentValueToYmd(existing.commitment_date);
+  const nextYmd = commitmentValueToYmd(commitment_date);
+  if (prevYmd !== nextYmd) {
+    const todayIst = getTodayYmdIST();
+    const updateCommitCheck = validateCommitmentDateForCreate(
+      commitmentRaw,
+      todayIst,
+    );
+    if (!updateCommitCheck.ok) {
+      redirect(`/admin-dashboard/prospects/${idNum}/edit?error=commitment_past`);
+    }
+  }
+
+  const { commitment_history, fields_history } = prospectCommitmentNotesHistory(
+    existing,
+    commitment_date,
+    notes,
+  );
+
+  let result;
+  if (admin) {
     [result] = await conn.execute(
-      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?, finalized_at = CURRENT_TIMESTAMP
+      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?,
+       commitment_history = ?, fields_history = ?
+       WHERE id = ? AND finalized_at IS NULL`,
+      [
+        model,
+        qty,
+        amount,
+        commitment_date,
+        notes,
+        commitment_history,
+        fields_history,
+        idNum,
+      ],
+    );
+  } else {
+    [result] = await conn.execute(
+      `UPDATE prospects SET model = ?, qty = ?, amount = ?, commitment_date = ?, notes = ?,
+       commitment_history = ?, fields_history = ?
        WHERE id = ? AND created_by = ? AND finalized_at IS NULL`,
-      [model, qty, amount, commitment_date, notes, idNum, user],
+      [
+        model,
+        qty,
+        amount,
+        commitment_date,
+        notes,
+        commitment_history,
+        fields_history,
+        idNum,
+        user,
+      ],
     );
   }
 
@@ -238,6 +410,7 @@ export async function updateProspect(formData) {
   }
 
   revalidatePath("/admin-dashboard/prospects");
+  revalidatePath(`/admin-dashboard/prospects/${idNum}/edit`);
   redirect("/admin-dashboard/prospects");
 }
 

@@ -49,6 +49,55 @@ export function appendCommitmentHistory(prevRaw, nextYmd, meta = {}) {
   return commitmentHistoryToJson(list);
 }
 
+export function parseFieldsHistory(raw) {
+  if (raw == null || raw === "") return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const v = JSON.parse(String(raw));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function fieldsHistoryToJson(entries) {
+  try {
+    return JSON.stringify(entries.slice(-50));
+  } catch {
+    return "[]";
+  }
+}
+
+/**
+ * Records a snapshot of commitment date + notes together (fields history).
+ * @param {string | null} prevRaw
+ * @param {{ commitment_date: string | null, notes: string | null }} next
+ * @param {{ previous_commitment?: string | null, previous_notes?: string | null, at?: string }} meta
+ */
+export function appendProspectFieldsHistory(prevRaw, next, meta = {}) {
+  const list = parseFieldsHistory(prevRaw);
+  const nextCommitment = commitmentValueToYmd(next?.commitment_date) || null;
+  const nextNotesRaw = next?.notes;
+  const nextNotes =
+    nextNotesRaw == null || String(nextNotesRaw).trim() === ""
+      ? null
+      : String(nextNotesRaw).trim();
+
+  list.push({
+    recorded_at: meta.at || new Date().toISOString(),
+    commitment_date: nextCommitment,
+    notes: nextNotes,
+    previous_commitment_date:
+      commitmentValueToYmd(meta.previous_commitment) || null,
+    previous_notes:
+      meta.previous_notes == null || String(meta.previous_notes).trim() === ""
+        ? null
+        : String(meta.previous_notes).trim(),
+  });
+
+  return fieldsHistoryToJson(list);
+}
+
 export function allCommitmentDatesForDisplay(row) {
   const hist = parseCommitmentHistory(row?.commitment_history);
   const fromHist = hist

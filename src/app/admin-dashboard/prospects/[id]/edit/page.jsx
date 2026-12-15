@@ -8,6 +8,11 @@ import {
   isProspectsAdminRole,
 } from "@/lib/prospectAccess";
 import EditProspectFormClient from "./EditProspectFormClient";
+import EditProspectCommitmentNotesClient from "./EditProspectCommitmentNotesClient";
+import {
+  allCommitmentDatesForDisplay,
+  parseFieldsHistory,
+} from "@/lib/prospectLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +21,8 @@ const errorMessages = {
   qty: "Quantity must be at least 1.",
   unauthorized: "You are not allowed to edit this prospect.",
   forbidden: "You can only edit prospects you created.",
-  locked: "This prospect is already submitted and cannot be changed.",
+  locked:
+    "Model, quantity, and amount are locked after submit. You can still update commitment date and notes below.",
   commitment_past:
     "Commitment date cannot be before today (India time). Pick today or a future date.",
   final_deadline:
@@ -43,7 +49,8 @@ export default async function EditProspectPage({ params, searchParams }) {
   await ensureProspectsTable();
   const conn = await getDbConnection();
   const [data] = await conn.execute(
-    `SELECT id, customer_id, model, qty, amount, commitment_date, notes, created_by, finalized_at
+    `SELECT id, customer_id, model, qty, amount, commitment_date, notes, created_by, finalized_at,
+            commitment_history, fields_history
      FROM prospects WHERE id = ?`,
     [idNum],
   );
@@ -61,7 +68,6 @@ export default async function EditProspectPage({ params, searchParams }) {
   const resolved = await searchParams;
   const errKey = resolved?.error ? String(resolved.error) : "";
   const errorText = errorMessages[errKey] || null;
-
   const finalizedAt =
     row.finalized_at == null
       ? null
@@ -82,6 +88,9 @@ export default async function EditProspectPage({ params, searchParams }) {
           : String(row.commitment_date).slice(0, 10),
     notes: row.notes != null ? String(row.notes) : "",
   };
+
+  const commitmentDates = allCommitmentDatesForDisplay(row);
+  const fieldsHistory = parseFieldsHistory(row.fields_history);
 
   function formatSubmittedAt(iso) {
     if (!iso) return "";
@@ -116,43 +125,21 @@ export default async function EditProspectPage({ params, searchParams }) {
       {finalizedAt ? (
         <>
           <div className="mb-6 rounded-[10px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-            This prospect has been submitted. It can no longer be edited.
+            This prospect has been submitted. You can update commitment date and
+            notes; model, qty, and amount stay locked.
             {formatSubmittedAt(finalizedAt) ? (
               <span className="mt-1 block text-xs text-emerald-800/90">
                 Submitted: {formatSubmittedAt(finalizedAt)}
               </span>
             ) : null}
           </div>
-          <dl className="space-y-4 text-sm">
-            <div>
-              <dt className="font-medium text-slate-600">Customer ID</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.customer_id}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Model</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.model}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Qty</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.qty}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Total amount</dt>
-              <dd className="mt-1 text-slate-900">{serializableRow.amount}</dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Commitment date</dt>
-              <dd className="mt-1 text-slate-900">
-                {serializableRow.commitment_date ?? "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-medium text-slate-600">Notes</dt>
-              <dd className="mt-1 whitespace-pre-wrap text-slate-900">
-                {serializableRow.notes || "—"}
-              </dd>
-            </div>
-          </dl>
+          <EditProspectCommitmentNotesClient
+            prospectId={idNum}
+            row={serializableRow}
+            inputClass={inputClass}
+            fieldsHistory={fieldsHistory}
+            commitmentDates={commitmentDates}
+          />
         </>
       ) : (
         <>
@@ -160,6 +147,8 @@ export default async function EditProspectPage({ params, searchParams }) {
             prospectId={idNum}
             row={serializableRow}
             inputClass={inputClass}
+            fieldsHistory={fieldsHistory}
+            commitmentDates={commitmentDates}
           />
         </>
       )}

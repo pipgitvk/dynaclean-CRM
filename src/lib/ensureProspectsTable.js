@@ -132,4 +132,11 @@ export async function ensureProspectsTable() {
   } catch (e) {
     if (e?.errno !== 1060) throw e;
   }
+  try {
+    await conn.execute(
+      `ALTER TABLE prospects ADD COLUMN fields_history TEXT NULL`,
+    );
+  } catch (e) {
+    if (e?.errno !== 1060) throw e;
+  }
 }

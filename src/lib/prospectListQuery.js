@@ -1,3 +1,5 @@
+import { isProspectsAdminRole } from "@/lib/prospectAccess";
+
 /**
  * Optional admin-only filters (commitment calendar + creator). Ignored when `isAdmin` is false.
  * @typedef {{ commitmentYear?: number|null, commitmentMonth?: number|null, commitmentDay?: number|null, createdBy?: string|null, adminSearch?: string|null, tlFollowupOnly?: boolean }} AdminProspectFilters
@@ -53,7 +55,7 @@ export function buildProspectsListWhereClause({
   adminFilters = null,
 }) {
   const r = String(role ?? "").toUpperCase().trim();
-  const isAdmin = r === "SUPERADMIN";
+  const seesAllProspects = isProspectsAdminRole(role);
   const parts = [];
   const params = [];
 
@@ -78,7 +80,7 @@ export function buildProspectsListWhereClause({
     }
   }
 
-  if (!isAdmin) {
+  if (!seesAllProspects) {
     const u = String(username ?? "").trim();
     if (!u) {
       parts.push("1=0");
@@ -97,7 +99,7 @@ export function buildProspectsListWhereClause({
     params.push(...calParams);
   }
 
-  if (adminFilters && isAdmin) {
+  if (adminFilters && seesAllProspects) {
     const cb = String(adminFilters.createdBy ?? "").trim();
     if (cb) {
       parts.push(`p.created_by = ?`);

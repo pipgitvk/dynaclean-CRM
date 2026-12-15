@@ -17,6 +17,7 @@ import {
   enrichProspectRowsWithPaymentStatus,
   commitmentValueToYmd,
 } from "@/lib/orderPaymentTarget";
+import { parseFieldsHistory } from "@/lib/prospectLifecycle";
 
 function mapRows(data) {
   return (data || []).map((row) => ({
@@ -47,6 +48,7 @@ function mapRows(data) {
         : "pending",
     commitment_history:
       row.commitment_history != null ? String(row.commitment_history) : null,
+    fields_history: parseFieldsHistory(row.fields_history),
     commitment_dates: Array.isArray(row.commitment_dates)
       ? row.commitment_dates
       : [],
@@ -106,7 +108,7 @@ export async function GET(req) {
 
     let query = `
       SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.lifecycle_status,
-             p.commitment_history, p.model, p.qty, p.amount,
+             p.commitment_history, p.fields_history, p.model, p.qty, p.amount,
              p.commitment_date, p.notes, p.created_by, p.finalized_at, p.image_1, p.image_2,
              COALESCE(
                NULLIF(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''),

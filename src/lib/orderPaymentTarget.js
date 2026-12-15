@@ -33,7 +33,7 @@ export function latestPaymentYmdFromCsv(paymentDateRaw) {
 
 const BADGES = {
   achieved: {
-    label: "achieved",
+    label: "completed",
     cls: "bg-emerald-50 text-emerald-800 border border-emerald-200",
   },
   pending: {
