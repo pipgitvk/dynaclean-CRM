@@ -1,6 +1,3 @@
-/**
- * Gem CRM typography. `--font-jakarta` is set on <body> in app/layout.js (next/font, server-only).
- * Import this constant from Client Components — do not import next/font here.
- */
+/** Gem CRM pages: Plus Jakarta is loaded via globals.css (not next/font — Turbopack-safe). */
 export const jakartaFontClassName =
-  "[font-family:var(--font-jakarta),var(--font-geist-sans),system-ui,sans-serif]";
+  "[font-family:var(--font-jakarta)]";
