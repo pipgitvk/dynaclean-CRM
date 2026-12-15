@@ -2,7 +2,8 @@
 
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import toast from "react-hot-toast";
@@ -86,6 +87,7 @@ export default function AdminAttendanceRegularizationPage() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
+  const [allEmployees, setAllEmployees] = useState([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -157,6 +159,20 @@ export default function AdminAttendanceRegularizationPage() {
   }, [load]);
 
   useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/employees/active");
+        const data = await res.json().catch(() => ({}));
+        if (data?.success && Array.isArray(data.data)) {
+          setAllEmployees(data.data);
+        }
+      } catch (e) {
+        console.error("attendance-regularization employees:", e);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
     fetch("/api/me")
       .then((res) => res.json())
       .then((data) => {
@@ -179,9 +195,27 @@ export default function AdminAttendanceRegularizationPage() {
       .catch(() => setCanManageActions(false));
   }, []);
 
-  const uniqueEmployees = Array.from(
-    new Set(requests.map((r) => r.username).filter(Boolean))
-  ).sort();
+  const employeeOptions = useMemo(() => {
+    const byUsername = new Map();
+    for (const row of allEmployees) {
+      const username = String(row?.username || "").trim();
+      if (!username) continue;
+      const empId = row.empId != null && row.empId !== "" ? String(row.empId) : "";
+      byUsername.set(username, {
+        value: username,
+        label: empId ? `${username} (${empId})` : username,
+      });
+    }
+    for (const req of requests) {
+      const username = String(req?.username || "").trim();
+      if (!username || byUsername.has(username)) continue;
+      byUsername.set(username, { value: username, label: username });
+    }
+    const sorted = [...byUsername.values()].sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+    return [{ value: "all", label: "All Employees" }, ...sorted];
+  }, [allEmployees, requests]);
 
   const filteredRequests = requests.filter((req) => {
     const matchesStatus =
@@ -255,18 +289,14 @@ export default function AdminAttendanceRegularizationPage() {
           <label className="block text-xs font-medium text-gray-500 uppercase mb-1">
             Employee
           </label>
-          <select
+          <SearchableSelect
+            options={employeeOptions}
             value={employeeFilter}
-            onChange={(e) => setEmployeeFilter(e.target.value)}
-            className="w-full rounded border-gray-300 text-sm focus:ring-indigo-500 focus:border-indigo-500"
-          >
-            <option value="all">All Employees</option>
-            {uniqueEmployees.map((emp) => (
-              <option key={emp} value={emp}>
-                {emp}
-              </option>
-            ))}
-          </select>
+            onChange={setEmployeeFilter}
+            placeholder="All Employees"
+            searchPlaceholder="Search employee…"
+            className="w-full text-sm"
+          />
         </div>
 
         <div>
