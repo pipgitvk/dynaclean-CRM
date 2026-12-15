@@ -6,6 +6,7 @@ import {
   formatEtimeOfficeApiDate,
   normalizeEtimeOfficePunchRow,
 } from "@/lib/etimeOfficePunchApi";
+import { syncMachineAttendanceToAttendanceLogs } from "@/lib/attendanceMachineMerge";
 
 function parseYmd(s) {
   const t = String(s || "").trim();
@@ -169,11 +170,17 @@ export async function syncMachineAttendanceFromEtimeOffice(options = {}) {
   };
   await saveLastMachineAttendanceSync(conn, lastSync);
 
+  const attendanceLogsSynced = await syncMachineAttendanceToAttendanceLogs(conn, {
+    fromDate: from,
+    toDate: to,
+  });
+
   return {
     fetched: punches.length,
     inserted,
     updated,
     skipped,
+    attendanceLogsSynced,
     lastSync,
     range: { from, to, empCode, fromApiDate, toApiDate },
   };

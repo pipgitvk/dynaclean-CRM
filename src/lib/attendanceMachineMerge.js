@@ -3,6 +3,7 @@ import {
   isMeaningfulAttendancePunch,
 } from "@/lib/attendanceMeaningfulPunch";
 import {
+  getISTDateString,
   getISTDateTimeString,
   parseAttendanceDateTime,
 } from "@/lib/istDateTime";
@@ -1114,6 +1115,108 @@ export async function removeAutoNinePmMachinePunch(conn, empCode, dateYmd) {
   return Number(result?.affectedRows ?? 0);
 }
 
+function isEmployeeGpsAttendanceAddress(address) {
+  const a = String(address ?? "").trim().toLowerCase();
+  if (!a || a === "machine" || a === "automatic" || a === "admin") return false;
+  return true;
+}
+
+function canPersistMachineCheckinOnLog(crmRow) {
+  if (!crmRow) return true;
+  if (isAdminEditAttendanceCheckoutAddress(crmRow.checkin_address)) return false;
+  if (isMachineAttendanceAddressValue(crmRow.checkin_address)) return true;
+  if (isAutomaticCheckinAddress(crmRow.checkin_address)) return true;
+  if (!isMeaningfulAttendancePunch(crmRow.checkin_time)) return true;
+  return !isEmployeeGpsAttendanceAddress(crmRow.checkin_address);
+}
+
+function canPersistMachineCheckoutOnLog(crmRow) {
+  if (!crmRow) return true;
+  if (isAdminEditAttendanceCheckoutAddress(crmRow.checkout_address)) return false;
+  if (isAutomaticCheckoutAddress(crmRow.checkout_address)) return true;
+  if (isMachineAttendanceAddressValue(crmRow.checkout_address)) return true;
+  if (!isMeaningfulAttendancePunch(crmRow.checkout_time)) return true;
+  return !isEmployeeGpsAttendanceAddress(crmRow.checkout_address);
+}
+
+async function persistMachineCheckinToAttendanceLogs(
+  conn,
+  { username, dateYmd, machineCheckin, ids = null },
+) {
+  if (
+    !username ||
+    !dateYmd ||
+    !isMeaningfulAttendancePunch(machineCheckin) ||
+    machinePunchIsEligibleAsCheckout(machineCheckin)
+  ) {
+    return 0;
+  }
+
+  const employeeIds = ids || (await lookupAttendanceEmployeeIds(conn, username));
+  const [result] = await conn.query(
+    `UPDATE attendance_logs
+     SET checkin_time = ?,
+         checkin_latitude = NULL,
+         checkin_longitude = NULL,
+         checkin_address = ?
+     WHERE username = ?
+       AND date = ?
+       AND (
+         checkin_time IS NULL
+         OR TRIM(CAST(checkin_time AS CHAR)) = ''
+         OR LOWER(TRIM(COALESCE(checkin_address, ''))) = 'machine'
+         OR LOWER(TRIM(COALESCE(checkin_address, ''))) = 'automatic'
+       )
+       AND LOWER(TRIM(COALESCE(checkin_address, ''))) <> 'admin'`,
+    [
+      machineCheckin,
+      MACHINE_ATTENDANCE_ADDRESS,
+      username,
+      dateYmd,
+    ],
+  );
+  let affected = Number(result?.affectedRows ?? 0);
+  if (affected > 0) return affected;
+
+  const [existingRows] = await conn.query(
+    `SELECT id FROM attendance_logs WHERE username = ? AND date = ? LIMIT 1`,
+    [username, dateYmd],
+  );
+  if (existingRows.length > 0) return 0;
+
+  const [ins] = await conn.query(
+    `INSERT INTO attendance_logs
+      (username, employee_id, machine_code, date, checkin_time, checkin_address)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+      checkin_time = IF(
+        checkin_time IS NULL
+          OR TRIM(CAST(checkin_time AS CHAR)) = ''
+          OR LOWER(TRIM(COALESCE(checkin_address, ''))) IN ('machine', 'automatic'),
+        VALUES(checkin_time),
+        checkin_time
+      ),
+      checkin_address = IF(
+        checkin_time IS NULL
+          OR TRIM(CAST(checkin_time AS CHAR)) = ''
+          OR LOWER(TRIM(COALESCE(checkin_address, ''))) IN ('machine', 'automatic'),
+        VALUES(checkin_address),
+        checkin_address
+      ),
+      employee_id = COALESCE(employee_id, VALUES(employee_id)),
+      machine_code = COALESCE(machine_code, VALUES(machine_code))`,
+    [
+      username,
+      employeeIds.employee_id,
+      employeeIds.machine_code,
+      dateYmd,
+      machineCheckin,
+      MACHINE_ATTENDANCE_ADDRESS,
+    ],
+  );
+  return Number(ins?.affectedRows ?? 0) > 0 ? 1 : 0;
+}
+
 /**
  * Write biometric check-out into attendance_logs; replaces Automatic auto-checkout when present.
  * Does not overwrite a real CRM app check-out.
@@ -1126,6 +1229,7 @@ export async function persistMachineCheckoutReplacingAutomatic(
     machineCheckout,
     machineCheckin = null,
     ids = null,
+    refreshExistingMachineCheckout = false,
   },
 ) {
   if (!username || !dateYmd || !isMeaningfulAttendancePunch(machineCheckout)) {
@@ -1136,6 +1240,10 @@ export async function persistMachineCheckoutReplacingAutomatic(
 
   const employeeIds = ids || (await lookupAttendanceEmployeeIds(conn, username));
 
+  const machineCheckoutMatchSql = refreshExistingMachineCheckout
+    ? `OR LOWER(TRIM(COALESCE(checkout_address, ''))) = 'machine'`
+    : "";
+
   const [result] = await conn.query(
     `UPDATE attendance_logs
      SET checkin_time = COALESCE(checkin_time, ?),
@@ -1145,10 +1253,12 @@ export async function persistMachineCheckoutReplacingAutomatic(
          checkout_address = ?
      WHERE username = ?
        AND date = ?
+       AND LOWER(TRIM(COALESCE(checkout_address, ''))) <> 'admin'
        AND (
          checkout_time IS NULL
          OR TRIM(checkout_time) = ''
          OR TRIM(COALESCE(checkout_address, '')) = ?
+         ${machineCheckoutMatchSql}
        )`,
     [
       machineCheckin,
@@ -1245,6 +1355,117 @@ export async function persistMachineCheckoutBeforeNinePm(conn, opts) {
     return 0;
   }
   return persistMachineCheckoutReplacingAutomatic(conn, opts);
+}
+
+/**
+ * Copy resolved machine check-in/out into attendance_logs (Machine address).
+ * Skips employee GPS and HR Admin punches.
+ */
+export async function persistMachineAttendanceDayToAttendanceLogs(
+  conn,
+  { username, dateYmd, machineDay, crmRow = null },
+) {
+  if (!username || !dateYmd || !machineDay) return 0;
+
+  const macIn = machineDay.machine_checkin ?? null;
+  const macOut = machineDay.machine_checkout ?? null;
+  if (!isMeaningfulAttendancePunch(macIn) && !isMeaningfulAttendancePunch(macOut)) {
+    return 0;
+  }
+
+  let row = crmRow;
+  if (!row) {
+    const [rows] = await conn.query(
+      `SELECT username, date, checkin_time, checkin_address, checkout_time, checkout_address
+       FROM attendance_logs
+       WHERE username = ? AND date = ?
+       LIMIT 1`,
+      [username, dateYmd],
+    );
+    row = rows[0] || null;
+  }
+
+  const ids = await lookupAttendanceEmployeeIds(conn, username);
+  let updated = 0;
+
+  if (isMeaningfulAttendancePunch(macIn) && canPersistMachineCheckinOnLog(row)) {
+    updated += await persistMachineCheckinToAttendanceLogs(conn, {
+      username,
+      dateYmd,
+      machineCheckin: macIn,
+      ids,
+    });
+    const [refreshed] = await conn.query(
+      `SELECT username, date, checkin_time, checkin_address, checkout_time, checkout_address
+       FROM attendance_logs WHERE username = ? AND date = ? LIMIT 1`,
+      [username, dateYmd],
+    );
+    row = refreshed[0] || row;
+  }
+
+  if (
+    isMeaningfulAttendancePunch(macOut) &&
+    machinePunchIsEligibleAsCheckout(macOut) &&
+    canPersistMachineCheckoutOnLog(row)
+  ) {
+    updated += await persistMachineCheckoutReplacingAutomatic(conn, {
+      username,
+      dateYmd,
+      machineCheckout: macOut,
+      machineCheckin: isMeaningfulAttendancePunch(macIn) ? macIn : null,
+      ids,
+      refreshExistingMachineCheckout: true,
+    });
+  }
+
+  return updated;
+}
+
+/**
+ * Push machine_attendance_punches aggregates into attendance_logs for a date range.
+ * @returns {Promise<number>} days touched
+ */
+export async function syncMachineAttendanceToAttendanceLogs(conn, options = {}) {
+  const { fromDate, toDate, username: filterUsername } = options;
+  const todayIst = getISTDateString();
+  const { usernameToMachineCode, machineCodeToUsername } =
+    await loadMachineCodeMaps(conn);
+
+  let empCodes;
+  if (filterUsername) {
+    const codes = new Set();
+    const direct = usernameToMachineCode.get(filterUsername);
+    if (direct) addParsedMachineCodesToSet(codes, direct);
+    for (const [code, user] of machineCodeToUsername) {
+      if (user === filterUsername) codes.add(code);
+    }
+    empCodes = [...codes];
+  }
+
+  const machineOpts = {};
+  if (fromDate) machineOpts.fromDate = fromDate;
+  if (toDate) machineOpts.toDate = toDate;
+  if (empCodes?.length) machineOpts.empCodes = empCodes;
+
+  const machineByUserDate = await loadMachineDailyByUsername(
+    conn,
+    machineCodeToUsername,
+    machineOpts,
+  );
+
+  let touched = 0;
+  for (const [key, machineDay] of machineByUserDate.entries()) {
+    const [username, dateYmd] = key.split("|");
+    if (filterUsername && username !== filterUsername) continue;
+    if (dateYmd > todayIst) continue;
+    const n = await persistMachineAttendanceDayToAttendanceLogs(conn, {
+      username,
+      dateYmd,
+      machineDay,
+    });
+    if (n > 0) touched += 1;
+  }
+  return touched;
 }
 
 export async function loadMachineCodeMaps(conn) {

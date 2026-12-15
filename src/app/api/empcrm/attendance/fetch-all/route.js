@@ -12,6 +12,7 @@ import {
   loadMachineDailyByUsername,
   mergeAttendanceListWithMachine,
   dedupeMergedAttendanceRows,
+  syncMachineAttendanceToAttendanceLogs,
 } from "@/lib/attendanceMachineMerge";
 import { addParsedMachineCodesToSet } from "@/lib/machineEmployeeCodes";
 import {
@@ -150,11 +151,16 @@ export async function GET(request) {
 
     const autoCheckoutOpts = { fromDate: queryFrom, toDate: queryTo };
     if (usernameParam) {
+      await syncMachineAttendanceToAttendanceLogs(db, {
+        username: usernameParam,
+        ...autoCheckoutOpts,
+      });
       await applyAutomaticCheckouts(db, {
         username: usernameParam,
         ...autoCheckoutOpts,
       });
     } else {
+      await syncMachineAttendanceToAttendanceLogs(db, autoCheckoutOpts);
       await applyAutomaticCheckouts(db, autoCheckoutOpts);
     }
 
