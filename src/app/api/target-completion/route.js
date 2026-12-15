@@ -3,8 +3,10 @@ import { getDbConnection } from "@/lib/db";
 import { NEWORDER_ACTIVE_FOR_TARGET_SQL } from "@/lib/salesTargetAchievement";
 import {
   fetchTargetOrderRows,
+  fetchTargetIncentiveOrderTotal,
   resolveTargetCompletionContext,
 } from "@/lib/targetCompletionRange";
+import { computeSalesTargetIncentive } from "@/lib/salesTargetIncentive";
 
 export async function GET(request) {
   let db;
@@ -38,6 +40,11 @@ export async function GET(request) {
         approved_order_count: 0,
         rejected_order_count: 0,
         cancelled_order_count: 0,
+        order_amount_without_gst: 0,
+        incentive_threshold_98: 0,
+        incentive_amount: 0,
+        incentive_eligible: false,
+        incentive_label: "Incentive not eligible",
         message: "No target set for this period.",
       };
       if (includeOrders) {
@@ -107,12 +114,35 @@ export async function GET(request) {
       cancelled_order_count = Number(countRows[0]?.cancelled_order_count || 0);
     }
 
+    let order_amount_without_gst = 0;
+  let incentive_eligible = false;
+  let incentive_amount = 0;
+  let incentive_threshold_98 = 0;
+
+  if (orderStart <= orderEnd) {
+    order_amount_without_gst = await fetchTargetIncentiveOrderTotal(
+      db,
+      username,
+      orderStart,
+      orderEnd,
+    );
+    const incentive = computeSalesTargetIncentive(target, order_amount_without_gst);
+    incentive_eligible = incentive.eligible;
+    incentive_amount = incentive.incentive_amount;
+    incentive_threshold_98 = incentive.threshold_98;
+  }
+
     const payload = {
       target,
       completed_amount,
       approved_order_count,
       rejected_order_count,
       cancelled_order_count,
+      order_amount_without_gst,
+      incentive_threshold_98,
+      incentive_amount,
+      incentive_eligible,
+      incentive_label: incentive_eligible ? null : "Incentive not eligible",
       target_start_date: ctx.target_start_date,
       target_end_date: ctx.target_end_date,
       username,

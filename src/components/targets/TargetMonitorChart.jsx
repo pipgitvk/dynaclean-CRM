@@ -1,7 +1,6 @@
 "use client";
 
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
-
 import { useState, useEffect, useMemo } from "react";
 import {
   BarChart,
@@ -120,92 +119,32 @@ const TargetMonitorChart = ({
   dateFrom,
   dateTo,
   onMonthlyAvgStatsChange,
+  completionByTargetId = {},
+  completionLoading = false,
+  completionError = null,
 }) => {
-  const [chartData, setChartData] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
   const [ordersModal, setOrdersModal] = useState(null);
 
-  const rowsFingerprint =
-    rows
-      .map(
-        (r) =>
-          `${r.id}:${r.target}:${r.target_start_date}:${r.target_end_date}:${r.username}`
-      )
-      .join("|") + `|from:${dateFrom}|to:${dateTo}`;
+  const chartData = useMemo(
+    () =>
+      rows.map((row) => {
+        const c = completionByTargetId[String(row.id)];
+        return {
+          label: buildLabel(row, rows),
+          targetId: row.id,
+          username: row.username,
+          target: (c?.target ?? Number(row.target)) || 0,
+          achieved: c?.completed_amount ?? 0,
+          approvedOrderCount: c?.approved_order_count ?? 0,
+          rejectedOrderCount: c?.rejected_order_count ?? 0,
+          cancelledOrderCount: c?.cancelled_order_count ?? 0,
+        };
+      }),
+    [rows, completionByTargetId],
+  );
 
-  useEffect(() => {
-    if (!rows.length) {
-      setChartData([]);
-      return;
-    }
-
-    let cancelled = false;
-
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const settled = await Promise.allSettled(
-          rows.map((row) => {
-            const params = new URLSearchParams({
-              targetId: String(row.id),
-              startDate: dateFrom,
-              endDate: dateTo,
-            });
-            return fetch(`/api/target-completion?${params.toString()}`).then((res) => {
-              if (!res.ok) throw new Error("Failed to load");
-              return res.json();
-            });
-          })
-        );
-
-        const next = rows.map((row, i) => {
-          const s = settled[i];
-          if (s.status === "fulfilled") {
-            return {
-              label: buildLabel(row, rows),
-              targetId: row.id,
-              username: row.username,
-              target: s.value.target ?? 0,
-              achieved: s.value.completed_amount ?? 0,
-              approvedOrderCount: s.value.approved_order_count ?? 0,
-              rejectedOrderCount: s.value.rejected_order_count ?? 0,
-              cancelledOrderCount: s.value.cancelled_order_count ?? 0,
-            };
-          }
-          return {
-            label: buildLabel(row, rows),
-            targetId: row.id,
-            username: row.username,
-            target: Number(row.target) || 0,
-            achieved: 0,
-            approvedOrderCount: 0,
-            rejectedOrderCount: 0,
-            cancelledOrderCount: 0,
-          };
-        });
-
-        if (!cancelled) setChartData(next);
-        const failed = settled.filter((s) => s.status === "rejected").length;
-        if (failed && !cancelled) {
-          setError(`${failed} row(s) could not load achievement data.`);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e.message || "Could not load chart data.");
-          setChartData([]);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [rowsFingerprint]);
+  const loading = completionLoading;
+  const error = completionError;
 
   const monthlyAvgStats = useMemo(() => {
     const monthCount = countFilteredCalendarMonths(dateFrom, dateTo);
@@ -252,7 +191,7 @@ const TargetMonitorChart = ({
       </h2>
       <p className="mb-3 text-center text-xs text-gray-500">
         {periodLabel
-          ? `${periodLabel}: achieved ₹ = approved orders only. Click the yellow circle for the order list. Search applies.`
+          ? `${periodLabel}: achieved ₹ = approved orders only. Click the yellow circle for the order list. Incentive is shown in the table below.`
           : "Per assignment period; respects the current search filter. Click the yellow circle for order breakdown."}
       </p>
 

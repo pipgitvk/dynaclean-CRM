@@ -14,6 +14,7 @@ import {
   Cell,
 } from "recharts";
 import { X, Calendar } from "lucide-react";
+import TargetIncentiveBreakdown from "./TargetIncentiveBreakdown";
 
 const TargetCompletionModal = ({ isOpen, onClose, targetData }) => {
   const [startDate, setStartDate] = useState("");
@@ -43,11 +44,16 @@ const TargetCompletionModal = ({ isOpen, onClose, targetData }) => {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch(
-        `/api/target-completion?username=${encodeURIComponent(
-          targetData.username
-        )}&startDate=${startDate}&endDate=${endDate}`
-      );
+      const params = new URLSearchParams({
+        startDate,
+        endDate,
+      });
+      if (targetData.id != null) {
+        params.set("targetId", String(targetData.id));
+      } else {
+        params.set("username", targetData.username);
+      }
+      const response = await fetch(`/api/target-completion?${params.toString()}`);
 
       if (!response.ok) {
         throw new Error("Failed to fetch completion data");
@@ -192,6 +198,13 @@ const TargetCompletionModal = ({ isOpen, onClose, targetData }) => {
                     </p>
                   </div>
                 )}
+
+              <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4">
+                <h3 className="mb-2 text-lg font-semibold text-gray-800">
+                  Incentive calculation
+                </h3>
+                <TargetIncentiveBreakdown completion={completionData} />
+              </div>
 
               {/* Chart */}
               <div className="bg-white border border-gray-200 rounded-lg p-4">

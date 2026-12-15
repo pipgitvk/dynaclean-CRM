@@ -12,6 +12,8 @@ import TargetMonitorChart from "./TargetMonitorChart";
 import { useUser } from "@/context/UserContext";
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { isTargetRecordEditable } from "@/lib/targetPeriodLock";
+import { useTargetCompletionMap } from "./useTargetCompletionMap";
+import TargetIncentiveBreakdown from "./TargetIncentiveBreakdown";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -140,6 +142,16 @@ const TargetTable = () => {
   );
 
   const periodLabel = `${formatDate(appliedDateRange.dateFrom)} to ${formatDate(appliedDateRange.dateTo)}`;
+
+  const {
+    completionByTargetId,
+    loading: completionLoading,
+    error: completionError,
+  } = useTargetCompletionMap(
+    filteredTargets,
+    appliedDateRange.dateFrom,
+    appliedDateRange.dateTo,
+  );
 
   useEffect(() => {
     if (filteredTargets.length === 0) {
@@ -317,7 +329,14 @@ const TargetTable = () => {
         dateFrom={appliedDateRange.dateFrom}
         dateTo={appliedDateRange.dateTo}
         onMonthlyAvgStatsChange={setMonthlyAvgAchieved}
+        completionByTargetId={completionByTargetId}
+        completionLoading={completionLoading}
+        completionError={completionError}
       />
+
+      {completionError ? (
+        <p className="mb-3 text-center text-sm text-amber-700">{completionError}</p>
+      ) : null}
 
       {/* Desktop Table View */}
       <div className="hidden lg:block overflow-x-auto">
@@ -326,6 +345,9 @@ const TargetTable = () => {
             <tr className="bg-gray-100 text-gray-600 uppercase text-sm">
               <th className="py-3 px-6 text-center">Username</th>
               <th className="py-3 px-6 text-center">Target</th>
+              <th className="min-w-[14rem] py-3 px-4 text-center">
+                Incentive calculation
+              </th>
               <th className="py-3 px-6 text-center">Start Date</th>
               <th className="py-3 px-6 text-center">End Date</th>
               <th className="py-3 px-6 text-center">Assigned By</th>
@@ -341,6 +363,12 @@ const TargetTable = () => {
                 >
                   <td className="py-3 px-6 text-center">{target.username}</td>
                   <td className="py-3 px-6 text-center">{target.target}</td>
+                  <td className="align-top py-3 px-4">
+                    <TargetIncentiveBreakdown
+                      loading={completionLoading}
+                      completion={completionByTargetId[String(target.id)]}
+                    />
+                  </td>
                   <td className="py-3 px-6 text-center">
                     {formatDate(target.target_start_date)}
                   </td>
@@ -375,7 +403,7 @@ const TargetTable = () => {
               ))
             ) : (
               <tr>
-                <td colSpan="6" className="py-4 text-center text-gray-500">
+                <td colSpan="7" className="py-4 text-center text-gray-500">
                   No targets found.
                 </td>
               </tr>
@@ -397,6 +425,15 @@ const TargetTable = () => {
                 <p>
                   <strong>Target:</strong> {target.target}
                 </p>
+                <div className="mt-2 rounded-md border border-gray-200 bg-white p-2">
+                  <p className="mb-1 text-xs font-semibold text-gray-700">
+                    Incentive calculation
+                  </p>
+                  <TargetIncentiveBreakdown
+                    loading={completionLoading}
+                    completion={completionByTargetId[String(target.id)]}
+                  />
+                </div>
                 <p>
                   <strong>Start Date:</strong>{" "}
                   {formatDate(target.target_start_date)}

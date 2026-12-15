@@ -1,3 +1,8 @@
+import {
+  QUOTATION_LINE_AMOUNT_WITHOUT_GST_SQL,
+  NEWORDER_NOT_CANCELLED_FOR_INCENTIVE_SQL,
+} from "@/lib/salesTargetIncentive";
+
 function toYmd(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -163,4 +168,26 @@ export async function fetchTargetOrderRows(db, username, orderStart, orderEnd) {
   }
 
   return buckets;
+}
+
+export async function fetchTargetIncentiveOrderTotal(db, username, orderStart, orderEnd) {
+  if (!orderStart || !orderEnd || orderStart > orderEnd) {
+    return 0;
+  }
+
+  const [rows] = await db.execute(
+    `SELECT IFNULL(SUM(${QUOTATION_LINE_AMOUNT_WITHOUT_GST_SQL}), 0) AS total
+     FROM neworder no
+     JOIN quotations_records qr
+       ON no.quote_number = qr.quote_number
+     JOIN quotation_items qi
+       ON qr.quote_number = qi.quote_number
+     WHERE qr.emp_name = ?
+       ${NEWORDER_NOT_CANCELLED_FOR_INCENTIVE_SQL}
+       AND DATE(no.created_at) >= ?
+       AND DATE(no.created_at) <= ?`,
+    [username, orderStart, orderEnd],
+  );
+
+  return parseFloat(rows[0]?.total || 0);
 }
