@@ -5,7 +5,7 @@ import { jakartaSans } from "@/lib/plusJakartaSans";
 import { useState, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
-import { gemBidBackHref, withSupportReturnContext } from "@/lib/gemSupportBidNav";
+import { gemBidBackHref } from "@/lib/gemSupportBidNav";
 import {
   Save,
   X,
@@ -36,6 +36,8 @@ import {
   validateLostRemarkRequired,
 } from "@/lib/gemSupportBidStatus";
 import BidWorkflowStatusTags from "@/components/gem-crm/BidWorkflowStatusTags";
+import GemSupportSubmissionNewBidForm from "@/components/gem-crm/GemSupportSubmissionNewBidForm";
+import { isSupportSubmissionsNewBid } from "@/lib/gemSupportSubmissionBidOptions";
 
 function clientNameFromCustomer(customer) {
   const built = String(customer?.customer_name || "").trim();
@@ -105,14 +107,16 @@ export default function EditBidPage({ params }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(pathname);
+  const supportSubmissionsForm = isSupportSubmissionsNewBid(searchParams);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [bidId, setBidId] = useState(null);
-  const defaultBackHref = bidId
-    ? withSupportReturnContext(`${gemCrmBase}/bids/${bidId}`, searchParams)
-    : `${gemCrmBase}/bids`;
-  const backHref = gemBidBackHref({ searchParams, defaultHref: defaultBackHref });
+  const backHref = gemBidBackHref({
+    searchParams,
+    defaultHref: `${gemCrmBase}/bids`,
+    gemCrmBase,
+  });
   const [bid, setBid] = useState(null);
   const [existingDocuments, setExistingDocuments] = useState([]);
   const [formData, setFormData] = useState({
@@ -182,11 +186,11 @@ export default function EditBidPage({ params }) {
   }, [params]);
 
   useEffect(() => {
-    if (bidId) {
+    if (bidId && !supportSubmissionsForm) {
       fetchBidDetails();
       fetchEmployees();
     }
-  }, [bidId]);
+  }, [bidId, supportSubmissionsForm]);
 
   const fetchBidDetails = async () => {
     try {
@@ -385,6 +389,21 @@ export default function EditBidPage({ params }) {
       setIsSaving(false);
     }
   };
+
+  if (supportSubmissionsForm) {
+    if (!bidId) {
+      return (
+        <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)] flex h-64 items-center justify-center`}>
+          <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-amber-500" />
+        </div>
+      );
+    }
+    return (
+      <div className={`${jakartaSans.variable} [font-family:var(--font-jakarta)]`}>
+        <GemSupportSubmissionNewBidForm backHref={backHref} bidId={bidId} />
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

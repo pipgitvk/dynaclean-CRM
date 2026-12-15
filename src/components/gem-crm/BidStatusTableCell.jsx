@@ -7,7 +7,11 @@ import {
   bidStatusToSupportForm,
   workflowStatusFromDb,
 } from "@/lib/gemSupportBidStatus";
-import { BID_SUBMIT_STATUS_TAG_STYLE, labelBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
+import {
+  BID_SUBMIT_STATUS_TAG_STYLE,
+  labelBidSubmitStatus,
+  normalizeBidSubmitStatus,
+} from "@/lib/gemBidSubmitStatus";
 
 const OUTCOME_TAG_STYLES = {
   pending: "border-amber-200 bg-amber-50 text-amber-900",
@@ -30,11 +34,16 @@ export function BidOutcomeStatusCell({ bidStatus }) {
 }
 
 export function BidPipelineTagCell({ bidStatus, bidSubmitStatus }) {
+  const submitKey = normalizeBidSubmitStatus(bidSubmitStatus);
   const submitLabel = labelBidSubmitStatus(bidSubmitStatus);
   if (submitLabel) {
+    const submitStyle =
+      submitKey === "rejected"
+        ? "border-rose-200 bg-rose-50 text-rose-900"
+        : BID_SUBMIT_STATUS_TAG_STYLE;
     return (
       <span
-        className={`inline-flex w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${BID_SUBMIT_STATUS_TAG_STYLE}`}
+        className={`inline-flex w-fit rounded-full border px-2.5 py-0.5 text-xs font-semibold ${submitStyle}`}
       >
         {submitLabel}
       </span>

@@ -27,7 +27,9 @@ import {
   ClipboardList,
   MessageSquare,
   Layers,
+  Pencil,
 } from "lucide-react";
+import { supportBidQueryString } from "@/lib/gemSupportBidNav";
 import toast from "react-hot-toast";
 import { BidPipelineTagCell } from "@/components/gem-crm/BidStatusTableCell";
 import BidFollowupHistoryModal from "@/components/gem-crm/BidFollowupHistoryModal";
@@ -40,7 +42,6 @@ import SupportCrmCustomerIdCell, {
 import { formatGemCustomerCode } from "@/lib/gemCustomers";
 import { bidDocumentCount } from "@/lib/bidDocuments";
 import { labelBidSubmitStatus, normalizeBidSubmitStatus } from "@/lib/gemBidSubmitStatus";
-import { supportBidQueryString } from "@/lib/gemSupportBidNav";
 import { canSeeAllGemSupportWork } from "@/lib/roleKeyUtils";
 import { jakartaSans } from "@/lib/plusJakartaSans";
 import TypeableDateFilterInput, {
@@ -305,6 +306,8 @@ function BidTagsCell({ bidStatus, bidSubmitStatus }) {
 function supportBidRemarkText(row) {
   const followupNote = String(row?.last_followup?.note ?? "").trim();
   if (followupNote) return followupNote;
+  const rejectRemark = String(row?.support_rm_reject_remark ?? "").trim();
+  if (rejectRemark) return rejectRemark;
   return String(row?.remarks ?? "").trim();
 }
 
@@ -448,11 +451,19 @@ function SupportBidActions({
   onDocuments,
   onHistory,
   onCustomerBids,
+  supportSlug,
+  gemCrmBase,
+  onReject,
 }) {
   const docTitle =
     docCount > 0 ? `Documents — view / upload (${docCount})` : "Documents — view / upload";
   const canShowCustomerBids =
     Boolean(onCustomerBids) && Boolean(rowCustomerKey(row).company || rowCustomerKey(row).contact);
+  const showManage =
+    supportSlug === "submissions" && row?.can_manage_submission === true;
+  const editHref = showManage
+    ? `${gemCrmBase}/bids/${row.bid_id}/edit${supportBidQueryString(supportSlug)}`
+    : null;
   return (
     <div
       className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm"
@@ -507,12 +518,42 @@ function SupportBidActions({
       >
         <History className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
       </SupportActionIcon>
+      {showManage ? (
+        <>
+          <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
+          <Link
+            href={editHref}
+            title="Edit bid"
+            aria-label="Edit bid"
+            className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-sky-700 shadow-sm transition hover:border-sky-200 hover:bg-sky-50 hover:shadow"
+          >
+            <Pencil className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+          </Link>
+          <SupportActionIcon
+            onClick={() => onReject?.(row)}
+            label="Reject submission"
+            className="text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+          >
+            <Ban className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+          </SupportActionIcon>
+        </>
+      ) : null}
     </div>
   );
 }
 
 /* ---------------- Bid card (grid view) ---------------- */
-function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCustomerBids }) {
+function BidCard({
+  row,
+  index,
+  slug,
+  onHistory,
+  onDocuments,
+  onFollowup,
+  onCustomerBids,
+  gemCrmBase,
+  onReject,
+}) {
   const totalAmt =
     row.total_bid_amount ?? row.bid_value ?? row.estimated_bid_value;
   const docCount = bidDocumentCount(row);
@@ -547,6 +588,9 @@ function BidCard({ row, index, slug, onHistory, onDocuments, onFollowup, onCusto
           onDocuments={onDocuments}
           onHistory={onHistory}
           onCustomerBids={onCustomerBids}
+          supportSlug={slug}
+          gemCrmBase={gemCrmBase}
+          onReject={onReject}
         />
       </div>
 
@@ -638,6 +682,9 @@ export default function GemSupportDetailPage() {
   const [customerBidsTarget, setCustomerBidsTarget] = useState(null);
   const [followupBidId, setFollowupBidId] = useState(null);
   const [viewMode, setViewMode] = useState("list"); // list | grid
+  const [rejectRow, setRejectRow] = useState(null);
+  const [rejectRemark, setRejectRemark] = useState("");
+  const [rejectBusy, setRejectBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -722,6 +769,11 @@ export default function GemSupportDetailPage() {
     setAppliedCreatedByFilter("");
   }, []);
 
+  const openReject = useCallback((row) => {
+    setRejectRow(row);
+    setRejectRemark("");
+  }, []);
+
   const fetchRows = useCallback(async () => {
     if (!meta) return;
     try {
@@ -759,6 +811,34 @@ export default function GemSupportDetailPage() {
     appliedCreatedByFilter,
     urlBidSubmitStatus,
   ]);
+
+  const submitReject = useCallback(async () => {
+    if (!rejectRow?.bid_id) return;
+    setRejectBusy(true);
+    try {
+      const res = await fetch(
+        `/api/gem-crm/support/bids/${rejectRow.bid_id}/reject`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ remark: rejectRemark.trim() }),
+        },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Reject failed");
+      }
+      toast.success("Bid rejected");
+      setRejectRow(null);
+      setRejectRemark("");
+      await fetchRows();
+    } catch (e) {
+      toast.error(e.message || "Could not reject bid");
+    } finally {
+      setRejectBusy(false);
+    }
+  }, [rejectRow, rejectRemark, fetchRows]);
 
   useEffect(() => {
     fetchRows();
@@ -1316,6 +1396,9 @@ export default function GemSupportDetailPage() {
                           onDocuments={setDocumentsRow}
                           onHistory={setHistoryRow}
                           onCustomerBids={openCustomerBids}
+                          supportSlug={slug}
+                          gemCrmBase={gemCrmBase}
+                          onReject={openReject}
                         />
                       </td>
                     </tr>
@@ -1332,10 +1415,12 @@ export default function GemSupportDetailPage() {
                 row={row}
                 index={idx}
                 slug={slug}
+                gemCrmBase={gemCrmBase}
                 onHistory={setHistoryRow}
                 onDocuments={setDocumentsRow}
                 onFollowup={setFollowupBidId}
                 onCustomerBids={openCustomerBids}
+                onReject={openReject}
               />
             ))}
           </div>
@@ -1381,6 +1466,44 @@ export default function GemSupportDetailPage() {
           onClose={closeFollowupModal}
           onSaved={fetchRows}
         />
+      ) : null}
+      {rejectRow ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-slate-900">Reject bid submission</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              {rejectRow.gem_bid_no || rejectRow.bid_number || `#${rejectRow.bid_id}`} — GEM
+              user with the same GEM bid ID will see this on their dashboard.
+            </p>
+            <label className="mt-4 block text-sm font-medium text-slate-700">
+              Remark (optional)
+              <textarea
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                rows={3}
+                value={rejectRemark}
+                onChange={(e) => setRejectRemark(e.target.value)}
+              />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={rejectBusy}
+                onClick={() => setRejectRow(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={rejectBusy}
+                onClick={submitReject}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {rejectBusy ? "Rejecting…" : "Reject"}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

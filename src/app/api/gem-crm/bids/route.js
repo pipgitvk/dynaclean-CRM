@@ -13,6 +13,7 @@ import {
   stringifyBidDocuments,
 } from "@/lib/bidDocuments";
 import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
+import { countActiveBidsWithBidNumber } from "@/lib/gemSupportSubmissionManage";
 import { WORKFLOW_BID_STATUSES } from "@/lib/gemSupportBidStatus";
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs/promises";
@@ -632,6 +633,14 @@ export async function POST(req) {
         supportSubmissionFlow ? DEFAULT_BID_SUBMIT_STATUS : null,
       ];
 
+      const bidNoTrimmed = String(bid_number || "").trim();
+      if (bidNoTrimmed) {
+        const activeDup = await countActiveBidsWithBidNumber(conn, bidNoTrimmed);
+        if (activeDup > 0) {
+          return { duplicateBidNumber: true, bid_number: bidNoTrimmed };
+        }
+      }
+
       console.log("INSERT columns:", insertColumns);
       console.log("VALUES count:", values.length);
       console.log("VALUES for INSERT:", values.slice(-10)); // Last 10 values including RA fields
@@ -675,13 +684,23 @@ export async function POST(req) {
         }
       }
 
-      return result;
+      return { insertResult: result };
     });
+
+    if (result?.duplicateBidNumber) {
+      return NextResponse.json(
+        {
+          error: `Bid number "${result.bid_number}" already exists in the system`,
+          success: false,
+        },
+        { status: 409 },
+      );
+    }
 
     return NextResponse.json({
       success: true,
       message: "Bid created successfully",
-      bid_id: result.insertId,
+      bid_id: result.insertResult?.insertId,
     });
   } catch (error) {
     console.error("Error creating bid:", error);

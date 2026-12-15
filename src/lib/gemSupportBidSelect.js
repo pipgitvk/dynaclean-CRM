@@ -11,7 +11,14 @@ export const GEM_SUPPORT_BID_CREATOR_SELECT = `
   b.created_by,
   COALESCE(
     NULLIF(TRIM(gem_bid_cb_emp.username), ''),
+    NULLIF(TRIM(gem_bid_cb_rep.username), '')
+  ) AS created_by_username,
+  COALESCE(
+    NULLIF(TRIM(gem_bid_cb_emp.username), ''),
     NULLIF(TRIM(gem_bid_cb_rep.username), ''),
     CASE WHEN b.created_by IS NOT NULL THEN CONCAT('Employee #', b.created_by) END
   ) AS created_by_name,
+  b.support_rm_rejected_at,
+  b.support_rm_rejected_by,
+  b.support_rm_reject_remark,
 `;

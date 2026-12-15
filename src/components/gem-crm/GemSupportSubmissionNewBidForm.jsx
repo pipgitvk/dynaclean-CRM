@@ -1,7 +1,7 @@
 "use client";
 
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -36,6 +36,31 @@ import {
 import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
 import { resolveBidStatusForSave } from "@/lib/gemSupportBidStatus";
 import ProductModelSearchSelect from "@/components/gem-crm/ProductModelSearchSelect";
+import {
+  parseBidDocuments,
+  stringifyBidDocuments,
+} from "@/lib/bidDocuments";
+
+function formatDateForInput(dateStr) {
+  if (!dateStr) return "";
+  let date;
+  if (typeof dateStr === "string") {
+    date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) {
+      const parts = dateStr.split("-");
+      if (parts.length === 3) {
+        date = new Date(parts[0], parts[1] - 1, parts[2]);
+      }
+    }
+  } else {
+    date = new Date(dateStr);
+  }
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 const SUPPORT_BID_STEPS = [
   { n: 1, label: "Documents" },
@@ -172,14 +197,83 @@ const initialForm = {
   dept_email: "",
 };
 
-export default function GemSupportSubmissionNewBidForm({ backHref }) {
+export default function GemSupportSubmissionNewBidForm({ backHref, bidId = null }) {
   const router = useRouter();
+  const isEdit = Boolean(bidId);
   const [step, setStep] = useState(1);
+  const [bootLoading, setBootLoading] = useState(isEdit);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState(initialForm);
   const [documentPreparedFiles, setDocumentPreparedFiles] = useState([]);
+  const [existingPreparedDocs, setExistingPreparedDocs] = useState([]);
   const [bidNumberStatus, setBidNumberStatus] = useState(null);
   const [checkingBidNumber, setCheckingBidNumber] = useState(false);
+
+  useEffect(() => {
+    if (!bidId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/gem-crm/bids/${bidId}`);
+        const result = await res.json();
+        if (cancelled) return;
+        if (!result.success || !result.data) {
+          toast.error("Failed to load bid");
+          setBootLoading(false);
+          return;
+        }
+        const bid = result.data;
+        const raAvail =
+          bid.ra_availability ||
+          (bid.ra_participated === "yes"
+            ? "yes"
+            : bid.ra_participated === "no"
+              ? "no"
+              : "");
+        setFormData({
+          ...initialForm,
+          product_upload_status: bid.product_upload_status || "",
+          document_prepared_status: bid.document_prepared_status || "",
+          ra_availability: raAvail,
+          bidding_platform: bid.bidding_platform || "",
+          bid_number: bid.bid_number || "",
+          bid_link: bid.bid_link || "",
+          item_category: bid.item_category || "",
+          bid_title: bid.bid_title || "",
+          model_id: bid.model_id || "",
+          total_quantity: bid.total_quantity != null ? String(bid.total_quantity) : "",
+          estimated_bid_value:
+            bid.estimated_bid_value != null ? String(bid.estimated_bid_value) : "",
+          bid_value: bid.bid_value != null ? String(bid.bid_value) : "",
+          ra_last_price: bid.ra_last_price != null ? String(bid.ra_last_price) : "",
+          bid_start_date: formatDateForInput(bid.bid_start_date),
+          bid_end_date: formatDateForInput(bid.bid_end_date),
+          emd_required: bid.emd_required || "no",
+          emd_amount: bid.emd_amount != null ? String(bid.emd_amount) : "",
+          epbg_required: bid.epbg_required || "no",
+          epbg_percentage:
+            bid.epbg_percentage != null ? String(bid.epbg_percentage) : "",
+          epbg_amount: bid.epbg_amount != null ? String(bid.epbg_amount) : "",
+          epbg_duration_months:
+            bid.epbg_duration_months != null ? String(bid.epbg_duration_months) : "",
+          customer_id: bid.customer_id || "",
+          dept_company: bid.dept_company || "",
+          dept_client_name: bid.dept_client_name || "",
+          dept_designation: bid.dept_designation || "",
+          dept_contact: bid.dept_contact || "",
+          dept_email: bid.dept_email || "",
+        });
+        setExistingPreparedDocs(parseBidDocuments(bid.document_prepared_document));
+      } catch {
+        if (!cancelled) toast.error("Error loading bid");
+      } finally {
+        if (!cancelled) setBootLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [bidId]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -196,8 +290,10 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
     }
     setCheckingBidNumber(true);
     try {
+      const exclude =
+        isEdit && bidId ? `&exclude_bid_id=${encodeURIComponent(bidId)}` : "";
       const res = await fetch(
-        `/api/gem-crm/bids/check-duplicate?bid_number=${encodeURIComponent(bidNumber)}`,
+        `/api/gem-crm/bids/check-duplicate?bid_number=${encodeURIComponent(bidNumber)}${exclude}`,
       );
       const data = await res.json();
       setBidNumberStatus(data.exists ? "exists" : "available");
@@ -219,7 +315,8 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
     }
     if (
       formData.document_prepared_status === "yes" &&
-      documentPreparedFiles.length === 0
+      documentPreparedFiles.length === 0 &&
+      existingPreparedDocs.length === 0
     ) {
       toast.error("Upload prepared document when status is Yes");
       return false;
@@ -357,9 +454,9 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (step !== 3) return;
+  const saveBid = async () => {
+    if (step !== 3 || isLoading) return;
+    if (!validateStep1()) return;
 
     if (!String(formData.dept_company || "").trim()) {
       toast.error("Enter company name");
@@ -386,22 +483,32 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
         if (val !== "" && val != null) fd.append(key, val);
       });
       fd.append("ra_participated", formData.ra_availability === "yes" ? "yes" : "no");
-      fd.append("bid_status", resolveBidStatusForSave("pending", "new"));
-      fd.append("bid_submit_status", DEFAULT_BID_SUBMIT_STATUS);
+      if (!isEdit) {
+        fd.append("bid_status", resolveBidStatusForSave("pending", "new"));
+        fd.append("bid_submit_status", DEFAULT_BID_SUBMIT_STATUS);
+      }
 
       documentPreparedFiles.forEach((file) => fd.append("document_prepared_document", file));
+      if (isEdit) {
+        fd.append(
+          "keep_document_prepared_document",
+          stringifyBidDocuments(existingPreparedDocs),
+        );
+      }
 
-      const res = await fetch("/api/gem-crm/bids", { method: "POST", body: fd });
+      const url = isEdit ? `/api/gem-crm/bids/${bidId}` : "/api/gem-crm/bids";
+      const method = isEdit ? "PUT" : "POST";
+      const res = await fetch(url, { method, body: fd });
       const result = await res.json();
       if (result.success) {
-        toast.success("Bid created successfully");
+        toast.success(isEdit ? "Bid updated successfully" : "Bid created successfully");
         router.push(backHref);
       } else {
-        toast.error(result.error || "Failed to create bid");
+        toast.error(result.error || (isEdit ? "Failed to update bid" : "Failed to create bid"));
       }
     } catch (err) {
       console.error(err);
-      toast.error("Error creating bid");
+      toast.error(isEdit ? "Error updating bid" : "Error creating bid");
     } finally {
       setIsLoading(false);
     }
@@ -413,6 +520,14 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
       : bidNumberStatus === "available"
         ? "border-green-400"
         : "";
+
+  if (bootLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-amber-500" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -430,7 +545,9 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
               <Clipboard className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-900">New GEM Support Bid</h1>
+              <h1 className="text-2xl font-bold text-slate-900">
+                {isEdit ? "Edit GEM Support Bid" : "New GEM Support Bid"}
+              </h1>
               <p className="text-sm text-slate-500">
                 Step {step} of 3 —{" "}
                 {step === 1
@@ -454,7 +571,15 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
 
       <SupportBidStepProgress step={step} />
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form
+        onSubmit={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (step !== 3 || e.key !== "Enter") return;
+          if (e.target instanceof HTMLTextAreaElement) return;
+          e.preventDefault();
+        }}
+        className="space-y-5"
+      >
         {step === 1 ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <SectionHeader icon={Upload} title="Documents" />
@@ -482,6 +607,12 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                     compact
                     pendingFiles={documentPreparedFiles}
                     onPendingFilesChange={setDocumentPreparedFiles}
+                    existingDocuments={existingPreparedDocs}
+                    onRemoveExisting={(url) =>
+                      setExistingPreparedDocs((prev) =>
+                        prev.filter((doc) => doc.url !== url),
+                      )
+                    }
                   />
                 </div>
               ) : null}
@@ -840,12 +971,13 @@ export default function GemSupportSubmissionNewBidForm({ backHref }) {
                 Back
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={saveBid}
                 disabled={isLoading || bidNumberStatus === "exists"}
                 className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-amber-600 hover:to-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
-                {isLoading ? "Submitting…" : "Submit"}
+                {isLoading ? "Saving…" : isEdit ? "Save changes" : "Submit"}
               </button>
             </div>
           </section>

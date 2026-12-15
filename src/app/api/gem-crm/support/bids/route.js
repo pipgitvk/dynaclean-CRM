@@ -2,11 +2,17 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import {
-  assertGemSupportApiAccess,
   appendGemSupportBidEmployeeFilter,
   gemSupportBidScopeForPayload,
   isGemSupportSeeAllRole,
+  resolveGemSupportOwnerIds,
 } from "@/lib/gemCrmAuth";
+import {
+  assertGemSupportSubmissionsViewerOrReportingManager,
+  ensureGemSupportSubmissionRejectColumns,
+  enrichSupportBidRowsWithManageFlags,
+} from "@/lib/gemSupportSubmissionManage";
+import { getReportees } from "@/lib/reportingManager";
 import {
   ensureBidNextFollowupDateColumn,
   ensureBidSubmitStatusColumns,
@@ -90,14 +96,33 @@ async function bidHasCallStatusColumn(conn) {
 }
 
 /** Paginated bid rows for GEM Support detail views (SUPERADMIN). */
+async function reportingManagerBidScope(conn, managerUsername) {
+  const reportees = await getReportees(managerUsername);
+  const ownerIds = new Set();
+  for (const username of reportees) {
+    for (const id of await resolveGemSupportOwnerIds({ username })) {
+      ownerIds.add(id);
+    }
+  }
+  const ids = [...ownerIds];
+  return { restrict: true, empId: null, noAccess: ids.length === 0, ownerIds: ids };
+}
+
 export async function GET(req) {
   try {
-    const auth = await assertGemSupportApiAccess();
-    if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const payload = await getSessionPayload();
+    if (!payload) {
+      return NextResponse.json({ error: "Unauthorized", success: false }, { status: 401 });
     }
-    const payload = auth.payload;
-    const bidScope = await gemSupportBidScopeForPayload(payload);
+    const conn = await getDbConnection();
+    const auth = await assertGemSupportSubmissionsViewerOrReportingManager(conn, payload);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error, success: false }, { status: auth.status });
+    }
+    const bidScope =
+      auth.mode === "reporting_manager"
+        ? await reportingManagerBidScope(conn, payload.username)
+        : await gemSupportBidScopeForPayload(payload);
 
     const { searchParams } = new URL(req.url);
     const type = (searchParams.get("type") || "").toLowerCase();
@@ -199,7 +224,7 @@ export async function GET(req) {
     }
 
     const whereClause = `WHERE ${conditions.join(" AND ")}`;
-    const conn = await getDbConnection();
+    await ensureGemSupportSubmissionRejectColumns(conn);
     await ensureDeptManualColumns(conn);
     await ensureGemBidFollowupsTables(conn);
     if (isBidsPaymentFollowupList) {
@@ -353,7 +378,7 @@ export async function GET(req) {
       }
     }
 
-    const data = rows.map((row) => {
+    const mapped = rows.map((row) => {
       const list = followupsByBid.get(row.bid_id) || [];
       const latest = list[0] || null;
       const meta = metaByBid.get(row.bid_id);
@@ -382,6 +407,8 @@ export async function GET(req) {
         next_followup_date: meta?.next_followup_date || null,
       };
     });
+
+    const data = await enrichSupportBidRowsWithManageFlags(payload, mapped);
 
     return NextResponse.json({
       success: true,

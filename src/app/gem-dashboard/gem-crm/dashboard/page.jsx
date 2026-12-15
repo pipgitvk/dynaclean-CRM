@@ -83,11 +83,31 @@ export default function GemCrmDashboard() {
   const [leads, setLeads] = useState([]);
   const [newLeadsCount, setNewLeadsCount] = useState(0);
   const [leadsLoading, setLeadsLoading] = useState(false);
+  const [rejectedBids, setRejectedBids] = useState([]);
+  const [rejectedLoading, setRejectedLoading] = useState(false);
 
   useEffect(() => {
     fetchDashboardStats();
     fetchCurrentUser();
+    fetchRejectedSubmissions();
   }, []);
+
+  const fetchRejectedSubmissions = async () => {
+    setRejectedLoading(true);
+    try {
+      const res = await fetch("/api/gem-crm/support/rejected-bids-for-me", {
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setRejectedBids(Array.isArray(json.data) ? json.data : []);
+      }
+    } catch {
+      setRejectedBids([]);
+    } finally {
+      setRejectedLoading(false);
+    }
+  };
 
   const fetchDashboardStats = async () => {
     try {
@@ -176,6 +196,47 @@ export default function GemCrmDashboard() {
         <h1 className="text-2xl font-bold text-gray-900">GEM CRM Dashboard</h1>
         <p className="text-gray-600 mt-1">Government Tender Management Overview</p>
       </div>
+
+      {rejectedLoading || rejectedBids.length > 0 ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-5 shadow-sm">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-rose-900">
+            <AlertTriangle className="h-5 w-5" />
+            Rejected submissions (same GEM bid ID)
+          </h2>
+          <p className="mt-1 text-sm text-rose-800/90">
+            Your reporting manager rejected a bid matching your GEM bid number.
+          </p>
+          {rejectedLoading ? (
+            <p className="mt-3 text-sm text-rose-700">Loading…</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-rose-200/80 rounded-lg border border-rose-200 bg-white">
+              {rejectedBids.map((row) => (
+                <li key={row.bid_id} className="px-4 py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {row.gem_bid_no || row.bid_number || `Bid #${row.bid_id}`}
+                    </span>
+                    <Link
+                      href={`/gem-dashboard/gem-crm/bids/${row.bid_id}`}
+                      className="text-xs font-semibold text-rose-700 hover:underline"
+                    >
+                      View bid
+                    </Link>
+                  </div>
+                  {row.support_rm_reject_remark ? (
+                    <p className="mt-1 text-xs text-slate-600">{row.support_rm_reject_remark}</p>
+                  ) : null}
+                  {row.support_rm_rejected_by ? (
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      By {row.support_rm_rejected_by}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
 
       {/* Ending Soon Card & Active RA Card */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

@@ -20,6 +20,7 @@ export const BID_SUBMIT_STATUS_OPTIONS = [
   { value: "order_confirmed", label: "Order confirmed" },
   { value: "order_lost", label: "Order lost" },
   { value: "bid_cancelled", label: "Bid cancelled" },
+  { value: "rejected", label: "Rejected" },
 ];
 
 export const BID_SUBMIT_STATUS_VALUES = BID_SUBMIT_STATUS_OPTIONS.map((o) => o.value);
@@ -47,6 +48,7 @@ export const BID_SUBMIT_TERMINAL_STATUSES = [
   "technical_disqualified",
   "order_lost",
   "bid_cancelled",
+  "rejected",
 ];
 
 const TERMINAL_SET = new Set(BID_SUBMIT_TERMINAL_STATUSES);

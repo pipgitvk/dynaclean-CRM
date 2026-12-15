@@ -6,7 +6,11 @@ import { jakartaSans } from "@/lib/plusJakartaSans";
 import { useState, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
-import { gemBidBackHref, withSupportReturnContext } from "@/lib/gemSupportBidNav";
+import {
+  gemBidBackHref,
+  getSupportBackHref,
+  withSupportReturnContext,
+} from "@/lib/gemSupportBidNav";
 import {
   ArrowLeft,
   Pencil,
@@ -282,10 +286,15 @@ export default function BidDetailsPage({ params }) {
   }, [params]);
 
   useEffect(() => {
+    const supportBack = getSupportBackHref(searchParams, gemCrmBase);
+    if (supportBack) {
+      router.replace(supportBack);
+      return;
+    }
     if (bidId) {
       fetchBidDetails();
     }
-  }, [bidId]);
+  }, [bidId, searchParams, gemCrmBase, router]);
 
   const fetchBidDetails = async () => {
     try {

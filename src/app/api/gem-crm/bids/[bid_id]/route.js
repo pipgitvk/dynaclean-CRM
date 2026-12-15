@@ -3,6 +3,7 @@ import { withPool } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { parseFormData } from "@/lib/parseForm";
 import { resolveGemCrmEmployeeId, isGemCrmAdmin } from "@/lib/gemCrmAuth";
+import { canManageGemSupportSubmission } from "@/lib/gemSupportSubmissionManage";
 import {
   BID_DOCUMENT_PARSE_OPTIONS,
   normalizeFormidableFiles,
@@ -119,13 +120,37 @@ export async function GET(req, { params }) {
       let whereClause = "WHERE b.bid_id = ?";
       let queryParams = [bid_id];
 
-      // Only SUPERADMIN can see all bids, others can only see their own assigned bids
+      let reportingManagerMayView = false;
       if (!isGemCrmAdmin(payload.role)) {
+        const [rmProbe] = await conn.execute(
+          `SELECT b.*,
+            COALESCE(
+              NULLIF(TRIM(gem_bid_cb_emp.username), ''),
+              NULLIF(TRIM(gem_bid_cb_rep.username), '')
+            ) AS created_by_username
+           FROM bids b
+           LEFT JOIN emplist gem_bid_cb_emp ON (
+             gem_bid_cb_emp.empId = b.created_by
+             OR gem_bid_cb_emp.client_index = b.created_by
+           )
+           LEFT JOIN rep_list gem_bid_cb_rep ON gem_bid_cb_rep.empId = b.created_by
+           WHERE b.bid_id = ?
+           LIMIT 1`,
+          [bid_id],
+        );
+        if (rmProbe[0]) {
+          reportingManagerMayView = await canManageGemSupportSubmission(
+            payload,
+            rmProbe[0],
+          );
+        }
+      }
+
+      if (!isGemCrmAdmin(payload.role) && !reportingManagerMayView) {
         if (currentEmpId) {
           whereClause += " AND b.assigned_employee_id = ?";
           queryParams.push(currentEmpId);
         } else {
-          // Fallback: try to get employee ID from username
           const username = payload?.username;
           if (username) {
             const empRows = await resolveGemCrmEmployeeId({ username });
@@ -329,8 +354,34 @@ export async function PUT(req, { params }) {
       let whereClause = "WHERE bid_id = ?";
       let queryParams = [bid_id];
 
-      // Only SUPERADMIN can update all bids, others can only update their own assigned bids
+      let reportingManagerMayEdit = false;
       if (!isGemCrmAdmin(payload.role)) {
+        const [rmProbe] = await conn.execute(
+          `SELECT b.*,
+            COALESCE(
+              NULLIF(TRIM(gem_bid_cb_emp.username), ''),
+              NULLIF(TRIM(gem_bid_cb_rep.username), '')
+            ) AS created_by_username
+           FROM bids b
+           LEFT JOIN emplist gem_bid_cb_emp ON (
+             gem_bid_cb_emp.empId = b.created_by
+             OR gem_bid_cb_emp.client_index = b.created_by
+           )
+           LEFT JOIN rep_list gem_bid_cb_rep ON gem_bid_cb_rep.empId = b.created_by
+           WHERE b.bid_id = ?
+           LIMIT 1`,
+          [bid_id],
+        );
+        if (rmProbe[0]) {
+          reportingManagerMayEdit = await canManageGemSupportSubmission(
+            payload,
+            rmProbe[0],
+          );
+        }
+      }
+
+      // Only SUPERADMIN can update all bids, others can only update their own assigned bids
+      if (!isGemCrmAdmin(payload.role) && !reportingManagerMayEdit) {
         if (currentEmpId) {
           whereClause += " AND assigned_employee_id = ?";
           queryParams.push(currentEmpId);
@@ -349,7 +400,7 @@ export async function PUT(req, { params }) {
 
       // Get current bid to check for status change
       const [currentBids] = await conn.execute(
-        `SELECT bid_status, bid_document, remarks FROM bids ${whereClause}`,
+        `SELECT bid_status, bid_document, remarks, document_prepared_document FROM bids ${whereClause}`,
         queryParams
       );
 
@@ -394,6 +445,13 @@ export async function PUT(req, { params }) {
         { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
         { name: 'dept_email', type: 'VARCHAR(255) NULL' },
         { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
+        { name: 'dept_designation', type: 'VARCHAR(128) NULL' },
+        { name: 'product_upload_status', type: 'ENUM("yes", "no") NULL' },
+        { name: 'document_prepared_status', type: 'ENUM("yes", "no") NULL' },
+        { name: 'document_prepared_document', type: 'TEXT NULL' },
+        { name: 'ra_availability', type: 'ENUM("yes", "no") NULL' },
+        { name: 'epbg_required', type: 'ENUM("yes", "no") DEFAULT "no"' },
+        { name: 'epbg_amount', type: 'DECIMAL(10,2) NULL' },
       ];
 
       const [tableInfo] = await conn.execute("DESCRIBE bids");
@@ -417,6 +475,61 @@ export async function PUT(req, { params }) {
           } catch (alterError) {
             console.error(`❌ Failed to add column ${name}:`, alterError.message);
           }
+        }
+      }
+
+      const supportSubmissionFlow =
+        String(fields.support_submission_flow || "") === "1";
+
+      if (supportSubmissionFlow) {
+        const puStatus = String(fields.product_upload_status || "").toLowerCase();
+        const docStatus = String(fields.document_prepared_status || "").toLowerCase();
+        const raAvail = String(fields.ra_availability || "").toLowerCase();
+        if (!puStatus || !docStatus || !raAvail) {
+          return {
+            validationError:
+              "Product upload status, document prepared status, and RA availability are required.",
+          };
+        }
+
+        let existingPrepared = parseBidDocuments(currentBid.document_prepared_document);
+        if (fields.keep_document_prepared_document !== undefined) {
+          const keepDocs = parseBidDocuments(fields.keep_document_prepared_document);
+          const keepUrls = new Set(keepDocs.map((doc) => doc.url));
+          const removedDocs = existingPrepared.filter((doc) => !keepUrls.has(doc.url));
+          for (const doc of removedDocs) {
+            await deleteStoredBidFile(doc.url);
+          }
+          existingPrepared = keepDocs;
+        }
+
+        const preparedUploads = normalizeFormidableFiles(files.document_prepared_document);
+        const newPreparedDocs = [];
+        for (let i = 0; i < preparedUploads.length; i++) {
+          const url = await saveBidDocument(preparedUploads[i], i);
+          newPreparedDocs.push({
+            url,
+            name: preparedUploads[i].originalFilename || `document-${i + 1}`,
+          });
+        }
+        fields.document_prepared_document = stringifyBidDocuments([
+          ...existingPrepared,
+          ...newPreparedDocs,
+        ]);
+
+        if (docStatus === "yes") {
+          const kept = parseBidDocuments(fields.document_prepared_document);
+          if (!kept.length) {
+            return {
+              validationError:
+                "Prepared document upload is required when status is Yes.",
+            };
+          }
+        }
+
+        if (fields.ra_availability !== undefined) {
+          fields.ra_participated =
+            String(fields.ra_availability).toLowerCase() === "yes" ? "yes" : "no";
         }
       }
 
@@ -463,6 +576,8 @@ export async function PUT(req, { params }) {
         'tds_under_gst', 'other_deduction', 'l1_level', 'l1_price', 'l2_level',
         'l2_price', 'l3_level', 'l3_price', 'selected_level',
         'dept_company', 'dept_client_name', 'dept_contact', 'dept_email', 'call_status',
+        'dept_designation', 'product_upload_status', 'document_prepared_status',
+        'document_prepared_document', 'ra_availability', 'epbg_required', 'epbg_amount',
       ];
 
       for (const field of allowedFields) {

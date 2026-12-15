@@ -19,14 +19,13 @@ export const GEM_SUPPORT_YES_NO = [
   { value: "no", label: "No" },
 ];
 
+import { isFromGemSupport, normalizeSupportType } from "@/lib/gemSupportBidNav";
+
 export function isSupportSubmissionsNewBid(searchParams) {
-  const from =
-    typeof searchParams?.get === "function"
-      ? searchParams.get("from")
-      : searchParams?.from;
+  if (!isFromGemSupport(searchParams)) return false;
   const type =
     typeof searchParams?.get === "function"
       ? searchParams.get("supportType")
       : searchParams?.supportType;
-  return from === "support" && (type || "submissions") === "submissions";
+  return normalizeSupportType(type) === "submissions";
 }

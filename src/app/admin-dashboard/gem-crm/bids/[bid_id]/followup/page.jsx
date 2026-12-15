@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams, usePathname } from "next/navigat
 import { getGemCrmBasePath } from "@/lib/gemCrmBasePath";
 import { Loader2 } from "lucide-react";
 import { jakartaSans } from "@/lib/plusJakartaSans";
+import { normalizeSupportType } from "@/lib/gemSupportBidNav";
 
 /** Legacy URL — opens follow-up on support list via query (modal there). */
 export default function GemBidFollowupRedirectPage() {
@@ -13,7 +14,7 @@ export default function GemBidFollowupRedirectPage() {
   const searchParams = useSearchParams();
   const gemCrmBase = getGemCrmBasePath(usePathname());
   const bidId = params?.bid_id;
-  const supportType = searchParams.get("supportType") || "submissions";
+  const supportType = normalizeSupportType(searchParams.get("supportType"));
 
   useEffect(() => {
     if (!bidId) return;
