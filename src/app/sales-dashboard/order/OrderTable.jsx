@@ -44,6 +44,7 @@ import {
   canEditRejectedOrder,
   orderEditPath,
 } from "@/lib/orderRejectedResubmit";
+import DispatchStatusPhotoStrip from "@/components/orders/DispatchStatusPhotoStrip";
 
 // 👻 A sleek skeleton loader for a modern feel
 const SkeletonLoader = () => (
@@ -485,6 +486,10 @@ export default function OrderTable({ orders: initialOrders, userRole, username =
                             {r.approval_remark}
                           </span>
                         )}
+                        <DispatchStatusPhotoStrip
+                          orderId={r.order_id}
+                          dispatchStatus={r.dispatch_status}
+                        />
                       </div>
                     </td>
                     <td className="px-3 py-3">
@@ -544,11 +549,17 @@ export default function OrderTable({ orders: initialOrders, userRole, username =
                     <span className="font-medium text-gray-800 mr-2">
                       {dayjs(r.created_at).format("DD-MM-YYYY")}
                     </span>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${status.bg} ${status.textCol}`}
-                    >
-                      {status.text}
-                    </span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${status.bg} ${status.textCol}`}
+                      >
+                        {status.text}
+                      </span>
+                      <DispatchStatusPhotoStrip
+                        orderId={r.order_id}
+                        dispatchStatus={r.dispatch_status}
+                      />
+                    </div>
                     <span>
                       <ActionButtons
                         r={r}
