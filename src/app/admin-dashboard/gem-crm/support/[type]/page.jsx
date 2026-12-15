@@ -465,80 +465,92 @@ function SupportBidActions({
   const editHref = showManage
     ? `${gemCrmBase}/bids/${row.bid_id}/edit${supportBidQueryString(supportSlug)}`
     : null;
-  return (
-    <div
-      className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm"
-      role="group"
-      aria-label="Bid actions"
-    >
-      {canShowCustomerBids ? (
-        <>
-          <SupportActionIcon
-            onClick={() => onCustomerBids(row)}
-            label={`All bids of this customer (${bidCount})`}
-            className="text-sky-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
-            badge={
-              bidCount > 1 ? (
-                <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-sky-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
-                  {bidCount > 9 ? "9+" : bidCount}
-                </span>
-              ) : null
-            }
-          >
-            <Layers className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-          </SupportActionIcon>
-          <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-        </>
-      ) : null}
+
+  const actionItems = [];
+
+  if (canShowCustomerBids) {
+    actionItems.push(
       <SupportActionIcon
-        onClick={() => onDocuments(row)}
-        label={docTitle}
-        className="text-violet-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+        key="customer-bids"
+        onClick={() => onCustomerBids(row)}
+        label={`All bids of this customer (${bidCount})`}
+        className="text-sky-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
         badge={
-          docCount > 0 ? (
-            <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
-              {docCount > 9 ? "9+" : docCount}
+          bidCount > 1 ? (
+            <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-sky-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+              {bidCount > 9 ? "9+" : bidCount}
             </span>
           ) : null
         }
       >
-        <Upload className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
-      <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-      <SupportActionIcon
-        onClick={() => onFollowup(row.bid_id)}
-        label="Follow-up"
-        className="text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+        <Layers className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </SupportActionIcon>,
+    );
+  }
+
+  actionItems.push(
+    <SupportActionIcon
+      key="documents"
+      onClick={() => onDocuments(row)}
+      label={docTitle}
+      className="text-violet-600 hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700"
+      badge={
+        docCount > 0 ? (
+          <span className="absolute -right-1 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+            {docCount > 9 ? "9+" : docCount}
+          </span>
+        ) : null
+      }
+    >
+      <Upload className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+    </SupportActionIcon>,
+    <SupportActionIcon
+      key="followup"
+      onClick={() => onFollowup(row.bid_id)}
+      label="Follow-up"
+      className="text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+    >
+      <MessageSquare className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+    </SupportActionIcon>,
+    <SupportActionIcon
+      key="history"
+      onClick={() => onHistory(row)}
+      label="Follow-up history"
+      className="text-amber-700 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-800"
+    >
+      <History className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+    </SupportActionIcon>,
+  );
+
+  if (showManage && editHref) {
+    actionItems.push(
+      <Link
+        key="edit"
+        href={editHref}
+        title="Edit bid"
+        aria-label="Edit bid"
+        className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-sky-700 shadow-sm transition hover:border-sky-200 hover:bg-sky-50 hover:shadow"
       >
-        <MessageSquare className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
+        <Pencil className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </Link>,
       <SupportActionIcon
-        onClick={() => onHistory(row)}
-        label="Follow-up history"
-        className="text-amber-700 hover:border-amber-200 hover:bg-amber-50 hover:text-amber-800"
+        key="reject"
+        onClick={() => onReject?.(row)}
+        label="Reject submission"
+        className="text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
       >
-        <History className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-      </SupportActionIcon>
-      {showManage ? (
-        <>
-          <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden />
-          <Link
-            href={editHref}
-            title="Edit bid"
-            aria-label="Edit bid"
-            className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-sky-700 shadow-sm transition hover:border-sky-200 hover:bg-sky-50 hover:shadow"
-          >
-            <Pencil className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-          </Link>
-          <SupportActionIcon
-            onClick={() => onReject?.(row)}
-            label="Reject submission"
-            className="text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-          >
-            <Ban className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
-          </SupportActionIcon>
-        </>
-      ) : null}
+        <Ban className="h-[1.125rem] w-[1.125rem] stroke-[2.25]" />
+      </SupportActionIcon>,
+    );
+  }
+
+  return (
+    <div
+      className="inline-grid w-[7.75rem] grid-cols-3 gap-1 rounded-xl border border-slate-200/90 bg-slate-50/90 p-1 shadow-sm"
+      role="group"
+      aria-label="Bid actions"
+    >
+      {actionItems}
     </div>
   );
 }
