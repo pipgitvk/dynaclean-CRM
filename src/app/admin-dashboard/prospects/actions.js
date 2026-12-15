@@ -15,10 +15,7 @@ import {
 } from "@/lib/prospectCommitmentRules";
 import { userMayUseCustomerForProspect } from "@/lib/prospectCustomerAccess";
 import { commitmentValueToYmd } from "@/lib/orderPaymentTarget";
-import {
-  appendCommitmentHistory,
-  appendProspectFieldsHistory,
-} from "@/lib/prospectLifecycle";
+import { buildProspectCommitmentNotesHistory } from "@/lib/prospectLifecycle";
 
 const NOTES_MAX = 4000;
 
@@ -52,39 +49,6 @@ function normalizeNotes(formData, key = "notes") {
   const raw = String(formData.get(key) ?? "").trim();
   if (!raw) return null;
   return raw.length > NOTES_MAX ? raw.slice(0, NOTES_MAX) : raw;
-}
-
-function prospectCommitmentNotesHistory(existing, commitment_date, notes) {
-  const prevYmd = commitmentValueToYmd(existing.commitment_date);
-  const nextYmd = commitmentValueToYmd(commitment_date);
-  const prevNotes = existing.notes;
-  const prevNotesNorm =
-    prevNotes == null ? "" : String(prevNotes).trim();
-  const nextNotesNorm = notes == null ? "" : String(notes).trim();
-
-  let commitment_history = existing.commitment_history ?? null;
-  if (prevYmd !== nextYmd) {
-    commitment_history = appendCommitmentHistory(
-      commitment_history,
-      nextYmd,
-      { previousYmd: prevYmd, at: new Date().toISOString() },
-    );
-  }
-
-  let fields_history = existing.fields_history ?? null;
-  if (prevYmd !== nextYmd || prevNotesNorm !== nextNotesNorm) {
-    fields_history = appendProspectFieldsHistory(
-      fields_history,
-      { commitment_date, notes },
-      { previous_commitment: prevYmd, previous_notes: prevNotes },
-    );
-  }
-
-  return {
-    commitment_history,
-    fields_history,
-    changed: prevYmd !== nextYmd || prevNotesNorm !== nextNotesNorm,
-  };
 }
 
 export async function updateProspectCommitmentNotes(formData) {
@@ -138,7 +102,7 @@ export async function updateProspectCommitmentNotes(formData) {
     }
   }
 
-  const { commitment_history, fields_history } = prospectCommitmentNotesHistory(
+  const { commitment_history, fields_history } = buildProspectCommitmentNotesHistory(
     existing,
     commitment_date,
     notes,
@@ -354,7 +318,7 @@ export async function updateProspect(formData) {
     }
   }
 
-  const { commitment_history, fields_history } = prospectCommitmentNotesHistory(
+  const { commitment_history, fields_history } = buildProspectCommitmentNotesHistory(
     existing,
     commitment_date,
     notes,

@@ -88,7 +88,6 @@ function transformMenuItemPaths(item, roleKey) {
   if (dashboardPrefix === "/sales-dashboard" && item.moduleKey) {
     const salesDashboardModulePaths = {
       "prospects-view": "/sales-dashboard/prospects",
-      "prospects-add": "/sales-dashboard/prospects/add-manual",
       "prospects-new": "/sales-dashboard/prospects/new",
       "bulk-reassign": "/sales-dashboard/leads-manage/bulk-reassign",
       "ads-management": "/sales-dashboard/meta-credentials",
@@ -113,7 +112,6 @@ function transformMenuItemPaths(item, roleKey) {
       "all-hr-report": "/director-dashboard/all-hr-report",
       "paid-leave-ledger": "/director-dashboard/paid-leave-ledger",
       "prospects-view": "/director-dashboard/prospects",
-      "prospects-add": "/director-dashboard/prospects/add-manual",
       "prospects-new": "/director-dashboard/prospects/new",
       "hr-designation-targets": "/director-dashboard/hr-designation-targets",
       "sales-target": "/director-dashboard/monitor-targets",
@@ -1113,13 +1111,6 @@ const allMenuItems = [
         moduleKey: "prospects-view",
         roles: ["ALL"],
         icon: "UserPlus",
-      },
-      {
-        path: "/admin-dashboard/prospects/add-manual",
-        name: "Add Prospect (Manual)",
-        moduleKey: "prospects-add",
-        roles: ["ALL"],
-        icon: "FilePlus2",
       },
       {
         path: "/admin-dashboard/prospects/new",

@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight, Pencil, Search, User } from "lucide-react";
 import QuotationViewModal from "@/components/Quotation/QuotationViewModal";
-import ProspectsSearchBar from "./ProspectsSearchBar";
+import ProspectFieldsHistoryButton from "@/components/prospects/ProspectFieldsHistoryButton";
 // import { deleteProspect } from "./actions";
 import {
   buildProspectsRowsApiUrl,
@@ -815,15 +815,6 @@ export default function ProspectsListCard({
   if (loadError) {
     return (
       <>
-        <ProspectsSearchBar
-          searchText={searchText}
-          onSearchTextChange={setSearchText}
-          selectedCustomers={[]}
-          onAddSuggestion={() => {}}
-          onRemoveCustomer={() => {}}
-          onSubmitSearch={() => {}}
-          onSuggestionNavigateToAdd={() => {}}
-        />
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Link
             href="/sales-dashboard/prospects/new"
@@ -864,28 +855,12 @@ export default function ProspectsListCard({
         onClose={() => setModalQuote(null)}
         showAddProspectLink
       />
-      <ProspectsSearchBar
-        searchText={searchText}
-        onSearchTextChange={setSearchText}
-        selectedCustomers={selectedCustomers}
-        onAddSuggestion={addSuggestion}
-        onRemoveCustomer={removeCustomer}
-        onSubmitSearch={submitSearch}
-        onSuggestionNavigateToAdd={navigateToAddFromSuggestion}
-      />
-
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Link
           href="/sales-dashboard/prospects/new"
           className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
         >
           Add quotation
-        </Link>
-        <Link
-          href="/sales-dashboard/prospects/add-manual"
-          className="text-sm font-medium text-slate-600 underline hover:text-slate-900"
-        >
-          Manual entry (no quotation)
         </Link>
       </div>
 
@@ -1187,6 +1162,7 @@ export default function ProspectsListCard({
                             <Pencil className="h-4 w-4" />
                           </Link>
                         ) : null}
+                        <ProspectFieldsHistoryButton row={row} />
                         {/* Delete hidden for admin + user — restore with handleDelete + deleteProspect if needed.
                         {canMutate ? (
                           <button

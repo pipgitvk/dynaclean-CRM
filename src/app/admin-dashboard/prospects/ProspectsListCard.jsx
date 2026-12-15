@@ -12,13 +12,12 @@ import {
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Eye, Pencil, Search, X } from "lucide-react";
-import ProspectsSearchBar from "./ProspectsSearchBar";
 // import { deleteProspect } from "./actions";
 import {
   buildProspectsRowsApiUrl,
   extractQuoteNumberFromProspectSearch,
 } from "@/lib/prospectFilterUtils";
-import ProspectFieldsHistoryButton from "./ProspectFieldsHistoryButton";
+import ProspectFieldsHistoryButton from "@/components/prospects/ProspectFieldsHistoryButton";
 
 function formatAmount(value) {
   const n = Number(value);
@@ -814,27 +813,9 @@ export default function ProspectsListCard({
     tlFollowupOnly,
   ]);
 
-  const tableTotalAmount = useMemo(() => {
-    let sum = 0;
-    for (const row of rows) {
-      const n = Number(row.amount);
-      if (Number.isFinite(n)) sum += n;
-    }
-    return sum;
-  }, [rows]);
-
   if (loadError) {
     return (
       <>
-        <ProspectsSearchBar
-          searchText={searchText}
-          onSearchTextChange={setSearchText}
-          selectedCustomers={[]}
-          onAddSuggestion={() => {}}
-          onRemoveCustomer={() => {}}
-          onSubmitSearch={() => {}}
-          onSuggestionNavigateToAdd={() => {}}
-        />
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Link
             href="/admin-dashboard/prospects/new"
@@ -870,16 +851,6 @@ export default function ProspectsListCard({
 
   return (
     <>
-      <ProspectsSearchBar
-        searchText={searchText}
-        onSearchTextChange={setSearchText}
-        selectedCustomers={selectedCustomers}
-        onAddSuggestion={addSuggestion}
-        onRemoveCustomer={removeCustomer}
-        onSubmitSearch={submitSearch}
-        onSuggestionNavigateToAdd={navigateToAddFromSuggestion}
-      />
-
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Link
           href="/admin-dashboard/prospects/new"
@@ -888,64 +859,6 @@ export default function ProspectsListCard({
           Add quotation
         </Link>
       </div>
-
-      {viewerIsAdmin ? (
-        <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/90 p-3 sm:p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div
-              className="inline-flex rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm"
-              title="Sum of Total amount for rows currently shown in the table"
-            >
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                  Total amount
-                </p>
-                <p className="text-sm font-semibold tabular-nums text-slate-900">
-                  {formatAmount(tableTotalAmount)}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-end gap-2 sm:ml-auto">
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                  Year
-                </span>
-                <select
-                  className={adminTableSelectClass}
-                  value={commitmentYearSelect}
-                  onChange={onCommitmentYearChange}
-                  aria-label="Filter by commitment year"
-                >
-                  <option value="all">All years</option>
-                  {buildCommitmentYearOptions().map((y) => (
-                    <option key={y} value={String(y)}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                  Month
-                </span>
-                <select
-                  className={adminTableSelectClass}
-                  value={commitmentMonthSelect}
-                  onChange={onCommitmentMonthChange}
-                  aria-label="Filter by commitment month"
-                >
-                  <option value="">All months</option>
-                  {MONTH_LABELS.map((label, i) => (
-                    <option key={label} value={String(i + 1)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {showEmployeeSummaryOnMain ? (
         <div className="relative mb-6">

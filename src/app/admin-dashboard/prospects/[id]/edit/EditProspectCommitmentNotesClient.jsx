@@ -4,7 +4,7 @@ import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useMemo, useState } from "react";
 import { updateProspectCommitmentNotes } from "../../actions";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
-import ProspectFieldsHistoryPanel from "./ProspectFieldsHistoryPanel";
+import ProspectFieldsHistoryPanel from "@/components/prospects/ProspectFieldsHistoryPanel";
 
 function toDateInputValue(v) {
   if (v == null || v === "") return "";

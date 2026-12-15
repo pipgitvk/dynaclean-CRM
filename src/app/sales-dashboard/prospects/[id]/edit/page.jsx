@@ -10,6 +10,7 @@ import {
 import EditProspectFormClient from "./EditProspectFormClient";
 import { enrichProspectRowsWithPaymentStatus } from "@/lib/orderPaymentTarget";
 import { commitmentValueToYmd } from "@/lib/orderPaymentTarget";
+import { parseFieldsHistory } from "@/lib/prospectLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function EditProspectPage({ params, searchParams }) {
   const conn = await getDbConnection();
   const [data] = await conn.execute(
     `SELECT id, customer_id, quote_number, order_id, model, qty, amount, commitment_date,
-            commitment_history, lifecycle_status, notes, created_by, finalized_at
+            commitment_history, fields_history, lifecycle_status, notes, created_by, finalized_at
      FROM prospects WHERE id = ?`,
     [idNum],
   );
@@ -96,6 +97,7 @@ export default async function EditProspectPage({ params, searchParams }) {
         row={serializableRow}
         inputClass={inputClass}
         hasOrder={Boolean(enriched?.has_order)}
+        fieldsHistory={parseFieldsHistory(raw.fields_history)}
       />
     </div>
   );

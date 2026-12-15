@@ -98,6 +98,40 @@ export function appendProspectFieldsHistory(prevRaw, next, meta = {}) {
   return fieldsHistoryToJson(list);
 }
 
+/** Commitment + notes history payloads for prospect UPDATE. */
+export function buildProspectCommitmentNotesHistory(
+  existing,
+  commitment_date,
+  notes,
+) {
+  const prevYmd = commitmentValueToYmd(existing.commitment_date);
+  const nextYmd = commitmentValueToYmd(commitment_date);
+  const prevNotes = existing.notes;
+  const prevNotesNorm =
+    prevNotes == null ? "" : String(prevNotes).trim();
+  const nextNotesNorm = notes == null ? "" : String(notes).trim();
+
+  let commitment_history = existing.commitment_history ?? null;
+  if (prevYmd !== nextYmd) {
+    commitment_history = appendCommitmentHistory(
+      commitment_history,
+      nextYmd,
+      { previousYmd: prevYmd, at: new Date().toISOString() },
+    );
+  }
+
+  let fields_history = existing.fields_history ?? null;
+  if (prevYmd !== nextYmd || prevNotesNorm !== nextNotesNorm) {
+    fields_history = appendProspectFieldsHistory(
+      fields_history,
+      { commitment_date, notes },
+      { previous_commitment: prevYmd, previous_notes: prevNotes },
+    );
+  }
+
+  return { commitment_history, fields_history };
+}
+
 export function allCommitmentDatesForDisplay(row) {
   const hist = parseCommitmentHistory(row?.commitment_history);
   const fromHist = hist

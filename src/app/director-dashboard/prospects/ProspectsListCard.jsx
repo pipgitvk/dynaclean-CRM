@@ -12,7 +12,7 @@ import {
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { ChevronRight, Eye, Pencil, Search, User } from "lucide-react";
-import ProspectsSearchBar from "./ProspectsSearchBar";
+import ProspectFieldsHistoryButton from "@/components/prospects/ProspectFieldsHistoryButton";
 // import { deleteProspect } from "./actions";
 import {
   buildProspectsRowsApiUrl,
@@ -731,23 +731,6 @@ export default function ProspectsListCard({
   if (loadError) {
     return (
       <>
-        <ProspectsSearchBar
-          searchText={searchText}
-          onSearchTextChange={setSearchText}
-          selectedCustomers={[]}
-          onAddSuggestion={() => {}}
-          onRemoveCustomer={() => {}}
-          onSubmitSearch={() => {}}
-          onSuggestionNavigateToAdd={() => {}}
-        />
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Link
-            href="/director-dashboard/prospects/add-manual"
-            className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
-          >
-            Add prospect (manual)
-          </Link>
-        </div>
         <div className="rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
           {loadError}
         </div>
@@ -775,26 +758,13 @@ export default function ProspectsListCard({
 
   return (
     <>
-      <ProspectsSearchBar
-        searchText={searchText}
-        onSearchTextChange={setSearchText}
-        selectedCustomers={selectedCustomers}
-        onAddSuggestion={addSuggestion}
-        onRemoveCustomer={removeCustomer}
-        onSubmitSearch={submitSearch}
-        onSuggestionNavigateToAdd={navigateToAddFromSuggestion}
-      />
-
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Link
-          href="/director-dashboard/prospects/add-manual"
+          href="/director-dashboard/prospects/new"
           className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
         >
-          Add prospect (manual)
+          Add quotation
         </Link>
-        <span className="text-xs text-slate-500">
-          No quotation required
-        </span>
       </div>
 
       {viewerIsAdmin ? (
@@ -1014,6 +984,7 @@ export default function ProspectsListCard({
                             <Eye className="h-4 w-4" />
                           </Link>
                         ) : null}
+                        <ProspectFieldsHistoryButton row={row} />
                         {/* Delete hidden for admin + user — restore with handleDelete + deleteProspect if needed.
                         {canMutate ? (
                           <button

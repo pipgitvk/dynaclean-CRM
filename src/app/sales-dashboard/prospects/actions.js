@@ -16,7 +16,7 @@ import {
 } from "@/lib/prospectCommitmentRules";
 import { userMayUseCustomerForProspect } from "@/lib/prospectCustomerAccess";
 import {
-  appendCommitmentHistory,
+  buildProspectCommitmentNotesHistory,
   getOrderExistsByQuoteNumbers,
   PROSPECT_LIFECYCLE,
   resolveProspectLifecycleStatus,
@@ -181,16 +181,8 @@ export async function updateProspect(formData) {
     .trim()
     .toLowerCase();
 
-  const todayIst = getTodayYmdIST();
-  const updateCommitCheck = validateCommitmentDateForCreate(
-    commitmentRaw,
-    todayIst,
-  );
-  if (!updateCommitCheck.ok) {
-    redirect(`/sales-dashboard/prospects/${idNum}/edit?error=commitment_past`);
-  }
-
   const commitment_date = commitmentRaw ? commitmentRaw : null;
+  const todayIst = getTodayYmdIST();
 
   await ensureProspectsTable();
   const conn = await getDbConnection();
@@ -198,7 +190,7 @@ export async function updateProspect(formData) {
   const user = String(payload.username ?? "").trim();
 
   const [existingRows] = await conn.execute(
-    `SELECT customer_id, quote_number, order_id, commitment_date, commitment_history, lifecycle_status
+    `SELECT customer_id, quote_number, order_id, commitment_date, commitment_history, fields_history, notes, lifecycle_status
      FROM prospects WHERE id = ?`,
     [idNum],
   );
@@ -237,37 +229,45 @@ export async function updateProspect(formData) {
 
   const prevYmd = commitmentValueToYmd(existing.commitment_date);
   const nextYmd = commitmentValueToYmd(commitment_date);
-  let commitment_history = existing.commitment_history ?? null;
   if (prevYmd !== nextYmd) {
-    commitment_history = appendCommitmentHistory(
-      commitment_history,
-      nextYmd,
-      { previousYmd: prevYmd, at: new Date().toISOString() },
+    const updateCommitCheck = validateCommitmentDateForCreate(
+      commitmentRaw,
+      todayIst,
     );
+    if (!updateCommitCheck.ok) {
+      redirect(
+        `/sales-dashboard/prospects/${idNum}/edit?error=commitment_past`,
+      );
+    }
   }
+
+  const { commitment_history, fields_history } =
+    buildProspectCommitmentNotesHistory(existing, commitment_date, notes);
 
   let result;
   if (admin) {
     [result] = await conn.execute(
-      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?
+      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?, fields_history = ?
        WHERE id = ?`,
       [
         commitment_date,
         notes,
         lifecycle_status,
         commitment_history,
+        fields_history,
         idNum,
       ],
     );
   } else {
     [result] = await conn.execute(
-      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?
+      `UPDATE prospects SET commitment_date = ?, notes = ?, lifecycle_status = ?, commitment_history = ?, fields_history = ?
        WHERE id = ? AND created_by = ?`,
       [
         commitment_date,
         notes,
         lifecycle_status,
         commitment_history,
+        fields_history,
         idNum,
         user,
       ],

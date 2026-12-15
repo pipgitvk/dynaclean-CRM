@@ -173,7 +173,6 @@ export default function SingleProspectFormClient({
       createProspectsBulk={createProspectsBulk}
       initialQuoteNumber={prefillQuoteNumber ?? ""}
       initialPrefill={initialPrefill}
-      manualEntryHref="/admin-dashboard/prospects/add-manual"
     />
   );
 }

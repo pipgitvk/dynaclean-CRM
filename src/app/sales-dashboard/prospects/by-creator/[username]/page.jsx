@@ -20,6 +20,7 @@ import {
   enrichProspectRowsWithPaymentStatus,
   commitmentValueToYmd,
 } from "@/lib/orderPaymentTarget";
+import { parseFieldsHistory } from "@/lib/prospectLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -117,7 +118,8 @@ export default async function ProspectsByCreatorPage({ params, searchParams }) {
     });
 
     let query = `
-      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.model, p.qty, p.amount,
+      SELECT p.id, p.customer_id, p.order_id, p.quote_number, p.status, p.lifecycle_status,
+             p.commitment_history, p.fields_history, p.model, p.qty, p.amount,
              p.commitment_date, p.notes, p.created_by, p.finalized_at, p.image_1, p.image_2,
              COALESCE(
                NULLIF(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''),
@@ -164,6 +166,15 @@ export default async function ProspectsByCreatorPage({ params, searchParams }) {
     qty: row.qty,
     amount: row.amount != null ? String(row.amount) : null,
     commitment_date: commitmentValueToYmd(row.commitment_date),
+    lifecycle_status:
+      row.lifecycle_status != null && String(row.lifecycle_status).trim() !== ""
+        ? String(row.lifecycle_status).trim()
+        : "pending",
+    commitment_dates: Array.isArray(row.commitment_dates)
+      ? row.commitment_dates
+      : [],
+    fields_history: parseFieldsHistory(row.fields_history),
+    commitment_passed: Boolean(row.commitment_passed),
     notes: row.notes != null ? String(row.notes) : null,
     created_by: row.created_by != null ? String(row.created_by) : null,
     finalized_at:

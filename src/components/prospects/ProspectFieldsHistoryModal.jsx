@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { X } from "lucide-react";
-import ProspectFieldsHistoryPanel from "./[id]/edit/ProspectFieldsHistoryPanel";
+import ProspectFieldsHistoryPanel from "./ProspectFieldsHistoryPanel";
 
 export default function ProspectFieldsHistoryModal({
   isOpen,

@@ -13,7 +13,6 @@ export default function QuotationProspectAddForm({
   createProspectsBulk,
   initialQuoteNumber = "",
   initialPrefill = null,
-  manualEntryHref = "/admin-dashboard/prospects/add-manual",
 }) {
   if (!BulkProspectRowClient) {
     throw new Error("QuotationProspectAddForm requires BulkProspectRowClient");
@@ -159,8 +158,8 @@ export default function QuotationProspectAddForm({
           />
           {prefill.lines?.length ? null : (
             <p className="text-sm text-amber-800">
-              This quotation has no line items. Add items on the quotation first,
-              or use manual entry.
+              This quotation has no line items. Add items on the quotation
+              first, then load again.
             </p>
           )}
           <button

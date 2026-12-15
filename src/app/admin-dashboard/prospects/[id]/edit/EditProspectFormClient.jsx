@@ -3,7 +3,7 @@
 import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useMemo, useState } from "react";
 import { updateProspect } from "../../actions";
-import ProspectFieldsHistoryPanel from "./ProspectFieldsHistoryPanel";
+import ProspectFieldsHistoryPanel from "@/components/prospects/ProspectFieldsHistoryPanel";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
 
 function setQtyStrFromInput(raw, setQtyStr) {

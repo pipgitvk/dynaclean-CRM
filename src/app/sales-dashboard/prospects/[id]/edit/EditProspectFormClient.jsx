@@ -4,8 +4,8 @@ import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import { useMemo, useState } from "react";
 import { updateProspect } from "../../actions";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
-import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { PROSPECT_LIFECYCLE } from "@/lib/prospectLifecycle";
+import ProspectFieldsHistoryPanel from "@/components/prospects/ProspectFieldsHistoryPanel";
 
 function toDateInputValue(v) {
   if (v == null || v === "") return "";
@@ -25,6 +25,7 @@ export default function EditProspectFormClient({
   row,
   inputClass,
   hasOrder = false,
+  fieldsHistory = [],
 }) {
   const [commitmentStr, setCommitmentStr] = useState(() =>
     toDateInputValue(row.commitment_date),
@@ -96,23 +97,10 @@ export default function EditProspectFormClient({
         </div>
       </div>
 
-      {historyDates.length > 0 ? (
-        <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-2">
-          <p className="text-xs font-medium text-slate-600">
-            Commitment dates (history)
-          </p>
-          <ul className="mt-1 flex flex-wrap gap-1.5">
-            {historyDates.map((d) => (
-              <li
-                key={d}
-                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-800"
-              >
-                {formatCrmDateOnly(new Date(`${d}T12:00:00`))}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <ProspectFieldsHistoryPanel
+        fieldsHistory={fieldsHistory}
+        commitmentDates={historyDates}
+      />
 
       <div>
         <label
