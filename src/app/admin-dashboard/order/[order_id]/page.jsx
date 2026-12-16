@@ -13,6 +13,7 @@ import { fetchOrderDelhiveryLrs } from "@/lib/fetchOrderDelhiveryLrs";
 import { roleShowsDualOrderAmountFields } from "@/lib/orderPaymentHistory";
 import { ensureQuotationHideGstColumn } from "@/lib/ensureQuotationHideGstColumn";
 import { deriveOrderPaymentStatus } from "@/lib/paymentOrderStatus";
+import { fetchInstallationReportsForOrderQuote } from "@/lib/fetchOrderInstallationReports";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,11 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = false } = {}) {
     ? await fetchOrderDelhiveryLrs(conn, orderId, orderDetails)
     : { delhiveryLr: null, returnDelhiveryLr: null };
 
+  const installationReports = await fetchInstallationReportsForOrderQuote(
+    conn,
+    orderDetails.quote_number,
+  );
+
   return {
     orderDetails,
     items,
@@ -79,6 +85,7 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = false } = {}) {
     quotationHideGst,
     delhiveryLr,
     returnDelhiveryLr,
+    installationReports,
   };
 }
 
@@ -110,6 +117,7 @@ export default async function Page({ params }) {
     quotationHideGst,
     delhiveryLr,
     returnDelhiveryLr,
+    installationReports,
   } =
     await fetchOrderData(orderId, {
       withDelhiveryTracking: true,
@@ -158,6 +166,7 @@ export default async function Page({ params }) {
         showDualPaymentAmountFields={showDualPaymentAmountFields}
         delhiveryLr={delhiveryLr}
         returnDelhiveryLr={returnDelhiveryLr}
+        installationReports={installationReports}
       />
     </div>
   );

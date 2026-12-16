@@ -7,6 +7,7 @@ import OrderBookingDetailLinks from "@/components/orders/OrderBookingDetailLinks
 import OrderDocumentFileCard from "@/components/orders/OrderDocumentFileCard";
 import OrderPoDateCell from "@/components/orders/OrderPoDateCell";
 import OrderDelhiveryTrackingSection from "@/components/orders/OrderDelhiveryTrackingSection";
+import OrderInstallationReportsCard from "@/components/orders/OrderInstallationReportsCard";
 import {
   ORDER_PIPELINE_STAGES,
   deriveOrderPipelineProgress,
@@ -41,6 +42,8 @@ export default function OrderDetailsClient({
   delhiveryLr = null,
   returnDelhiveryLr = null,
   quotationHideGst = null,
+  installationReports = { digital: [], files: [] },
+  dashboardBase = "admin-dashboard",
 }) {
   const formatDate = (value) => {
     if (!value) return "";
@@ -340,35 +343,48 @@ export default function OrderDetailsClient({
           Delivery challan before delivered. Delivery proof within 24 hours of delivery.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {DOCUMENT_FIELDS.map(({ label, key }) => (
-            <OrderDocumentFileCard
-              key={key}
-              label={label}
-              fieldKey={key}
-              file={fileValues[key]}
-              orderId={orderDetails.order_id}
-              order={orderForDocRules}
-              onUploaded={handleFilesUploaded}
-            >
-              {key === "po_file" ? (
-                <div className="mb-3">
-                  <p className="text-xs font-medium text-gray-600 mb-1">
-                    Order Date / PO Date
-                  </p>
-                  <OrderPoDateCell
-                    order={poDateOrder}
-                    userRole={userRole}
-                    onUpdated={(isoDate) =>
-                      setPoDateOrder((prev) => ({
-                        ...prev,
-                        created_at: isoDate ? `${isoDate} 00:00:00` : null,
-                      }))
-                    }
-                  />
-                </div>
-              ) : null}
-            </OrderDocumentFileCard>
-          ))}
+          {DOCUMENT_FIELDS.map(({ label, key }) => {
+            const card = (
+              <OrderDocumentFileCard
+                key={key}
+                label={label}
+                fieldKey={key}
+                file={fileValues[key]}
+                orderId={orderDetails.order_id}
+                order={orderForDocRules}
+                onUploaded={handleFilesUploaded}
+              >
+                {key === "po_file" ? (
+                  <div className="mb-3">
+                    <p className="text-xs font-medium text-gray-600 mb-1">
+                      Order Date / PO Date
+                    </p>
+                    <OrderPoDateCell
+                      order={poDateOrder}
+                      userRole={userRole}
+                      onUpdated={(isoDate) =>
+                        setPoDateOrder((prev) => ({
+                          ...prev,
+                          created_at: isoDate ? `${isoDate} 00:00:00` : null,
+                        }))
+                      }
+                    />
+                  </div>
+                ) : null}
+              </OrderDocumentFileCard>
+            );
+            if (key === "delivery_proof") {
+              return [
+                card,
+                <OrderInstallationReportsCard
+                  key="installation-reports"
+                  installationReports={installationReports}
+                  dashboardBase={dashboardBase}
+                />,
+              ];
+            }
+            return card;
+          })}
         </div>
       </div>
 
