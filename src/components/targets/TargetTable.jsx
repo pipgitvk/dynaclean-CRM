@@ -345,9 +345,7 @@ const TargetTable = () => {
             <tr className="bg-gray-100 text-gray-600 uppercase text-sm">
               <th className="py-3 px-6 text-center">Username</th>
               <th className="py-3 px-6 text-center">Target</th>
-              <th className="min-w-[14rem] py-3 px-4 text-center">
-                Incentive calculation
-              </th>
+              <th className="min-w-[10rem] py-3 px-4 text-center">Achieved</th>
               <th className="py-3 px-6 text-center">Start Date</th>
               <th className="py-3 px-6 text-center">End Date</th>
               <th className="py-3 px-6 text-center">Assigned By</th>
@@ -426,9 +424,7 @@ const TargetTable = () => {
                   <strong>Target:</strong> {target.target}
                 </p>
                 <div className="mt-2 rounded-md border border-gray-200 bg-white p-2">
-                  <p className="mb-1 text-xs font-semibold text-gray-700">
-                    Incentive calculation
-                  </p>
+                  <p className="mb-1 text-xs font-semibold text-gray-700">Achieved</p>
                   <TargetIncentiveBreakdown
                     loading={completionLoading}
                     completion={completionByTargetId[String(target.id)]}

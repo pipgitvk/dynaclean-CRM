@@ -200,9 +200,7 @@ const TargetCompletionModal = ({ isOpen, onClose, targetData }) => {
                 )}
 
               <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-4">
-                <h3 className="mb-2 text-lg font-semibold text-gray-800">
-                  Incentive calculation
-                </h3>
+                <h3 className="mb-2 text-lg font-semibold text-gray-800">Achieved</h3>
                 <TargetIncentiveBreakdown completion={completionData} />
               </div>
 
