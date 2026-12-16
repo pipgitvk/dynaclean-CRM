@@ -111,7 +111,8 @@ export function MachineFollowupTableRows({
     const serial = String(row.serial_number || "").trim();
     const reportHref = sbiSerialReportsHref(dashboardBase, serial);
     const lastAt = formatFollowedAtDisplay(row.last_followup_at);
-    const lastAction = String(row.last_followup_notes ?? row.last_followup_action ?? "").trim() || "—";
+    const lastAction = String(row.last_followup_notes ?? row.last_followup_action ?? "").trim();
+    const lastFollowupBy = String(row.last_followup_by || "").trim();
     const nextAt =
       formatFollowedAtDisplay(row.next_followup_date) || formatDeliveryDate(row.next_followup_date);
     const machineCount = Number(row.machine_count || 0);
@@ -184,14 +185,25 @@ export function MachineFollowupTableRows({
           {salesPersonLabel(row)}
         </td>
         <td className="min-w-[9rem] max-w-[14rem] px-3 py-4 align-top text-xs">
-          {lastAt ? (
-            <div className="font-bold tabular-nums text-amber-700">{lastAt}</div>
-          ) : (
+          {!lastAt && !lastAction && !lastFollowupBy ? (
             <span className="text-slate-400">—</span>
+          ) : (
+            <>
+              {lastAt ? (
+                <div className="font-bold tabular-nums text-amber-700">{lastAt}</div>
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+              {lastAction ? (
+                <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-medium text-slate-800">
+                  {lastAction}
+                </div>
+              ) : null}
+              {lastFollowupBy ? (
+                <div className="mt-1 text-[11px] font-bold text-slate-600">{lastFollowupBy}</div>
+              ) : null}
+            </>
           )}
-          <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-medium text-slate-800">
-            {lastAction}
-          </div>
         </td>
         <td className="min-w-[7rem] whitespace-nowrap px-3 py-4 align-top text-xs font-bold tabular-nums text-cyan-800">
           {nextAt && nextAt !== "—" ? nextAt : "—"}

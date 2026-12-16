@@ -3980,7 +3980,10 @@ export default function ServiceBeforeInstallationDetailClient({
   const [activeWarrantyKpiLoading, setActiveWarrantyKpiLoading] = useState(
     () => segment === "active-warranty",
   );
-  const [machineFollowupTotal, setMachineFollowupTotal] = useState(null);
+  const [machineFollowupBreakdown, setMachineFollowupBreakdown] = useState({
+    machine_followup: null,
+    no_followup_over_15_days: null,
+  });
   const [machineFollowupKpiLoading, setMachineFollowupKpiLoading] = useState(
     () => segment === "machine-followup",
   );
@@ -4851,11 +4854,16 @@ export default function ServiceBeforeInstallationDetailClient({
       const res = await axios.get(MACHINE_FOLLOWUP_KPI_API, {
         params: appliedFilters,
         signal: controller.signal,
-        timeout: 20_000,
+        timeout: 60_000,
       });
       if (res.data?.success) {
-        const total = Number(res.data.breakdown?.machine_followup ?? res.data.total ?? 0);
-        setMachineFollowupTotal(Number.isFinite(total) ? total : 0);
+        const bd = res.data.breakdown || {};
+        const total = Number(bd.machine_followup ?? res.data.total ?? 0);
+        const stale15 = Number(bd.no_followup_over_15_days ?? 0);
+        setMachineFollowupBreakdown({
+          machine_followup: Number.isFinite(total) ? total : 0,
+          no_followup_over_15_days: Number.isFinite(stale15) ? stale15 : 0,
+        });
         applyListTotal(total);
       }
     } catch (e) {
@@ -4864,6 +4872,10 @@ export default function ServiceBeforeInstallationDetailClient({
         return;
       }
       console.error(e);
+      setMachineFollowupBreakdown((prev) => ({
+        machine_followup: prev.machine_followup ?? 0,
+        no_followup_over_15_days: prev.no_followup_over_15_days ?? 0,
+      }));
     } finally {
       if (!controller.signal.aborted) {
         setMachineFollowupKpiLoading(false);
@@ -5991,7 +6003,7 @@ export default function ServiceBeforeInstallationDetailClient({
 
         {segment === "machine-followup" ? (
           <ServiceBeforeInstallationMachineFollowupKpiStrip
-            total={machineFollowupTotal}
+            breakdown={machineFollowupBreakdown}
             loading={machineFollowupKpiLoading}
           />
         ) : null}

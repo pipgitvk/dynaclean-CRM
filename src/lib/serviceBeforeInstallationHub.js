@@ -246,7 +246,24 @@ export const MACHINE_FOLLOWUP_LIST_API =
 
 export function getMachineFollowupDetailKpiCards() {
   const meta = getSegmentMeta("machine-followup");
-  return meta ? [{ ...meta, href: null }] : [];
+  if (!meta) return [];
+  return [
+    { ...meta, href: null, countKey: "machine_followup" },
+    {
+      id: "machine-followup-no-followup-15d",
+      title: "No Followup",
+      subtitle: "Machine more than 15 Days",
+      countCaption: "Customers with no follow-up in 15+ days",
+      countKey: "no_followup_over_15_days",
+      accent: "from-rose-500 to-orange-600",
+      surface:
+        "bg-white/90 backdrop-blur-xl border-rose-200/45 shadow-[0_8px_30px_-8px_rgba(244,63,94,0.28)]",
+      glow: "bg-rose-400/25",
+      iconSurface: "bg-gradient-to-br from-rose-500 to-orange-600",
+      chartColor: "#f43f5e",
+      href: null,
+    },
+  ];
 }
 
 export function getTotalRegisteredDetailKpiCards(dashboardBase) {

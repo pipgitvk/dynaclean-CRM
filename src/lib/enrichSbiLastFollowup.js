@@ -93,6 +93,7 @@ function machineFollowupPick(row) {
     id: Number(row.id) || 0,
     at,
     notes: String(row?.notes ?? "").trim(),
+    added_by: String(row?.added_by ?? "").trim(),
   };
 }
 
@@ -274,7 +275,7 @@ export async function enrichRowsWithLastMachineFollowup(conn, rows, options = {}
 
   async function loadLatestMachines(whereSql, params, groupBySql) {
     const [mfRows] = await conn.execute(
-      `SELECT mf.id, mf.machine_id, mf.serial_number AS serial_key, mf.followed_at, mf.created_at, mf.notes
+      `SELECT mf.id, mf.machine_id, mf.serial_number AS serial_key, mf.followed_at, mf.created_at, mf.notes, mf.added_by
        FROM machines_followup mf
        INNER JOIN (
          SELECT MAX(mf2.id) AS id
@@ -321,9 +322,11 @@ export async function enrichRowsWithLastMachineFollowup(conn, rows, options = {}
     if (pick) {
       row.last_followup_at = pick.at;
       row.last_followup_notes = pick.notes || "";
+      row.last_followup_by = pick.added_by || "";
     } else {
       row.last_followup_at = null;
       row.last_followup_notes = "";
+      row.last_followup_by = "";
     }
   }
 

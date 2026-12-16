@@ -8,7 +8,6 @@ import {
   parseSbiFilters,
 } from "@/lib/serviceBeforeInstallationFilters";
 import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
-
 const CUSTOMER_HAS_ID = `c.customer_id IS NOT NULL AND c.customer_id > 0`;
 
 const WP_LIST_SLIM = `
@@ -152,6 +151,112 @@ function rememberCount(key, value) {
     const oldest = countCache.keys().next().value;
     countCache.delete(oldest);
   }
+  return value;
+}
+
+function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false) {
+  const phoneEq = convertProbe
+    ? "CONVERT(c.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(phones.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci"
+    : "c.phone = phones.phone";
+  const emailEq = convertProbe
+    ? "CONVERT(c.email USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(emails.email USING utf8mb4) COLLATE utf8mb4_unicode_ci"
+    : "c.email = emails.email";
+  const phoneLink = convertProbe
+    ? "CONVERT(wp_phone.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(phones.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci"
+    : "wp_phone.phone = phones.phone";
+  const emailLink = convertProbe
+    ? "CONVERT(wp_email.email USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(emails.email USING utf8mb4) COLLATE utf8mb4_unicode_ci"
+    : "wp_email.email = emails.email";
+  return `
+    SELECT COUNT(*) AS cnt
+    FROM (
+      SELECT c.customer_id
+      FROM (
+        SELECT DISTINCT TRIM(wp.contact) AS phone
+        FROM warranty_products wp
+        WHERE wp.contact IS NOT NULL AND TRIM(wp.contact) <> ''
+          ${wpFilterSql}
+      ) phones
+      INNER JOIN customers c ON ${phoneEq}
+      INNER JOIN (
+        SELECT TRIM(wp.contact) AS phone, MAX(wp.id) AS wp_id
+        FROM warranty_products wp
+        WHERE wp.contact IS NOT NULL AND TRIM(wp.contact) <> ''
+          ${wpFilterSql}
+        GROUP BY TRIM(wp.contact)
+      ) wp_phone ON ${phoneLink}
+      LEFT JOIN machines_followup mf ON mf.id = (
+        SELECT MAX(mf2.id)
+        FROM machines_followup mf2
+        WHERE mf2.machine_id = wp_phone.wp_id AND mf2.machine_id > 0
+      )
+      WHERE ${CUSTOMER_HAS_ID}
+        AND (
+          mf.id IS NULL
+          OR COALESCE(mf.followed_at, mf.created_at) < DATE_SUB(NOW(), INTERVAL ? DAY)
+        )
+      UNION
+      SELECT c.customer_id
+      FROM (
+        SELECT DISTINCT TRIM(wp.email) AS email
+        FROM warranty_products wp
+        WHERE wp.email IS NOT NULL AND TRIM(wp.email) <> ''
+          ${wpFilterSql}
+      ) emails
+      INNER JOIN customers c ON ${emailEq}
+      INNER JOIN (
+        SELECT TRIM(wp.email) AS email, MAX(wp.id) AS wp_id
+        FROM warranty_products wp
+        WHERE wp.email IS NOT NULL AND TRIM(wp.email) <> ''
+          ${wpFilterSql}
+        GROUP BY TRIM(wp.email)
+      ) wp_email ON ${emailLink}
+      LEFT JOIN machines_followup mf ON mf.id = (
+        SELECT MAX(mf2.id)
+        FROM machines_followup mf2
+        WHERE mf2.machine_id = wp_email.wp_id AND mf2.machine_id > 0
+      )
+      WHERE ${CUSTOMER_HAS_ID}
+        AND (
+          mf.id IS NULL
+          OR COALESCE(mf.followed_at, mf.created_at) < DATE_SUB(NOW(), INTERVAL ? DAY)
+        )
+    ) stale_c`;
+}
+
+async function computeMachineFollowupNoFollowupOverDays(filters = {}, days = 15) {
+  const conn = await getDbConnection();
+  const wpFilter = await machineFollowupWpFilter(conn, filters);
+  const params = [
+    ...wpFilter.params,
+    ...wpFilter.params,
+    days,
+    ...wpFilter.params,
+    ...wpFilter.params,
+    days,
+  ];
+  const run = (convertProbe) =>
+    conn.execute(machineFollowupStaleFollowupCountSql(wpFilter.sql, convertProbe), params);
+  try {
+    const [[row]] = await run(false);
+    return Number(row?.cnt || 0);
+  } catch (err) {
+    const msg = String(err?.message || err);
+    if (!/collation|charset|convert/i.test(msg)) throw err;
+    const [[row]] = await run(true);
+    return Number(row?.cnt || 0);
+  }
+}
+
+export async function countMachineFollowupNoFollowupOver15Days(filters = {}) {
+  const key = `${countCacheKey(filters)}:stale15`;
+  const now = Date.now();
+  const hit = countCache.get(key);
+  if (hit && now - hit.at < COUNT_CACHE_TTL_MS) {
+    return hit.value;
+  }
+  const value = await computeMachineFollowupNoFollowupOverDays(filters, 15);
+  countCache.set(key, { value, at: Date.now() });
   return value;
 }
 

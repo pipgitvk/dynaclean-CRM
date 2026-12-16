@@ -744,7 +744,8 @@ export function OpenCompletionsComplaintRows({
               {(() => {
                 const at = formatFollowedAtDisplay(row.last_followup_at);
                 const remark = String(row.last_followup_notes ?? "").trim();
-                if (!at && !remark) return <span className="text-slate-400">—</span>;
+                const followedBy = String(row.last_followup_by ?? "").trim();
+                if (!at && !remark && !followedBy) return <span className="text-slate-400">—</span>;
                 return (
                   <>
                     {at ? (
@@ -761,6 +762,9 @@ export function OpenCompletionsComplaintRows({
                       >
                         {remark}
                       </div>
+                    ) : null}
+                    {followedBy ? (
+                      <div className="mt-1 text-[11px] font-bold text-slate-600">{followedBy}</div>
                     ) : null}
                   </>
                 );
