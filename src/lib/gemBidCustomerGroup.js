@@ -35,3 +35,30 @@ export function gemBidCustomerKeyFromValues(company, contact) {
   if (!c && !p) return null;
   return `${c}|${p}`;
 }
+
+/**
+ * CRM sales person username on a bid (aliases: `b`, `sc` = support CRM customer, `c` = bid customer).
+ * Matches {@link resolveCrmSalesPersonLabel} in SupportCrmCustomerIdCell.
+ */
+export const GEM_BID_CRM_SALES_PERSON_EXPR = `COALESCE(
+  NULLIF(TRIM(
+    CASE
+      WHEN b.support_crm_customer_id IS NOT NULL AND TRIM(CAST(b.support_crm_customer_id AS CHAR)) <> ''
+      THEN COALESCE(
+        NULLIF(TRIM(sc.sales_representative), ''),
+        NULLIF(TRIM(sc.assigned_to), ''),
+        NULLIF(TRIM(sc.lead_source), '')
+      )
+      ELSE NULL
+    END
+  ), ''),
+  NULLIF(TRIM(c.sales_representative), ''),
+  NULLIF(TRIM(c.assigned_to), ''),
+  NULLIF(TRIM(c.lead_source), '')
+)`;
+
+/** Bid has a linked CRM customer id (support link or bid customer_id). */
+export const GEM_BID_HAS_CRM_CUSTOMER_SQL = `(
+  (b.support_crm_customer_id IS NOT NULL AND TRIM(CAST(b.support_crm_customer_id AS CHAR)) <> '')
+  OR (b.customer_id IS NOT NULL AND TRIM(CAST(b.customer_id AS CHAR)) <> '')
+)`;

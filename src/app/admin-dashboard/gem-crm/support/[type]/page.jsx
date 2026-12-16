@@ -681,6 +681,9 @@ export default function GemSupportDetailPage() {
   const [appliedDateTo, setAppliedDateTo] = useState("");
   const [createdByFilter, setCreatedByFilter] = useState("");
   const [appliedCreatedByFilter, setAppliedCreatedByFilter] = useState("");
+  const [crmSalesPersonFilter, setCrmSalesPersonFilter] = useState("");
+  const [appliedCrmSalesPersonFilter, setAppliedCrmSalesPersonFilter] = useState("");
+  const [crmSalesPersonOptions, setCrmSalesPersonOptions] = useState([]);
   const [seeAllSupportWork, setSeeAllSupportWork] = useState(false);
   const [createdByOptions, setCreatedByOptions] = useState([]);
   const [pagination, setPagination] = useState({
@@ -748,6 +751,31 @@ export default function GemSupportDetailPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!meta) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = new URLSearchParams({ type: meta.apiType });
+        const optRes = await fetch(
+          `/api/gem-crm/support/bids/crm-sales-person-options?${qs}`,
+          { credentials: "include" },
+        );
+        const optJson = await optRes.json();
+        if (!cancelled && optRes.ok && optJson.success) {
+          setCrmSalesPersonOptions(
+            Array.isArray(optJson.data) ? optJson.data : [],
+          );
+        }
+      } catch {
+        if (!cancelled) setCrmSalesPersonOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [meta]);
+
   // Search only applies when the user clicks "Search" (or presses Enter).
   const applySearch = useCallback(() => {
     const toIso = (raw) => {
@@ -770,9 +798,17 @@ export default function GemSupportDetailPage() {
     setAppliedDateFrom(from);
     setAppliedDateTo(to);
     setAppliedCreatedByFilter(seeAllSupportWork ? createdByFilter : "");
+    setAppliedCrmSalesPersonFilter(crmSalesPersonFilter.trim());
     setDateFrom(from);
     setDateTo(to);
-  }, [search, dateFrom, dateTo, createdByFilter, seeAllSupportWork]);
+  }, [
+    search,
+    dateFrom,
+    dateTo,
+    createdByFilter,
+    crmSalesPersonFilter,
+    seeAllSupportWork,
+  ]);
 
   const clearDateFilters = useCallback(() => {
     setDateFrom("");
@@ -781,6 +817,8 @@ export default function GemSupportDetailPage() {
     setAppliedDateTo("");
     setCreatedByFilter("");
     setAppliedCreatedByFilter("");
+    setCrmSalesPersonFilter("");
+    setAppliedCrmSalesPersonFilter("");
   }, []);
 
   const openReject = useCallback((row) => {
@@ -800,6 +838,9 @@ export default function GemSupportDetailPage() {
         ...(appliedDateFrom && { dateFrom: appliedDateFrom }),
         ...(appliedDateTo && { dateTo: appliedDateTo }),
         ...(appliedCreatedByFilter && { createdBy: appliedCreatedByFilter }),
+        ...(appliedCrmSalesPersonFilter && {
+          crmSalesPerson: appliedCrmSalesPersonFilter,
+        }),
         ...(urlBidSubmitStatus && { bidSubmitStatus: urlBidSubmitStatus }),
       });
       const res = await fetch(`/api/gem-crm/support/bids?${qs}`);
@@ -823,6 +864,7 @@ export default function GemSupportDetailPage() {
     appliedDateFrom,
     appliedDateTo,
     appliedCreatedByFilter,
+    appliedCrmSalesPersonFilter,
     urlBidSubmitStatus,
   ]);
 
@@ -874,7 +916,15 @@ export default function GemSupportDetailPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [appliedSearch, appliedDateFrom, appliedDateTo, appliedCreatedByFilter, urlBidSubmitStatus, slug]);
+  }, [
+    appliedSearch,
+    appliedDateFrom,
+    appliedDateTo,
+    appliedCreatedByFilter,
+    appliedCrmSalesPersonFilter,
+    urlBidSubmitStatus,
+    slug,
+  ]);
 
   const totals = useMemo(() => {
     return rows.reduce(
@@ -991,7 +1041,8 @@ export default function GemSupportDetailPage() {
               ? formatGemCustomerCode(p.gemCustomerId)
               : "";
           const crm = p.crmCustomerId ? `#${p.crmCustomerId}` : "";
-          return [gem, crm].filter(Boolean).join(" | ");
+          const sales = p.crmSalesPersonName ? String(p.crmSalesPersonName) : "";
+          return [gem, crm, sales].filter(Boolean).join(" | ");
         })(),
         company,
         client,
@@ -1146,6 +1197,21 @@ export default function GemSupportDetailPage() {
         </div>
         <div className="flex w-full flex-wrap items-end justify-end gap-2">
           <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
+              Sales person
+              <select
+                value={crmSalesPersonFilter}
+                onChange={(e) => setCrmSalesPersonFilter(e.target.value)}
+                className="h-[2.375rem] min-w-[11rem] max-w-[14rem] rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+              >
+                <option value="">All sales persons</option>
+                {crmSalesPersonOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
             {seeAllSupportWork ? (
               <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
                 Created by
@@ -1179,7 +1245,10 @@ export default function GemSupportDetailPage() {
                 className="w-[10.5rem] rounded-lg border border-slate-200 px-2.5 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
             </label>
-            {appliedDateFrom || appliedDateTo || appliedCreatedByFilter ? (
+            {appliedDateFrom ||
+            appliedDateTo ||
+            appliedCreatedByFilter ||
+            appliedCrmSalesPersonFilter ? (
               <button
                 type="button"
                 onClick={clearDateFilters}

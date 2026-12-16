@@ -19,6 +19,7 @@ import {
   ensureGemBidFollowupsTables,
 } from "@/lib/gemBidFollowups";
 import {
+  GEM_BID_CRM_SALES_PERSON_EXPR,
   GEM_BID_CUSTOMER_KEY_SQL,
   GEM_BID_COMPANY_EXPR,
   GEM_BID_CONTACT_DIGITS_EXPR,
@@ -133,6 +134,9 @@ export async function GET(req) {
     const dateFrom = parseCreatedDateParam(searchParams.get("dateFrom"));
     const dateTo = parseCreatedDateParam(searchParams.get("dateTo"));
     const createdByRaw = searchParams.get("createdBy") || "";
+    const crmSalesPersonRaw = String(searchParams.get("crmSalesPerson") || "")
+      .trim()
+      .slice(0, 128);
     const bidSubmitStatus = normalizeBidSubmitStatus(searchParams.get("bidSubmitStatus"));
     const role = payload?.role ?? payload?.userRole;
     const offset = (page - 1) * limit;
@@ -167,6 +171,12 @@ export async function GET(req) {
         conditions.push("b.created_by = ?");
         params.push(creatorEmpId);
       }
+    }
+
+    if (crmSalesPersonRaw) {
+      const salesExpr = GEM_BID_CRM_SALES_PERSON_EXPR;
+      conditions.push(`BINARY TRIM(${salesExpr}) = BINARY TRIM(?)`);
+      params.push(crmSalesPersonRaw);
     }
 
     const isBidsPaymentFollowupList =
@@ -335,6 +345,12 @@ export async function GET(req) {
             TRIM(CONCAT(COALESCE(c.first_name,''), ' ', COALESCE(c.last_name,''))) AS customer_contact_name,
             b.gem_customer_id,
             b.support_crm_customer_id,
+            sc.sales_representative AS support_crm_sales_representative,
+            sc.assigned_to AS support_crm_assigned_to,
+            sc.lead_source AS support_crm_lead_source,
+            c.sales_representative AS bid_customer_sales_representative,
+            c.assigned_to AS bid_customer_assigned_to,
+            c.lead_source AS bid_customer_lead_source,
             TRIM(CONCAT(COALESCE(sc.first_name,''), ' ', COALESCE(sc.last_name,''))) AS support_crm_contact_name,
             sc.phone AS support_crm_phone,
             gc_sc.gem_customer_id AS support_crm_gem_customer_id,
