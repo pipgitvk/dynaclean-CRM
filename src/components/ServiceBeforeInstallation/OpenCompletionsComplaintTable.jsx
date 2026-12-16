@@ -23,6 +23,7 @@ import {
 } from "@/components/service/MachineFollowupModals";
 import { displayComplaintDateForServiceRecord } from "@/lib/serviceRecordComplaintDisplay";
 import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
+import { sbiMachineReportsHref } from "@/lib/serviceBeforeInstallationMachineReports";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serviceRecordStatusDisplayLabel } from "@/lib/serviceRecordStatusPermissions";
 import { engineerAssignedByLabel, isServiceRecordAssigned } from "@/lib/serviceRecordAssignment";
@@ -285,6 +286,8 @@ export function OpenCompletionsActionsCell({
   hideSerialReportsLink = false,
   /** Machine followup: show eye whenever serial has a reports page (open complaints: 2+ complaints only). */
   showSerialReportsWhenSerial = false,
+  /** Machine followup view icon → machine-reports route (open completions keeps serial-reports). */
+  machineReportsDetail = false,
   /** Machine followup: handlers receive full table row (customer followup_machine), not warranty product. */
   followupHandlersUseTableRow = false,
 }) {
@@ -296,8 +299,13 @@ export function OpenCompletionsActionsCell({
   const makeReportHref = `/${dashboardBase}/service-report-steps/${encodeURIComponent(row.service_id)}`;
   const videoCallReportHref = `/${dashboardBase}/service-video/${encodeURIComponent(row.service_id)}`;
   const quickReportHref = `/${dashboardBase}/quick-service-report/${encodeURIComponent(row.service_id)}`;
-  const serialReportsHref =
-    sbiSerialReportsHref(dashboardBase, row.serial_number) || reportHref;
+  const detailReportsHref = machineReportsDetail
+    ? sbiMachineReportsHref(dashboardBase, row.serial_number)
+    : sbiSerialReportsHref(dashboardBase, row.serial_number);
+  const serialReportsHref = detailReportsHref || reportHref;
+  const viewHistoryTitle = machineReportsDetail
+    ? "View machine complaints & installation history"
+    : "View serial complaints history";
   const product = {
     machine_id: row.machine_id,
     service_id: row.service_id,
@@ -346,7 +354,7 @@ export function OpenCompletionsActionsCell({
           {row.serial_number ? (
             <Link
               href={serialReportsHref}
-              title="View serial complaints history"
+              title={viewHistoryTitle}
               className={actionBtn("bg-sky-300 hover:bg-sky-400")}
             >
               <Eye className="h-4 w-4" />
@@ -422,7 +430,7 @@ export function OpenCompletionsActionsCell({
         {showSerialReports ? (
           <Link
             href={serialReportsHref}
-            title="View all complaints for this serial"
+            title={viewHistoryTitle}
             className={actionBtn("bg-sky-300 hover:bg-sky-400")}
           >
             <Eye className="h-4 w-4" />

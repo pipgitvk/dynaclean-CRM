@@ -7,7 +7,7 @@ import { serialReportModelName } from "@/lib/serialReportModelName";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
 import { OpenCompletionsActionsCell } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
-import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
+import { sbiMachineReportsHref } from "@/lib/serviceBeforeInstallationMachineReports";
 
 const TH =
   "px-1.5 py-3.5 text-left text-[10px] font-extrabold uppercase tracking-wide text-slate-900";
@@ -109,7 +109,7 @@ export function MachineFollowupTableRows({
     const orderId = String(row.order_id || "").trim();
     const model = serialReportModelName(row.product_name, row.model);
     const serial = String(row.serial_number || "").trim();
-    const reportHref = sbiSerialReportsHref(dashboardBase, serial);
+    const reportHref = sbiMachineReportsHref(dashboardBase, serial);
     const lastAt = formatFollowedAtDisplay(row.last_followup_at);
     const lastAction = String(row.last_followup_notes ?? row.last_followup_action ?? "").trim();
     const lastFollowupBy = String(row.last_followup_by || "").trim();
@@ -224,6 +224,7 @@ export function MachineFollowupTableRows({
             onRefreshRows={onRefreshRows}
             onRowUpdated={onRowUpdated}
             showSerialReportsWhenSerial
+            machineReportsDetail
           />
         </td>
       </tr>
