@@ -32,6 +32,7 @@ import {
   GEM_SUPPORT_GEM_CATEGORIES,
   GEM_SUPPORT_PLATFORM_OPTIONS,
   GEM_SUPPORT_YES_NO,
+  GEM_SUPPORT_BID_EMPLOYEE_TYPES,
 } from "@/lib/gemSupportSubmissionBidOptions";
 import { DEFAULT_BID_SUBMIT_STATUS } from "@/lib/gemBidSubmitStatus";
 import { resolveBidStatusForSave } from "@/lib/gemSupportBidStatus";
@@ -75,8 +76,7 @@ function SupportBidStepProgress({ step }) {
       aria-label="Form progress"
       className="rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:px-8"
     >
-      <div className="mx-auto flex w-full max-w-2xl items-center just
-      ify-center">
+      <div className="mx-auto flex w-full max-w-2xl items-center justify-center">
         {SUPPORT_BID_STEPS.map((item, index) => {
           const done = step > item.n;
           const active = step === item.n;
@@ -167,6 +167,7 @@ function YesNoField({ label, name, value, onChange, required }) {
 }
 
 const initialForm = {
+  bid_employee_type: "",
   product_upload_status: "",
   document_prepared_status: "",
   ra_availability: "",
@@ -232,6 +233,7 @@ export default function GemSupportSubmissionNewBidForm({ backHref, bidId = null 
               : "");
         setFormData({
           ...initialForm,
+          bid_employee_type: bid.bid_employee_type || "",
           product_upload_status: bid.product_upload_status || "",
           document_prepared_status: bid.document_prepared_status || "",
           ra_availability: raAvail,
@@ -305,6 +307,10 @@ export default function GemSupportSubmissionNewBidForm({ backHref, bidId = null 
   };
 
   const validateStep1 = () => {
+    if (!formData.bid_employee_type) {
+      toast.error("Select current employee bid or old employee bid");
+      return false;
+    }
     if (!formData.product_upload_status) {
       toast.error("Select product upload status");
       return false;
@@ -624,6 +630,24 @@ export default function GemSupportSubmissionNewBidForm({ backHref, bidId = null 
                 onChange={handleChange}
                 required
               />
+
+              <div>
+                <FieldLabel required>Bid employee type</FieldLabel>
+                <select
+                  name="bid_employee_type"
+                  value={formData.bid_employee_type}
+                  onChange={handleChange}
+                  className={`${inputBase} appearance-none`}
+                  required
+                >
+                  <option value="">Select</option>
+                  {GEM_SUPPORT_BID_EMPLOYEE_TYPES.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="mt-6 flex justify-end">

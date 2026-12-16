@@ -187,6 +187,10 @@ export async function GET(req, { params }) {
         { name: 'dept_contact', type: 'VARCHAR(128) NULL' },
         { name: 'dept_email', type: 'VARCHAR(255) NULL' },
         { name: 'call_status', type: "ENUM('call', 'message', 'mail', 'google_meet') NULL" },
+        {
+          name: 'bid_employee_type',
+          type: "ENUM('current_employee', 'old_employee') NULL",
+        },
       ];
 
       const [tableInfo] = await conn.execute("DESCRIBE bids");
@@ -452,6 +456,10 @@ export async function PUT(req, { params }) {
         { name: 'ra_availability', type: 'ENUM("yes", "no") NULL' },
         { name: 'epbg_required', type: 'ENUM("yes", "no") DEFAULT "no"' },
         { name: 'epbg_amount', type: 'DECIMAL(10,2) NULL' },
+        {
+          name: 'bid_employee_type',
+          type: "ENUM('current_employee', 'old_employee') NULL",
+        },
       ];
 
       const [tableInfo] = await conn.execute("DESCRIBE bids");
@@ -485,10 +493,18 @@ export async function PUT(req, { params }) {
         const puStatus = String(fields.product_upload_status || "").toLowerCase();
         const docStatus = String(fields.document_prepared_status || "").toLowerCase();
         const raAvail = String(fields.ra_availability || "").toLowerCase();
-        if (!puStatus || !docStatus || !raAvail) {
+        const empType = String(
+          fields.bid_employee_type ?? currentBid.bid_employee_type ?? "",
+        ).toLowerCase();
+        if (
+          !puStatus ||
+          !docStatus ||
+          !raAvail ||
+          !["current_employee", "old_employee"].includes(empType)
+        ) {
           return {
             validationError:
-              "Product upload status, document prepared status, and RA availability are required.",
+              "Employee type, product upload status, document prepared status, and RA availability are required.",
           };
         }
 
@@ -578,6 +594,7 @@ export async function PUT(req, { params }) {
         'dept_company', 'dept_client_name', 'dept_contact', 'dept_email', 'call_status',
         'dept_designation', 'product_upload_status', 'document_prepared_status',
         'document_prepared_document', 'ra_availability', 'epbg_required', 'epbg_amount',
+        'bid_employee_type',
       ];
 
       for (const field of allowedFields) {

@@ -383,6 +383,7 @@ export async function POST(req) {
       ra_quantity,
       epbg_required,
       epbg_amount,
+      bid_employee_type,
     } = fields;
 
     const supportSubmissionFlow = String(support_submission_flow || "") === "1";
@@ -417,15 +418,21 @@ export async function POST(req) {
 
   let product_upload_document = null;
   let document_prepared_document = null;
+  const empTypeNormalized = String(bid_employee_type || "").toLowerCase();
 
     if (supportSubmissionFlow) {
       const puStatus = String(product_upload_status || "").toLowerCase();
       const docStatus = String(document_prepared_status || "").toLowerCase();
-      if (!puStatus || !docStatus || !String(ra_availability || "").toLowerCase()) {
+      if (
+        !puStatus ||
+        !docStatus ||
+        !String(ra_availability || "").toLowerCase() ||
+        !["current_employee", "old_employee"].includes(empTypeNormalized)
+      ) {
         return NextResponse.json(
           {
             error:
-              "Product upload status, document prepared status, and RA availability are required.",
+              "Employee type, product upload status, document prepared status, and RA availability are required.",
             success: false,
           },
           { status: 400 },
@@ -544,6 +551,10 @@ export async function POST(req) {
         { name: 'epbg_required', type: 'ENUM("yes", "no") DEFAULT "no"' },
         { name: 'epbg_amount', type: 'DECIMAL(10,2) NULL' },
         { name: 'bid_submit_status', type: 'VARCHAR(64) NULL' },
+        {
+          name: 'bid_employee_type',
+          type: "ENUM('current_employee', 'old_employee') NULL",
+        },
       ];
 
       for (const { name, type } of columnsToCheck) {
@@ -631,6 +642,7 @@ export async function POST(req) {
         epbg_required || "no",
         epbg_amount || null,
         supportSubmissionFlow ? DEFAULT_BID_SUBMIT_STATUS : null,
+        supportSubmissionFlow ? empTypeNormalized : null,
       ];
 
       const bidNoTrimmed = String(bid_number || "").trim();

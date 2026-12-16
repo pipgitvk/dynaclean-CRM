@@ -19,6 +19,12 @@ export const GEM_SUPPORT_YES_NO = [
   { value: "no", label: "No" },
 ];
 
+/** GEM support bid step 1 — who handled the submission */
+export const GEM_SUPPORT_BID_EMPLOYEE_TYPES = [
+  { value: "current_employee", label: "Current employee bid" },
+  { value: "old_employee", label: "Old employee bid" },
+];
+
 import { isFromGemSupport, normalizeSupportType } from "@/lib/gemSupportBidNav";
 
 export function isSupportSubmissionsNewBid(searchParams) {
