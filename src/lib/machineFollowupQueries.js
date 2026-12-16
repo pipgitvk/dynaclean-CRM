@@ -7,7 +7,7 @@ import {
   effectiveTotalRegisteredCustomerId,
   parseSbiFilters,
 } from "@/lib/serviceBeforeInstallationFilters";
-import { ensureFollowupMachineTable } from "@/lib/ensureFollowupMachineTable";
+import { enrichRowsWithLastMachineFollowup } from "@/lib/enrichSbiLastFollowup";
 
 const CUSTOMER_HAS_ID = `c.customer_id IS NOT NULL AND c.customer_id > 0`;
 
@@ -355,45 +355,72 @@ async function enrichDispatchLite(conn, rows) {
   }
 }
 
-async function enrichFollowupMachineMeta(conn, rows) {
+/** Same source as Open Complaints: machines_followup (not followup_machine). */
+async function enrichMachinesFollowupForMachineFollowupList(conn, rows) {
   if (!rows?.length) return;
-  await ensureFollowupMachineTable();
-  const customerIds = [
+  try {
+    await enrichRowsWithLastMachineFollowup(conn, rows, { machineIdField: "id" });
+  } catch (err) {
+    console.warn("[machine-followup list] last followup enrich skipped:", err?.message || err);
+  }
+
+  const serials = [
+    ...new Set(rows.map((r) => String(r.serial_number || "").trim()).filter(Boolean)),
+  ];
+  const machineIds = [
     ...new Set(
-      rows
-        .map((r) => Number(r.customer_id))
-        .filter((id) => Number.isFinite(id) && id > 0),
+      rows.map((r) => Number(r.id)).filter((id) => Number.isFinite(id) && id > 0),
     ),
   ];
-  if (!customerIds.length) return;
+  const nextBySerial = new Map();
+  const nextByMachineId = new Map();
 
-  const ph = inPlaceholders(customerIds.length);
-  const [fmRows] = await conn.execute(
-    `SELECT fm.customer_id, fm.next_followup_date, fm.last_followup_action, fm.last_followup_at, fm.notes
-     FROM followup_machine fm
-     INNER JOIN (
-       SELECT customer_id, MAX(id) AS id
-       FROM followup_machine
-       WHERE customer_id IN (${ph})
-       GROUP BY customer_id
-     ) latest ON latest.id = fm.id`,
-    customerIds,
-  );
-  const byCustomer = new Map();
-  for (const r of fmRows) {
-    byCustomer.set(Number(r.customer_id), r);
+  async function loadLatestNext(whereSql, params, groupBySql, targetMap, keyFn) {
+    const [mfRows] = await conn.execute(
+      `SELECT mf.serial_number, mf.machine_id, mf.next_followup_date
+       FROM machines_followup mf
+       INNER JOIN (
+         SELECT MAX(mf2.id) AS id
+         FROM machines_followup mf2
+         WHERE ${whereSql}
+         GROUP BY ${groupBySql}
+       ) latest ON latest.id = mf.id`,
+      params,
+    );
+    for (const r of mfRows || []) {
+      if (!r.next_followup_date) continue;
+      const key = keyFn(r);
+      if (key != null && key !== "") targetMap.set(key, r.next_followup_date);
+    }
+  }
+
+  if (serials.length) {
+    await loadLatestNext(
+      `mf2.serial_number IN (${inPlaceholders(serials.length)})`,
+      serials,
+      "mf2.serial_number",
+      nextBySerial,
+      (r) => String(r.serial_number || "").trim(),
+    );
+  }
+  if (machineIds.length) {
+    await loadLatestNext(
+      `mf2.machine_id IN (${inPlaceholders(machineIds.length)})`,
+      machineIds,
+      "mf2.machine_id",
+      nextByMachineId,
+      (r) => Number(r.machine_id),
+    );
   }
 
   for (const row of rows) {
-    const fm = byCustomer.get(Number(row.customer_id));
-    if (!fm) continue;
-    if (fm.next_followup_date) row.next_followup_date = fm.next_followup_date;
-    if (fm.last_followup_action) {
-      row.last_followup_action = fm.last_followup_action;
-    } else if (fm.notes) {
-      row.last_followup_action = String(fm.notes).trim();
-    }
-    if (fm.last_followup_at) row.last_followup_at = fm.last_followup_at;
+    const serial = String(row.serial_number || "").trim();
+    const mid = Number(row.id);
+    const next =
+      (Number.isFinite(mid) && mid > 0 ? nextByMachineId.get(mid) : null) ||
+      (serial ? nextBySerial.get(serial) : null);
+    row.next_followup_date = next || null;
+    row.last_followup_action = String(row.last_followup_notes || "").trim() || null;
   }
 }
 
@@ -580,7 +607,7 @@ export async function fetchMachineFollowupPage(
 
   const rows = await assembleRows(conn, pageCustomers, wpFilter);
   await enrichDispatchLite(conn, rows);
-  await enrichFollowupMachineMeta(conn, rows);
+  await enrichMachinesFollowupForMachineFollowupList(conn, rows);
 
   if (total != null) {
     hasMore = skip + rows.length < total;

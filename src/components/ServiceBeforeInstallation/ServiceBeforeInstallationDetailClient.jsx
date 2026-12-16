@@ -115,7 +115,6 @@ import {
   TotalRegisteredProductsTableHead,
   TotalRegisteredProductsTableRows,
 } from "@/components/ServiceBeforeInstallation/TotalRegisteredProductsTable";
-import { useMachineFollowupCustomerModals } from "@/components/ServiceBeforeInstallation/MachineFollowupCustomerModals";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
 import {
@@ -3514,8 +3513,6 @@ function TableBody({
   onWarrantyAction,
   onServiceHistory,
   ProductFollowupIcons,
-  onMachineFollowupFollowUp,
-  onMachineFollowupHistory,
   openCompletionsBucket = "",
   openInstallationBucket = "",
   serviceId = "",
@@ -3589,8 +3586,12 @@ function TableBody({
         dashboardBase={dashboardBase}
         page={page}
         pageSize={pageSize}
-        onFollowUp={onMachineFollowupFollowUp}
-        onHistory={onMachineFollowupHistory}
+        userRole={userRole}
+        onMachineFollowUp={onMachineFollowUp}
+        onMachineHistory={onMachineHistory}
+        onAssignEngineer={onAssignEngineer}
+        onRefreshRows={onRefreshRows}
+        onRowUpdated={onOpenCompletionsRowPatch}
       />
     );
   }
@@ -3786,16 +3787,9 @@ export default function ServiceBeforeInstallationDetailClient({
   const hubHref = `/${dashboardBase}/service-before-installation`;
   const warrantyHref = `/${dashboardBase}/warranty`;
   const canExportCsv = canExportServiceBeforeInstallationCsv(userRole);
+  const warrantyFollowupSavedRef = useRef(() => {});
   const { ProductFollowupIcons, followupModals, openMachineFollowUp, openMachineHistory } =
-    useWarrantyProductFollowup();
-  const onMachineFollowupSavedRef = useRef(() => {});
-  const {
-    openFollowUp: openMachineFollowupFollowUp,
-    openHistory: openMachineFollowupHistory,
-    modals: machineFollowupCustomerModals,
-  } = useMachineFollowupCustomerModals({
-    onSaved: () => onMachineFollowupSavedRef.current(),
-  });
+    useWarrantyProductFollowup(() => warrantyFollowupSavedRef.current());
   const [warrantyRowModal, setWarrantyRowModal] = useState(null);
   const [serviceHistorySerial, setServiceHistorySerial] = useState(null);
   const [assignRecord, setAssignRecord] = useState(null);
@@ -5374,9 +5368,10 @@ export default function ServiceBeforeInstallationDetailClient({
   ]);
 
   useEffect(() => {
-    onMachineFollowupSavedRef.current = () => {
+    const refresh = () => {
       void fetchRows();
     };
+    warrantyFollowupSavedRef.current = refresh;
   }, [fetchRows]);
 
   const handleExportCsv = useCallback(async () => {
@@ -6482,8 +6477,6 @@ export default function ServiceBeforeInstallationDetailClient({
                         ? ProductFollowupIcons
                         : null
                     }
-                    onMachineFollowupFollowUp={openMachineFollowupFollowUp}
-                    onMachineFollowupHistory={openMachineFollowupHistory}
                     onIncompleteRescheduleDecision={
                       segment === "incomplete-service-reports"
                         ? handleIncompleteRescheduleDecision
@@ -6586,7 +6579,7 @@ export default function ServiceBeforeInstallationDetailClient({
           </div>
         </div>
       </div>
-      {segment === "machine-followup" ? machineFollowupCustomerModals : followupModals}
+      {followupModals}
       <ServiceRecordAssignEngineerModal
         open={Boolean(assignRecord)}
         record={assignRecord}

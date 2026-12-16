@@ -272,7 +272,7 @@ function OpenCompletionsAssignCell({ row }) {
   );
 }
 
-function OpenCompletionsActionsCell({
+export function OpenCompletionsActionsCell({
   row,
   dashboardBase,
   openCompletionsBucket = "",
@@ -283,6 +283,10 @@ function OpenCompletionsActionsCell({
   onRefreshRows,
   onRowUpdated,
   hideSerialReportsLink = false,
+  /** Machine followup: show eye whenever serial has a reports page (open complaints: 2+ complaints only). */
+  showSerialReportsWhenSerial = false,
+  /** Machine followup: handlers receive full table row (customer followup_machine), not warranty product. */
+  followupHandlersUseTableRow = false,
 }) {
   const isCompletedBucket =
     normalizeOpenCompletionsBucket(openCompletionsBucket) === "completed";
@@ -304,9 +308,14 @@ function OpenCompletionsActionsCell({
     includeCustomerFollowups: false,
   };
   const followTarget = toFollowupTarget(product);
-  const showMakeReport = openCompletionsShowMakeReportIcon(row);
+  const hasServiceId = Boolean(String(row?.service_id ?? "").trim());
+  const showMakeReport =
+    hasServiceId && openCompletionsShowMakeReportIcon(row);
   const showSerialReports =
-    !hideSerialReportsLink && openCompletionsShowSerialReportsIcon(row);
+    !hideSerialReportsLink &&
+    (showSerialReportsWhenSerial
+      ? Boolean(String(row?.serial_number || "").trim()) && Boolean(serialReportsHref)
+      : openCompletionsShowSerialReportsIcon(row));
 
   if (isCompletedBucket) {
     const showEdit = canShowCompletedEdit(userRole);
@@ -371,7 +380,11 @@ function OpenCompletionsActionsCell({
           type="button"
           title="Follow up"
           className={actionBtn("bg-green-300 hover:bg-green-400")}
-          onClick={() => onMachineFollowUp?.(followTarget)}
+          onClick={() =>
+            followupHandlersUseTableRow
+              ? onMachineFollowUp?.(row)
+              : onMachineFollowUp?.(followTarget)
+          }
         >
           <ClipboardList className="h-4 w-4" />
         </button>
@@ -379,18 +392,22 @@ function OpenCompletionsActionsCell({
           type="button"
           title="Follow-up history"
           className={actionBtn("bg-purple-300 hover:bg-purple-400")}
-          onClick={() => onMachineHistory?.(product)}
+          onClick={() =>
+            followupHandlersUseTableRow ? onMachineHistory?.(row) : onMachineHistory?.(product)
+          }
         >
           <History className="h-4 w-4" />
         </button>
-        <button
-          type="button"
-          title="Assign engineer"
-          className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
-          onClick={() => onAssignEngineer?.(row)}
-        >
-          <UserPlus className="h-4 w-4" />
-        </button>
+        {hasServiceId ? (
+          <button
+            type="button"
+            title="Assign engineer"
+            className={actionBtn("bg-indigo-300 hover:bg-indigo-400")}
+            onClick={() => onAssignEngineer?.(row)}
+          >
+            <UserPlus className="h-4 w-4" />
+          </button>
+        ) : null}
         {showMakeReport ? (
           <button
             type="button"

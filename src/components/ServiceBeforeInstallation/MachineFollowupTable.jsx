@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Eye } from "lucide-react";
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { serialReportModelName } from "@/lib/serialReportModelName";
 import { SbiInstallationAddressCell } from "@/components/ServiceBeforeInstallation/SbiInstallationAddressCell";
 import SbiStateBadge from "@/components/ServiceBeforeInstallation/SbiStateBadge";
-import { MachineFollowupActionButtons } from "@/components/ServiceBeforeInstallation/MachineFollowupCustomerModals";
+import { OpenCompletionsActionsCell } from "@/components/ServiceBeforeInstallation/OpenCompletionsComplaintTable";
 import { sbiSerialReportsHref } from "@/lib/serviceBeforeInstallationSerialReports";
 
 const TH =
@@ -38,6 +37,14 @@ function salesPersonLabel(row) {
   );
 }
 
+function machineFollowupRowForActions(row) {
+  return {
+    ...row,
+    machine_id: row.machine_id ?? row.id,
+    model: serialReportModelName(row.product_name, row.model),
+  };
+}
+
 function MachineFollowupCompanyCell({ row }) {
   const company = String(row.customer_name || "").trim();
   const person = String(row.contact_person || row.site_person || "").trim();
@@ -63,15 +70,14 @@ function MachineFollowupCompanyCell({ row }) {
   );
 }
 
-function viewActionBtnClass() {
-  return "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-300 text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 hover:bg-sky-400";
-}
-
 export function MachineFollowupTableHead() {
   return (
     <tr>
       {HEADERS.map(([label, color]) => (
-        <th key={label} className={`${TH} ${label === "Actions" ? "min-w-[9rem]" : ""}`}>
+        <th
+          key={label}
+          className={`${TH} ${label === "Actions" ? "min-w-[10.5rem]" : ""}`}
+        >
           <div className={`min-h-9 rounded-xl px-2.5 py-2.5 ${color}`}>{label}</div>
         </th>
       ))}
@@ -84,8 +90,12 @@ export function MachineFollowupTableRows({
   dashboardBase,
   page,
   pageSize,
-  onFollowUp,
-  onHistory,
+  userRole = "",
+  onMachineFollowUp,
+  onMachineHistory,
+  onAssignEngineer,
+  onRefreshRows,
+  onRowUpdated,
 }) {
   const tints = ["bg-pink-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50"];
 
@@ -101,11 +111,11 @@ export function MachineFollowupTableRows({
     const serial = String(row.serial_number || "").trim();
     const reportHref = sbiSerialReportsHref(dashboardBase, serial);
     const lastAt = formatFollowedAtDisplay(row.last_followup_at);
-    const lastAction =
-      String(row.last_followup_action || row.last_followup_notes || "").trim() || "—";
+    const lastAction = String(row.last_followup_notes ?? row.last_followup_action ?? "").trim() || "—";
     const nextAt =
       formatFollowedAtDisplay(row.next_followup_date) || formatDeliveryDate(row.next_followup_date);
     const machineCount = Number(row.machine_count || 0);
+    const actionRow = machineFollowupRowForActions(row);
 
     return (
       <tr
@@ -186,23 +196,19 @@ export function MachineFollowupTableRows({
         <td className="min-w-[7rem] whitespace-nowrap px-3 py-4 align-top text-xs font-bold tabular-nums text-cyan-800">
           {nextAt && nextAt !== "—" ? nextAt : "—"}
         </td>
-        <td className="min-w-[9rem] px-3 py-4 align-top">
-          <div className="inline-flex flex-wrap items-center gap-2">
-            <MachineFollowupActionButtons
-              row={row}
-              onFollowUp={onFollowUp}
-              onHistory={onHistory}
-            />
-            {reportHref ? (
-              <Link
-                href={reportHref}
-                title="Serial reports"
-                className={viewActionBtnClass()}
-              >
-                <Eye className="h-4 w-4" />
-              </Link>
-            ) : null}
-          </div>
+        <td className="min-w-[10.5rem] px-3 py-4 align-top">
+          <OpenCompletionsActionsCell
+            row={actionRow}
+            dashboardBase={dashboardBase}
+            openCompletionsBucket="pending"
+            userRole={userRole}
+            onMachineFollowUp={onMachineFollowUp}
+            onMachineHistory={onMachineHistory}
+            onAssignEngineer={onAssignEngineer}
+            onRefreshRows={onRefreshRows}
+            onRowUpdated={onRowUpdated}
+            showSerialReportsWhenSerial
+          />
         </td>
       </tr>
     );
