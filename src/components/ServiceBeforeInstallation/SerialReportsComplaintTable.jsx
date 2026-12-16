@@ -127,10 +127,25 @@ function SerialReportsExpensesCell({ expenses, dashboardBase }) {
   );
 }
 
-export function SerialReportsTableHead() {
+function machineRowMobile(row) {
+  return (
+    String(row?.site_contact || row?.contact || "").trim() || "—"
+  );
+}
+
+function tableHeaders(showSerialColumn) {
+  if (!showSerialColumn) return HEADERS;
+  return [
+    ["Serial No.", "bg-orange-200"],
+    ["Mobile", "bg-lime-200"],
+    ...HEADERS,
+  ];
+}
+
+export function SerialReportsTableHead({ showSerialColumn = false } = {}) {
   return (
     <tr>
-      {HEADERS.map(([label, color]) => (
+      {tableHeaders(showSerialColumn).map(([label, color]) => (
         <th key={label} className={`${TH} ${label === "Reports" ? "min-w-[6.5rem]" : ""}`}>
           <div className={`min-h-9 rounded-xl px-2.5 py-2.5 ${color}`}>{label}</div>
         </th>
@@ -139,7 +154,12 @@ export function SerialReportsTableHead() {
   );
 }
 
-export function SerialReportsTableRows({ rows, dashboardBase }) {
+export function SerialReportsTableRows({
+  rows,
+  dashboardBase,
+  showSerialColumn = false,
+  highlightSerial = "",
+} = {}) {
   const [videoRecord, setVideoRecord] = useState(null);
 
   return (
@@ -155,13 +175,41 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
           String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
             ? "border-teal-200 bg-teal-50 text-teal-900"
             : "border-violet-200 bg-violet-50 text-violet-900";
+        const statusUpper = String(row.status || "").trim().toUpperCase();
+        const statusBadgeClass =
+          statusUpper === "COMPLETED"
+            ? "bg-emerald-200 text-emerald-900"
+            : statusUpper === "PENDING" || statusUpper === "PLANNED"
+              ? "bg-amber-200 text-amber-950"
+              : "bg-slate-200 text-slate-800";
         const hasStepVideos = serviceRecordHasStepVideos(row);
+        const rowSerial = String(row.serial_number || "").trim();
+        const serialHighlight =
+          showSerialColumn &&
+          highlightSerial &&
+          rowSerial.toLowerCase() === String(highlightSerial).trim().toLowerCase();
 
         return (
           <tr
             key={row.service_id}
             className={`${rowTint} border-b-2 border-white transition-colors hover:bg-violet-100/80`}
           >
+            {showSerialColumn ? (
+              <td className="min-w-[7rem] px-3 py-4 align-top">
+                <span
+                  className={`font-mono text-xs font-extrabold ${
+                    serialHighlight ? "text-teal-800" : "text-orange-800"
+                  }`}
+                >
+                  {rowSerial || "—"}
+                </span>
+              </td>
+            ) : null}
+            {showSerialColumn ? (
+              <td className="min-w-[6.5rem] whitespace-nowrap px-3 py-4 align-top text-xs font-extrabold tabular-nums text-slate-900">
+                {machineRowMobile(row)}
+              </td>
+            ) : null}
             <td className="min-w-[7rem] px-3 py-4 align-top">
               <div className="whitespace-nowrap text-xs font-semibold text-slate-600">
                 {displayComplaintDateForServiceRecord(row)}
@@ -181,7 +229,9 @@ export function SerialReportsTableRows({ rows, dashboardBase }) {
               </span>
             </td>
             <td className="min-w-[7rem] px-3 py-4 align-top">
-              <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
+              <span
+                className={`inline-flex rounded-full px-3 py-1 text-[10px] font-extrabold ${statusBadgeClass}`}
+              >
                 {serviceRecordStatusDisplayLabel(row.status)}
               </span>
             </td>

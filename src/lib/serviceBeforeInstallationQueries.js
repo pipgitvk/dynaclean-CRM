@@ -6,6 +6,7 @@ import {
   limitExpenseRowsToServiceEngineers,
 } from "@/lib/fetchExpenseDashboardRows";
 import {
+  UTF8_COLLATE,
   sqlTrimCollateEqColumns,
   sqlTrimUtf8Eq,
   sqlTrimUtf8EqColumns,
@@ -3018,30 +3019,7 @@ const SERIAL_REPORTS_SERVICE_TYPES_SQL = `(
   UPPER(TRIM(COALESCE(sr.service_type, ''))) IN ('COMPLAINT', 'INSTALLATION')
 )`;
 
-/** Completed complaints + installations for one serial (serial-reports page). */
-export async function fetchSerialComplaintsHistory(serialNumber) {
-  const serial = String(serialNumber || "").trim();
-  if (!serial) {
-    return { meta: { serial_number: "", model: null, customer_name: null, product_name: null }, data: [] };
-  }
-
-  const conn = await getDbConnection();
-  await ensureServiceReportStepsTable();
-  await ensureServiceQuickReportsTable();
-  await ensureServiceVideoTable(conn);
-  await ensureServiceRecordsCreatedByColumn(conn);
-  await ensureWarrantyProductRelocateAddressColumn(conn);
-
-  const join = `FROM service_records sr
-    LEFT JOIN warranty_products wp
-      ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci
-    LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
-  const where = `WHERE ${SERIAL_REPORTS_SERVICE_TYPES_SQL} ${SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL} AND ${sqlTrimUtf8Eq("sr.serial_number")}`;
-  const baseParams = [serial];
-  const limit = 200;
-
-  const [rows] = await conn.execute(
-    `SELECT
+const SERIAL_COMPLAINTS_HISTORY_SELECT = `SELECT
        sr.service_id,
        sr.serial_number,
        sr.service_type,
@@ -3100,13 +3078,63 @@ export async function fetchSerialComplaintsHistory(serialNumber) {
        srs.video_problem,
        srs.video_damaged,
        srs.video_completion,
-       0 AS serial_complaint_count
-     ${join}
+       0 AS serial_complaint_count`;
+
+const SERIAL_COMPLAINTS_HISTORY_JOIN = `FROM service_records sr
+    LEFT JOIN warranty_products wp
+      ON ${sqlTrimUtf8EqColumns("sr.serial_number", "wp.serial_number")}
+    LEFT JOIN service_report_steps srs ON srs.service_id = sr.service_id`;
+
+/** Complaints + installations for many serials (machine-reports customer view). */
+export async function fetchComplaintInstallationHistoryForSerials(
+  conn,
+  serialNumbers,
+  { completedOnly = true, limit = 200 } = {},
+) {
+  const serials = [
+    ...new Set(
+      (serialNumbers || []).map((s) => String(s || "").trim()).filter(Boolean),
+    ),
+  ];
+  if (!serials.length) return [];
+
+  const statusSql = completedOnly ? SERIAL_COMPLAINTS_COMPLETED_ONLY_SQL : "";
+  const serialCol = `${sqlUtf8TrimExpr("sr.serial_number")} COLLATE ${UTF8_COLLATE}`;
+  const ph = serials
+    .map(() => `TRIM(CONVERT(? USING utf8mb4)) COLLATE ${UTF8_COLLATE}`)
+    .join(", ");
+  const where = `WHERE ${SERIAL_REPORTS_SERVICE_TYPES_SQL} ${statusSql}
+    AND ${serialCol} IN (${ph})`;
+
+  const [rows] = await conn.execute(
+    `${SERIAL_COMPLAINTS_HISTORY_SELECT}
+     ${SERIAL_COMPLAINTS_HISTORY_JOIN}
      ${where}
      ORDER BY COALESCE(sr.completed_date, sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
      LIMIT ?`,
-    [...baseParams, limit],
+    [...serials, Math.min(Math.max(Number(limit) || 200, 1), 1000)],
   );
+  return rows || [];
+}
+
+/** Completed complaints + installations for one serial (serial-reports page). */
+export async function fetchSerialComplaintsHistory(serialNumber) {
+  const serial = String(serialNumber || "").trim();
+  if (!serial) {
+    return { meta: { serial_number: "", model: null, customer_name: null, product_name: null }, data: [] };
+  }
+
+  const conn = await getDbConnection();
+  await ensureServiceReportStepsTable();
+  await ensureServiceQuickReportsTable();
+  await ensureServiceVideoTable(conn);
+  await ensureServiceRecordsCreatedByColumn(conn);
+  await ensureWarrantyProductRelocateAddressColumn(conn);
+
+  const rows = await fetchComplaintInstallationHistoryForSerials(conn, [serial], {
+    completedOnly: true,
+    limit: 200,
+  });
 
   try {
     await enrichRowsWithLastMachineFollowup(conn, rows);

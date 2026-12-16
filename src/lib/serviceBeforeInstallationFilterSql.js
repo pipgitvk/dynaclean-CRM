@@ -32,6 +32,15 @@ function inPlaceholders(n) {
   return Array(n).fill("?").join(", ");
 }
 
+/** IN (?) with utf8mb4_unicode_ci on column and each bound value. */
+function sqlUtf8BoundIn(columnExpr, values) {
+  const list = (values || []).map((v) => String(v ?? "").trim()).filter(Boolean);
+  if (!list.length) return null;
+  const col = `${sqlUtf8TrimExpr(columnExpr)} COLLATE ${UTF8_COLLATE}`;
+  const ph = list.map(() => `TRIM(CONVERT(? USING utf8mb4)) COLLATE ${UTF8_COLLATE}`).join(", ");
+  return { sql: `${col} IN (${ph})`, params: list };
+}
+
 /** Cheap PK lookup + that customer's order serials/invoices — never a per-row dispatch scan. */
 export async function resolveCustomerIdWpMatchKeys(conn, customerId) {
   const id = exactCustomerIdFromSearch(customerId);
@@ -90,24 +99,57 @@ export async function resolveCustomerIdWpMatchKeys(conn, customerId) {
   return { phones, emails, serials, invoices };
 }
 
+/** All warranty products linked to a CRM customer (phone/email/order serials). */
+export async function listWarrantyProductsForCustomerId(conn, customerId) {
+  const id = exactCustomerIdFromSearch(customerId);
+  if (!id) return [];
+  const keys = await resolveCustomerIdWpMatchKeys(conn, id);
+  const { sql, params } = wpCustomerIdKeysFilterSql(keys);
+  const [rows] = await conn.execute(
+    `SELECT
+       wp.id,
+       wp.serial_number,
+       wp.model,
+       wp.product_name,
+       wp.customer_name,
+       wp.customer_address,
+       wp.state,
+       wp.invoice_number,
+       wp.contact,
+       wp.site_contact,
+       wp.email,
+       wp.created_by AS registered_by
+     FROM warranty_products wp
+     WHERE 1=1 ${sql}
+     ORDER BY wp.serial_number ASC
+     LIMIT 500`,
+    params,
+  );
+  return rows || [];
+}
+
 function wpCustomerIdKeysFilterSql(keys) {
   const parts = [];
   const params = [];
-  if (keys.phones?.length) {
-    parts.push(`wp.contact IN (${inPlaceholders(keys.phones.length)})`);
-    params.push(...keys.phones);
+  const phoneIn = sqlUtf8BoundIn("wp.contact", keys.phones);
+  if (phoneIn) {
+    parts.push(phoneIn.sql);
+    params.push(...phoneIn.params);
   }
-  if (keys.emails?.length) {
-    parts.push(`wp.email IN (${inPlaceholders(keys.emails.length)})`);
-    params.push(...keys.emails);
+  const emailIn = sqlUtf8BoundIn("wp.email", keys.emails);
+  if (emailIn) {
+    parts.push(emailIn.sql);
+    params.push(...emailIn.params);
   }
-  if (keys.serials?.length) {
-    parts.push(`wp.serial_number IN (${inPlaceholders(keys.serials.length)})`);
-    params.push(...keys.serials);
+  const serialIn = sqlUtf8BoundIn("wp.serial_number", keys.serials);
+  if (serialIn) {
+    parts.push(serialIn.sql);
+    params.push(...serialIn.params);
   }
-  if (keys.invoices?.length) {
-    parts.push(`wp.invoice_number IN (${inPlaceholders(keys.invoices.length)})`);
-    params.push(...keys.invoices);
+  const invoiceIn = sqlUtf8BoundIn("wp.invoice_number", keys.invoices);
+  if (invoiceIn) {
+    parts.push(invoiceIn.sql);
+    params.push(...invoiceIn.params);
   }
   if (!parts.length) return { sql: " AND 0=1", params: [] };
   return { sql: ` AND (${parts.join(" OR ")})`, params };
