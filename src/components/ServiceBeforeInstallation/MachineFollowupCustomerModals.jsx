@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, History, X } from "lucide-react";
+import { X } from "lucide-react";
 import toast from "react-hot-toast";
 import { formatFollowedAtDisplay } from "@/lib/enrichSbiLastFollowup";
 import { MACHINE_FOLLOWUP_ACTION_OPTIONS } from "@/lib/machineFollowupFormConstants";
@@ -348,25 +348,20 @@ export function useMachineFollowupCustomerModals({ onSaved } = {}) {
   return { openFollowUp, openHistory, modals };
 }
 
-export function MachineFollowupActionButtons({ row, onFollowUp, onHistory, className = "" }) {
+export function MachineFollowupActionButtons(_props) {
+  // Follow-up + history action icons hidden per request.
+  return null;
+  /*
+  const { row, onFollowUp, onHistory, className = "" } = _props;
   return (
     <div className={`inline-flex flex-wrap gap-2 ${className}`}>
-      <button
-        type="button"
-        title="Follow up"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-green-300 text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 hover:bg-green-400"
-        onClick={() => onFollowUp?.(row)}
-      >
+      <button type="button" title="Follow up" ... onClick={() => onFollowUp?.(row)}>
         <ClipboardList className="h-4 w-4" />
       </button>
-      <button
-        type="button"
-        title="Follow-up history"
-        className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-purple-300 text-slate-900 shadow-[0_4px_10px_-4px_rgba(15,23,42,0.35)] transition hover:-translate-y-0.5 hover:bg-purple-400"
-        onClick={() => onHistory?.(row)}
-      >
+      <button type="button" title="Follow-up history" ... onClick={() => onHistory?.(row)}>
         <History className="h-4 w-4" />
       </button>
     </div>
   );
+  */
 }
