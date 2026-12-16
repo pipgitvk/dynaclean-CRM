@@ -9,6 +9,7 @@ import {
 } from "@/lib/orderPipelineStage";
 import { getSalesOrderAmountFieldDisplay } from "@/lib/orderPaymentHistory";
 import OrderDelhiveryTrackingSection from "@/components/orders/OrderDelhiveryTrackingSection";
+import OrderInstallationReportsCard from "@/components/orders/OrderInstallationReportsCard";
 
 const stages = ORDER_PIPELINE_STAGES;
 
@@ -21,6 +22,8 @@ export default function OrderDetailsClient({
   quoteCustomerId,
   delhiveryLr = null,
   returnDelhiveryLr = null,
+  installationReports = { digital: [], files: [] },
+  dashboardBase = "service-head-dashboard",
 }) {
   const formatDate = (value) => {
     if (!value) return "";
@@ -240,6 +243,10 @@ export default function OrderDetailsClient({
           <DocCell label="Purchase Order (Optional)" file={orderDetails.po_file} optional />
           <DocCell label="Payment Proof (Optional)" file={orderDetails.payment_proof} optional />
           <DocCell label="Delivery Proof (Optional)" file={orderDetails.delivery_proof} optional />
+          <OrderInstallationReportsCard
+            installationReports={installationReports}
+            dashboardBase={dashboardBase}
+          />
         </div>
       </div>
 

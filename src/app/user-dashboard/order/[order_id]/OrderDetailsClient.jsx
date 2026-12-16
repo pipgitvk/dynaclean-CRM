@@ -14,6 +14,7 @@ import {
   getSalesOrderAmountFieldDisplay,
 } from "@/lib/orderPaymentHistory";
 import OrderDelhiveryTrackingSection from "@/components/orders/OrderDelhiveryTrackingSection";
+import OrderInstallationReportsCard from "@/components/orders/OrderInstallationReportsCard";
 
 const DOCUMENT_FIELDS = [
   { label: "E-way Bill", key: "ewaybill_file" },
@@ -39,6 +40,8 @@ export default function OrderDetailsClient({
   showDualPaymentAmountFields = false,
   delhiveryLr = null,
   returnDelhiveryLr = null,
+  installationReports = { digital: [], files: [] },
+  dashboardBase = "user-dashboard",
 }) {
   const formatDate = (value) => {
     if (!value) return "";
@@ -296,17 +299,30 @@ export default function OrderDetailsClient({
               Delivery challan before delivered. Delivery proof within 24 hours of delivery.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {DOCUMENT_FIELDS.map(({ label, key }) => (
-                <OrderDocumentFileCard
-                  key={key}
-                  label={label}
-                  fieldKey={key}
-                  file={fileValues[key]}
-                  orderId={orderDetails.order_id}
-                  order={orderForDocRules}
-                  onUploaded={handleFilesUploaded}
-                />
-              ))}
+              {DOCUMENT_FIELDS.flatMap(({ label, key }) => {
+                const card = (
+                  <OrderDocumentFileCard
+                    key={key}
+                    label={label}
+                    fieldKey={key}
+                    file={fileValues[key]}
+                    orderId={orderDetails.order_id}
+                    order={orderForDocRules}
+                    onUploaded={handleFilesUploaded}
+                  />
+                );
+                if (key === "delivery_proof") {
+                  return [
+                    card,
+                    <OrderInstallationReportsCard
+                      key="installation-reports"
+                      installationReports={installationReports}
+                      dashboardBase={dashboardBase}
+                    />,
+                  ];
+                }
+                return card;
+              })}
             </div>
           </>
         ) : (
@@ -318,6 +334,10 @@ export default function OrderDetailsClient({
             <DocCell label="Purchase Order (Optional)" file={orderDetails.po_file} optional />
             <DocCell label="Payment Proof (Optional)" file={orderDetails.payment_proof} optional />
             <DocCell label="Delivery Proof (Optional)" file={orderDetails.delivery_proof} optional />
+            <OrderInstallationReportsCard
+              installationReports={installationReports}
+              dashboardBase={dashboardBase}
+            />
           </div>
         )}
       </div>

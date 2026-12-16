@@ -7,6 +7,7 @@ import { isOrderVisibleToViewer } from "@/lib/orderApprovalVisibility";
 import { roleShowsDualOrderAmountFields } from "@/lib/orderPaymentHistory";
 import { attachActiveInvoiceFieldsToOrder } from "@/lib/activeInvoiceForOrder";
 import { fetchOrderDelhiveryLrs } from "@/lib/fetchOrderDelhiveryLrs";
+import { fetchInstallationReportsForOrderQuote } from "@/lib/fetchOrderInstallationReports";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,11 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = true } = {}) {
     ? await fetchOrderDelhiveryLrs(conn, orderId, orderDetails)
     : { delhiveryLr: null, returnDelhiveryLr: null };
 
+  const installationReports = await fetchInstallationReportsForOrderQuote(
+    conn,
+    orderDetails.quote_number,
+  );
+
   return {
     orderDetails,
     items,
@@ -70,6 +76,7 @@ async function fetchOrderData(orderId, { withDelhiveryTracking = true } = {}) {
     quoteCustomerId,
     delhiveryLr,
     returnDelhiveryLr,
+    installationReports,
   };
 }
 
@@ -110,6 +117,7 @@ export default async function Page({ params }) {
     quoteCustomerId,
     delhiveryLr,
     returnDelhiveryLr,
+    installationReports,
   } = await fetchOrderData(orderId, { withDelhiveryTracking: true });
 
   if (
@@ -118,6 +126,12 @@ export default async function Page({ params }) {
   ) {
     notFound();
   }
+
+  const dashboardBase = String(orderListPath || "").includes("accounts-dashboard")
+    ? "accounts-dashboard"
+    : String(orderListPath || "").includes("sales-dashboard")
+      ? "sales-dashboard"
+      : "user-dashboard";
 
   return (
     <div className="container mx-auto px-4 py-6">
@@ -152,6 +166,8 @@ export default async function Page({ params }) {
         showDualPaymentAmountFields={showDualPaymentAmountFields}
         delhiveryLr={delhiveryLr}
         returnDelhiveryLr={returnDelhiveryLr}
+        installationReports={installationReports}
+        dashboardBase={dashboardBase}
       />
     </div>
   );

@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import { getSessionPayload } from "@/lib/auth";
 import { isOrderVisibleToViewer } from "@/lib/orderApprovalVisibility";
 import { fetchOrderDelhiveryLrs } from "@/lib/fetchOrderDelhiveryLrs";
+import { fetchInstallationReportsForOrderQuote } from "@/lib/fetchOrderInstallationReports";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,11 @@ async function fetchOrderData(orderId) {
     orderDetails,
   );
 
+  const installationReports = await fetchInstallationReportsForOrderQuote(
+    conn,
+    orderDetails.quote_number,
+  );
+
   return {
     orderDetails,
     items,
@@ -62,6 +68,7 @@ async function fetchOrderData(orderId) {
     quoteCustomerId,
     delhiveryLr,
     returnDelhiveryLr,
+    installationReports,
   };
 }
 
@@ -81,8 +88,16 @@ export default async function Page({ params }) {
     userRole = roleRows[0]?.userRole || userRole;
   }
 
-  const { orderDetails, items, statuses, gstin, quoteCustomerId, delhiveryLr, returnDelhiveryLr } =
-    await fetchOrderData(orderId);
+  const {
+    orderDetails,
+    items,
+    statuses,
+    gstin,
+    quoteCustomerId,
+    delhiveryLr,
+    returnDelhiveryLr,
+    installationReports,
+  } = await fetchOrderData(orderId);
 
   if (
     !orderDetails ||
@@ -121,6 +136,8 @@ export default async function Page({ params }) {
         quoteCustomerId={quoteCustomerId}
         delhiveryLr={delhiveryLr}
         returnDelhiveryLr={returnDelhiveryLr}
+        installationReports={installationReports}
+        dashboardBase="digital-marketing-dashboard"
       />
     </div>
   );
