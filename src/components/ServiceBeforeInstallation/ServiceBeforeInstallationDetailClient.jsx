@@ -3987,6 +3987,10 @@ export default function ServiceBeforeInstallationDetailClient({
   const [machineFollowupKpiLoading, setMachineFollowupKpiLoading] = useState(
     () => segment === "machine-followup",
   );
+  const machineFollowupBreakdownRef = useRef({
+    machine_followup: null,
+    no_followup_over_15_days: null,
+  });
   const activeWarrantyBreakdownRef = useRef({
     active_warranty: null,
     expiring_30_days: null,
@@ -4004,6 +4008,7 @@ export default function ServiceBeforeInstallationDetailClient({
   });
   openInstallationBreakdownRef.current = openInstallationBreakdown;
   openCompletionsBreakdownRef.current = openCompletionsBreakdown;
+  machineFollowupBreakdownRef.current = machineFollowupBreakdown;
   activeWarrantyBreakdownRef.current = activeWarrantyBreakdown;
   const [activeAmcBreakdown, setActiveAmcBreakdown] = useState({
     active_amc: null,
@@ -4864,7 +4869,9 @@ export default function ServiceBeforeInstallationDetailClient({
           machine_followup: Number.isFinite(total) ? total : 0,
           no_followup_over_15_days: Number.isFinite(stale15) ? stale15 : 0,
         });
-        applyListTotal(total);
+        const staleList =
+          String(appliedFilters.machineFollowupStaleOnly || "").trim() === "1";
+        applyListTotal(staleList ? stale15 : total);
       }
     } catch (e) {
       if (e?.code === "ERR_CANCELED") {
@@ -5892,6 +5899,35 @@ export default function ServiceBeforeInstallationDetailClient({
     [appliedFilters, pageSize, applyListTotal],
   );
 
+  const handleMachineFollowupStaleCardSelect = useCallback(
+    (machineFollowupStaleOnly) => {
+      const nextStale =
+        String(machineFollowupStaleOnly || "").trim() === "1" ? "1" : "";
+      const current =
+        String(appliedFilters.machineFollowupStaleOnly || "").trim() === "1" ? "1" : "";
+      if (nextStale === current) return;
+      setPage(0);
+      listTotalRef.current = 0;
+      setRows([]);
+      setPagination({ total: 0, hasMore: false });
+      setLoading(true);
+      setCountLoading(true);
+      const bd = machineFollowupBreakdownRef.current;
+      const estTotal =
+        nextStale === "1"
+          ? Number(bd.no_followup_over_15_days ?? 0)
+          : Number(bd.machine_followup ?? 0);
+      if (estTotal > 0) {
+        applyListTotal(estTotal);
+        setPagination({ total: estTotal, hasMore: estTotal > pageSize });
+      }
+      const next = { ...appliedFilters, machineFollowupStaleOnly: nextStale };
+      setAppliedFilters(next);
+      setDraftFilters(next);
+    },
+    [appliedFilters, pageSize, applyListTotal],
+  );
+
   const handleOpenCompletionsBucketSelect = useCallback(
     (openCompletionsBucket) => {
       const nextBucket =
@@ -6005,6 +6041,8 @@ export default function ServiceBeforeInstallationDetailClient({
           <ServiceBeforeInstallationMachineFollowupKpiStrip
             breakdown={machineFollowupBreakdown}
             loading={machineFollowupKpiLoading}
+            machineFollowupStaleOnly={appliedFilters.machineFollowupStaleOnly || ""}
+            onCardSelect={handleMachineFollowupStaleCardSelect}
           />
         ) : null}
 

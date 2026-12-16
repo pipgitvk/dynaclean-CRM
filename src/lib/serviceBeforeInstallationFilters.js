@@ -44,8 +44,18 @@ export const EMPTY_SBI_FILTERS = {
   orderDeliveryStatus: "",
   /** Removed from Open Installation UI — always empty. */
   dispatchStatus: "",
+  /** machine-followup KPI: "" | "1" — customers with no follow-up in 15+ days */
+  machineFollowupStaleOnly: "",
   range: SBI_RANGE_SELECT.id,
 };
+
+function normalizeMachineFollowupStaleOnly(raw) {
+  const v = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (v === "1" || v === "true" || v === "yes" || v === "on") return "1";
+  return "";
+}
 
 function normalizeRegisteredInstallation(raw) {
   const v = String(raw ?? "")
@@ -138,6 +148,12 @@ export function parseSbiFilters(input) {
       src.orderDeliveryStatus ?? src.order_delivery_status,
     ),
     dispatchStatus: "",
+    machineFollowupStaleOnly: normalizeMachineFollowupStaleOnly(
+      src.machineFollowupStaleOnly ??
+        src.machine_followup_stale_only ??
+        src.mfNoFollowup15d ??
+        src.mf_no_followup_15d,
+    ),
   };
 }
 
@@ -184,6 +200,8 @@ export function parseSbiFiltersFromSearchParams(searchParams) {
     dispatchStatus: "",
     assignedBy: searchParams.get("assignedBy") ?? searchParams.get("assigned_by"),
     registeredBy: searchParams.get("registeredBy") ?? searchParams.get("registered_by"),
+    mfNoFollowup15d:
+      searchParams.get("mf_no_followup_15d") ?? searchParams.get("machineFollowupStaleOnly"),
   });
 }
 

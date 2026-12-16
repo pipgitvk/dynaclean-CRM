@@ -154,7 +154,7 @@ function rememberCount(key, value) {
   return value;
 }
 
-function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false) {
+function machineFollowupStaleCustomersUnionSql(wpFilterSql, convertProbe = false) {
   const phoneEq = convertProbe
     ? "CONVERT(c.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(phones.phone USING utf8mb4) COLLATE utf8mb4_unicode_ci"
     : "c.phone = phones.phone";
@@ -167,10 +167,11 @@ function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false)
   const emailLink = convertProbe
     ? "CONVERT(wp_email.email USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(emails.email USING utf8mb4) COLLATE utf8mb4_unicode_ci"
     : "wp_email.email = emails.email";
+  const stalePredicate = `
+          mf.id IS NULL
+          OR COALESCE(mf.followed_at, mf.created_at) < DATE_SUB(NOW(), INTERVAL ? DAY)`;
   return `
-    SELECT COUNT(*) AS cnt
-    FROM (
-      SELECT c.customer_id
+      SELECT c.customer_id, wp_phone.wp_id AS wp_id
       FROM (
         SELECT DISTINCT TRIM(wp.contact) AS phone
         FROM warranty_products wp
@@ -191,12 +192,9 @@ function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false)
         WHERE mf2.machine_id = wp_phone.wp_id AND mf2.machine_id > 0
       )
       WHERE ${CUSTOMER_HAS_ID}
-        AND (
-          mf.id IS NULL
-          OR COALESCE(mf.followed_at, mf.created_at) < DATE_SUB(NOW(), INTERVAL ? DAY)
-        )
+        AND (${stalePredicate})
       UNION
-      SELECT c.customer_id
+      SELECT c.customer_id, wp_email.wp_id AS wp_id
       FROM (
         SELECT DISTINCT TRIM(wp.email) AS email
         FROM warranty_products wp
@@ -217,11 +215,30 @@ function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false)
         WHERE mf2.machine_id = wp_email.wp_id AND mf2.machine_id > 0
       )
       WHERE ${CUSTOMER_HAS_ID}
-        AND (
-          mf.id IS NULL
-          OR COALESCE(mf.followed_at, mf.created_at) < DATE_SUB(NOW(), INTERVAL ? DAY)
-        )
+        AND (${stalePredicate})`;
+}
+
+function machineFollowupStaleFollowupCountSql(wpFilterSql, convertProbe = false) {
+  return `
+    SELECT COUNT(*) AS cnt
+    FROM (
+      SELECT customer_id
+      FROM (
+        ${machineFollowupStaleCustomersUnionSql(wpFilterSql, convertProbe)}
+      ) stale_rows
+      GROUP BY customer_id
     ) stale_c`;
+}
+
+function machineFollowupStaleGroupedListSql(wpFilterSql, convertProbe = false) {
+  return `
+    SELECT customer_id, MAX(wp_id) AS wp_id, COUNT(DISTINCT wp_id) AS machine_count
+    FROM (
+      ${machineFollowupStaleCustomersUnionSql(wpFilterSql, convertProbe)}
+    ) matched
+    GROUP BY customer_id
+    ORDER BY wp_id DESC
+    LIMIT ? OFFSET ?`;
 }
 
 async function computeMachineFollowupNoFollowupOverDays(filters = {}, days = 15) {
@@ -648,6 +665,37 @@ async function fetchGroupedCustomerPage(conn, wpFilter, limit, skip) {
   }));
 }
 
+function machineFollowupStaleListParams(wpFilter, days = 15) {
+  return [
+    ...wpFilter.params,
+    ...wpFilter.params,
+    days,
+    ...wpFilter.params,
+    ...wpFilter.params,
+    days,
+  ];
+}
+
+async function fetchGroupedStaleCustomerPage(conn, wpFilter, limit, skip, days = 15) {
+  const baseParams = machineFollowupStaleListParams(wpFilter, days);
+  const params = [...baseParams, limit, skip];
+  const run = (convertProbe) =>
+    conn.execute(machineFollowupStaleGroupedListSql(wpFilter.sql, convertProbe), params);
+  let rows;
+  try {
+    [rows] = await run(false);
+  } catch (err) {
+    const msg = String(err?.message || err);
+    if (!/collation|charset|convert/i.test(msg)) throw err;
+    [rows] = await run(true);
+  }
+  return rows.map((r) => ({
+    customer_id: Number(r.customer_id),
+    wp_id: Number(r.wp_id),
+    machine_count: Number(r.machine_count || 0),
+  }));
+}
+
 async function assembleRows(conn, pageCustomers, wpFilter) {
   if (!pageCustomers.length) return [];
   const counts = pageCustomers[0].machine_count
@@ -692,15 +740,22 @@ export async function fetchMachineFollowupPage(
   { skipTotal = false } = {},
 ) {
   const wpFilter = await machineFollowupWpFilter(conn, filters);
+  const staleOnly = parseSbiFilters(filters).machineFollowupStaleOnly === "1";
 
   let total = null;
   if (!skipTotal) {
-    total = await countMachineFollowupCustomers(filters);
+    total = staleOnly
+      ? await countMachineFollowupNoFollowupOver15Days(filters)
+      : await countMachineFollowupCustomers(filters);
   }
 
   let pageCustomers;
   let hasMore;
-  if (skipTotal) {
+  if (staleOnly) {
+    const grouped = await fetchGroupedStaleCustomerPage(conn, wpFilter, limit + 1, skip);
+    hasMore = grouped.length > limit;
+    pageCustomers = grouped.slice(0, limit);
+  } else if (skipTotal) {
     const fast = await fetchFastCustomerPage(conn, wpFilter, limit, skip);
     pageCustomers = fast.customers;
     hasMore = fast.hasMore;

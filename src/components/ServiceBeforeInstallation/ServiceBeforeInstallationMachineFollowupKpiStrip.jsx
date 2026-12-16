@@ -1,7 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import { getMachineFollowupDetailKpiCards } from "@/lib/serviceBeforeInstallationHub";
+import {
+  getMachineFollowupDetailKpiCards,
+  machineFollowupKpiCardIdFromFilter,
+  machineFollowupStaleOnlyFromKpiCardId,
+} from "@/lib/serviceBeforeInstallationHub";
 import ServiceBeforeInstallationKpiCard from "@/components/ServiceBeforeInstallation/ServiceBeforeInstallationKpiCard";
 
 function cardHasSettledCount(value) {
@@ -12,8 +16,12 @@ function cardHasSettledCount(value) {
 export default function ServiceBeforeInstallationMachineFollowupKpiStrip({
   breakdown = {},
   loading = false,
+  machineFollowupStaleOnly = "",
+  onCardSelect,
 }) {
   const cards = useMemo(() => getMachineFollowupDetailKpiCards(), []);
+  const activeCardId = machineFollowupKpiCardIdFromFilter(machineFollowupStaleOnly);
+  const staleActive = activeCardId === "machine-followup-no-followup-15d";
 
   return (
     <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-3xl lg:gap-4">
@@ -29,9 +37,28 @@ export default function ServiceBeforeInstallationMachineFollowupKpiStrip({
             card={card}
             total={total}
             loading={cardLoading}
-            active={countKey === "machine_followup"}
+            active={card.id === activeCardId}
             variant="compact"
             showTrend={false}
+            onClick={
+              onCardSelect
+                ? () => {
+                    const nextStale = machineFollowupStaleOnlyFromKpiCardId(card.id);
+                    const current = String(machineFollowupStaleOnly || "").trim();
+                    if (card.id === "machine-followup-no-followup-15d") {
+                      if (staleActive) {
+                        onCardSelect("");
+                        return;
+                      }
+                      if (nextStale === current) return;
+                      onCardSelect(nextStale);
+                      return;
+                    }
+                    if (!staleActive && !current) return;
+                    onCardSelect("");
+                  }
+                : undefined
+            }
           />
         );
       })}

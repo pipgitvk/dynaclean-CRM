@@ -244,6 +244,18 @@ export const MACHINE_FOLLOWUP_KPI_API =
 export const MACHINE_FOLLOWUP_LIST_API =
   "/api/service-before-installation/machine-followup/list";
 
+export function machineFollowupKpiCardIdFromFilter(machineFollowupStaleOnly = "") {
+  return String(machineFollowupStaleOnly || "").trim() === "1"
+    ? "machine-followup-no-followup-15d"
+    : "machine-followup";
+}
+
+export function machineFollowupStaleOnlyFromKpiCardId(cardId) {
+  const id = String(cardId || "").trim();
+  if (id === "machine-followup-no-followup-15d") return "1";
+  return "";
+}
+
 export function getMachineFollowupDetailKpiCards() {
   const meta = getSegmentMeta("machine-followup");
   if (!meta) return [];
