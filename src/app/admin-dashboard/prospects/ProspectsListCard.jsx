@@ -178,7 +178,7 @@ function normalizeAdminFilterState(initial) {
       initial.adminSearch != null && String(initial.adminSearch).trim() !== ""
         ? String(initial.adminSearch).trim().slice(0, 200)
         : null,
-    tlFollowupOnly: Boolean(initial.tlFollowupOnly),
+    tlFollowupOnly: false,
   };
 }
 
@@ -338,6 +338,8 @@ function ProspectEmployeeViewModal({ employeeName, rows, onClose }) {
   );
 }
 
+const PROSPECT_BOLD_TABLE_HEADERS = new Set(["Total amount", "Commitment_date"]);
+
 function ProspectEmployeeSummaryTable({
   rows,
   customerIdFilter,
@@ -346,8 +348,6 @@ function ProspectEmployeeSummaryTable({
   commitmentMonthSelect,
   onCommitmentYearChange,
   onCommitmentMonthChange,
-  tlFollowupOnly,
-  onTlFollowupChange,
   createdBySelect,
   createdByOptions,
   onCreatedByChange,
@@ -423,15 +423,6 @@ function ProspectEmployeeSummaryTable({
                 />
               </div>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm">
-              <input
-                type="checkbox"
-                checked={tlFollowupOnly}
-                onChange={(e) => onTlFollowupChange(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              TL follow-up clients only
-            </label>
             <label className="flex min-w-[10rem] flex-col gap-1 sm:min-w-[12rem]">
               <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
                 Created by
@@ -540,9 +531,6 @@ export default function ProspectsListCard({
   const [commitmentMonthSelect, setCommitmentMonthSelect] = useState(() =>
     initialMonthSelectFromAdmin(initialAdminFilters),
   );
-  const [tlFollowupOnly, setTlFollowupOnly] = useState(
-    () => normalizeAdminFilterState(initialAdminFilters).tlFollowupOnly,
-  );
   const [adminCustomerFilter, setAdminCustomerFilter] = useState(() => {
     const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
     return s ? String(s) : "";
@@ -585,9 +573,6 @@ export default function ProspectsListCard({
     adminFiltersRef.current = normalizeAdminFilterState(initialAdminFilters);
     setCommitmentYearSelect(initialYearSelectFromAdmin(initialAdminFilters));
     setCommitmentMonthSelect(initialMonthSelectFromAdmin(initialAdminFilters));
-    setTlFollowupOnly(
-      normalizeAdminFilterState(initialAdminFilters).tlFollowupOnly,
-    );
     const s = normalizeAdminFilterState(initialAdminFilters).adminSearch;
     setAdminCustomerFilter(s ? String(s) : "");
     setCreatedBySelect(
@@ -630,11 +615,7 @@ export default function ProspectsListCard({
       } else {
         p.delete("admin_search");
       }
-      if (snapshot.tlFollowupOnly) {
-        p.set("tl_followup", "1");
-      } else {
-        p.delete("tl_followup");
-      }
+      p.delete("tl_followup");
       const qs = p.toString();
       const base = lockedCreatorName
         ? `/admin-dashboard/prospects/by-creator/${encodeURIComponent(lockedCreatorName)}`
@@ -710,20 +691,6 @@ export default function ProspectsListCard({
       const next = {
         ...adminFiltersRef.current,
         commitmentMonth: v === "" ? null : Number(v),
-      };
-      adminFiltersRef.current = next;
-      setTableLoading(true);
-      syncAdminFiltersToUrl(next);
-    },
-    [syncAdminFiltersToUrl],
-  );
-
-  const onTlFollowupChange = useCallback(
-    (checked) => {
-      setTlFollowupOnly(checked);
-      const next = {
-        ...adminFiltersRef.current,
-        tlFollowupOnly: checked,
       };
       adminFiltersRef.current = next;
       setTableLoading(true);
@@ -862,7 +829,6 @@ export default function ProspectsListCard({
     if (commitmentYearSelect !== "all") return true;
     if (commitmentMonthSelect !== "") return true;
     if (adminCustomerFilter.trim() !== "") return true;
-    if (tlFollowupOnly) return true;
     if (createdBySelect !== "") return true;
     return false;
   }, [
@@ -870,7 +836,6 @@ export default function ProspectsListCard({
     adminCustomerFilter,
     commitmentYearSelect,
     commitmentMonthSelect,
-    tlFollowupOnly,
     createdBySelect,
   ]);
 
@@ -936,8 +901,6 @@ export default function ProspectsListCard({
             commitmentMonthSelect={commitmentMonthSelect}
             onCommitmentYearChange={onCommitmentYearChange}
             onCommitmentMonthChange={onCommitmentMonthChange}
-            tlFollowupOnly={tlFollowupOnly}
-            onTlFollowupChange={onTlFollowupChange}
             createdBySelect={createdBySelect}
             createdByOptions={createdByDropdownOptions}
             onCreatedByChange={onCreatedByChange}
@@ -959,7 +922,11 @@ export default function ProspectsListCard({
                   <th
                     key={h}
                     scope="col"
-                    className="whitespace-nowrap px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:px-4 sm:py-3 sm:text-xs"
+                    className={`whitespace-nowrap px-2 py-2 text-left text-[10px] uppercase tracking-wide sm:px-4 sm:py-3 sm:text-xs ${
+                      PROSPECT_BOLD_TABLE_HEADERS.has(h)
+                        ? "font-extrabold text-slate-900"
+                        : "font-semibold text-slate-600"
+                    }`}
                   >
                     {h}
                   </th>
@@ -1042,10 +1009,10 @@ export default function ProspectsListCard({
                     <td className="whitespace-nowrap px-2 py-2.5 text-slate-800 sm:px-4 sm:py-3">
                       {row.qty}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-xs text-slate-800 sm:px-4 sm:py-3 sm:text-sm">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-xs font-bold tabular-nums text-slate-900 sm:px-4 sm:py-3 sm:text-sm">
                       {formatAmount(row.amount)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-xs text-slate-800 sm:px-4 sm:py-3 sm:text-sm">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-xs font-bold tabular-nums text-slate-900 sm:px-4 sm:py-3 sm:text-sm">
                       {formatDate(row.commitment_date)}
                     </td>
                     <td

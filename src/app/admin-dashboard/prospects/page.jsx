@@ -13,7 +13,6 @@ import {
   parseQuoteNumbersParam,
   parseProspectsAdminFiltersFromSearchParams,
   mergeProspectAdminCalendarDefaults,
-  parseProspectTlFollowupOnlyFromSearchParams,
 } from "@/lib/prospectFilterUtils";
 import { buildProspectsListWhereClause } from "@/lib/prospectListQuery";
 import {
@@ -51,10 +50,9 @@ export default async function ProspectsPage({ searchParams }) {
   let adminFilters = viewerIsAdmin
     ? mergeProspectAdminCalendarDefaults(resolved, adminFiltersParsed)
     : null;
-  if (viewerIsAdmin && parseProspectTlFollowupOnlyFromSearchParams(resolved)) {
-    adminFilters = { ...(adminFilters ?? {}), tlFollowupOnly: true };
+  if (adminFilters) {
+    adminFilters = { ...adminFilters, tlFollowupOnly: false };
   }
-
   let rows = [];
   let loadError = null;
   let createdByOptions = [];
