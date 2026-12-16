@@ -2,6 +2,8 @@ import { getDbConnection } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
+import { buildGemCustomerScopeWhere } from "@/lib/dataScope";
+import { isGemRole } from "@/lib/isGemRole";
 
 export async function POST(req) {
   const { query } = await req.json();
@@ -39,6 +41,7 @@ export async function POST(req) {
 
     // Check if user can access all customers
     const canAccessAll = role === "SUPERADMIN" || role === "ADMIN" || role === "SERVICE HEAD" || role === "SALES CUM BACKOFFICE";
+    const gemScope = isGemRole(role) ? buildGemCustomerScopeWhere({ username }) : null;
 
     const searchTerm = `%${query.trim()}%`;
 
@@ -52,6 +55,16 @@ export async function POST(req) {
            ORDER BY customer_id ASC
            LIMIT 10`,
           [searchTerm, searchTerm]
+        );
+      } else if (gemScope) {
+        [rows] = await conn.execute(
+          `SELECT customer_id, company, address AS location, gstin, state
+           FROM customers
+           WHERE (CAST(customer_id AS CHAR) LIKE ? OR company LIKE ?)
+             AND ${gemScope.sql}
+           ORDER BY customer_id ASC
+           LIMIT 10`,
+          [searchTerm, searchTerm, ...gemScope.params]
         );
       } else {
         [rows] = await conn.execute(
@@ -74,6 +87,16 @@ export async function POST(req) {
            ORDER BY customer_id DESC
            LIMIT 10`,
           [searchTerm, searchTerm, searchTerm, searchTerm, searchTerm]
+        );
+      } else if (gemScope) {
+        [rows] = await conn.execute(
+          `SELECT customer_id, company, address AS location, gstin, state
+           FROM customers
+           WHERE (company LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR address LIKE ? OR gstin LIKE ?)
+             AND ${gemScope.sql}
+           ORDER BY customer_id DESC
+           LIMIT 10`,
+          [searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, ...gemScope.params]
         );
       } else {
         [rows] = await conn.execute(

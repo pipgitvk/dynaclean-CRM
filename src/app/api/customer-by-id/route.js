@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
+import { buildGemCustomerScopeWhere } from "@/lib/dataScope";
+import { isGemRole } from "@/lib/isGemRole";
 
 export async function POST(req) {
   try {
@@ -48,6 +50,15 @@ export async function POST(req) {
         LIMIT 1
       `;
       params = [customer_id];
+    } else if (isGemRole(role)) {
+      const gemScope = buildGemCustomerScopeWhere({ username });
+      query = `
+        SELECT customer_id, company, first_name, last_name, phone, address, gstin, state, lead_source
+        FROM customers
+        WHERE customer_id = ? AND ${gemScope.sql}
+        LIMIT 1
+      `;
+      params = [customer_id, ...gemScope.params];
     } else {
       // Regular users can access customers where they are the lead_source OR assigned_to
       query = `
