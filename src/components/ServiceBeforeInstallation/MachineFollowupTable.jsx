@@ -189,18 +189,22 @@ export function MachineFollowupTableRows({
             <span className="text-slate-400">—</span>
           ) : (
             <>
+              {lastFollowupBy ? (
+                <div className="font-extrabold text-slate-900">{lastFollowupBy}</div>
+              ) : null}
               {lastAt ? (
-                <div className="font-bold tabular-nums text-amber-700">{lastAt}</div>
-              ) : (
+                <div
+                  className={`tabular-nums font-semibold text-amber-700 ${lastFollowupBy ? "mt-1" : ""}`}
+                >
+                  {lastAt}
+                </div>
+              ) : !lastFollowupBy && !lastAction ? (
                 <span className="text-slate-400">—</span>
-              )}
+              ) : null}
               {lastAction ? (
                 <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-medium text-slate-800">
                   {lastAction}
                 </div>
-              ) : null}
-              {lastFollowupBy ? (
-                <div className="mt-1 text-[11px] font-bold text-slate-600">{lastFollowupBy}</div>
               ) : null}
             </>
           )}
