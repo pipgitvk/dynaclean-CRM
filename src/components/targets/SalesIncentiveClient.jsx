@@ -36,35 +36,30 @@ function monthDateRange(year, month) {
 const STATUS_META = {
   approved: {
     label: "Approved",
-    className: "bg-green-100 text-green-800",
+    className: "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100",
   },
   rejected: {
     label: "Rejected",
-    className: "bg-red-100 text-red-800",
+    className: "bg-red-50 text-red-600 ring-1 ring-red-100",
   },
   cancelled: {
     label: "Cancelled",
-    className: "bg-amber-100 text-amber-900",
+    className: "bg-amber-50 text-amber-600 ring-1 ring-amber-100",
   },
   pending: {
     label: "Pending",
-    className: "bg-gray-100 text-gray-700",
+    className: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
   },
 };
 
-function FormatCompanyName({ name }) {
-  const text = String(name || "").trim();
-  if (!text) return <>—</>;
-  const words = text.split(/\s+/);
-  if (words.length <= 3) return <>{text}</>;
-  return (
-    <>
-      {words.slice(0, 3).join(" ")}
-      <br />
-      {words.slice(3).join(" ")}
-    </>
-  );
-}
+const ROW_ACCENTS = [
+  "border-l-emerald-300",
+  "border-l-pink-300",
+  "border-l-teal-300",
+  "border-l-orange-300",
+  "border-l-amber-300",
+  "border-l-yellow-300",
+];
 
 function OrderCompanyDetails({ row }) {
   const hasAny =
@@ -75,24 +70,16 @@ function OrderCompanyDetails({ row }) {
   if (!hasAny) {
     return <span className="text-gray-400">—</span>;
   }
+  const companyLine = [row.company_name?.trim(), row.contact?.trim()]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="space-y-0.5 text-left text-xs leading-snug text-gray-800">
-      <div>
-        <span className="font-semibold text-gray-700">Client:</span>{" "}
-        {row.client_name?.trim() || "—"}
-      </div>
-      <div>
-        <span className="font-semibold text-gray-700">Company:</span>{" "}
-        <FormatCompanyName name={row.company_name} />
-      </div>
-      <div>
-        <span className="font-semibold text-gray-700">Contact:</span>{" "}
-        {row.contact?.trim() || "—"}
-      </div>
-      <div>
-        <span className="font-semibold text-gray-700">Location:</span>{" "}
-        {row.location?.trim() || "—"}
-      </div>
+    <div className="space-y-0.5 text-sm leading-snug">
+      <p className="font-semibold text-gray-900">{row.client_name?.trim() || "—"}</p>
+      {companyLine ? <p className="text-xs text-gray-600">{companyLine}</p> : null}
+      {row.location?.trim() ? (
+        <p className="text-xs text-gray-600">{row.location.trim()}</p>
+      ) : null}
     </div>
   );
 }
@@ -102,16 +89,10 @@ function paymentStatusBadgeClass(paymentStatusRaw) {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "");
-  if (s === "paid") {
-    return "bg-green-100 text-green-800 border-green-200";
-  }
-  if (s === "partiallypaid") {
-    return "bg-yellow-100 text-yellow-800 border-yellow-200";
-  }
-  if (s === "overdue") {
-    return "bg-red-100 text-red-800 border-red-200";
-  }
-  return "bg-white text-gray-700 border-gray-300";
+  if (s === "paid") return "bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100";
+  if (s === "partiallypaid") return "bg-amber-50 text-amber-600 ring-1 ring-amber-100";
+  if (s === "overdue") return "bg-red-50 text-red-600 ring-1 ring-red-100";
+  return "bg-pink-50 text-pink-600 ring-1 ring-pink-100";
 }
 
 function formatPaymentStatusLabel(paymentStatusRaw) {
@@ -121,7 +102,7 @@ function formatPaymentStatusLabel(paymentStatusRaw) {
     .replace(/\s+/g, "");
   if (s === "paid") return "Paid";
   if (s === "partiallypaid") return "Partially Paid";
-  if (s === "overdue" || s === "overdue") return "Over Due";
+  if (s === "overdue") return "Over Due";
   const raw = String(paymentStatusRaw || "").trim();
   return raw || "Pending";
 }
@@ -131,7 +112,7 @@ function PaymentStatusCell({ row }) {
   const label = formatPaymentStatusLabel(derived);
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${paymentStatusBadgeClass(derived)}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${paymentStatusBadgeClass(derived)}`}
     >
       {label}
     </span>
@@ -214,8 +195,9 @@ export default function SalesIncentiveClient({
   const orderRows = useMemo(() => flattenOrders(data?.orders), [data?.orders]);
   const target = Number(data?.target) || 0;
   const achieved = Number(data?.completed_amount) || 0;
-  const pct =
-    target > 0 ? Math.min(100, Math.round((achieved / target) * 100)) : null;
+  const rawPct = target > 0 ? Math.round((achieved / target) * 100) : null;
+  const barPct = rawPct == null ? 0 : Math.min(100, rawPct);
+  const targetAchieved = target > 0 && achieved >= target;
   const periodLabel = `${MONTH_NAMES[filterMonth - 1]} ${filterYear}`;
 
   if (!user?.username && !loading) {
@@ -228,47 +210,49 @@ export default function SalesIncentiveClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-4 rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="incentive-month" className="text-xs font-medium text-gray-600">
-            Month
-          </label>
-          <select
-            id="incentive-month"
-            value={filterMonth}
-            onChange={(e) => setFilterMonth(Number(e.target.value))}
-            className="min-w-[140px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-          >
-            {MONTH_NAMES.map((name, index) => (
-              <option key={name} value={index + 1}>
-                {name}
-              </option>
-            ))}
-          </select>
+      <div>
+        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+          <div className="h-1.5 w-full bg-[linear-gradient(90deg,#7c3aed_0%,#c026d3_22%,#ec4899_40%,#f97316_58%,#facc15_76%,#22c55e_100%)]" />
+          <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+            <div className="min-w-0">
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900">
+                Incentive 🎯
+              </h1>
+              <p className="mt-1 text-sm text-gray-500">
+                Orders in {periodLabel}
+                {data?.order_start && data?.order_end
+                  ? ` (${formatCrmDateOnly(data.order_start)} – ${formatCrmDateOnly(data.order_end)})`
+                  : null}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <select
+                aria-label="Month"
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(Number(e.target.value))}
+                className="min-w-[9rem] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800"
+              >
+                {MONTH_NAMES.map((name, index) => (
+                  <option key={name} value={index + 1}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Year"
+                value={filterYear}
+                onChange={(e) => setFilterYear(Number(e.target.value))}
+                className="min-w-[6.5rem] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800"
+              >
+                {yearOptions.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="incentive-year" className="text-xs font-medium text-gray-600">
-            Year
-          </label>
-          <select
-            id="incentive-year"
-            value={filterYear}
-            onChange={(e) => setFilterYear(Number(e.target.value))}
-            className="min-w-[100px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-          >
-            {yearOptions.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="text-xs text-gray-500 sm:ml-auto sm:pb-2">
-          Orders in {periodLabel}
-          {data?.order_start && data?.order_end
-            ? ` (${formatCrmDateOnly(data.order_start)} – ${formatCrmDateOnly(data.order_end)})`
-            : null}
-        </p>
       </div>
 
       {loading ? (
@@ -292,53 +276,61 @@ export default function SalesIncentiveClient({
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase text-gray-500">Target</p>
-              <p className="mt-1 text-2xl font-bold text-gray-900">
+            <div className="rounded-2xl border border-indigo-100 border-t-4 border-t-indigo-500 bg-violet-50/60 p-5 shadow-sm">
+              <p className="text-sm font-medium text-gray-600">Target</p>
+              <p className="mt-2 text-3xl font-bold text-indigo-700">
                 {formatInrWhole(target)}
               </p>
+              <p className="mt-3 text-sm text-gray-500">Monthly goal</p>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase text-emerald-800">Achieved</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-950">
+            <div className="rounded-2xl border border-emerald-100 border-t-4 border-t-emerald-500 bg-emerald-50/70 p-5 shadow-sm">
+              <p className="text-sm font-medium text-gray-600">Achieved</p>
+              <p className="mt-2 text-3xl font-bold text-emerald-700">
                 {formatInrWhole(achieved)}
               </p>
-              {pct != null ? (
-                <p className="mt-1 text-xs text-emerald-800">{pct}% of target</p>
+              {rawPct != null ? (
+                <p className="mt-3 text-sm font-medium text-emerald-700">
+                  {rawPct}% of target
+                </p>
               ) : null}
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-emerald-100">
+                <div
+                  className="h-full rounded-full bg-emerald-500"
+                  style={{ width: `${barPct}%` }}
+                />
+              </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase text-gray-500">
-                Approved orders
-              </p>
-              <p className="mt-1 text-2xl font-bold text-gray-900">
+            <div className="rounded-2xl border border-amber-100 border-t-4 border-t-amber-400 bg-amber-50/70 p-5 shadow-sm">
+              <p className="text-sm font-medium text-gray-600">Approved orders</p>
+              <p className="mt-2 text-3xl font-bold text-amber-500">
                 {data.approved_order_count ?? 0}
               </p>
-              <p className="mt-1 text-xs text-gray-500">
-                Cancelled: {data.cancelled_order_count ?? 0}
-              </p>
             </div>
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 shadow-sm">
-              <p className="text-xs font-medium uppercase text-indigo-800">
-                Target status
+            <div className="rounded-2xl border border-pink-100 border-t-4 border-t-pink-500 bg-pink-50/70 p-5 shadow-sm">
+              <p className="text-sm font-medium text-gray-600">Target status</p>
+              <p className="mt-2 text-2xl font-bold text-pink-600">
+                {targetAchieved
+                  ? "Target achieved 🎉"
+                  : target > 0
+                    ? "In progress"
+                    : "No target set"}
               </p>
-              <p className="mt-1 text-sm font-semibold text-indigo-950">
-                {achieved >= target && target > 0
-                  ? "Target achieved"
-                  : "In progress"}
+              <p className="mt-3 text-sm text-gray-500">
+                {targetAchieved
+                  ? "Congratulations!"
+                  : target > 0
+                    ? "Keep going!"
+                    : "Awaiting target"}
               </p>
-              {data.message ? (
-                <p className="mt-1 text-xs text-indigo-800">{data.message}</p>
-              ) : null}
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-            <div className="border-b border-gray-100 px-4 py-3">
-              <h2 className="text-base font-semibold text-gray-900">
+          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+            <div className="px-6 pb-1 pt-5">
+              <h2 className="text-xl font-bold text-gray-900">
                 Order process — {periodLabel}
               </h2>
-              <p className="text-xs text-gray-500">
+              <p className="mt-1 text-sm text-gray-500">
                 All orders linked to your quotations in this period. Approved orders count
                 toward target achievement.
               </p>
@@ -348,58 +340,74 @@ export default function SalesIncentiveClient({
                 No orders processed in this period.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
+              <div className="overflow-x-auto px-6 pb-6 pt-4">
+                <table className="min-w-full border-separate border-spacing-0 text-sm">
                   <thead>
-                    <tr className="bg-gray-50 text-left text-xs uppercase text-gray-600">
-                      <th className="px-4 py-3 font-semibold">Order</th>
-                      <th className="px-4 py-3 font-semibold">Company</th>
-                      <th className="px-4 py-3 font-semibold">Model</th>
-                      <th className="px-4 py-3 font-semibold">Quote</th>
-                      <th className="px-4 py-3 font-semibold">Date</th>
-                      <th className="px-4 py-3 font-semibold">Order status</th>
-                      <th className="px-4 py-3 font-semibold">Payment</th>
-                      <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                    <tr>
+                      <th className="rounded-l-lg border-l-4 border-l-transparent bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Order
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Company
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Model
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Quote
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Date
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Status
+                      </th>
+                      <th className="bg-slate-100 px-4 py-3 text-left text-sm font-semibold text-gray-800">
+                        Payment
+                      </th>
+                      <th className="rounded-r-lg bg-slate-100 px-4 py-3 text-right text-sm font-semibold text-gray-800">
+                        Amount
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {orderRows.map((row) => {
+                  <tbody>
+                    {orderRows.map((row, index) => {
                       const meta = STATUS_META[row.statusKey] || STATUS_META.pending;
                       return (
-                        <tr key={row.order_id} className="hover:bg-gray-50">
-                          <td className="px-4 py-2.5">
+                        <tr key={row.order_id} className="hover:bg-slate-50/70">
+                          <td
+                            className={`border-b border-slate-100 ${ROW_ACCENTS[index % ROW_ACCENTS.length]} border-l-4 px-4 py-4 align-top`}
+                          >
                             <Link
                               href={`${orderLinkPrefix}/${encodeURIComponent(row.order_id)}`}
-                              className="font-medium text-indigo-700 hover:underline"
+                              className="whitespace-nowrap font-semibold text-violet-600 hover:underline"
                             >
                               #{row.order_id}
                             </Link>
                           </td>
-                          <td className="min-w-[11rem] max-w-[16rem] px-4 py-2.5 align-top">
+                          <td className="min-w-[12rem] max-w-[18rem] border-b border-slate-100 px-4 py-4 align-top">
                             <OrderCompanyDetails row={row} />
                           </td>
-                          <td className="px-4 py-2.5 font-medium text-gray-800">
+                          <td className="max-w-[12rem] border-b border-slate-100 px-4 py-4 align-top text-gray-700">
                             {row.model_codes?.trim() ? row.model_codes : "—"}
                           </td>
-                          <td className="px-4 py-2.5 text-gray-600">
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-4 align-top text-gray-500">
                             {row.quote_number || "—"}
                           </td>
-                          <td className="px-4 py-2.5 text-gray-600">
-                            {row.order_date
-                              ? formatCrmDateOnly(row.order_date)
-                              : "—"}
+                          <td className="border-b border-slate-100 px-4 py-4 align-top text-gray-600">
+                            {row.order_date ? formatCrmDateOnly(row.order_date) : "—"}
                           </td>
-                          <td className="px-4 py-2.5">
+                          <td className="border-b border-slate-100 px-4 py-4 align-top">
                             <span
-                              className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.className}`}
+                              className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${meta.className}`}
                             >
                               {meta.label}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5">
+                          <td className="border-b border-slate-100 px-4 py-4 align-top">
                             <PaymentStatusCell row={row} />
                           </td>
-                          <td className="px-4 py-2.5 text-right font-medium text-gray-900">
+                          <td className="whitespace-nowrap border-b border-slate-100 px-4 py-4 text-right align-top font-bold text-gray-900">
                             ₹{Number(row.amount || 0).toLocaleString("en-IN")}
                           </td>
                         </tr>
@@ -411,26 +419,24 @@ export default function SalesIncentiveClient({
             )}
           </div>
 
-          <div className="rounded-xl border-2 border-gray-200 bg-gray-50 p-4 sm:p-6">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <dt className="text-sm text-gray-500">Total (order amount w/o GST)</dt>
-                <dd className="mt-1 text-2xl font-bold text-gray-900">
-                  {formatInrWhole(data.order_amount_without_gst)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm text-gray-500">Incentive</dt>
-                <dd className="mt-1 text-2xl font-bold text-emerald-800">
-                  {data.incentive_eligible
-                    ? formatInrWhole(data.incentive_amount)
-                    : formatInrWhole(0)}
-                </dd>
-                {!data.incentive_eligible && data.incentive_label ? (
-                  <p className="mt-1 text-xs text-gray-500">{data.incentive_label}</p>
-                ) : null}
-              </div>
-            </dl>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div className="rounded-2xl border border-violet-100 bg-violet-50/70 px-6 py-5">
+              <p className="text-sm text-gray-500">Total (order amount w/o GST)</p>
+              <p className="mt-2 text-3xl font-bold text-gray-900">
+                {formatInrWhole(data.order_amount_without_gst)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-6 py-5">
+              <p className="text-sm text-gray-500">Your incentive</p>
+              <p className="mt-2 text-3xl font-bold text-emerald-700">
+                {data.incentive_eligible
+                  ? formatInrWhole(data.incentive_amount)
+                  : formatInrWhole(0)}
+              </p>
+              {!data.incentive_eligible && data.incentive_label ? (
+                <p className="mt-1 text-xs text-emerald-600">{data.incentive_label}</p>
+              ) : null}
+            </div>
           </div>
         </>
       ) : null}
