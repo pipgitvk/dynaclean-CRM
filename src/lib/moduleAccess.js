@@ -102,6 +102,7 @@ export const MODULE_TREE = [
       { key: "prospects-new", label: "New Prospect" },
       { key: "hr-designation-targets", label: "HR Targets" },
       { key: "sales-target", label: "Sales Target" },
+      { key: "sales-incentive", label: "Incentive" },
     ],
   },
   {
@@ -507,6 +508,7 @@ export const SUPERADMIN_MODULE_UI_NODES = [
       { kind: "leaf", key: "prospects-new", label: "New Prospect" },
       { kind: "leaf", key: "hr-designation-targets", label: "HR Targets" },
       { kind: "leaf", key: "sales-target", label: "Sales Target" },
+      { kind: "leaf", key: "sales-incentive", label: "Incentive" },
     ],
   },
   {

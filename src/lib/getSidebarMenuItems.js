@@ -93,6 +93,7 @@ function transformMenuItemPaths(item, roleKey) {
       "ads-management": "/sales-dashboard/meta-credentials",
       "meta-backfill": "/sales-dashboard/ads-management",
       "service-before-installation": "/sales-dashboard/service-before-installation",
+      "sales-incentive": "/sales-dashboard/incentive",
     };
     if (salesDashboardModulePaths[item.moduleKey]) {
       return { ...item, path: salesDashboardModulePaths[item.moduleKey] };
@@ -1132,6 +1133,13 @@ const allMenuItems = [
         moduleKey: "sales-target",
         roles: ["ALL"],
         icon: "Target",
+      },
+      {
+        path: "/user-dashboard/incentive",
+        name: "Incentive",
+        moduleKey: "sales-incentive",
+        roles: ["ALL"],
+        icon: "DollarSign",
       },
     ],
   },

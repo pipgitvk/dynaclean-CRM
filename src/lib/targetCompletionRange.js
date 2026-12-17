@@ -2,6 +2,21 @@ import {
   QUOTATION_LINE_AMOUNT_WITHOUT_GST_SQL,
   NEWORDER_NOT_CANCELLED_FOR_INCENTIVE_SQL,
 } from "@/lib/salesTargetIncentive";
+import { UTF8_COLLATE, sqlUtf8TrimExpr } from "@/lib/sqlUtf8Compare";
+
+/** One utf8mb4_unicode_ci expression per column (safe inside COALESCE / MAX). */
+function sqlU8Col(columnExpr) {
+  return `${sqlUtf8TrimExpr(columnExpr)} COLLATE ${UTF8_COLLATE}`;
+}
+
+/** First non-empty text among columns (collation-safe). */
+function sqlCoalesceU8Text(...columnExprs) {
+  const branches = columnExprs.map((col) => {
+    const t = sqlU8Col(col);
+    return `CASE WHEN CHAR_LENGTH(${t}) > 0 THEN ${t} END`;
+  });
+  return `COALESCE(${branches.join(", ")})`;
+}
 
 function toYmd(value) {
   if (!value) return null;
@@ -134,10 +149,28 @@ export async function fetchTargetOrderRows(db, username, orderStart, orderEnd) {
        DATE(no.created_at) AS order_date,
        LOWER(TRIM(COALESCE(no.approval_status, ''))) AS approval_status,
        COALESCE(no.is_cancelled, 0) AS is_cancelled,
-       IFNULL(SUM(qi.price_per_unit * qi.quantity), 0) AS amount
+       IFNULL(SUM(qi.price_per_unit * qi.quantity), 0) AS amount,
+       MAX(${sqlCoalesceU8Text("no.client_name")}) AS client_name,
+       MAX(${sqlCoalesceU8Text("no.company_name", "qr.company_name", "c.company")}) AS company_name,
+       MAX(${sqlCoalesceU8Text("no.contact", "CAST(c.phone AS CHAR)")}) AS contact,
+       MAX(${sqlCoalesceU8Text("qr.state", "no.delivery_location", "c.state")}) AS location,
+       MAX(no.payment_status) AS payment_status,
+       MAX(no.payment_amount) AS payment_amount,
+       MAX(no.totalamt) AS totalamt,
+       MAX(no.baseAmount) AS baseAmount,
+       MAX(no.taxamt) AS taxamt,
+       GROUP_CONCAT(
+         DISTINCT CASE
+           WHEN CHAR_LENGTH(${sqlU8Col("qi.item_code")}) > 0 THEN ${sqlU8Col("qi.item_code")}
+         END
+         ORDER BY qi.item_code
+         SEPARATOR ', '
+       ) AS model_codes
      FROM neworder no
      JOIN quotations_records qr
        ON no.quote_number = qr.quote_number
+     LEFT JOIN customers c
+       ON c.customer_id = qr.customer_id
      LEFT JOIN quotation_items qi
        ON qr.quote_number = qi.quote_number
      WHERE qr.emp_name = ?
@@ -162,6 +195,16 @@ export async function fetchTargetOrderRows(db, username, orderStart, orderEnd) {
       quote_number: row.quote_number,
       order_date: row.order_date,
       amount: parseFloat(row.amount || 0),
+      client_name: row.client_name || "",
+      company_name: row.company_name || "",
+      contact: row.contact || "",
+      location: row.location || "",
+      model_codes: row.model_codes || "",
+      payment_status: row.payment_status || "",
+      payment_amount: row.payment_amount,
+      totalamt: row.totalamt,
+      baseAmount: row.baseAmount,
+      taxamt: row.taxamt,
       approval_status: row.approval_status || "",
       is_cancelled: Number(row.is_cancelled) === 1,
     });

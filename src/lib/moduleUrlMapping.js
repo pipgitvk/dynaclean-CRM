@@ -150,6 +150,7 @@ export const MODULE_KEY_TO_URL = {
   "prospects-new": "/admin-dashboard/new-prospect",
   "hr-designation-targets": "/admin-dashboard/hr-designation-targets",
   "sales-target": "/admin-dashboard/monitor-targets",
+  "sales-incentive": "/sales-dashboard/incentive",
 };
 
 /**
