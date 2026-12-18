@@ -87,6 +87,7 @@ import { getDbConnection } from "@/lib/db";
 import { ensureServiceQuickReportsTable } from "@/lib/ensureServiceQuickReportsTable";
 import {
   ensureServiceRecordsAssignFollowupModeColumn,
+  ensureServiceRecordsInstallationModeColumn,
   ensureWarrantySitePersonDesignationColumn,
 } from "@/lib/ensureOpenInstallationAssignColumns";
 import { ensureWarrantyProductRelocateAddressColumn } from "@/lib/ensureWarrantyProductRelocateAddressColumn";
@@ -295,6 +296,7 @@ export async function GET(request, context) {
       await ensureWarrantySitePersonDesignationColumn(db);
       await ensureWarrantyProductRelocateAddressColumn(db);
       await ensureServiceRecordsAssignFollowupModeColumn(db);
+      await ensureServiceRecordsInstallationModeColumn(db);
       const [warrantyRows] = await db.query(
         `SELECT product_name, model, customer_name, email, contact, 
                 customer_address, installed_address, relocate_address, installation_date, 

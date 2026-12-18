@@ -296,6 +296,7 @@ export async function assignServiceRecordEngineer(
   assignedTo,
   thirdPartyEngineerId,
   installationSite = null,
+  extra = null,
 ) {
   const body = {
     service_id: serviceId,
@@ -314,6 +315,9 @@ export async function assignServiceRecordEngineer(
     if (installationSite.open_installation_assign) {
       body.open_installation_assign = true;
     }
+  }
+  if (extra && typeof extra === "object" && extra.installation_mode) {
+    body.installation_mode = extra.installation_mode;
   }
   const res = await fetch("/api/service-status/assign", {
     method: "POST",

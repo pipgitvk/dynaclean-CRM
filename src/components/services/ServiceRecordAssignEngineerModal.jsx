@@ -25,6 +25,11 @@ import {
   ASSIGN_FORM_ASSIGNED_TO_ONLY,
   ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED,
 } from "@/lib/serviceRecordStatusPermissions";
+import {
+  INSTALLATION_MODE_OPTIONS,
+  installationModeLabel,
+  normalizeInstallationMode,
+} from "@/lib/installationMode";
 
 const PLANNED_NOTES_PLACEHOLDER = "followup planning";
 
@@ -79,6 +84,9 @@ async function fetchInstallationSiteSeed(serviceId, record) {
       assigned_to_id: rec.assigned_to_id ?? record?.assigned_to_id ?? null,
       third_party_engineer_id:
         rec.third_party_engineer_id ?? record?.third_party_engineer_id ?? null,
+      installation_mode: normalizeInstallationMode(
+        rec.installation_mode ?? record?.installation_mode,
+      ),
     };
   } catch {
     return base;
@@ -142,6 +150,7 @@ export default function ServiceRecordAssignEngineerModal({
   const [updatedDeliveryAddress, setUpdatedDeliveryAddress] = useState("");
   const [siteLocked, setSiteLocked] = useState(false);
   const [currentAssignedLabel, setCurrentAssignedLabel] = useState("");
+  const [installationMode, setInstallationMode] = useState("");
 
   const resolveOpenDeliveredInstallationSite = () => {
     const installation_address =
@@ -179,6 +188,9 @@ export default function ServiceRecordAssignEngineerModal({
     setDeliveryAddressMode("same");
     setUpdatedDeliveryAddress("");
     setSiteLocked(false);
+    setInstallationMode(
+      normalizeInstallationMode(record?.installation_mode),
+    );
     let cancelled = false;
 
     (async () => {
@@ -221,6 +233,11 @@ export default function ServiceRecordAssignEngineerModal({
             setAssignTarget(serviceAssignTargetFromRecord(assignedRecord));
             setAssignEngineer(assignedRecord.assigned_to || "NOT ASSIGNED");
             setAssignThirdPartyId(thirdPartyIdFromRecord(assignedRecord));
+            setInstallationMode(
+              normalizeInstallationMode(
+                seed.installation_mode ?? record?.installation_mode,
+              ),
+            );
             if (alreadySaved) {
               const relocate = firstFilled(seed.relocate_address);
               const sameAddress =
@@ -432,6 +449,14 @@ export default function ServiceRecordAssignEngineerModal({
       setError("Please select a planned date.");
       return;
     }
+    if (
+      openInstallationDeliveredForm &&
+      !normalizeInstallationMode(installationMode)
+    ) {
+      setError("Please select installation mode.");
+      return;
+    }
+    const installationModeValue = normalizeInstallationMode(installationMode);
     const plannedNotesValue = String(plannedNotes || "").trim();
     if (openInstallationDeliveredForm) {
       if (
@@ -488,6 +513,9 @@ export default function ServiceRecordAssignEngineerModal({
         assigned_to,
         third_party_engineer_id,
         installationSite,
+        openInstallationDeliveredForm
+          ? { installation_mode: installationModeValue }
+          : null,
       );
       await applyServiceStatusUpdate({
         service_id: serviceId,
@@ -505,6 +533,7 @@ export default function ServiceRecordAssignEngineerModal({
         status: "PLANNED",
         planned_date: plannedDateValue,
         status_description: plannedNotesValue,
+        installation_mode: installationModeValue,
       };
       if (openInstallationDeliveredForm && data?.relocation?.applied) {
         if (data.relocation.relocate_address != null) {
@@ -579,15 +608,42 @@ export default function ServiceRecordAssignEngineerModal({
     assignEngineer,
     assignThirdPartyId,
   );
+  const installationModeReady =
+    !openInstallationDeliveredForm ||
+    Boolean(normalizeInstallationMode(installationMode));
   const installationAssignReady = assignedToOnly
     ? engineerReady
     : engineerReady &&
       Boolean(String(plannedDate || "").trim()) &&
+      installationModeReady &&
       (!showSiteDetailsSection ||
         (!siteLoading &&
           (openInstallationDeliveredForm
             ? siteLocked || openDeliveredReady
             : confirmReady && addressReady)));
+
+  const installationModeSelect = (
+    <div>
+      <label className={labelClass}>
+        Installation mode
+        {requiredMark}
+      </label>
+      <select
+        required
+        className={inputClass}
+        value={installationMode}
+        onChange={(e) => setInstallationMode(e.target.value)}
+        disabled={submitting || siteLoading}
+      >
+        <option value="">Select…</option>
+        {INSTALLATION_MODE_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm">
@@ -795,6 +851,21 @@ export default function ServiceRecordAssignEngineerModal({
                           aria-readonly="true"
                         />
                       </div>
+                      {normalizeInstallationMode(installationMode) ? (
+                        <div>
+                          <label className={labelClass}>Installation mode</label>
+                          <input
+                            type="text"
+                            readOnly
+                            tabIndex={-1}
+                            className={readOnlyInputClass}
+                            value={installationModeLabel(installationMode)}
+                            aria-readonly="true"
+                          />
+                        </div>
+                      ) : (
+                        installationModeSelect
+                      )}
                       <div className="space-y-3 rounded-lg border border-indigo-200 bg-white p-3">
                         {assignEngineerFields}
                         {plannedVisitFields}
@@ -927,6 +998,7 @@ export default function ServiceRecordAssignEngineerModal({
                       </label>
                     </div>
                   </fieldset>
+                  {installationModeSelect}
                     </>
                   )}
                 </div>
@@ -1032,6 +1104,9 @@ export default function ServiceRecordAssignEngineerModal({
             ) : null
           ) : (
             <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+              {openInstallationDeliveredForm && !showSiteDetailsSection
+                ? installationModeSelect
+                : null}
               {assignEngineerFields}
               {plannedVisitFields}
               {error ? (

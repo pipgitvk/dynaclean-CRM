@@ -6,7 +6,11 @@ import { ensureServiceRecordsEngineerAssignedByColumn } from "@/lib/ensureServic
 import { sqlTrimUtf8Eq, sqlTrimUtf8EqColumns } from "@/lib/sqlUtf8Compare";
 import { applyInstallationAssignSiteRelocation } from "@/lib/warrantyProductRelocationOnAssign";
 import { relocationChangeSourceFromServiceType } from "@/lib/serviceBeforeInstallationWpList";
-import { ensureServiceRecordsAssignFollowupModeColumn } from "@/lib/ensureOpenInstallationAssignColumns";
+import {
+  ensureServiceRecordsAssignFollowupModeColumn,
+  ensureServiceRecordsInstallationModeColumn,
+} from "@/lib/ensureOpenInstallationAssignColumns";
+import { normalizeInstallationMode } from "@/lib/installationMode";
 import { invalidateOpenInstallationListCaches } from "@/lib/serviceBeforeInstallationQueries";
 
 function pickFirst(...values) {
@@ -100,6 +104,7 @@ export async function POST(req) {
       site_contact,
       site_person_designation,
       followup_by,
+      installation_mode: installationModeRaw,
       open_installation_assign: openInstallationAssign,
     } = await req.json();
 
@@ -113,8 +118,10 @@ export async function POST(req) {
     const conn = await getDbConnection();
 
     await ensureServiceRecordsAssignFollowupModeColumn(conn);
+    await ensureServiceRecordsInstallationModeColumn(conn);
+    const installationMode = normalizeInstallationMode(installationModeRaw);
     const [svcRows] = await conn.execute(
-      `SELECT service_id, serial_number, assign_followup_mode,
+      `SELECT service_id, serial_number, assign_followup_mode, installation_mode,
               UPPER(TRIM(COALESCE(service_type, ''))) AS service_type
        FROM service_records WHERE service_id = ? LIMIT 1`,
       [service_id],
@@ -158,6 +165,12 @@ export async function POST(req) {
         if (followupMode !== "call" && followupMode !== "message") {
           missing.push("followup_by");
         }
+        const modeToSave =
+          installationMode ||
+          normalizeInstallationMode(svc?.installation_mode);
+        if (!modeToSave) {
+          missing.push("installation_mode");
+        }
       }
       if (missing.length) {
         return NextResponse.json(
@@ -182,6 +195,21 @@ export async function POST(req) {
         { success: false, message: "Please select an engineer to assign." },
         { status: 400 },
       );
+    }
+
+    if (usesDeliveredSiteFlow && openInstallationDeliveredAssign) {
+      const modeToSave =
+        installationMode ||
+        normalizeInstallationMode(svc?.installation_mode);
+      if (!modeToSave) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "installation_mode is required (By Video Call / By Site Visit).",
+          },
+          { status: 400 },
+        );
+      }
     }
     await ensureServiceRecordsThirdPartyAssignColumns(conn);
     await ensureServiceRecordsEngineerAssignedByColumn(conn);
@@ -279,6 +307,22 @@ export async function POST(req) {
         );
       } catch (err) {
         console.warn("[service-status/assign] followup mode:", err?.message);
+      }
+    }
+
+    if (usesDeliveredSiteFlow) {
+      const modeToPersist =
+        installationMode ||
+        normalizeInstallationMode(svc?.installation_mode);
+      if (modeToPersist) {
+        try {
+          await conn.execute(
+            `UPDATE service_records SET installation_mode = ? WHERE service_id = ?`,
+            [modeToPersist, service_id],
+          );
+        } catch (err) {
+          console.warn("[service-status/assign] installation_mode:", err?.message);
+        }
       }
     }
 

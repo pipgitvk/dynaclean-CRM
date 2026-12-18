@@ -11,6 +11,7 @@ async function columnExists(conn, table, name) {
 
 let warrantyDesignationReady = false;
 let serviceFollowupModeReady = false;
+let serviceInstallationModeReady = false;
 
 export async function ensureWarrantySitePersonDesignationColumn(conn) {
   if (warrantyDesignationReady) return;
@@ -43,4 +44,21 @@ export async function ensureServiceRecordsAssignFollowupModeColumn(conn) {
     }
   }
   serviceFollowupModeReady = true;
+}
+
+export async function ensureServiceRecordsInstallationModeColumn(conn) {
+  if (serviceInstallationModeReady) return;
+  if (!(await columnExists(conn, "service_records", "installation_mode"))) {
+    try {
+      await conn.execute(
+        `ALTER TABLE service_records
+         ADD COLUMN installation_mode VARCHAR(32) NULL
+         COMMENT 'video_call or site_visit at assign'
+         AFTER assign_followup_mode`,
+      );
+    } catch (e) {
+      console.error("ensureServiceRecordsInstallationModeColumn:", e?.message);
+    }
+  }
+  serviceInstallationModeReady = true;
 }
