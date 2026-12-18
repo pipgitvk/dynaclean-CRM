@@ -1,3 +1,2 @@
-/** Gem CRM pages: Plus Jakarta is loaded via globals.css (not next/font — Turbopack-safe). */
-export const jakartaFontClassName =
-  "[font-family:var(--font-jakarta)]";
+/** Gem CRM + incentive pages — see `.font-plus-jakarta` in globals.css */
+export const jakartaFontClassName = "font-plus-jakarta";
