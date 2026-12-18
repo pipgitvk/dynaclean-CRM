@@ -2772,27 +2772,20 @@ export const PENDING_SERVICE_SQL = `(
   UPPER(TRIM(COALESCE(sr.status, ''))) NOT IN ('COMPLETED', 'CANCELLED')
 )`;
 
-/** Open Complaints card — pending complaint service records only (not installation, etc.). */
+/** Open Completions — complaints + preventive maintenance (not installation). */
 export const OPEN_COMPLAINTS_SQL = `(
-  UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'COMPLAINT'
+  UPPER(TRIM(COALESCE(sr.service_type, ''))) IN ('COMPLAINT', 'PREVENTIVE MAINTENANCE')
 )`;
 
 const OPEN_COMPLAINTS_SR_JOIN = `FROM service_records sr
   LEFT JOIN warranty_products wp
     ON TRIM(sr.serial_number) COLLATE utf8mb4_unicode_ci = TRIM(wp.serial_number) COLLATE utf8mb4_unicode_ci`;
 
-/** Open-completions table: one row per serial; extra complaints only on serial-reports. */
-function openComplaintsListSerialPartitionSql() {
-  return `CASE
-    WHEN ${sqlUtf8HasText("sr.serial_number")} THEN ${sqlUtf8TrimExpr("sr.serial_number")}
-    ELSE CONCAT('__empty__', CAST(sr.service_id AS CHAR))
-  END`;
-}
-
+/** One table row per service_id (join to warranty_products can otherwise duplicate). */
 function openComplaintsListDedupRowNumberSql() {
   return `ROW_NUMBER() OVER (
-    PARTITION BY ${openComplaintsListSerialPartitionSql()}
-    ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+    PARTITION BY sr.service_id
+    ORDER BY wp.id DESC
   )`;
 }
 
@@ -2972,7 +2965,7 @@ async function fetchOpenCompletionsComplaintsPage(conn, filters, limit, skip, { 
          (
            SELECT COUNT(*)
            FROM service_records sr_sc
-           WHERE UPPER(TRIM(COALESCE(sr_sc.service_type, ''))) = 'COMPLAINT'
+           WHERE UPPER(TRIM(COALESCE(sr_sc.service_type, ''))) IN ('COMPLAINT', 'PREVENTIVE MAINTENANCE')
              AND CHAR_LENGTH(TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))) > 0
              AND TRIM(CONVERT(sr_sc.serial_number USING utf8mb4))
                = TRIM(CONVERT(sr.serial_number USING utf8mb4))

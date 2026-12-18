@@ -3686,11 +3686,11 @@ function tableMinWidthClass(
   }
   if (segment === "open-completions") {
     if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) {
-      return "min-w-[1280px]";
+      return "min-w-[1380px]";
     }
     return openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket)
-      ? "min-w-[1700px]"
-      : "min-w-[1600px]";
+      ? "min-w-[1800px]"
+      : "min-w-[1700px]";
   }
   if (segment === "machine-followup") return "min-w-[1240px]";
   if (segment === "incomplete-service-reports") {

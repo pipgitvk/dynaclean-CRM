@@ -70,8 +70,8 @@ export function openCompletionsShowsLastSummaryColumn(openCompletionsBucket) {
 }
 
 export function openCompletionsTableColumnCount(openCompletionsBucket) {
-  if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) return 7;
-  let cols = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 12 : 11;
+  if (openCompletionsUsesCompletedTableLayout(openCompletionsBucket)) return 8;
+  let cols = openCompletionsShowsGoogleFeedbackColumn(openCompletionsBucket) ? 13 : 12;
   if (!openCompletionsShowsLastSummaryColumn(openCompletionsBucket)) cols -= 1;
   return cols;
 }
@@ -88,9 +88,29 @@ function formatOpenCompletionsServiceTypeLabel(serviceType) {
   const t = String(serviceType || "").trim();
   if (!t) return "—";
   const upper = t.toUpperCase();
-  if (upper === "COMPLAINT") return "Complaint";
-  if (upper === "INSTALLATION") return "Installation";
+  if (upper === "COMPLAINT") return "COMPLAINT";
+  if (upper === "INSTALLATION") return "INSTALLATION";
+  if (upper === "PREVENTIVE MAINTENANCE") return "PREVENTIVE MAINTENANCE";
   return t.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function openCompletionsServiceTypeClass(serviceType) {
+  const upper = String(serviceType || "").trim().toUpperCase();
+  if (upper === "INSTALLATION") return "border-teal-200 bg-teal-50 text-teal-900";
+  if (upper === "PREVENTIVE MAINTENANCE") {
+    return "border-cyan-200 bg-cyan-50 text-cyan-900";
+  }
+  return "border-violet-200 bg-violet-50 text-violet-900";
+}
+
+function OpenCompletionsTypeCell({ row }) {
+  return (
+    <span
+      className={`inline-flex max-w-[11rem] rounded-md border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${openCompletionsServiceTypeClass(row.service_type)}`}
+    >
+      {formatOpenCompletionsServiceTypeLabel(row.service_type)}
+    </span>
+  );
 }
 
 function OpenCompletionsCompletedCompanyCell({ row }) {
@@ -116,21 +136,12 @@ function OpenCompletionsCompletedCompanyCell({ row }) {
 }
 
 function OpenCompletionsInstallationStatusCell({ row, showCompletedDate = false }) {
-  const serviceTypeClass =
-    String(row.service_type || "").trim().toUpperCase() === "INSTALLATION"
-      ? "border-teal-200 bg-teal-50 text-teal-900"
-      : "border-violet-200 bg-violet-50 text-violet-900";
   const statusLabel = formatOpenCompletionsStatusLabel(row.status);
   const completedDate = showCompletedDate
     ? formatOpenCompletionsCompletedDate(row)
     : "";
   return (
     <div className="min-w-[7rem] space-y-1.5">
-      <span
-        className={`inline-flex rounded-md border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide ${serviceTypeClass}`}
-      >
-        {formatOpenCompletionsServiceTypeLabel(row.service_type)}
-      </span>
       <div>
         <span className="inline-flex rounded-full bg-emerald-200 px-3 py-1 text-[10px] font-extrabold text-emerald-900">
           {statusLabel}
@@ -580,11 +591,13 @@ export function OpenCompletionsComplaintTableHead({
         ["Delivery Address", "bg-emerald-200"],
         ["Model", "bg-sky-200"],
         ["State", "bg-amber-200"],
+        ["Type", "bg-cyan-200"],
         ["Installation Status", "bg-teal-200"],
         ["History", "bg-fuchsia-200"],
       ]
     : [
         ["Complaint Details", "bg-pink-200"],
+        ["Type", "bg-cyan-200"],
         [companyColumnLabel, "bg-violet-200"],
         ["Model", "bg-sky-200"],
         ["Delivery Address", "bg-emerald-200"],
@@ -676,6 +689,9 @@ export function OpenCompletionsComplaintRows({
               <td className="min-w-[5rem] px-3 py-4 align-top">
                 <SbiStateBadge state={row.state} className="text-[11px] font-extrabold" />
               </td>
+              <td className="min-w-[8rem] px-3 py-4 align-top">
+                <OpenCompletionsTypeCell row={row} />
+              </td>
               <td className="min-w-[7rem] px-3 py-4 align-top">
                 <OpenCompletionsInstallationStatusCell row={row} showCompletedDate />
               </td>
@@ -703,6 +719,9 @@ export function OpenCompletionsComplaintRows({
           >
             <td className="min-w-[7rem] px-3 py-4 align-top">
               <OpenCompletionsComplaintDetailsCell row={row} dashboardBase={dashboardBase} />
+            </td>
+            <td className="min-w-[8rem] px-3 py-4 align-top">
+              <OpenCompletionsTypeCell row={row} />
             </td>
             <td className="min-w-[8rem] px-3 py-4 align-top">
               <OpenCompletionsCompanyCell row={row} />

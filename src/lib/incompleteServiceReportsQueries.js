@@ -12,11 +12,10 @@ import { SQL_SERVICE_RECORD_INSTALLATION_PLANNED } from "@/lib/openInstallationK
 import { buildOpenCompletionsBucketWhereSql } from "@/lib/openCompletionsBucketSql";
 import {
   UTF8_COLLATE,
-  sqlUtf8HasText,
   sqlUtf8TrimComplexExpr,
-  sqlUtf8TrimExpr,
 } from "@/lib/sqlUtf8Compare";
 import { buildServiceRecordFilterSql } from "@/lib/serviceBeforeInstallationFilterSql";
+import { OPEN_COMPLAINTS_SQL } from "@/lib/serviceBeforeInstallationQueries";
 import {
   ensureIncompleteServiceReportsTable,
   INCOMPLETE_SERVICE_REPORTS_TABLE,
@@ -127,10 +126,6 @@ function noFollowupServiceRecordFilterSql(filters) {
   });
 }
 
-const OPEN_COMPLAINTS_SQL = `(
-  UPPER(TRIM(COALESCE(sr.service_type, ''))) = 'COMPLAINT'
-)`;
-
 function plannedInstallComplaintFilterSql(filters) {
   const f = parseSbiFilters(filters);
   const listFilters = { ...f, serviceStatus: "", incompleteServiceReportsBucket: "" };
@@ -144,17 +139,10 @@ function serviceRecordFilterNeedsWpJoin(filters) {
   return Boolean(f.search || f.model || f.serial || (f.state && !f.assignedTo));
 }
 
-function openComplaintsListSerialPartitionSql() {
-  return `CASE
-    WHEN ${sqlUtf8HasText("sr.serial_number")} THEN ${sqlUtf8TrimExpr("sr.serial_number")}
-    ELSE CONCAT('__empty__', CAST(sr.service_id AS CHAR))
-  END`;
-}
-
 function openComplaintsListDedupRowNumberSql() {
   return `ROW_NUMBER() OVER (
-    PARTITION BY ${openComplaintsListSerialPartitionSql()}
-    ORDER BY COALESCE(sr.complaint_date, sr.reg_date) DESC, sr.service_id DESC
+    PARTITION BY sr.service_id
+    ORDER BY wp.id DESC
   )`;
 }
 

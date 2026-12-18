@@ -341,7 +341,12 @@ export const ASSIGN_FORM_ASSIGNED_TO_ONLY = "assigned_to_only";
 export function assignFormVariantForServiceRecord(record) {
   const type = String(record?.service_type || "").trim().toUpperCase();
   const serial = String(record?.serial_number || "").trim();
-  if (serial && (type === "COMPLAINT" || type === "INSTALLATION")) {
+  if (
+    serial &&
+    (type === "COMPLAINT" ||
+      type === "INSTALLATION" ||
+      type === "PREVENTIVE MAINTENANCE")
+  ) {
     return ASSIGN_FORM_OPEN_INSTALLATION_DELIVERED;
   }
   return "default";

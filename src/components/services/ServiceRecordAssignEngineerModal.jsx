@@ -100,7 +100,8 @@ function isInstallationAssignRecord(record) {
 }
 
 function isComplaintAssignRecord(record) {
-  return String(record?.service_type || "").trim().toUpperCase() === "COMPLAINT";
+  const type = String(record?.service_type || "").trim().toUpperCase();
+  return type === "COMPLAINT" || type === "PREVENTIVE MAINTENANCE";
 }
 
 export default function ServiceRecordAssignEngineerModal({
