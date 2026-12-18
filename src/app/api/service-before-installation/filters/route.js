@@ -39,6 +39,7 @@ export async function GET(request) {
         instCompletedBys: [],
         assignedBys: [],
         registeredBys: [],
+        models: [],
       },
     });
   } catch (error) {

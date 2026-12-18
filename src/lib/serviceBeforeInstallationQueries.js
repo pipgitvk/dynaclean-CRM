@@ -3917,7 +3917,39 @@ export async function fetchServiceBeforeInstallationWpFilterOptions(segment, _fi
  * Uses small engineer master tables (same as assignment dropdowns) — no service_records /
  * neworder / warranty DISTINCT scans.
  */
+const SBI_MODEL_SUGGESTION_LIMIT = 2000;
+
+async function fetchSbiModelFilterSuggestions(conn) {
+  const limit = SBI_MODEL_SUGGESTION_LIMIT;
+  const [wpRows] = await conn.execute(
+    `SELECT DISTINCT TRIM(wp.model) AS value
+     FROM warranty_products wp
+     WHERE wp.model IS NOT NULL
+       AND TRIM(wp.model) <> ''
+     ORDER BY value ASC
+     LIMIT ${limit}`,
+  );
+  let dispatchRows = [];
+  try {
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT TRIM(d.item_code) AS value
+       FROM dispatch d
+       WHERE d.item_code IS NOT NULL
+         AND TRIM(d.item_code) <> ''
+         AND COALESCE(d.stock_deducted, 0) = 1
+       ORDER BY value ASC
+       LIMIT ${limit}`,
+    );
+    dispatchRows = rows || [];
+  } catch {
+    dispatchRows = [];
+  }
+  const merged = mapDistinctValueRows([...(wpRows || []), ...dispatchRows]);
+  return merged;
+}
+
 async function fetchOpenInstallationFilterOptions(conn) {
+  const models = await fetchSbiModelFilterSuggestions(conn);
   const [salesRows] = await conn.execute(
     `SELECT username AS name
      FROM rep_list
@@ -3967,6 +3999,19 @@ async function fetchOpenInstallationFilterOptions(conn) {
     instCompletedBys,
     assignedBys: [],
     registeredBys: [],
+    models,
+  };
+}
+
+async function fetchOpenCompletionsFilterOptions(conn) {
+  return {
+    models: await fetchSbiModelFilterSuggestions(conn),
+    salesPersons: [],
+    serviceEngineers: [],
+    thirdPartyEngineers: [],
+    instCompletedBys: [],
+    assignedBys: [],
+    registeredBys: [],
   };
 }
 
@@ -3977,6 +4022,13 @@ export async function fetchServiceBeforeInstallationSegmentFilterOptions(segment
   }
   if (segment === "active-warranty" || segment === "due-warranty-expiry") {
     return fetchServiceBeforeInstallationWpFilterOptions(segment, filters);
+  }
+  if (segment === "open-completions") {
+    const cacheKey = "open-completions-models";
+    return withFilterOptionsInflight(cacheKey, OPEN_FILTER_OPTIONS_CACHE, async () => {
+      const conn = await getDbConnection();
+      return fetchOpenCompletionsFilterOptions(conn);
+    });
   }
   if (segment !== "open-installation" && segment !== "overdue-delayed-installation") {
     return null;

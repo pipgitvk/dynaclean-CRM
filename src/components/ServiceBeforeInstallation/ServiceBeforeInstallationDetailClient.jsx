@@ -715,7 +715,16 @@ function teamFilterOptionsFromRows(rows) {
   const instCompletedBys = new Set();
   const assignedBys = new Set();
   const registeredBys = new Set();
+  const models = new Set();
   for (const row of rows) {
+    for (const it of parseOpenInstallationDispatchItems(row.model, row.name)) {
+      const code = String(it.code || "").trim();
+      const name = String(it.name || "").trim();
+      if (code) models.add(code);
+      if (name) models.add(name);
+    }
+    const rawModel = String(row.model || row.product_name || "").trim();
+    if (rawModel) models.add(rawModel);
     const sales = salesPersonLabel(row);
     if (sales) salesPersons.add(sales);
     if (isServiceRecordAssigned(row.service_engineer)) {
@@ -742,6 +751,7 @@ function teamFilterOptionsFromRows(rows) {
     instCompletedBys: [...instCompletedBys],
     assignedBys: [...assignedBys],
     registeredBys: [...registeredBys],
+    models: [...models],
   };
 }
 
@@ -762,6 +772,7 @@ function mergeTeamFilterOptions(fromApi, fromRows) {
     ),
     assignedBys: merge(fromApi?.assignedBys, fromRows?.assignedBys),
     registeredBys: merge(fromApi?.registeredBys, fromRows?.registeredBys),
+    models: merge(fromApi?.models, fromRows?.models),
   };
 }
 
@@ -5587,11 +5598,11 @@ export default function ServiceBeforeInstallationDetailClient({
       segment !== "total-registered" &&
       segment !== "active-warranty" &&
       segment !== "open-installation" &&
-      segment !== "overdue-delayed-installation"
+      segment !== "overdue-delayed-installation" &&
+      segment !== "open-completions"
     ) {
       return;
     }
-    // Open Installation filters API uses small rep_list / third-party tables only.
     const key =
       segment === "overdue-delayed-installation"
         ? "open-installation"
@@ -5633,7 +5644,12 @@ export default function ServiceBeforeInstallationDetailClient({
   }, [segment]);
 
   useEffect(() => {
-    if (segment === "total-registered") {
+    if (
+      segment === "total-registered" ||
+      segment === "open-installation" ||
+      segment === "overdue-delayed-installation" ||
+      segment === "open-completions"
+    ) {
       void fetchTableFilterOptions();
     }
   }, [segment, fetchTableFilterOptions]);

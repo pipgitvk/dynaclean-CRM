@@ -365,6 +365,115 @@ function StateSuggestFilter({ value, onChange, className = "xl:col-span-3" }) {
   );
 }
 
+function ModelSuggestFilter({
+  value,
+  onChange,
+  modelNames = [],
+  onRequestOptions,
+  className = "xl:col-span-3",
+  label = "Model",
+  placeholder = "Model number…",
+  labelClassName,
+  inputClassName,
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const boxRef = useRef(null);
+
+  const sortedNames = useMemo(() => {
+    const set = new Set((modelNames || []).map((n) => String(n).trim()).filter(Boolean));
+    return [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }, [modelNames]);
+
+  const suggestions = useMemo(() => {
+    const q = String(value || "").trim().toLowerCase();
+    if (!q) return [];
+    return sortedNames.filter((name) => name.toLowerCase().includes(q)).slice(0, 10);
+  }, [sortedNames, value]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [value]);
+
+  useEffect(() => {
+    const onDoc = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const pick = (name) => {
+    onChange(name);
+    setOpen(false);
+  };
+
+  const showList = open && suggestions.length > 0;
+  const labelCls =
+    labelClassName ?? "mb-1 block text-xs font-bold uppercase tracking-wide text-slate-800";
+  const inputCls =
+    inputClassName ??
+    "w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-500 focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-500/20";
+
+  return (
+    <label className={`relative block min-w-0 sm:col-span-1 ${className}`}>
+      <span className={labelCls}>{label}</span>
+      <div ref={boxRef} className="relative">
+        <input
+          type="search"
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => {
+            setOpen(true);
+            onRequestOptions?.();
+          }}
+          onKeyDown={(e) => {
+            if (!showList) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActive((i) => (i + 1) % suggestions.length);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((i) => (i - 1 + suggestions.length) % suggestions.length);
+            } else if (e.key === "Enter" && suggestions[active]) {
+              e.preventDefault();
+              pick(suggestions[active]);
+            } else if (e.key === "Escape") {
+              setOpen(false);
+            }
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={inputCls}
+        />
+        {showList ? (
+          <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+            {suggestions.map((name, idx) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(name)}
+                  className={`w-full px-3 py-2 text-left text-sm ${
+                    idx === active
+                      ? "bg-violet-50 font-medium text-violet-800"
+                      : "text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </label>
+  );
+}
+
 function FilterInput({
   label,
   placeholder,
@@ -473,6 +582,11 @@ export default function ServiceBeforeInstallationFilters({
     const set = new Set([...INDIAN_STATES, ...(tableFilterOptions?.states || [])]);
     return [...set].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }, [tableFilterOptions?.states]);
+
+  const modelSuggestionNames = useMemo(
+    () => tableFilterOptions?.models || [],
+    [tableFilterOptions?.models],
+  );
 
   if (segment === "total-registered") {
     return (
@@ -637,12 +751,13 @@ export default function ServiceBeforeInstallationFilters({
                 className={`${oiFilterInputClass} pl-3`}
               />
             </label>
-            <FilterInput
-              label="Model"
-              placeholder="Model number"
+            <ModelSuggestFilter
               value={draft.model}
               onChange={setField("model")}
+              modelNames={modelSuggestionNames}
+              onRequestOptions={onRequestTableFilterOptions}
               className="min-w-0"
+              placeholder="Model number"
               labelClassName={oiFilterLabelClass}
               inputClassName={oiFilterInputClass}
             />
@@ -808,12 +923,13 @@ export default function ServiceBeforeInstallationFilters({
 
         {kind === "serviceRecord" ? (
           <>
-            <FilterInput
-              label="Model"
-              placeholder="Model number…"
+            <ModelSuggestFilter
               value={draft.model}
               onChange={setField("model")}
+              modelNames={modelSuggestionNames}
+              onRequestOptions={onRequestTableFilterOptions}
               className={row2Field}
+              placeholder="Model number…"
             />
             <FilterInput
               label="Serial"
