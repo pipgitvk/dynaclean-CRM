@@ -62,6 +62,7 @@ import {
 } from "@/lib/orderDeliverySlots";
 import AccountantReportActionLinks from "@/components/orders/AccountantReportActionLinks";
 import OrderInvoiceMenuLinks from "@/components/orders/OrderInvoiceMenuLinks";
+import OrderDeliveryChallanMenuLink from "@/components/orders/OrderDeliveryChallanMenuLink";
 import DispatchProductSelectModal from "@/components/orders/DispatchProductSelectModal";
 import OrderBookingViewMenuLinks from "@/components/orders/OrderBookingViewMenuLinks";
 import OrderDeliveryMenuLinks from "@/components/orders/OrderDeliveryMenuLinks";
@@ -1193,6 +1194,11 @@ function ActionButtons({ r, userRole, isOpen, toggleMenu }) {
                 <OrderInvoiceMenuLinks
                   order={r}
                   invoicesBasePath="/accounts-dashboard/invoices"
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <OrderDeliveryChallanMenuLink
+                  order={r}
+                  basePath="/accounts-dashboard"
                   onClick={(e) => e.stopPropagation()}
                 />
                 {r.report_file && (
