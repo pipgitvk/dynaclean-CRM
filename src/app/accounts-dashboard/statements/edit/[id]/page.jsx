@@ -28,6 +28,7 @@ export default function EditStatementPage() {
     type: "Credit",
     amount: "",
     client_expense_id: "",
+    expense_remark: "",
     invoice_status: "",
   });
   const [expenses, setExpenses] = useState([]);
@@ -145,6 +146,7 @@ export default function EditStatementPage() {
           type: row.type || "Credit",
           amount: row.amount ?? "",
           client_expense_id: linked ? String(linked) : "",
+          expense_remark: row.expense_remark || "",
           invoice_status: row.invoice_status || "",
         });
       } catch (e) {
@@ -182,6 +184,7 @@ export default function EditStatementPage() {
           amount: form.amount,
           client_expense_id: form.client_expense_id ? Number(form.client_expense_id) : null,
           expense_allocation: expenseAllocation,
+          expense_remark: form.expense_remark || null,
         }),
       });
       const data = await res.json();
@@ -439,6 +442,18 @@ export default function EditStatementPage() {
                 readOnly
                 className="w-full border p-2 rounded bg-gray-50 cursor-not-allowed"
                 required
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-sm mb-1">Remark</label>
+              <textarea
+                name="expense_remark"
+                value={form.expense_remark}
+                onChange={handleChange}
+                disabled={isSettled || isLinkedToDD || saving}
+                className="w-full border p-2 rounded disabled:bg-gray-50 disabled:cursor-not-allowed"
+                rows={2}
+                placeholder="Optional note for this expense entry"
               />
             </div>
             <div className="sm:col-span-2">

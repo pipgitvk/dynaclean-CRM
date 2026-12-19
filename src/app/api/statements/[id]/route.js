@@ -6,6 +6,8 @@ import {
   cloneClientExpenseFromTemplate,
   deleteDedicatedExpenseForStatement,
   applyExpenseAllocation,
+  applyClientExpenseRemark,
+  ensureStatementExpenseRemarkColumn,
 } from "@/lib/statementClientExpenseLink";
 import { revalidateClientExpensePages } from "@/lib/revalidateClientExpensePages";
 import { resetMysqlAutoIncrementIfEmpty } from "@/lib/resetMysqlAutoIncrementIfEmpty";
@@ -138,8 +140,9 @@ export async function GET(req, { params }) {
         await conn.execute("ALTER TABLE statements ADD COLUMN cancelled_transaction_id INT UNSIGNED NULL");
       } catch (__) {}
     }
+    await ensureStatementExpenseRemarkColumn(conn);
     const [rows] = await conn.execute(
-      `SELECT id, trans_id, date, txn_dated_deb, txn_posted_date, cheq_no, description, type, amount, client_expense_id, invoice_number, invoice_status, expense_allocation, linked_purchase_ids, dd_id, linked_module_type, linked_module_id, failed_transaction_id, cancelled_transaction_id, created_at
+      `SELECT id, trans_id, date, txn_dated_deb, txn_posted_date, cheq_no, description, type, amount, client_expense_id, expense_remark, invoice_number, invoice_status, expense_allocation, linked_purchase_ids, dd_id, linked_module_type, linked_module_id, failed_transaction_id, cancelled_transaction_id, created_at
        FROM statements WHERE id = ?`,
       [id]
     );
@@ -177,7 +180,13 @@ export async function PUT(req, { params }) {
       amount,
       client_expense_id,
       expense_allocation,
+      expense_remark,
     } = data;
+
+    const expenseRemarkVal =
+      expense_remark != null && String(expense_remark).trim() !== ""
+        ? String(expense_remark).trim()
+        : null;
 
     let expenseAllocationJson = null;
     const allocObj =
@@ -252,6 +261,7 @@ export async function PUT(req, { params }) {
 
     try {
       await conn.beginTransaction();
+      await ensureStatementExpenseRemarkColumn(conn);
       try {
         await conn.execute("SELECT linked_purchase_ids FROM statements LIMIT 1");
       } catch (_) {
@@ -306,7 +316,7 @@ export async function PUT(req, { params }) {
         const [result] = await conn.execute(
           `UPDATE statements SET
         trans_id = ?, date = ?, txn_dated_deb = ?, txn_posted_date = ?, cheq_no = ?,
-        description = ?, type = ?, amount = ?, client_expense_id = ?, expense_allocation = ?, invoice_status = ?
+        description = ?, type = ?, amount = ?, client_expense_id = ?, expense_remark = ?, expense_allocation = ?, invoice_status = ?
        WHERE id = ?`,
           [
             trans_id,
@@ -318,6 +328,7 @@ export async function PUT(req, { params }) {
             type,
             newAmt,
             formEid,
+            expenseRemarkVal,
             expenseAllocationJson,
             nextInvoiceStatus,
             id,
@@ -331,6 +342,7 @@ export async function PUT(req, { params }) {
           `UPDATE client_expenses SET amount = ROUND(?, 2), transaction_id = ? WHERE id = ?`,
           [newAmt, trans_id, formEid],
         );
+        await applyClientExpenseRemark(conn, formEid, expenseRemarkVal);
         if (allocObj != null) {
           await applyExpenseAllocation(conn, formEid, allocObj, null);
         }
@@ -357,6 +369,7 @@ export async function PUT(req, { params }) {
               `UPDATE client_expenses SET amount = ROUND(?, 2), transaction_id = ? WHERE id = ?`,
               [newAmt, trans_id, finalExpenseId],
             );
+            await applyClientExpenseRemark(conn, finalExpenseId, expenseRemarkVal);
             if (allocObj != null) {
               await applyExpenseAllocation(conn, finalExpenseId, allocObj, null);
             }
@@ -364,6 +377,7 @@ export async function PUT(req, { params }) {
             finalExpenseId = await cloneClientExpenseFromTemplate(conn, formEid, {
               amount: newAmt,
               transId: trans_id,
+              remark: expenseRemarkVal,
               allocation: allocObj || undefined,
             });
           }
@@ -380,7 +394,7 @@ export async function PUT(req, { params }) {
         const [result] = await conn.execute(
           `UPDATE statements SET
         trans_id = ?, date = ?, txn_dated_deb = ?, txn_posted_date = ?, cheq_no = ?,
-        description = ?, type = ?, amount = ?, client_expense_id = ?, expense_allocation = ?, invoice_status = ?
+        description = ?, type = ?, amount = ?, client_expense_id = ?, expense_remark = ?, expense_allocation = ?, invoice_status = ?
        WHERE id = ?`,
           [
             trans_id,
@@ -392,6 +406,7 @@ export async function PUT(req, { params }) {
             type,
             newAmt,
             finalExpenseId,
+            expenseRemarkVal,
             expenseAllocationJson,
             nextInvoiceStatus,
             id,
@@ -400,6 +415,9 @@ export async function PUT(req, { params }) {
         if (result.affectedRows === 0) {
           await conn.rollback();
           return NextResponse.json({ error: "Statement not found" }, { status: 404 });
+        }
+        if (finalExpenseId != null) {
+          await applyClientExpenseRemark(conn, finalExpenseId, expenseRemarkVal);
         }
       }
 

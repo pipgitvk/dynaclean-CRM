@@ -2,6 +2,35 @@
  * Statement → client expense: create a new expense line (clone) instead of bumping an existing row.
  */
 
+export async function ensureStatementExpenseRemarkColumn(conn) {
+  try {
+    await conn.execute("SELECT expense_remark FROM statements LIMIT 1");
+  } catch (_) {
+    try {
+      await conn.execute("ALTER TABLE statements ADD COLUMN expense_remark TEXT NULL");
+    } catch (__) {}
+  }
+}
+
+export async function ensureClientExpenseRemarkColumn(conn) {
+  try {
+    await conn.execute("SELECT remark FROM client_expenses LIMIT 1");
+  } catch (_) {
+    try {
+      await conn.execute("ALTER TABLE client_expenses ADD COLUMN remark TEXT NULL");
+    } catch (__) {}
+  }
+}
+
+export async function applyClientExpenseRemark(conn, expenseId, remark) {
+  const id = Number(expenseId);
+  if (!Number.isFinite(id) || id < 1) return;
+  await ensureClientExpenseRemarkColumn(conn);
+  const val =
+    remark != null && String(remark).trim() !== "" ? String(remark).trim() : null;
+  await conn.execute(`UPDATE client_expenses SET remark = ? WHERE id = ?`, [val, id]);
+}
+
 /**
  * @param {{ includeHead: boolean, includeSubs: string[], headLabel?: string|null }} allocation
  *        includeSubs = labels to copy; empty array = no sub rows. headLabel used when includeHead true.
@@ -86,7 +115,7 @@ export async function applyExpenseAllocation(conn, expenseId, allocation, templa
 /**
  * @param {import("mysql2/promise").PoolConnection} conn
  * @param {number} templateId source expense row (dropdown selection)
- * @param {{ amount: number, transId: string, allocation?: { includeHead: boolean, includeSubs: string[], headLabel?: string|null } }} opts
+ * @param {{ amount: number, transId: string, remark?: string|null, allocation?: { includeHead: boolean, includeSubs: string[], headLabel?: string|null } }} opts
  * @returns {Promise<number|null>} new client_expenses.id
  */
 export async function cloneClientExpenseFromTemplate(conn, templateId, opts) {
@@ -129,6 +158,12 @@ export async function cloneClientExpenseFromTemplate(conn, templateId, opts) {
       await conn.execute("ALTER TABLE client_expenses ADD COLUMN sub_heads TEXT NULL AFTER amount");
     } catch (__) {}
   }
+  await ensureClientExpenseRemarkColumn(conn);
+
+  const remarkVal =
+    opts.remark != null && String(opts.remark).trim() !== ""
+      ? String(opts.remark).trim()
+      : null;
 
   const hasAllocation = alloc != null;
   const allocSubsEntries = hasAllocation ? normalizeIncludeSubs(alloc?.includeSubs) : [];
@@ -150,8 +185,8 @@ export async function cloneClientExpenseFromTemplate(conn, templateId, opts) {
 
   const [ins] = await conn.execute(
     `INSERT INTO client_expenses (expense_name, client_name, group_name, tax_applicable, tax_type, main_head, head, supply,
-        type_of_ledger, cgst, sgst, igst, hsn, transaction_id, gst_rate, amount, sub_heads)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        type_of_ledger, cgst, sgst, igst, hsn, transaction_id, gst_rate, amount, sub_heads, remark)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       r.expense_name,
       r.client_name,
@@ -170,6 +205,7 @@ export async function cloneClientExpenseFromTemplate(conn, templateId, opts) {
       r.gst_rate != null ? Number(r.gst_rate) : null,
       finalAmount,
       subJoined,
+      remarkVal,
     ],
   );
   const newId = ins.insertId;
