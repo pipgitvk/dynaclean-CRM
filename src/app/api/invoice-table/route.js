@@ -8,6 +8,8 @@ import {
 } from "@/lib/performaInvoiceAccess";
 import { ensureInvoiceItemsInsertReady } from "@/lib/ensureInvoiceItemsAutoIncrement";
 import { findActiveInvoiceForOrder } from "@/lib/activeInvoiceForOrder";
+import { pickBestOrderForInvoice } from "@/lib/invoiceOrderMatch";
+import { resolveOrderIdForNewInvoice } from "@/lib/resolveOrderForNewInvoice";
 import { syncInvoiceAndOrderPaymentLink } from "@/lib/syncInvoiceOrderPaymentLink";
 import { settleStatementsForInvoicePayment } from "@/lib/settleStatementsForInvoicePayment";
 import { linkCreatedInvoiceToNeworder } from "@/lib/linkCreatedInvoiceToNeworder";
@@ -259,50 +261,6 @@ function deriveInvoiceStatus(invoice, order) {
   });
 }
 
-function orderMatchesInvoice(invoice, order) {
-  if (
-    invoice.invoice_number &&
-    order.invoice_number &&
-    invoice.invoice_number === order.invoice_number
-  ) {
-    return true;
-  }
-
-  const buyersOrder = String(invoice.buyers_order_no || "").trim();
-  if (
-    buyersOrder &&
-    order.order_id != null &&
-    String(order.order_id).trim() === buyersOrder
-  ) {
-    return true;
-  }
-
-  if (invoice.quotation_id == null || invoice.quotation_id === "") {
-    return false;
-  }
-
-  const quotationId = String(invoice.quotation_id);
-  if (order.quote_number != null && String(order.quote_number) === quotationId) {
-    return true;
-  }
-  if (order.qr_sno != null && String(order.qr_sno) === quotationId) {
-    return true;
-  }
-  return false;
-}
-
-function compareOrdersLatest(a, b) {
-  const dateA = a.invoice_date || String(a.created_at || "").slice(0, 10);
-  const dateB = b.invoice_date || String(b.created_at || "").slice(0, 10);
-  if (dateA !== dateB) return dateB.localeCompare(dateA);
-
-  const createdA = String(a.created_at || "");
-  const createdB = String(b.created_at || "");
-  if (createdA !== createdB) return createdB.localeCompare(createdA);
-
-  return Number(b.id || 0) - Number(a.id || 0);
-}
-
 async function bulkFetchLatestOrdersForInvoices(conn, invoices) {
   if (!invoices.length) return new Map();
 
@@ -375,10 +333,8 @@ async function bulkFetchLatestOrdersForInvoices(conn, invoices) {
 
   const result = new Map();
   for (const invoice of invoices) {
-    const matches = orders.filter((order) => orderMatchesInvoice(invoice, order));
-    if (!matches.length) continue;
-    matches.sort(compareOrdersLatest);
-    result.set(invoice.id, matches[0]);
+    const best = pickBestOrderForInvoice(invoice, orders);
+    if (best) result.set(invoice.id, best);
   }
   return result;
 }
@@ -983,14 +939,19 @@ export async function POST(req) {
         ? JSON.stringify(linked_trans_ids)
         : null;
 
-    const resolvedBuyersOrderNo = String(
+    let resolvedBuyersOrderNo = String(
       buyers_order_no ?? bodyOrderId ?? "",
     ).trim();
-    const buyersOrderNoSql = resolvedBuyersOrderNo || null;
 
     const pool = await getDbConnection();
     conn = await pool.getConnection();
     await ensureDocumentFromCompanyColumns(conn);
+
+    if (!resolvedBuyersOrderNo && quotation_id) {
+      const autoOrder = await resolveOrderIdForNewInvoice(conn, quotation_id);
+      if (autoOrder) resolvedBuyersOrderNo = autoOrder;
+    }
+    const buyersOrderNoSql = resolvedBuyersOrderNo || null;
 
     const isPerformaCreate =
       String(invoice_type || "").trim().toLowerCase() === "performa";

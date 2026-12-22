@@ -1,3 +1,5 @@
+import { pickBestOrderForInvoice } from "@/lib/invoiceOrderMatch";
+
 /**
  * Whether invoice should show as cancelled in UI (matches invoice list rules).
  */
@@ -28,7 +30,16 @@ async function fetchLatestLinkedOrder(conn, invoice) {
   if (!invNo && !buyersOrderNo && !quotationId) return null;
 
   const [rows] = await conn.execute(
-    `SELECT no.is_cancelled, no.approval_status
+    `SELECT
+       no.id,
+       no.order_id,
+       no.invoice_number,
+       no.invoice_date,
+       no.created_at,
+       no.is_cancelled,
+       no.approval_status,
+       no.quote_number,
+       CAST(qr.\`S.No.\` AS CHAR) AS qr_sno
      FROM neworder no
      LEFT JOIN quotations_records qr
        ON qr.quote_number = no.quote_number
@@ -40,11 +51,7 @@ async function fetchLatestLinkedOrder(conn, invoice) {
        )
        OR (CHAR_LENGTH(?) > 0 AND TRIM(no.quote_number) COLLATE utf8mb4_unicode_ci = ?)
        OR (CHAR_LENGTH(?) > 0 AND CAST(qr.\`S.No.\` AS CHAR) COLLATE utf8mb4_unicode_ci = ?)
-     )
-     ORDER BY COALESCE(no.invoice_date, DATE(no.created_at)) DESC,
-              no.created_at DESC,
-              no.id DESC
-     LIMIT 1`,
+     )`,
     [
       invNo,
       invNo,
@@ -56,7 +63,7 @@ async function fetchLatestLinkedOrder(conn, invoice) {
       quotationId,
     ],
   );
-  return rows?.[0] || null;
+  return pickBestOrderForInvoice(invoice, rows || []);
 }
 
 /** Set is_cancelled_display from linked order when row status is not CANCELLED. */
