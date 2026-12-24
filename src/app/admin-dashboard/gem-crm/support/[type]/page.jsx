@@ -822,7 +822,7 @@ export default function GemSupportDetailPage() {
   }, []);
 
   const openReject = useCallback((row) => {
-    setRejectRow(row);
+    setRejectRow(row);  
     setRejectRemark("");
   }, []);
 

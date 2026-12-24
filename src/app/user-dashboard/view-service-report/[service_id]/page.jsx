@@ -19,37 +19,21 @@ import {
   isServiceReportChecklistItemChecked,
   serviceReportChecklistExtraItems,
 } from "@/lib/serviceReportChecklist";
+import { signatureDisplayCandidates } from "@/lib/resolveSignatureImageSrc";
 import "./print.css";
 
 // Lightweight image component with prioritized fallbacks for signatures
 function ImageWithFallback({ src, alt, className, id }) {
-  const getFilename = (input) => {
-    if (!input) return null;
-    try {
-      const url = new URL(input, typeof window !== "undefined" ? window.location.origin : "http://localhost");
-      const parts = url.pathname.split("/");
-      return parts[parts.length - 1] || null;
-    } catch {
-      const parts = String(input).split("/");
-      return parts[parts.length - 1] || null;
-    }
-  };
-
-  const filename = getFilename(src);
-
-  const candidates = [];
-  if (filename) {
-    candidates.push(
-      `https://service.dynacleanindustries.com/signatures/${filename}`,
-      `https://app.dynacleanindustries.com/signatures/${filename}`
-    );
-  }
-  if (src) candidates.push(src);
-  if (filename) candidates.push(`/signatures/${filename}`);
-  candidates.push("");
-
+  const candidates = React.useMemo(() => signatureDisplayCandidates(src), [src]);
   const [index, setIndex] = useState(0);
+
+  React.useEffect(() => {
+    setIndex(0);
+  }, [src]);
+
   const activeSrc = candidates[index] || "";
+
+  if (!String(src || "").trim() || !activeSrc) return null;
 
   return (
     <img

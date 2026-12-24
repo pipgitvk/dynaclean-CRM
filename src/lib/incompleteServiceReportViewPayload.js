@@ -38,10 +38,11 @@ function traineesJsonToInstallFields(traineesJson) {
   return out;
 }
 
-function mergeIsrWithServiceReportFallback(isr, serviceReport) {
-  if (!serviceReport) return isr || {};
+function mergeIsrWithServiceReportFallback(isr, serviceReport, serviceRecord) {
+  if (!serviceReport && !serviceRecord) return isr || {};
   const isrRow = isr || {};
-  const srep = serviceReport;
+  const srep = serviceReport || {};
+  const sr = serviceRecord || {};
   return {
     ...isrRow,
     checklist: pickStr(isrRow.checklist, srep.checklist),
@@ -53,7 +54,12 @@ function mergeIsrWithServiceReportFallback(isr, serviceReport) {
     service_rating: pickStr(isrRow.service_rating, srep.service_rating),
     customer_feedback: pickStr(isrRow.customer_feedback, srep.customer_feedback),
     authorized_person_name: pickStr(isrRow.authorized_person_name, srep.authorized_person_name),
-    authorized_person_sign: pickStr(isrRow.authorized_person_sign, srep.authorized_person_sign),
+    authorized_person_sign: pickStr(
+      isrRow.authorized_person_sign,
+      srep.authorized_person_sign,
+      sr.authorised_person_sign,
+      sr.authorized_person_sign,
+    ),
     authorized_person_designation: pickStr(
       isrRow.authorized_person_designation,
       srep.authorized_person_designation,
@@ -63,7 +69,11 @@ function mergeIsrWithServiceReportFallback(isr, serviceReport) {
       srep.authorized_person_mobile,
     ),
     customer_name: pickStr(isrRow.customer_name, srep.customer_name),
-    customer_sign: pickStr(isrRow.customer_sign, srep.customer_sign),
+    customer_sign: pickStr(
+      isrRow.customer_sign,
+      srep.customer_sign,
+      sr.customer_sign,
+    ),
     customer_designation: pickStr(isrRow.customer_designation, srep.customer_designation),
     customer_mobile: pickStr(isrRow.customer_mobile, srep.customer_mobile),
     defects_on_inspection: pickStr(isrRow.defects_on_inspection, srep.defects_on_inspection),
@@ -74,7 +84,7 @@ function mergeIsrWithServiceReportFallback(isr, serviceReport) {
 
 /** Map incomplete_service_reports snapshot → view-service-report API shape. */
 export function buildRecordFromIncompleteServiceReport(isr, serviceRecord, serviceReport = null) {
-  const mergedIsr = mergeIsrWithServiceReportFallback(isr, serviceReport);
+  const mergedIsr = mergeIsrWithServiceReportFallback(isr, serviceReport, serviceRecord);
   const sr = serviceRecord || {};
   const status =
     pickStr(
@@ -138,7 +148,7 @@ export function buildRecordFromIncompleteServiceReport(isr, serviceRecord, servi
 }
 
 export function buildInstallFromIncompleteServiceReport(isr, installationData, serviceReport = null) {
-  const mergedIsr = mergeIsrWithServiceReportFallback(isr, serviceReport);
+  const mergedIsr = mergeIsrWithServiceReportFallback(isr, serviceReport, null);
   const base = installationData && typeof installationData === "object" ? { ...installationData } : {};
   if (!mergedIsr || !Object.keys(mergedIsr).length) return base;
   return {
