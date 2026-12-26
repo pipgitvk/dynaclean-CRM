@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import CustomerIdSearchField from "@/components/Customers/CustomerIdSearchField";
+import AddCustomerModal from "@/components/Customers/AddCustomerModal";
 import PartyPaymentStatementLinkModal from "@/components/party-payments/PartyPaymentStatementLinkModal";
 import {
   derivePartyPaymentStatus,
@@ -67,6 +68,7 @@ export default function PartyPaymentEntryModal({
   const [form, setForm] = useState(PARTY_PAYMENT_EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [addCustomerModalOpen, setAddCustomerModalOpen] = useState(false);
   const initialFormRef = useRef(initialForm);
   initialFormRef.current = initialForm;
 
@@ -85,6 +87,7 @@ export default function PartyPaymentEntryModal({
       });
     }
     setLinkModalOpen(false);
+    setAddCustomerModalOpen(false);
   }, [open, editing]);
 
   const hasLinkedStatements = (form.linked_statement_ids?.length ?? 0) > 0;
@@ -96,6 +99,7 @@ export default function PartyPaymentEntryModal({
 
   const closeModal = () => {
     setLinkModalOpen(false);
+    setAddCustomerModalOpen(false);
     onClose?.();
   };
 
@@ -189,20 +193,33 @@ export default function PartyPaymentEntryModal({
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <CustomerIdSearchField
-              customerId={form.customer_id}
-              required
-              onCustomerIdChange={(cid) =>
-                setForm((prev) => ({
-                  ...prev,
-                  customer_id: cid,
-                  name: "",
-                  company_name: "",
-                  phone: "",
-                }))
-              }
-              onCustomerSelect={applyCustomerFromMaster}
-            />
+            <div className="flex items-start gap-2">
+              <div className="flex-1 min-w-0">
+                <CustomerIdSearchField
+                  customerId={form.customer_id}
+                  required
+                  onCustomerIdChange={(cid) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      customer_id: cid,
+                      name: "",
+                      company_name: "",
+                      phone: "",
+                    }))
+                  }
+                  onCustomerSelect={applyCustomerFromMaster}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddCustomerModalOpen(true)}
+                title="Add new customer"
+                aria-label="Add new customer"
+                className="mt-6 h-[42px] w-[42px] shrink-0 inline-flex items-center justify-center rounded-lg border border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+            </div>
             <ReadOnlyField label="Name" name="name" value={form.name} />
             <ReadOnlyField
               label="Company Name"
@@ -321,6 +338,12 @@ export default function PartyPaymentEntryModal({
       partyPaymentId={editing?.id}
       selectedIds={form.linked_statement_ids}
       onConfirm={applyStatementLink}
+    />
+
+    <AddCustomerModal
+      open={addCustomerModalOpen}
+      onClose={() => setAddCustomerModalOpen(false)}
+      onSuccess={applyCustomerFromMaster}
     />
   </>
   );
