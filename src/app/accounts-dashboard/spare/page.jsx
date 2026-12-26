@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Eye, Search, Pencil } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isJwtAccountingRole } from "@/lib/roleKeyUtils";
 
 function ProductAndSpareLists({ type }) {
   const [rows, setRows] = useState([]);
@@ -185,6 +186,7 @@ function ProductAndSpareLists({ type }) {
 
 
 export default function SpareStockPage() {
+  const pathname = usePathname();
   const [availableData, setAvailableData] = useState([]);
   const [txData, setTxData] = useState([]);
   const [summaryData, setSummaryData] = useState([]);
@@ -279,11 +281,20 @@ export default function SpareStockPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <h2 className="text-lg sm:text-xl font-semibold text-gray-800">Spare Stock Management</h2>
         <div className="flex flex-wrap items-center gap-2">
-          {userRole === "ADMIN" && ((() => {
-            const pathname = usePathname(); const isAdmin = pathname?.startsWith('/admin-dashboard'); const addHref = `${isAdmin ? '/admin-dashboard' : '/user-dashboard'}/add-spare`; return (
-              <Link href={addHref} className="text-sm px-4 py-2 rounded text-white bg-blue-600 hover:bg-blue-700">Add New Spare</Link>
-            );
-          })())}
+          {(userRole === "ADMIN" || isJwtAccountingRole(userRole)) && (
+            <Link
+              href={
+                pathname?.startsWith("/accounts-dashboard")
+                  ? "/accounts-dashboard/add-spare"
+                  : pathname?.startsWith("/admin-dashboard")
+                    ? "/admin-dashboard/add-spare"
+                    : "/user-dashboard/add-spare"
+              }
+              className="text-sm px-4 py-2 rounded text-white bg-blue-600 hover:bg-blue-700"
+            >
+              Add New Spare
+            </Link>
+          )}
           <button onClick={() => setOpenSection("list")} className={`text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white ${openSection === "list" ? "bg-blue-600 hover:bg-blue-700" : "bg-blue-500 hover:bg-blue-600"}`}>List</button>
           {["ADMIN", "DIGITAL MARKETER", "WAREHOUSE INCHARGE", "ACCOUNTANT"].includes(userRole) && (
             <>
