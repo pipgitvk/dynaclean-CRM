@@ -4,7 +4,7 @@ import TypeableDateFilterInput from "@/components/ui/TypeableDateFilterInput";
 import Link from "next/link";
 import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, User, IndianRupee, ListChecks, ChevronRight, Search, LayoutList, Download, Calendar } from "lucide-react";
+import { Building2, User, IndianRupee, ListChecks, ChevronRight, Search, Download, Calendar } from "lucide-react";
 import ExcelJS from "exceljs";
 
 function buildSummary(rows) {
@@ -67,13 +67,24 @@ export default function ClientExpensesCardsClient({ rows }) {
   const filteredRows = useMemo(() => {
     let filtered = rows;
     
-    // Filter by transaction ID search
+    // Filter by Transaction ID, Group Name, or Head
     const q = txnSearch.trim().toLowerCase();
     if (q) {
       filtered = filtered.filter((r) => {
         const expenseTid = (r.transaction_id || "").toLowerCase();
         const stmtTid = (r.statement_trans_ids || "").toLowerCase();
-        return expenseTid.includes(q) || stmtTid.includes(q);
+        const groupName = (r.group_name || "").toLowerCase();
+        const head = (r.head || "").toLowerCase();
+        const mainHead = (r.main_head || "").toLowerCase();
+        const subHead = (r.sub_head || "").toLowerCase();
+        return (
+          expenseTid.includes(q) ||
+          stmtTid.includes(q) ||
+          groupName.includes(q) ||
+          head.includes(q) ||
+          mainHead.includes(q) ||
+          subHead.includes(q)
+        );
       });
     }
     
@@ -190,17 +201,6 @@ export default function ClientExpensesCardsClient({ rows }) {
   const txnQueryTrim = txnSearch.trim();
   const isTxnSearchActive = txnQueryTrim.length > 0;
 
-  const viewTargets = useMemo(() => {
-    const m = new Map();
-    for (const r of filteredRows) {
-      const c = r.client_name || "—";
-      const g = r.group_name || "—";
-      const key = `${c}|||${g}`;
-      if (!m.has(key)) m.set(key, { client: c, group: g });
-    }
-    return Array.from(m.values());
-  }, [filteredRows]);
-
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6">
       <div className="flex flex-col gap-4 mb-6">
@@ -251,13 +251,13 @@ export default function ClientExpensesCardsClient({ rows }) {
               <span className="text-gray-500">to</span>
               <TypeableDateFilterInput value={toDate} onChange={setToDate} className="px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"/>
             </div>
-            <div className="relative w-full lg:flex-1 lg:min-w-[220px] lg:max-w-md">
+            <div className="relative w-full lg:flex-1 lg:min-w-[290px] lg:max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               <input
                 type="search"
                 value={txnSearch}
                 onChange={(e) => setTxnSearch(e.target.value)}
-                placeholder="Search by Transaction ID"
+                placeholder="Search by Transaction ID, Group Name, or Head"
                 className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                 autoComplete="off"
               />
@@ -266,64 +266,9 @@ export default function ClientExpensesCardsClient({ rows }) {
         </div>
       </div>
 
-      {isTxnSearchActive && (
-        <div className="mb-8 space-y-4">
-          {filteredRows.length > 0 ? (
-            <>
-              <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-                <table className="min-w-full text-sm text-left">
-                  <thead className="bg-slate-800 text-white">
-                    <tr>
-                      <th className="p-3 font-medium">Expense ref</th>
-                      <th className="p-3 font-medium">Expense name</th>
-                      <th className="p-3 font-medium">Client</th>
-                      <th className="p-3 font-medium">Group</th>
-                      <th className="p-3 font-medium">Sub-head</th>
-                      <th className="p-3 font-medium text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {filteredRows.map((r) => (
-                      <tr key={r.id} className="hover:bg-blue-50/40">
-                        <td className="p-3 font-mono text-xs text-gray-800">{r.transaction_id || "—"}</td>
-                        <td className="p-3 text-gray-800">{r.expense_name || "—"}</td>
-                        <td className="p-3 font-medium text-gray-800">{r.client_name || "—"}</td>
-                        <td className="p-3 text-gray-600">{r.group_name || "—"}</td>
-                        <td className="p-3 text-gray-600 max-w-[140px] truncate" title={r.sub_head || ""}>
-                          {r.sub_head || "—"}
-                        </td>
-                        <td className="p-3 text-right font-semibold text-emerald-700 tabular-nums">
-                          {r.amount != null
-                            ? `₹${Number(r.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`
-                            : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {viewTargets.map((p) => (
-                  <Link
-                    key={`${p.client}|||${p.group}`}
-                    href={`/accounts-dashboard/client-expenses?client=${encodeURIComponent(p.client)}&group=${encodeURIComponent(p.group)}&txn=${encodeURIComponent(txnQueryTrim)}`}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 shadow-sm transition-colors"
-                  >
-                    <LayoutList className="w-4 h-4 shrink-0" />
-                    {viewTargets.length > 1 ? `View table · ${p.client} / ${p.group}` : "View table"}
-                  </Link>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-gray-500 py-6">No expenses match this Transaction ID.</p>
-          )}
-        </div>
-      )}
-
-      {!isTxnSearchActive && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {/* Employee Expenses Card */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {/* Employee Expenses Card */}
+        {!isTxnSearchActive && (
           <Link
             href="/accounts-dashboard/client-expenses/employee-cards"
             className="group relative flex flex-col bg-white rounded-2xl border border-gray-200 p-5 shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
@@ -345,13 +290,14 @@ export default function ClientExpensesCardsClient({ rows }) {
               <span className="text-sm font-bold text-indigo-600">View All</span>
             </div>
           </Link>
+        )}
 
-          {summaryCards.map((card) => {
-            const clientQs = encodeURIComponent(card.client_name);
-            const groupQs = encodeURIComponent(card.group_name);
-            const tableHref = `/accounts-dashboard/client-expenses?client=${clientQs}&group=${groupQs}`;
-            const subHeadHref = `/accounts-dashboard/client-expenses/sub-head-cards?client=${clientQs}&group=${groupQs}`;
-            return (
+        {summaryCards.map((card) => {
+          const clientQs = encodeURIComponent(card.client_name);
+          const groupQs = encodeURIComponent(card.group_name);
+          const tableHref = `/accounts-dashboard/client-expenses?client=${clientQs}&group=${groupQs}`;
+          const subHeadHref = `/accounts-dashboard/client-expenses/sub-head-cards?client=${clientQs}&group=${groupQs}`;
+          return (
             <Link
               key={card.key}
               href={card.hasSubHead ? subHeadHref : tableHref}
@@ -420,14 +366,16 @@ export default function ClientExpensesCardsClient({ rows }) {
                 </div>
               </div>
             </Link>
-            );
-          })}
+          );
+        })}
 
-          {rows.length === 0 && (
-            <p className="text-sm text-gray-500 col-span-full">No client expenses found.</p>
-          )}
-        </div>
-      )}
+        {rows.length === 0 && (
+          <p className="text-sm text-gray-500 col-span-full">No client expenses found.</p>
+        )}
+        {rows.length > 0 && summaryCards.length === 0 && (
+          <p className="text-sm text-gray-500 col-span-full">No expenses match this search.</p>
+        )}
+      </div>
     </div>
   );
 }
