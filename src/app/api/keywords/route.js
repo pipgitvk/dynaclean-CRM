@@ -1,13 +1,30 @@
 import { NextResponse } from "next/server";
 import { getDbConnection } from "@/lib/db";
 
+async function ensurePageConnectColumn(connection) {
+  const [cols] = await connection.execute(
+    `SELECT 1
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'keywords'
+       AND COLUMN_NAME = 'page_connect'`
+  );
+  if (cols.length === 0) {
+    await connection.execute(
+      `ALTER TABLE keywords
+       ADD COLUMN page_connect TEXT NULL DEFAULT NULL`
+    );
+  }
+}
+
 // GET all keywords
 export async function GET() {
   try {
     const connection = await getDbConnection();
+    await ensurePageConnectColumn(connection);
     const [rows] = await connection.execute(
       `SELECT 
-         k.id, k.keyword, k.page, k.rank, k.assigned_to, k.updated_at, k.created_at,
+         k.id, k.keyword, k.page, k.page_connect, k.rank, k.assigned_to, k.updated_at, k.created_at,
          lf.rank AS latest_followup_rank,
          lf.page AS latest_followup_page,
          lf.followup_date AS latest_followup_date
@@ -41,7 +58,7 @@ export async function GET() {
 // POST - Create new keyword
 export async function POST(request) {
   try {
-    const { keyword, page, rank, assigned_to } = await request.json();
+    const { keyword, page, page_connect, rank, assigned_to } = await request.json();
 
     if (!keyword) {
       return NextResponse.json(
@@ -51,6 +68,7 @@ export async function POST(request) {
     }
 
     const connection = await getDbConnection();
+    await ensurePageConnectColumn(connection);
 
     // Check for duplicate keyword
     const [existing] = await connection.execute(
@@ -65,10 +83,15 @@ export async function POST(request) {
       );
     }
 
+    const resolvedPageConnect =
+      page_connect != null && String(page_connect).trim() !== ""
+        ? String(page_connect).trim()
+        : null;
+
     const [result] = await connection.execute(
-      `INSERT INTO keywords (keyword, page, rank, assigned_to, created_at, updated_at)
-       VALUES (?, ?, ?, ?, NOW(), NOW())`,
-      [keyword, page || null, rank || 0, assigned_to || null]
+      `INSERT INTO keywords (keyword, page, page_connect, rank, assigned_to, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+      [keyword, page || null, resolvedPageConnect, rank || 0, assigned_to || null]
     );
 
     return NextResponse.json(
@@ -90,7 +113,7 @@ export async function POST(request) {
 // PUT - Update keyword
 export async function PUT(request) {
   try {
-    const { id, keyword, page, rank, assigned_to } = await request.json();
+    const { id, keyword, page, page_connect, rank, assigned_to } = await request.json();
 
     if (!id || !keyword) {
       return NextResponse.json(
@@ -100,6 +123,7 @@ export async function PUT(request) {
     }
 
     const connection = await getDbConnection();
+    await ensurePageConnectColumn(connection);
 
     const [existing] = await connection.execute(
       "SELECT * FROM keywords WHERE id = ?",
@@ -114,6 +138,12 @@ export async function PUT(request) {
     }
 
     const resolvedPage = page != null && String(page).trim() !== "" ? page : null;
+    const resolvedPageConnect =
+      page_connect === undefined
+        ? existing[0].page_connect ?? null
+        : page_connect != null && String(page_connect).trim() !== ""
+          ? String(page_connect).trim()
+          : null;
     const resolvedRank =
       rank != null && String(rank).trim() !== "" && Number.isFinite(Number(rank))
         ? Number(rank)
@@ -123,9 +153,9 @@ export async function PUT(request) {
 
     await connection.execute(
       `UPDATE keywords 
-       SET keyword = ?, page = ?, rank = ?, assigned_to = ?, updated_at = NOW()
+       SET keyword = ?, page = ?, page_connect = ?, rank = ?, assigned_to = ?, updated_at = NOW()
        WHERE id = ?`,
-      [keyword, resolvedPage, resolvedRank, resolvedAssigned, id]
+      [keyword, resolvedPage, resolvedPageConnect, resolvedRank, resolvedAssigned, id]
     );
 
     // Also insert a followup entry so the table's "latest followup" column reflects

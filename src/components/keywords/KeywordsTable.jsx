@@ -77,7 +77,9 @@ const KeywordsTable = () => {
   // Filter keywords based on search term and filters
   const filteredKeywords = keywords.filter(
     (kw) =>
-      kw.keyword.toLowerCase().includes(searchTerm.toLowerCase()) &&
+      (kw.keyword.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (kw.page_connect &&
+          kw.page_connect.toLowerCase().includes(searchTerm.toLowerCase()))) &&
       (filterPage === "" || (kw.page && kw.page.toLowerCase().includes(filterPage.toLowerCase()))) &&
       (filterRank === "" || kw.rank === parseInt(filterRank)) &&
       (filterAssignedTo === "" || kw.assigned_to === filterAssignedTo)
@@ -215,6 +217,9 @@ const KeywordsTable = () => {
                 Page
               </th>
               <th className="px-6 py-3 text-left font-semibold text-gray-700">
+                Page Connect
+              </th>
+              <th className="px-6 py-3 text-left font-semibold text-gray-700">
                 Latest Follow-up Date
               </th>
               <th className="px-6 py-3 text-left font-semibold text-gray-700">
@@ -231,7 +236,7 @@ const KeywordsTable = () => {
           <tbody>
             {paginatedKeywords.length === 0 ? (
               <tr>
-                <td colSpan="7" className="px-6 py-8 text-center text-gray-500">
+                <td colSpan="8" className="px-6 py-8 text-center text-gray-500">
                   No keywords found. Add one to get started!
                 </td>
               </tr>
@@ -264,6 +269,12 @@ const KeywordsTable = () => {
                     {keyword.latest_followup_page != null && keyword.latest_followup_page !== ""
                       ? keyword.latest_followup_page
                       : (keyword.page != null && keyword.page !== "" ? keyword.page : "-")}
+                  </td>
+                  <td
+                    className="px-6 py-3 text-gray-700 max-w-xs break-words whitespace-pre-wrap"
+                    title={keyword.page_connect || ""}
+                  >
+                    {keyword.page_connect || "-"}
                   </td>
                   <td className="px-6 py-3 text-gray-700">
                     {formatDate(keyword.latest_followup_date)}
@@ -343,6 +354,12 @@ const KeywordsTable = () => {
                 </div>
               </div>
               <div className="text-sm text-gray-600">
+                {keyword.page_connect && (
+                  <p className="whitespace-pre-wrap break-words">
+                    <span className="font-medium text-gray-700">Page Connect:</span>{" "}
+                    {keyword.page_connect}
+                  </p>
+                )}
                 <p>Latest Follow-up: {formatDate(keyword.latest_followup_date)}</p>
                 <p>Updated: {formatDate(keyword.updated_at)}</p>
                 <p>Assigned To: {keyword.assigned_to || "-"}</p>

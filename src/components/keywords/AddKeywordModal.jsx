@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 export default function AddKeywordModal({ open, onClose, onSuccess }) {
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState("");
+  const [pageConnect, setPageConnect] = useState("");
   const [rank, setRank] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -57,6 +58,7 @@ export default function AddKeywordModal({ open, onClose, onSuccess }) {
         body: JSON.stringify({
           keyword: keyword.trim(),
           page: page.trim() || null,
+          page_connect: pageConnect.trim() || null,
           rank: rank ? parseInt(rank) : 0,
           assigned_to: assignedTo || null,
         }),
@@ -68,6 +70,7 @@ export default function AddKeywordModal({ open, onClose, onSuccess }) {
         toast.success("Keyword added successfully!");
         setKeyword("");
         setPage("");
+        setPageConnect("");
         setRank("");
         setAssignedTo("");
         onClose();
@@ -125,6 +128,20 @@ export default function AddKeywordModal({ open, onClose, onSuccess }) {
               value={page}
               onChange={(e) => setPage(e.target.value)}
               placeholder="Enter page No..."
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Page Connect Note */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Page Connect
+            </label>
+            <textarea
+              value={pageConnect}
+              onChange={(e) => setPageConnect(e.target.value)}
+              placeholder="Write page connect note..."
+              rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>

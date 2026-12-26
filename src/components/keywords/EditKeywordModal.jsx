@@ -8,6 +8,7 @@ export default function EditKeywordModal({ open, onClose, keyword, onSuccess }) 
   const [formData, setFormData] = useState({
     keyword: "",
     page: "",
+    page_connect: "",
     rank: "",
     assigned_to: "",
   });
@@ -29,6 +30,7 @@ export default function EditKeywordModal({ open, onClose, keyword, onSuccess }) 
       setFormData({
         keyword: keyword.keyword ?? "",
         page: initialPage != null ? String(initialPage) : "",
+        page_connect: keyword.page_connect ?? "",
         rank: initialRank != null ? String(initialRank) : "",
         assigned_to: keyword.assigned_to ?? "",
       });
@@ -74,6 +76,7 @@ export default function EditKeywordModal({ open, onClose, keyword, onSuccess }) 
 
     const rankRaw = String(formData.rank ?? "").trim();
     const pageRaw = String(formData.page ?? "").trim();
+    const pageConnectRaw = String(formData.page_connect ?? "").trim();
     const assignedRaw = String(formData.assigned_to ?? "").trim();
 
     setLoading(true);
@@ -85,6 +88,7 @@ export default function EditKeywordModal({ open, onClose, keyword, onSuccess }) 
           id: keyword.id,
           keyword: formData.keyword.trim(),
           page: pageRaw === "" ? null : pageRaw,
+          page_connect: pageConnectRaw === "" ? null : pageConnectRaw,
           rank: rankRaw === "" ? null : parseInt(rankRaw, 10),
           assigned_to: assignedRaw === "" ? null : assignedRaw,
         }),
@@ -151,6 +155,21 @@ export default function EditKeywordModal({ open, onClose, keyword, onSuccess }) 
               value={formData.page}
               onChange={handleChange}
               placeholder="Enter page No..."
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Page Connect Note */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Page Connect
+            </label>
+            <textarea
+              name="page_connect"
+              value={formData.page_connect}
+              onChange={handleChange}
+              placeholder="Write page connect note..."
+              rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
