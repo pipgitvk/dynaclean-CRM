@@ -229,6 +229,7 @@ export async function attachBookingPendingToOrders(conn, orders) {
             ) AS shipped
      FROM dispatch
      WHERE ${sqlQuoteTrimIn("quote_number", inClause)}
+       AND ${sqlIsPhysicalDispatchRow()}
      GROUP BY TRIM(CONVERT(quote_number USING utf8mb4)), TRIM(item_code)`,
     quoteNumbers,
   );
