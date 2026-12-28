@@ -1,6 +1,10 @@
 import { sqlQuoteTrimEqColumns } from "@/lib/sqlQuoteMatch";
 import { isOrderFullyDelivered } from "@/lib/orderDeliveryStatus";
 import { orderIsServiceChargeOnlyOrder } from "@/lib/nonDispatchQuotationLines";
+import {
+  sqlIsPhysicalDispatchRow,
+  sqlIsPhysicalQuotationLine,
+} from "@/lib/dispatchSerialRules";
 
 function orderHasBookingId(order) {
   return (
@@ -26,6 +30,7 @@ export const ORDER_LIST_DISPATCHED_STOCK_COUNT_SELECT = `(
   SELECT COUNT(*)
   FROM dispatch d
   WHERE ${sqlQuoteTrimEqColumns("d.quote_number", "no.quote_number")}
+    AND ${sqlIsPhysicalDispatchRow("d")}
     AND (
       COALESCE(d.stock_deducted, 0) = 1
       OR (d.serial_no IS NOT NULL AND TRIM(d.serial_no) <> '')
@@ -48,6 +53,7 @@ export const ORDER_LIST_PENDING_DISPATCH_UNITS_SELECT = `(
           )
           FROM dispatch d2
           WHERE ${sqlQuoteTrimEqColumns("d2.quote_number", "no.quote_number")}
+            AND ${sqlIsPhysicalDispatchRow("d2")}
             AND TRIM(CONVERT(d2.item_code USING utf8mb4)) = TRIM(CONVERT(qi.item_code USING utf8mb4))
         ),
         0
@@ -56,6 +62,7 @@ export const ORDER_LIST_PENDING_DISPATCH_UNITS_SELECT = `(
   ), 0)
   FROM quotation_items qi
   WHERE ${sqlQuoteTrimEqColumns("qi.quote_number", "no.quote_number")}
+    AND ${sqlIsPhysicalQuotationLine("qi")}
 ) AS pending_dispatch_units`;
 
 function sqlCountValue(value) {
@@ -166,6 +173,7 @@ export async function orderHasDispatchedStockForOrderId(conn, orderId) {
      FROM dispatch d
      INNER JOIN neworder no ON ${sqlQuoteTrimEqColumns("d.quote_number", "no.quote_number")}
      WHERE no.order_id = ?
+       AND ${sqlIsPhysicalDispatchRow("d")}
        AND (
          COALESCE(d.stock_deducted, 0) = 1
          OR (d.serial_no IS NOT NULL AND TRIM(d.serial_no) <> '')

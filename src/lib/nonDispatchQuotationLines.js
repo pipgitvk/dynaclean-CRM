@@ -79,6 +79,7 @@ export async function completeNonDispatchLinesForQuote(conn, quoteNumber) {
     const orderQty = Math.max(1, Number(qi.quantity) || 1);
 
     for (const d of rows) {
+      if (!isNonDispatchQuotationLine(d.item_name, d.item_code)) continue;
       if (!dispatchRowMatchesQuotationLine(d, qi)) continue;
       if (dispatchRowIsShipped(d)) continue;
       await conn.execute(
@@ -96,6 +97,7 @@ export async function completeNonDispatchLinesForQuote(conn, quoteNumber) {
 
     let completed = 0;
     for (const d of rows) {
+      if (!isNonDispatchQuotationLine(d.item_name, d.item_code)) continue;
       if (!dispatchRowMatchesQuotationLine(d, qi)) continue;
       if (dispatchRowIsShipped(d) || Number(d.stock_deducted) === 1) {
         completed += 1;

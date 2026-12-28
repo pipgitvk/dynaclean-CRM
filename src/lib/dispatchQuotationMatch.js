@@ -16,6 +16,13 @@ export function dispatchRowMatchesQuotationLine(dispatchRow, qiRow) {
 
   if (dCode && qCode && dCode === qCode) return true;
   if (dName && qName && dName === qName) return true;
+
+  // Never cross-match a service/AMC/CAMC/installation/charges line with a physical product
+  // via substring matching (e.g. "DRO-100T" inside "CAMC CHARGES FOR DRO-100T").
+  const dIsService = isNonDispatchQuotationLine(dispatchRow.item_name, dispatchRow.item_code);
+  const qIsService = isNonDispatchQuotationLine(qiRow.item_name, qiRow.item_code);
+  if (dIsService !== qIsService) return false;
+
   if (dCode && qName && (dCode === qName || qName.includes(dCode) || dCode.includes(qName))) {
     return true;
   }
@@ -65,9 +72,13 @@ export function computeDispatchPendingFromRows(quotationItems, dispatchRows) {
   const qiList = quotationItems || [];
   const legacyUnprepared = isLegacyUnpreparedDispatchState(rows);
 
-  // Raw shipped count (even if quotation match fails) — drives View Dispatch / hide Dispatch
+  // Raw shipped count for physical rows only — excludes auto-completed service/AMC rows
   let rawShipped = 0;
+  let physicalRowCount = 0;
   for (const row of rows) {
+    if (isNonDispatchQuotationLine(row.item_name, row.item_code)) continue;
+    if (String(row.remarks || "").trim() === "Auto-completed (service/AMC)") continue;
+    physicalRowCount += 1;
     if (dispatchRowIsShipped(row)) rawShipped += 1;
   }
 
@@ -85,7 +96,7 @@ export function computeDispatchPendingFromRows(quotationItems, dispatchRows) {
 
   if (qiList.length === 0) {
     return {
-      pending_units: Math.max(0, rows.length - rawShipped),
+      pending_units: Math.max(0, physicalRowCount - rawShipped),
       open_dispatch_units: openDispatchUnits,
       shipped_units: rawShipped,
     };

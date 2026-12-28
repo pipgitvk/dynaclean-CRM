@@ -11,7 +11,10 @@ import {
   sqlQuoteTrimEqColumns,
   sqlQuoteTrimIn,
 } from "@/lib/sqlQuoteMatch";
-import { isNonDispatchQuotationLine } from "@/lib/nonDispatchQuotationLines";
+import {
+  isNonDispatchQuotationLine,
+  sqlIsPhysicalDispatchRow,
+} from "@/lib/dispatchSerialRules";
 
 /** @param {import("mysql2/promise").PoolConnection} conn */
 
@@ -331,7 +334,7 @@ export async function attachDispatchPendingToOrders(conn, orders, options = {}) 
   );
   const [dispatchRows] = await conn.execute(
     `SELECT TRIM(CONVERT(quote_number USING utf8mb4)) AS quote_number, item_code, item_name,
-            serial_no,
+            serial_no, remarks,
             COALESCE(stock_deducted, 0) AS stock_deducted,
             COALESCE(dispatch_active, 1) AS dispatch_active
      FROM dispatch
@@ -364,6 +367,7 @@ export async function attachDispatchPendingToOrders(conn, orders, options = {}) 
          INNER JOIN neworder no
            ON ${sqlQuoteTrimEqColumns("d.quote_number", "no.quote_number")}
          WHERE no.order_id IN (${idPh})
+           AND ${sqlIsPhysicalDispatchRow("d")}
            AND (
              COALESCE(d.stock_deducted, 0) = 1
              OR (d.serial_no IS NOT NULL AND TRIM(d.serial_no) <> '')

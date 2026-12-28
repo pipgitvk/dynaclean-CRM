@@ -33,6 +33,38 @@ export function isNonDispatchQuotationLine(itemName, itemCode) {
   return isServiceCharge(itemName, itemCode);
 }
 
+/** SQL condition matching non-service/AMC quotation_items rows (no remarks column). */
+export function sqlIsPhysicalQuotationLine(alias = "") {
+  const p = alias ? `${alias}.` : "";
+  return `NOT (
+    LOWER(COALESCE(${p}item_name, '')) LIKE '%camc%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%amc%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%cmc%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%charges%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%service%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%labour%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%labor%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%installation%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%maintenance%'
+    OR LOWER(COALESCE(${p}item_name, '')) LIKE '%inst.%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%camc%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%amc%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%cmc%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%charges%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%service%'
+    OR LOWER(COALESCE(${p}item_code, '')) LIKE '%maintenance%'
+  )`;
+}
+
+/** SQL condition matching real physical dispatch rows (excludes service/AMC auto-completed rows). */
+export function sqlIsPhysicalDispatchRow(alias = "") {
+  const p = alias ? `${alias}.` : "";
+  return `(
+    COALESCE(${p}remarks, '') <> 'Auto-completed (service/AMC)'
+    AND ${sqlIsPhysicalQuotationLine(alias)}
+  )`;
+}
+
 /** Physical product rows that need a serial before dispatch complete. */
 export function dispatchRowRequiresSerial(row) {
   if (!row) return false;
