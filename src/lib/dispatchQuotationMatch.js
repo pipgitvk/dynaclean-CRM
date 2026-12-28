@@ -110,6 +110,7 @@ export function computeDispatchPendingFromRows(quotationItems, dispatchRows) {
     let allocated = 0;
     let deducted = 0;
     for (const d of rows) {
+      if (String(d.remarks || "").trim() === "Auto-completed (service/AMC)") continue;
       if (!dispatchRowMatchesQuotationLine(d, qi)) continue;
       if (dispatchRowIsShipped(d)) deducted += 1;
       if (dispatchRowAllocatesUnit(d, rows)) allocated += 1;
