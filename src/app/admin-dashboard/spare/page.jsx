@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Search, Pencil, Download } from "lucide-react";
+import { Eye, Search, Pencil, Download, QrCode } from "lucide-react";
 import Link from "next/link";
 import ExcelJS from "exceljs";
 import { usePathname } from "next/navigation";
+import SpareQrModal from "@/components/spare/SpareQrModal";
+import AllSpareQrModal from "@/components/spare/AllSpareQrModal";
 
 function warrantyYn(value) {
   const flag = String(value ?? "").trim().toUpperCase();
@@ -17,7 +19,7 @@ function warrantySelectValue(value) {
   return flag === "Y" || flag === "N" ? flag : "";
 }
 
-function SpareList({ userRole, previewImage, setPreviewImage }) {
+function SpareList({ userRole, previewImage, setPreviewImage, onShowQr }) {
   const [rows, setRows] = useState([]);
   const [stockTotals, setStockTotals] = useState({ totalQty: 0, totalValue: 0 });
   const [q, setQ] = useState("");
@@ -492,6 +494,14 @@ function SpareList({ userRole, previewImage, setPreviewImage }) {
                     <td className="p-2">
                       <div className="flex gap-2">
                         <button
+                          onClick={() => onShowQr && onShowQr(r)}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-900"
+                          title="View / Download QR Code"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          QR
+                        </button>
+                        <button
                           onClick={() => handleEditClick(r)}
                           className="px-2 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700"
                         >
@@ -553,7 +563,14 @@ function SpareList({ userRole, previewImage, setPreviewImage }) {
 
                 <div className="flex-1">
                   <div className="text-sm font-semibold text-gray-800">{r.item_name}</div>
-                  <div className="flex gap-2 mt-1">
+                  <div className="flex gap-2 mt-1 flex-wrap">
+                    <button
+                      onClick={() => onShowQr && onShowQr(r)}
+                      className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-900"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      QR
+                    </button>
                     <button
                       onClick={() => handleEditClick(r)}
                       className="px-2 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700"
@@ -951,6 +968,8 @@ export default function SpareStockPage() {
   const [exportingAvailableExcel, setExportingAvailableExcel] = useState(false);
   const [editingLocation, setEditingLocation] = useState({ key: null, value: "" });
   const [savingLocation, setSavingLocation] = useState(false);
+  const [qrSpare, setQrSpare] = useState(null);
+  const [showAllQrModal, setShowAllQrModal] = useState(false);
 
   useEffect(() => {
     fetch("/api/me").then(r => r.json()).then(d => setUserRole(d.userRole)).catch(() => setUserRole(""));
@@ -1086,6 +1105,14 @@ export default function SpareStockPage() {
           <button onClick={() => setOpenSection("available")} className={`text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white ${openSection === "available" ? "bg-teal-600" : "bg-teal-500 hover:bg-teal-600"}`}>Available Stock</button>
           <button onClick={() => setOpenSection("transactions")} className={`text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white ${openSection === "transactions" ? "bg-indigo-600" : "bg-gray-500 hover:bg-gray-600"}`}>Stock Transactions</button>
           <button onClick={() => setOpenSection("summary")} className={`text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white ${openSection === "summary" ? "bg-pink-600" : "bg-gray-500 hover:bg-gray-600"}`}>Stock Summary</button>
+          <button
+            type="button"
+            onClick={() => setShowAllQrModal(true)}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white bg-slate-900 hover:bg-slate-800"
+          >
+            <QrCode className="w-4 h-4" />
+            All QR Codes
+          </button>
         </div>
       </div>
 
@@ -1097,7 +1124,7 @@ export default function SpareStockPage() {
         </div>
         {openSection === "list" && (
           <div className="pb-2 sm:pb-4 pt-0">
-            <SpareList userRole={userRole} previewImage={previewImage} setPreviewImage={setPreviewImage} />
+            <SpareList userRole={userRole} previewImage={previewImage} setPreviewImage={setPreviewImage} onShowQr={setQrSpare} />
           </div>
         )}
       </div>
@@ -1221,8 +1248,16 @@ export default function SpareStockPage() {
                         </div>
                       )}
                     </div>
-                    <div className="mt-1 text-[11px] text-gray-500">
-                      Updated: {row.updated_at ? new Date(row.updated_at).toLocaleString() : "--"}
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-gray-500">
+                      <span>Updated: {row.updated_at ? new Date(row.updated_at).toLocaleString() : "--"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQrSpare(row)}
+                        className="inline-flex items-center gap-1 px-2 py-1 bg-slate-900 text-white rounded text-[11px] font-medium hover:bg-slate-800"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        QR
+                      </button>
                     </div>
                   </div>
                 ))
@@ -1242,11 +1277,12 @@ export default function SpareStockPage() {
                     <th className="p-2 sm:p-3 border-b">South Godown</th>
                     <th className="p-2 sm:p-3 border-b">Storage Location</th>
                     <th className="p-2 sm:p-3 border-b">Updated At</th>
+                    <th className="p-2 sm:p-3 border-b">QR</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredAvailable.length === 0 ? (
-                    <tr><td colSpan="8" className="p-4 text-center text-gray-500">No stock data available</td></tr>
+                    <tr><td colSpan="9" className="p-4 text-center text-gray-500">No stock data available</td></tr>
                   ) : (
                     filteredAvailable.map((row, idx) => (
                       <tr key={(row.spare_number || "spare") + "_" + idx} className="border-t hover:bg-gray-50">
@@ -1312,6 +1348,17 @@ export default function SpareStockPage() {
                           )}
                         </td>
                         <td className="p-2 sm:p-3 whitespace-nowrap">{row.updated_at ? new Date(row.updated_at).toLocaleString() : ""}</td>
+                        <td className="p-2 sm:p-3">
+                          <button
+                            type="button"
+                            onClick={() => setQrSpare(row)}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-slate-900 text-white text-xs rounded hover:bg-slate-800"
+                            title="View / Download QR Code"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            QR
+                          </button>
+                        </td>
                       </tr>
                     ))
                   )}
@@ -1652,6 +1699,15 @@ export default function SpareStockPage() {
           </div>
         </div>
       )}
+
+      {qrSpare && (
+        <SpareQrModal spare={qrSpare} onClose={() => setQrSpare(null)} />
+      )}
+
+      <AllSpareQrModal
+        isOpen={showAllQrModal}
+        onClose={() => setShowAllQrModal(false)}
+      />
 
     </div>
   );
