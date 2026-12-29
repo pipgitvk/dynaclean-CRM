@@ -42,7 +42,16 @@ export const ORDER_LIST_PENDING_DISPATCH_UNITS_SELECT = `(
   SELECT COALESCE(SUM(
     GREATEST(
       0,
-      GREATEST(1, COALESCE(qi.quantity, 1)) - COALESCE(
+      COALESCE(
+        (
+          SELECT SUM(GREATEST(1, COALESCE(qi_sum.quantity, 1)))
+          FROM quotation_items qi_sum
+          WHERE ${sqlQuoteTrimEqColumns("qi_sum.quote_number", "no.quote_number")}
+            AND ${sqlIsPhysicalQuotationLine("qi_sum")}
+            AND TRIM(CONVERT(qi_sum.item_code USING utf8mb4)) = TRIM(CONVERT(qi.item_code USING utf8mb4))
+        ),
+        0
+      ) - COALESCE(
         (
           SELECT SUM(
             CASE
@@ -63,6 +72,13 @@ export const ORDER_LIST_PENDING_DISPATCH_UNITS_SELECT = `(
   FROM quotation_items qi
   WHERE ${sqlQuoteTrimEqColumns("qi.quote_number", "no.quote_number")}
     AND ${sqlIsPhysicalQuotationLine("qi")}
+    AND qi.id = (
+      SELECT MIN(qi_min.id)
+      FROM quotation_items qi_min
+      WHERE ${sqlQuoteTrimEqColumns("qi_min.quote_number", "no.quote_number")}
+        AND ${sqlIsPhysicalQuotationLine("qi_min")}
+        AND TRIM(CONVERT(qi_min.item_code USING utf8mb4)) = TRIM(CONVERT(qi.item_code USING utf8mb4))
+    )
 ) AS pending_dispatch_units`;
 
 function sqlCountValue(value) {

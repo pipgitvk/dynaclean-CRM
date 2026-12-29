@@ -42,15 +42,39 @@ async function shippedQtyByCodeForQuote(conn, quoteNumber) {
   return map;
 }
 
+/** Subtract quantities already allocated to earlier booking batches from shippedByCode. */
+function subtractPriorBatchesShipped(shippedByCode, priorBatches) {
+  const remaining = new Map();
+  for (const [code, qty] of shippedByCode?.entries?.() || []) {
+    remaining.set(normCode(code), Math.max(0, Number(qty) || 0));
+  }
+  for (const batch of priorBatches || []) {
+    for (const it of batch.items || []) {
+      const code = normCode(it.item_code);
+      if (!code) continue;
+      const booked = Math.max(1, Number(it.quantity) || 1);
+      const avail = remaining.get(code) || 0;
+      remaining.set(code, Math.max(0, avail - booked));
+    }
+  }
+  return remaining;
+}
+
 /** Booking batch lines minus already shipped — no dispatch-allocation fallback. */
 function batchItemsStillToShip(batchItems, shippedByCode) {
+  const remainingShipped = new Map();
+  for (const [code, qty] of shippedByCode?.entries?.() || []) {
+    remainingShipped.set(normCode(code), Math.max(0, Number(qty) || 0));
+  }
   const out = [];
   for (const it of batchItems || []) {
     const code = normCode(it.item_code);
     if (!code) continue;
     const booked = Math.max(1, Number(it.quantity) || 1);
-    const shipped = shippedByCode.get(code) || 0;
-    const pending = Math.max(0, booked - shipped);
+    const shipped = remainingShipped.get(code) || 0;
+    const consumed = Math.min(booked, shipped);
+    remainingShipped.set(code, shipped - consumed);
+    const pending = Math.max(0, booked - consumed);
     if (pending <= 0) continue;
     out.push({
       item_code: code,
@@ -62,13 +86,21 @@ function batchItemsStillToShip(batchItems, shippedByCode) {
 }
 
 /** @param {import("mysql2/promise").PoolConnection} conn */
-export async function activateDispatchForItemList(conn, orderId, batchItems) {
+export async function activateDispatchForItemList(
+  conn,
+  orderId,
+  batchItems,
+  options = {},
+) {
   const quoteNumber = await getQuoteNumber(conn, orderId);
   if (!quoteNumber) {
     return { activated: false, reason: "Order not found" };
   }
 
-  const shippedByCode = await shippedQtyByCodeForQuote(conn, quoteNumber);
+  const rawShippedByCode = await shippedQtyByCodeForQuote(conn, quoteNumber);
+  const shippedByCode = options.priorBatches?.length
+    ? subtractPriorBatchesShipped(rawShippedByCode, options.priorBatches)
+    : rawShippedByCode;
   const items = batchItemsStillToShip(batchItems, shippedByCode);
 
   if (!items.length) {
@@ -133,5 +165,9 @@ export async function activateRemainDispatchBatch(conn, orderId) {
     };
   }
 
-  return activateDispatchForItemList(conn, orderId, items);
+  const targetSeq = Number(remainBatch?.sequence_no) || 2;
+  const priorBatches = batches.filter(
+    (b) => (Number(b.sequence_no) || 1) < targetSeq,
+  );
+  return activateDispatchForItemList(conn, orderId, items, { priorBatches });
 }

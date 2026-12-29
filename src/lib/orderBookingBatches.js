@@ -149,15 +149,55 @@ export function sumBookedQtyByCodeFromBatches(batches) {
 
 /** Units in a booking batch not yet shipped (dispatch stock_deducted / serial). */
 export function computeBatchDispatchPending(batchItems, shippedByCode) {
+  const remaining = new Map();
+  for (const [code, qty] of shippedByCode?.entries?.() || []) {
+    remaining.set(normBookingItemCode(code), Math.max(0, Number(qty) || 0));
+  }
   let pending = 0;
   for (const it of batchItems || []) {
     const code = normBookingItemCode(it.item_code);
     if (!code) continue;
     const booked = Math.max(1, Number(it.quantity) || 1);
-    const shipped = shippedByCode.get(code) || 0;
-    pending += Math.max(0, booked - shipped);
+    const shipped = remaining.get(code) || 0;
+    const consumed = Math.min(booked, shipped);
+    remaining.set(code, shipped - consumed);
+    pending += Math.max(0, booked - consumed);
   }
   return pending;
+}
+
+/**
+ * Allocate total shipped units across booking batches in sequence order
+ * so identical item_codes split across Batch 1 and Batch 2 don't double-count
+ * Batch 1's shipped units against Batch 2.
+ */
+export function computeSequentialBatchDispatchPending(batches, shippedByCode) {
+  const remainingShipped = new Map();
+  for (const [code, qty] of shippedByCode?.entries?.() || []) {
+    remainingShipped.set(
+      normBookingItemCode(code),
+      Math.max(0, Number(qty) || 0),
+    );
+  }
+  const sorted = [...(batches || [])].sort(
+    (a, b) => (Number(a.sequence_no) || 1) - (Number(b.sequence_no) || 1),
+  );
+  const pendingBySeq = new Map();
+  for (const batch of sorted) {
+    const seq = Number(batch.sequence_no) || 1;
+    let pending = 0;
+    for (const it of batch.items || []) {
+      const code = normBookingItemCode(it.item_code);
+      if (!code) continue;
+      const booked = Math.max(1, Number(it.quantity) || 1);
+      const avail = remainingShipped.get(code) || 0;
+      const consumed = Math.min(booked, avail);
+      remainingShipped.set(code, avail - consumed);
+      pending += Math.max(0, booked - consumed);
+    }
+    pendingBySeq.set(seq, pending);
+  }
+  return pendingBySeq;
 }
 
 function aggregateQuotationQtyByCode(lines) {
@@ -286,11 +326,15 @@ export async function attachBookingPendingToOrders(conn, orders) {
     const remainBatches = batches.filter((b) => Number(b.sequence_no) >= 2);
     const remainBatch = remainBatches[remainBatches.length - 1];
 
+    const pendingBySeq = computeSequentialBatchDispatchPending(
+      batches,
+      shippedMap,
+    );
     let batch1_dispatch_pending = batch1?.items?.length
-      ? computeBatchDispatchPending(batch1.items, shippedMap)
+      ? pendingBySeq.get(Number(batch1.sequence_no) || 1) || 0
       : 0;
     let remain_batch_dispatch_pending = remainBatch?.items?.length
-      ? computeBatchDispatchPending(remainBatch.items, shippedMap)
+      ? pendingBySeq.get(Number(remainBatch.sequence_no) || 2) || 0
       : 0;
 
     if (
