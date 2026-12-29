@@ -1,4 +1,4 @@
-import JsBarcode from "jsbarcode";
+import QRCode from "qrcode";
 import jsPDF from "jspdf";
 
 const STORAGE_KEY = "spare_qr_base_url";
@@ -41,28 +41,16 @@ export function buildSpareQrUrl(spareId, baseUrl) {
   return `${origin}/spare-qr/${encodeURIComponent(String(spareId))}`;
 }
 
-export function getSpareBarcodeValue(spare) {
-  return String(spare?.spare_id ?? spare?.id ?? "").trim();
-}
-
-export function createBarcodeDataUrl(value, options = {}) {
-  const text = String(value ?? "").trim();
-  if (!text || typeof document === "undefined") return "";
-
-  const canvas = document.createElement("canvas");
-  JsBarcode(canvas, text, {
-    format: "CODE128",
-    width: options.width ?? 2.4,
-    height: options.height ?? 72,
-    displayValue: options.displayValue ?? true,
-    fontSize: options.fontSize ?? 16,
-    fontOptions: "bold",
-    margin: options.margin ?? 8,
-    textMargin: options.textMargin ?? 4,
-    lineColor: "#0f172a",
-    background: "#ffffff",
+export async function createQrDataUrl(text, size = 320) {
+  return QRCode.toDataURL(String(text || ""), {
+    width: size,
+    margin: 2,
+    errorCorrectionLevel: "M",
+    color: {
+      dark: "#000000",
+      light: "#ffffff",
+    },
   });
-  return canvas.toDataURL("image/png");
 }
 
 function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
@@ -95,86 +83,71 @@ function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
   return lines;
 }
 
-export async function downloadSingleSpareLabelPng(spare) {
+export async function downloadSingleSpareLabelPng(spare, baseUrl) {
   const spareId = spare.spare_id ?? spare.id;
-  const barcodeValue = getSpareBarcodeValue(spare);
+  const qrUrl = buildSpareQrUrl(spareId, baseUrl);
   const name = spare.item_name || spare.spare_name || "-";
   const spareNumber = spare.spare_number || "";
   const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
   const location = spare.location ? String(spare.location).trim() : "Not set";
-  const barcodeDataUrl = createBarcodeDataUrl(barcodeValue, {
-    width: 3.2,
-    height: 110,
-    fontSize: 22,
-    margin: 12,
-  });
 
+  const qrDataUrl = await createQrDataUrl(qrUrl, 420);
   const canvas = document.createElement("canvas");
-  canvas.width = 620;
-  canvas.height = 350;
+  canvas.width = 480;
+  canvas.height = 610;
   const ctx = canvas.getContext("2d");
 
-  // Background & border
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = "#cbd5e1";
   ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+  ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
 
-  // Header strip
   ctx.fillStyle = "#0f172a";
-  ctx.fillRect(8, 8, canvas.width - 16, 48);
+  ctx.fillRect(10, 10, canvas.width - 20, 56);
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 22px sans-serif";
+  ctx.font = "bold 24px sans-serif";
   ctx.textAlign = "center";
-  const headerText = spareNumber
-    ? `ID: ${spareId}  |  Spare No: ${spareNumber}`
-    : `SPARE ID: ${spareId}`;
-  ctx.fillText(headerText, canvas.width / 2, 40);
+  ctx.fillText(
+    spareNumber ? `ID: ${spareId}  |  ${spareNumber}` : `SPARE ID: ${spareId}`,
+    canvas.width / 2,
+    46
+  );
 
-  // Draw Barcode image scaled to fit nicely centered
   const img = new Image();
   await new Promise((resolve, reject) => {
     img.onload = resolve;
     img.onerror = reject;
-    img.src = barcodeDataUrl;
+    img.src = qrDataUrl;
   });
-  const maxW = 540;
-  const maxH = 148;
-  const scale = Math.min(maxW / img.width, maxH / img.height, 1.4);
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
-  const drawX = (canvas.width - drawW) / 2;
-  const drawY = 72 + (maxH - drawH) / 2;
-  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 70, 82, 340, 340);
 
-  // Text details
   ctx.textAlign = "center";
   ctx.fillStyle = "#0f172a";
-  ctx.font = "bold 21px sans-serif";
-  const nameLines = wrapCanvasText(ctx, name, 560, 2);
-  let y = 248;
+  ctx.font = "bold 22px sans-serif";
+  const nameLines = wrapCanvasText(ctx, name, 420, 2);
+  let y = 458;
   for (const line of nameLines) {
     ctx.fillText(line, canvas.width / 2, y);
-    y += 26;
+    y += 28;
   }
 
   ctx.font = "600 18px sans-serif";
   ctx.fillStyle = "#047857";
-  ctx.fillText(`Available Qty: ${qty}`, 175, 318);
+  ctx.fillText(`Available Qty: ${qty}`, canvas.width / 2, y + 18);
 
   ctx.fillStyle = "#1d4ed8";
-  const locText = wrapCanvasText(ctx, `Loc: ${location}`, 280, 1)[0];
-  ctx.fillText(locText, 445, 318);
+  ctx.fillText(wrapCanvasText(ctx, `Loc: ${location}`, 420, 1)[0], canvas.width / 2, y + 48);
 
   const safeSlug = String(spareNumber || spareId).replace(/[^\w.-]+/g, "_");
   const a = document.createElement("a");
   a.href = canvas.toDataURL("image/png");
-  a.download = `spare_barcode_${spareId}_${safeSlug}.png`;
+  a.download = `spare_qr_${spareId}_${safeSlug}.png`;
   a.click();
 }
 
-export async function downloadSparesBarcodePdf(spares, onProgress) {
+export async function downloadSparesQrPdf(spares, baseUrl, onProgress) {
   if (!Array.isArray(spares) || spares.length === 0) return;
 
   const doc = new jsPDF({
@@ -187,10 +160,10 @@ export async function downloadSparesBarcodePdf(spares, onProgress) {
   const pageHeight = 297;
   const marginX = 8;
   const marginY = 8;
-  const gapX = 5;
+  const gapX = 4;
   const gapY = 4;
-  const cols = 2;
-  const rows = 6;
+  const cols = 3;
+  const rows = 4;
   const perPage = cols * rows;
 
   const cellW = (pageWidth - marginX * 2 - gapX * (cols - 1)) / cols;
@@ -213,69 +186,55 @@ export async function downloadSparesBarcodePdf(spares, onProgress) {
     const name = spare.item_name || spare.spare_name || "-";
     const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
     const location = spare.location ? String(spare.location).trim() : "Not set";
-    const barcodeValue = getSpareBarcodeValue(spare);
-    const barcodeDataUrl = createBarcodeDataUrl(barcodeValue, {
-      width: 2.6,
-      height: 70,
-      fontSize: 16,
-      margin: 6,
-    });
+    const qrUrl = buildSpareQrUrl(spareId, baseUrl);
+    const qrDataUrl = await createQrDataUrl(qrUrl, 320);
 
-    // Card border
     doc.setDrawColor(180, 190, 205);
     doc.setLineWidth(0.3);
     doc.roundedRect(x, y, cellW, cellH, 2, 2);
 
-    // Header bar
     doc.setFillColor(15, 23, 42);
-    doc.roundedRect(x, y, cellW, 6.8, 2, 2, "F");
-    doc.rect(x, y + 3.4, cellW, 3.4, "F");
+    doc.roundedRect(x, y, cellW, 7.5, 2, 2, "F");
+    doc.rect(x, y + 3.7, cellW, 3.8, "F");
     doc.setTextColor(255, 255, 255);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    const headerLabel = spareNumber
-      ? `ID: ${spareId} | Spare No: ${spareNumber}`
-      : `SPARE ID: ${spareId}`;
-    doc.text(headerLabel, x + cellW / 2, y + 4.7, {
-      align: "center",
-      maxWidth: cellW - 4,
-    });
+    doc.text(
+      spareNumber ? `ID: ${spareId} | ${spareNumber}` : `SPARE ID: ${spareId}`,
+      x + cellW / 2,
+      y + 5.1,
+      { align: "center", maxWidth: cellW - 4 }
+    );
 
-    // Barcode image preserving aspect ratio
-    const imgProps = doc.getImageProperties(barcodeDataUrl);
-    const maxW = cellW - 10;
-    const maxH = 19;
-    const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
-    const bw = imgProps.width * ratio;
-    const bh = imgProps.height * ratio;
-    const bx = x + (cellW - bw) / 2;
-    const by = y + 8.5 + (maxH - bh) / 2;
-    doc.addImage(barcodeDataUrl, "PNG", bx, by, bw, bh);
+    const qrSize = 36;
+    doc.addImage(qrDataUrl, "PNG", x + (cellW - qrSize) / 2, y + 10, qrSize, qrSize);
 
-    // Name
     doc.setTextColor(15, 23, 42);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    const wrappedName = doc.splitTextToSize(String(name), cellW - 6).slice(0, 1);
-    doc.text(wrappedName[0] || "-", x + cellW / 2, y + 32, {
-      align: "center",
-    });
+    const wrappedName = doc.splitTextToSize(String(name), cellW - 5).slice(0, 2);
+    doc.text(wrappedName, x + cellW / 2, y + 50.5, { align: "center", lineHeightFactor: 1.15 });
 
-    // Qty & Location
-    doc.setFontSize(7.3);
+    doc.setFontSize(7.5);
     doc.setTextColor(4, 120, 87);
-    doc.text(`Qty: ${qty}`, x + 5, y + cellH - 3.6);
+    doc.text(`Qty: ${qty}`, x + cellW / 2, y + cellH - 8.5, { align: "center" });
 
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
     doc.setTextColor(29, 78, 216);
-    const locText = doc.splitTextToSize(`Loc: ${location}`, cellW / 2 + 4)[0] || "Loc: Not set";
-    doc.text(locText, x + cellW - 5, y + cellH - 3.6, { align: "right" });
+    doc.text(
+      doc.splitTextToSize(`Loc: ${location}`, cellW - 5)[0] || "Loc: Not set",
+      x + cellW / 2,
+      y + cellH - 4.2,
+      { align: "center" }
+    );
 
     if (typeof onProgress === "function") {
       onProgress(i + 1, spares.length);
     }
   }
 
-  doc.save(`spare_barcodes_${new Date().toISOString().slice(0, 10)}.pdf`);
+  doc.save(`spare_qr_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 function escapeHtml(str) {
@@ -287,16 +246,16 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-export async function openSparesBarcodePrintWindow(spares, onProgress) {
+export async function openSparesQrPrintWindow(spares, baseUrl, onProgress) {
   if (!Array.isArray(spares) || spares.length === 0) return;
 
-  const printWin = window.open("", "_blank", "width=1000,height=750");
+  const printWin = window.open("", "_blank", "width=1050,height=780");
   if (!printWin) {
-    throw new Error("Popup blocked. Please allow popups to print barcode labels.");
+    throw new Error("Popup blocked. Please allow popups to print QR labels.");
   }
 
   printWin.document.write(
-    `<!doctype html><html><head><title>Preparing Barcodes...</title></head><body style="font-family:sans-serif;padding:24px;">Generating barcode labels...</body></html>`
+    `<!doctype html><html><head><title>Preparing QR Labels...</title></head><body style="font-family:sans-serif;padding:24px;">Generating QR labels...</body></html>`
   );
 
   const cards = [];
@@ -307,21 +266,16 @@ export async function openSparesBarcodePrintWindow(spares, onProgress) {
     const name = spare.item_name || spare.spare_name || "-";
     const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
     const location = spare.location ? String(spare.location).trim() : "Not set";
-    const barcodeValue = getSpareBarcodeValue(spare);
-    const barcodeDataUrl = createBarcodeDataUrl(barcodeValue, {
-      width: 2.2,
-      height: 62,
-      fontSize: 15,
-      margin: 6,
-    });
+    const qrUrl = buildSpareQrUrl(spareId, baseUrl);
+    const imgSrc = await createQrDataUrl(qrUrl, 260);
 
     cards.push(`
       <div class="label">
         <div class="label-header">${escapeHtml(
-          spareNumber ? `ID: ${spareId} | Spare No: ${spareNumber}` : `SPARE ID: ${spareId}`
+          spareNumber ? `ID: ${spareId} | ${spareNumber}` : `SPARE ID: ${spareId}`
         )}</div>
-        <div class="barcode-wrap">
-          <img src="${barcodeDataUrl}" alt="Barcode ${escapeHtml(spareId)}" />
+        <div class="code-wrap">
+          <img src="${imgSrc}" alt="QR ${escapeHtml(spareId)}" />
         </div>
         <div class="name">${escapeHtml(name)}</div>
         <div class="meta">
@@ -341,7 +295,7 @@ export async function openSparesBarcodePrintWindow(spares, onProgress) {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Spare Barcode Labels (${spares.length})</title>
+  <title>Spare QR Labels (${spares.length})</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -373,7 +327,7 @@ export async function openSparesBarcodePrintWindow(spares, onProgress) {
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 10px;
     }
     .label {
@@ -396,16 +350,16 @@ export async function openSparesBarcodePrintWindow(spares, onProgress) {
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .barcode-wrap {
-      padding: 8px 10px 4px;
+    .code-wrap {
+      padding: 8px 6px 4px;
       display: flex;
       justify-content: center;
       align-items: center;
     }
-    .barcode-wrap img {
-      max-width: 100%;
-      height: 68px;
-      object-fit: contain;
+    .code-wrap img {
+      width: 130px;
+      height: 130px;
+      image-rendering: pixelated;
     }
     .name {
       font-size: 11px;
@@ -441,17 +395,11 @@ export async function openSparesBarcodePrintWindow(spares, onProgress) {
 </head>
 <body>
   <div class="toolbar">
-    <div style="font-size:13px;font-weight:600;">Spare Barcode Labels (${spares.length})</div>
-    <button onclick="window.print()">Print Barcodes</button>
+    <div style="font-size:13px;font-weight:600;">Spare QR Labels (${spares.length})</div>
+    <button onclick="window.print()">Print Labels</button>
   </div>
   <div class="grid">${cards.join("")}</div>
 </body>
 </html>`);
   printWin.document.close();
 }
-
-export const downloadSparesQrPdf = (spares, _baseUrl, onProgress) =>
-  downloadSparesBarcodePdf(spares, onProgress);
-
-export const openSparesQrPrintWindow = (spares, _baseUrl, onProgress) =>
-  openSparesBarcodePrintWindow(spares, onProgress);
