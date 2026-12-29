@@ -1,28 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import {
-  MapPin,
-  Package,
-  Hash,
-  RefreshCw,
-  ImageOff,
-  X,
-  Maximize2,
-  Clock,
-} from "lucide-react";
+import { MapPin, RefreshCw, ImageOff, X } from "lucide-react";
 
 function formatUpdatedAt(value) {
   if (!value) return "Not updated yet";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = d.toLocaleString("en-IN", { month: "short" });
+  const year = d.getFullYear();
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "pm" : "am";
+  hours = hours % 12 || 12;
+  const hh = String(hours).padStart(2, "0");
+
+  return `${day}-${month}-${year}, ${hh}:${minutes} ${ampm}`;
 }
 
 export default function SpareQrView({ initialSpare }) {
@@ -57,204 +52,159 @@ export default function SpareQrView({ initialSpare }) {
   const hasImage = Boolean(spare.image) && !imgError;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white px-4 py-6 sm:py-10">
-      <div className="max-w-md mx-auto">
-        <div className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
-          {/* Header */}
-          <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#F3F4FC] sm:py-6">
+      <div className="max-w-md mx-auto bg-[#F3F4FC] min-h-screen sm:min-h-0 sm:rounded-3xl sm:overflow-hidden sm:shadow-xl sm:border sm:border-slate-200/80">
+        {/* Top Purple Header */}
+        <div className="bg-[#3D1298] text-white px-5 pt-6 pb-20">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] uppercase tracking-wider text-slate-300 font-medium">
+              <h1 className="text-[22px] font-extrabold tracking-tight leading-tight">
                 Spare Part Details
+              </h1>
+              <p className="text-[13px] text-white/85 mt-1 truncate">
+                Spare ID: {spare.spare_id}
+                {spare.spare_number ? `, Spare No: ${spare.spare_number}` : ""}
               </p>
-              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-sm font-bold text-white">
-                  <Hash className="w-3.5 h-3.5 text-sky-400" />
-                  Spare ID: {spare.spare_id}
-                </span>
-                {spare.spare_number && (
-                  <span className="text-[11px] bg-white/15 text-slate-100 px-2 py-0.5 rounded-full">
-                    {spare.spare_number}
-                  </span>
-                )}
-              </div>
             </div>
             <button
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
               title="Refresh live stock"
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition disabled:opacity-60"
+              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F7D969] hover:bg-[#f2cf4e] text-[#111827] text-sm font-bold shadow-sm transition active:scale-95 disabled:opacity-70"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
+              {refreshing && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
               Refresh
             </button>
           </div>
+        </div>
 
-          {/* Image */}
-          <div className="relative bg-slate-100 border-b border-slate-200">
-            {hasImage ? (
-              <button
-                type="button"
-                onClick={() => setZoomOpen(true)}
-                className="block w-full relative group focus:outline-none"
-                aria-label="Zoom spare image"
-              >
-                <img
-                  src={spare.image}
-                  alt={spare.item_name || `Spare ${spare.spare_id}`}
-                  onError={() => setImgError(true)}
-                  className="w-full h-64 sm:h-72 object-contain bg-white p-3"
-                />
-                <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/70 text-white text-[11px] px-2.5 py-1 backdrop-blur-sm">
-                  <Maximize2 className="w-3 h-3" />
-                  Tap to zoom
-                </span>
-              </button>
-            ) : (
-              <div className="w-full h-56 flex flex-col items-center justify-center text-slate-400 gap-2">
-                <ImageOff className="w-10 h-10" />
-                <span className="text-xs font-medium">No image available</span>
-              </div>
-            )}
-          </div>
+        {/* Main Content overlapping header */}
+        <div className="px-4 -mt-14 pb-8 space-y-4">
+          {refreshError && (
+            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 shadow-sm">
+              {refreshError}
+            </div>
+          )}
 
-          {/* Details */}
-          <div className="p-5 space-y-4">
-            {refreshError && (
-              <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {refreshError}
-              </div>
-            )}
-
-            {/* Name */}
-            <div>
-              <p className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">
-                Name
-              </p>
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 leading-snug break-words">
-                {spare.item_name || "-"}
-              </h1>
+          {/* White Image + Name Card */}
+          <div className="bg-white rounded-3xl shadow-md shadow-slate-900/5 overflow-hidden p-4">
+            <div className="relative flex items-center justify-center bg-white rounded-2xl overflow-hidden">
+              {hasImage ? (
+                <button
+                  type="button"
+                  onClick={() => setZoomOpen(true)}
+                  className="block w-full relative focus:outline-none"
+                  aria-label="Zoom spare image"
+                >
+                  <img
+                    src={spare.image}
+                    alt={spare.item_name || `Spare ${spare.spare_id}`}
+                    onError={() => setImgError(true)}
+                    className="w-full h-60 object-contain mx-auto bg-white"
+                  />
+                  <span className="absolute bottom-2 right-1 inline-flex items-center rounded-full bg-[#131A38] text-white text-xs font-semibold px-4 py-2 shadow-md">
+                    Tap to zoom
+                  </span>
+                </button>
+              ) : (
+                <div className="w-full h-52 flex flex-col items-center justify-center text-slate-400 gap-2 bg-slate-50 rounded-2xl">
+                  <ImageOff className="w-10 h-10" />
+                  <span className="text-xs font-medium">No image available</span>
+                </div>
+              )}
             </div>
 
-            {/* Key info grid */}
-            <div className="grid grid-cols-1 gap-3">
-              {/* Spare ID Card */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-slate-200/80 flex items-center justify-center shrink-0">
-                    <Hash className="w-4 h-4 text-slate-700" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] uppercase tracking-wide text-slate-500 font-medium">
-                      Spare ID
-                    </p>
-                    <p className="text-base font-bold text-slate-900 break-all">
-                      {spare.spare_id}
-                    </p>
-                  </div>
-                </div>
-                {spare.spare_number && (
-                  <div className="text-right shrink-0">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500 font-medium">
-                      Spare No
-                    </p>
-                    <p className="text-sm font-semibold text-slate-700">
-                      {spare.spare_number}
-                    </p>
-                  </div>
-                )}
-              </div>
+            <h2 className="mt-3 text-[20px] font-bold text-[#0F172A] leading-snug break-words">
+              {spare.item_name || "-"}
+            </h2>
+          </div>
 
-              {/* Available Qty Card */}
-              <div
-                className={`rounded-xl border px-4 py-3.5 ${
-                  inStock
-                    ? "border-emerald-200 bg-emerald-50/70"
-                    : "border-red-200 bg-red-50/70"
+          {/* Spare ID & Spare No Side-by-Side Cards */}
+          <div className="grid grid-cols-2 gap-3.5">
+            <div className="bg-[#662FD9] text-white rounded-2xl px-4 py-3.5 shadow-sm">
+              <p className="text-[13px] font-medium text-white/90">Spare ID</p>
+              <p className="text-[28px] font-extrabold leading-tight mt-0.5 break-all">
+                {spare.spare_id}
+              </p>
+            </div>
+            <div className="bg-[#1F6B60] text-white rounded-2xl px-4 py-3.5 shadow-sm">
+              <p className="text-[13px] font-medium text-white/90">Spare No</p>
+              <p className="text-[28px] font-extrabold leading-tight mt-0.5 break-all">
+                {spare.spare_number || "-"}
+              </p>
+            </div>
+          </div>
+
+          {/* Available Qty Card */}
+          <div
+            className={`rounded-2xl px-4 py-4 ${
+              inStock ? "bg-[#E6F6EE]" : "bg-[#FEEAE6]"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-medium text-slate-700">
+                  Available Qty
+                </p>
+                <p
+                  className={`text-[36px] font-extrabold leading-none mt-1.5 ${
+                    inStock ? "text-[#0F6E4A]" : "text-[#A32620]"
+                  }`}
+                >
+                  {Number(spare.available_qty ?? 0).toLocaleString("en-IN")}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 px-5 py-2 rounded-full text-sm font-bold text-white shadow-sm ${
+                  inStock ? "bg-[#0F7652]" : "bg-[#A32620]"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        inStock ? "bg-emerald-100" : "bg-red-100"
-                      }`}
-                    >
-                      <Package
-                        className={`w-4.5 h-4.5 ${
-                          inStock ? "text-emerald-700" : "text-red-700"
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-slate-600 font-medium">
-                        Available Qty
-                      </p>
-                      <p
-                        className={`text-2xl font-extrabold leading-tight ${
-                          inStock ? "text-emerald-800" : "text-red-700"
-                        }`}
-                      >
-                        {Number(spare.available_qty ?? 0).toLocaleString("en-IN")}
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      inStock
-                        ? "bg-emerald-600 text-white"
-                        : "bg-red-600 text-white"
-                    }`}
-                  >
-                    {inStock ? "In Stock" : "Out of Stock"}
-                  </span>
-                </div>
-
-                {/* Godown breakdown */}
-                <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-black/10">
-                  <div className="bg-white/80 rounded-lg px-3 py-1.5 flex items-center justify-between text-xs">
-                    <span className="text-slate-600">Delhi</span>
-                    <span className="font-bold text-slate-900">
-                      {Number(spare.delhi_qty ?? 0).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="bg-white/80 rounded-lg px-3 py-1.5 flex items-center justify-between text-xs">
-                    <span className="text-slate-600">South</span>
-                    <span className="font-bold text-slate-900">
-                      {Number(spare.south_qty ?? 0).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Storage Location Card */}
-              <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3.5 flex items-start gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
-                  <MapPin className="w-4.5 h-4.5 text-blue-700" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] uppercase tracking-wide text-slate-600 font-medium">
-                    Storage Location
-                  </p>
-                  <p
-                    className={`text-base font-bold mt-0.5 break-words ${
-                      spare.location ? "text-blue-900" : "text-slate-400 italic"
-                    }`}
-                  >
-                    {spare.location || "Not set"}
-                  </p>
-                </div>
-              </div>
+                {inStock ? "In Stock" : "Out of Stock"}
+              </span>
             </div>
 
-            {/* Updated footer */}
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Last updated: {formatUpdatedAt(spare.updated_at)}</span>
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <div className="bg-white rounded-xl px-4 py-2.5 flex items-center justify-between shadow-sm/50">
+                <span className="text-[14px] font-medium text-slate-700">
+                  Delhi
+                </span>
+                <span className="text-[16px] font-extrabold text-[#0F172A]">
+                  {Number(spare.delhi_qty ?? 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="bg-white rounded-xl px-4 py-2.5 flex items-center justify-between shadow-sm/50">
+                <span className="text-[14px] font-medium text-slate-700">
+                  South
+                </span>
+                <span className="text-[16px] font-extrabold text-[#0F172A]">
+                  {Number(spare.south_qty ?? 0).toLocaleString("en-IN")}
+                </span>
+              </div>
             </div>
           </div>
+
+          {/* Storage Location Card */}
+          <div className="rounded-2xl bg-[#DEF0FA] px-4 py-4 flex items-center gap-3.5">
+            <MapPin className="w-7 h-7 text-[#163B59] shrink-0" strokeWidth={2} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium text-slate-600">
+                Storage Location
+              </p>
+              <p
+                className={`text-[18px] font-bold mt-0.5 break-words ${
+                  spare.location ? "text-[#0F172A]" : "text-slate-400 italic"
+                }`}
+              >
+                {spare.location || "Not set"}
+              </p>
+            </div>
+          </div>
+
+          {/* Last Updated Timestamp */}
+          <p className="text-center text-[13px] text-slate-600 pt-1">
+            Last updated: {formatUpdatedAt(spare.updated_at)}
+          </p>
         </div>
       </div>
 
