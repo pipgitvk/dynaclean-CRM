@@ -102,6 +102,9 @@ export function computeDispatchPendingFromRows(quotationItems, dispatchRows) {
     };
   }
 
+  const usedShippedIdx = new Set();
+  const usedAllocatedIdx = new Set();
+
   for (const qi of qiList) {
     if (isNonDispatchQuotationLine(qi.item_name, qi.item_code)) {
       continue;
@@ -109,11 +112,22 @@ export function computeDispatchPendingFromRows(quotationItems, dispatchRows) {
     const orderQty = Math.max(1, Number(qi.quantity) || 1);
     let allocated = 0;
     let deducted = 0;
-    for (const d of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const d = rows[i];
       if (String(d.remarks || "").trim() === "Auto-completed (service/AMC)") continue;
       if (!dispatchRowMatchesQuotationLine(d, qi)) continue;
-      if (dispatchRowIsShipped(d)) deducted += 1;
-      if (dispatchRowAllocatesUnit(d, rows)) allocated += 1;
+      if (deducted < orderQty && dispatchRowIsShipped(d) && !usedShippedIdx.has(i)) {
+        usedShippedIdx.add(i);
+        deducted += 1;
+      }
+      if (
+        allocated < orderQty &&
+        dispatchRowAllocatesUnit(d, rows) &&
+        !usedAllocatedIdx.has(i)
+      ) {
+        usedAllocatedIdx.add(i);
+        allocated += 1;
+      }
     }
     shippedUnits += Math.min(orderQty, deducted);
     pendingUnits += Math.max(0, orderQty - deducted);

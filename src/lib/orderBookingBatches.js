@@ -160,11 +160,35 @@ export function computeBatchDispatchPending(batchItems, shippedByCode) {
   return pending;
 }
 
+function aggregateQuotationQtyByCode(lines) {
+  const byCode = new Map();
+  for (const row of lines || []) {
+    if (isNonDispatchQuotationLine(row.item_name, row.item_code)) continue;
+    const code = normBookingItemCode(row.item_code);
+    if (!code) continue;
+    const orderQty = Math.max(1, Number(row.quantity) || 1);
+    const existing = byCode.get(code);
+    if (existing) {
+      existing.quantity += orderQty;
+      if (!existing.item_name && row.item_name) {
+        existing.item_name = String(row.item_name).trim();
+      }
+    } else {
+      byCode.set(code, {
+        item_code: code,
+        item_name: String(row.item_name || "").trim(),
+        quantity: orderQty,
+      });
+    }
+  }
+  return [...byCode.values()];
+}
+
 function quotationDispatchPending(lines, shippedByCode) {
   let pending = 0;
-  for (const row of lines || []) {
-    const code = normBookingItemCode(row.item_code);
-    const orderQty = Math.max(1, Number(row.quantity) || 1);
+  for (const row of aggregateQuotationQtyByCode(lines)) {
+    const code = row.item_code;
+    const orderQty = row.quantity;
     pending += Math.max(0, orderQty - (shippedByCode.get(code) || 0));
   }
   return pending;
@@ -174,9 +198,9 @@ function quotationDispatchPending(lines, shippedByCode) {
 export function computePendingBookingUnits(batches, quotationLines) {
   const bookedByCode = sumBookedQtyByCodeFromBatches(batches);
   let pending = 0;
-  for (const row of quotationLines || []) {
-    const code = normBookingItemCode(row.item_code);
-    const orderQty = Math.max(1, Number(row.quantity) || 1);
+  for (const row of aggregateQuotationQtyByCode(quotationLines)) {
+    const code = row.item_code;
+    const orderQty = row.quantity;
     const bookedQty = bookedByCode.get(code) || 0;
     pending += Math.max(0, orderQty - bookedQty);
   }
@@ -205,7 +229,7 @@ export async function attachBookingPendingToOrders(conn, orders) {
   const inClause = quoteNumbers.map(() => "?").join(",");
   const [qiRows] = await conn.execute(
     `SELECT TRIM(CONVERT(quote_number USING utf8mb4)) AS quote_number,
-            item_code, COALESCE(quantity, 1) AS quantity
+            item_code, item_name, COALESCE(quantity, 1) AS quantity
      FROM quotation_items
      WHERE ${sqlQuoteTrimIn("quote_number", inClause)}`,
     quoteNumbers,
@@ -778,24 +802,20 @@ export async function fetchOrderBookingLineOptions(conn, orderId) {
     }
   }
 
-  const lines = (qiRows || [])
+  const lines = aggregateQuotationQtyByCode(qiRows)
     .map((row) => {
-      if (isNonDispatchQuotationLine(row.item_name, row.item_code)) {
-        return null;
-      }
-      const code = normBookingItemCode(row.item_code);
-      const orderQty = Math.max(1, Number(row.quantity) || 1);
+      const code = row.item_code;
+      const orderQty = row.quantity;
       const bookedQty = bookedByCode.get(code) || 0;
       const pendingQty = Math.max(0, orderQty - bookedQty);
       return {
         item_code: code,
-        item_name: String(row.item_name || "").trim(),
+        item_name: row.item_name,
         order_qty: orderQty,
         booked_qty: bookedQty,
         pending_qty: pendingQty,
       };
     })
-    .filter(Boolean)
     .filter((l) => l.pending_qty > 0 && (l.item_code || l.item_name));
 
   return { quoteNumber, lines };
@@ -825,10 +845,11 @@ export async function applyBookingItemSelection(conn, orderId, selectedItems) {
     if (isNonDispatchQuotationLine(item.item_name, item.item_code)) {
       throw new Error(`${code} is not booked for warehouse dispatch`);
     }
+    const prev = selectionMap.get(code);
     selectionMap.set(code, {
       item_code: code,
-      item_name: String(item.item_name || "").trim(),
-      quantity: qty,
+      item_name: String(item.item_name || "").trim() || prev?.item_name || "",
+      quantity: (prev?.quantity || 0) + qty,
     });
   }
   if (selectionMap.size === 0) {
@@ -964,14 +985,24 @@ export async function getBookingBatchForView(conn, orderId, sequenceNo) {
 export function filterQuotationItemsForBatch(allItems, batch) {
   const batchItems = batch?.items || [];
   if (!batchItems.length) return allItems;
-  const qtyByCode = new Map(
-    batchItems.map((i) => [String(i.item_code).trim(), Number(i.quantity) || 1]),
-  );
-  return (allItems || [])
-    .filter((row) => qtyByCode.has(String(row.item_code || "").trim()))
-    .map((row) => {
-      const code = String(row.item_code || "").trim();
-      const batchQty = qtyByCode.get(code);
-      return batchQty != null ? { ...row, quantity: batchQty } : row;
-    });
+  const remainingByCode = new Map();
+  for (const i of batchItems) {
+    const code = String(i.item_code).trim();
+    if (!code) continue;
+    remainingByCode.set(
+      code,
+      (remainingByCode.get(code) || 0) + Math.max(1, Number(i.quantity) || 1),
+    );
+  }
+  const out = [];
+  for (const row of allItems || []) {
+    const code = String(row.item_code || "").trim();
+    const rem = remainingByCode.get(code) || 0;
+    if (rem <= 0) continue;
+    const rowQty = Math.max(1, Number(row.quantity) || 1);
+    const take = Math.min(rowQty, rem);
+    remainingByCode.set(code, rem - take);
+    out.push({ ...row, quantity: take });
+  }
+  return out;
 }

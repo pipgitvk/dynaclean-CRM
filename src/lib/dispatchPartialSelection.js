@@ -82,13 +82,33 @@ export async function fetchOrderDispatchLineOptions(conn, orderId) {
     [quoteNumber],
   );
 
-  const lines = (qiRows || [])
-    .map((row) => {
-      if (isNonDispatchQuotationLine(row.item_name, row.item_code)) {
-        return null;
+  const groupedQi = new Map();
+  for (const row of qiRows || []) {
+    if (isNonDispatchQuotationLine(row.item_name, row.item_code)) {
+      continue;
+    }
+    const code = normCode(row.item_code);
+    if (!code) continue;
+    const orderQty = Math.max(1, Number(row.quantity) || 1);
+    const existing = groupedQi.get(code);
+    if (existing) {
+      existing.quantity += orderQty;
+      if (!existing.item_name && row.item_name) {
+        existing.item_name = String(row.item_name).trim();
       }
-      const code = normCode(row.item_code);
-      const orderQty = Math.max(1, Number(row.quantity) || 1);
+    } else {
+      groupedQi.set(code, {
+        item_code: code,
+        item_name: String(row.item_name || "").trim(),
+        quantity: orderQty,
+      });
+    }
+  }
+
+  const lines = [...groupedQi.values()]
+    .map((row) => {
+      const code = row.item_code;
+      const orderQty = row.quantity;
       let dispatchedQty = 0;
       let allocatedQty = 0;
       for (const d of dispatchRows || []) {
@@ -99,13 +119,12 @@ export async function fetchOrderDispatchLineOptions(conn, orderId) {
       const pendingQty = Math.max(0, orderQty - allocatedQty);
       return {
         item_code: code,
-        item_name: String(row.item_name || "").trim(),
+        item_name: row.item_name,
         order_qty: orderQty,
         dispatched_qty: dispatchedQty,
         pending_qty: pendingQty,
       };
     })
-    .filter(Boolean)
     .filter((l) => l.pending_qty > 0 && (l.item_code || l.item_name));
 
   return { quoteNumber, lines };
@@ -135,10 +154,11 @@ export async function applyDispatchItemSelection(conn, orderId, selectedItems) {
     if (isNonDispatchQuotationLine(item.item_name, item.item_code)) {
       throw new Error(`${code} is not dispatched through warehouse`);
     }
+    const prev = selectionMap.get(code);
     selectionMap.set(code, {
       item_code: code,
-      item_name: String(item.item_name || "").trim(),
-      quantity: qty,
+      item_name: String(item.item_name || "").trim() || prev?.item_name || "",
+      quantity: (prev?.quantity || 0) + qty,
     });
   }
   if (selectionMap.size === 0) {
