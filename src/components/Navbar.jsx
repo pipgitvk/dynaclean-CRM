@@ -11,6 +11,7 @@ import {
   Bell,
   X,
   DollarSign,
+  QrCode,
 } from "lucide-react";
 import HeaderLogoutButton from "@/components/HeaderLogoutButton";
 import { useTheme } from "@/context/ThemeContext";
@@ -20,6 +21,7 @@ import AttendanceStatusTracker from "@/components/AttendanceStatusTracker";
 import ProspectHeaderButton from "@/components/prospects/ProspectHeaderButton";
 import CustomerQuickViewModal from "@/components/Customers/CustomerQuickViewModal";
 import CustomerHeaderSearchResultCard from "@/components/Customers/CustomerHeaderSearchResultCard";
+import SpareQrScannerModal from "@/components/spare/SpareQrScannerModal";
 
 export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
   const router = useRouter();
@@ -38,6 +40,7 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
   const lastFetchedQueryRef = useRef("");
   const [searchDismissed, setSearchDismissed] = useState(false);
   const [headerCustomerModal, setHeaderCustomerModal] = useState(null);
+  const [showQrScanner, setShowQrScanner] = useState(false);
 
   // Notifications state
   const [notifications, setNotifications] = useState([]);
@@ -322,6 +325,10 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
     !isThirdPartyEngineerPortal &&
     normalizeRoleKey(userRole) !== "DESIGN ENGINEER";
 
+  const canScanSpareQr = ["SUPERADMIN", "ADMIN", "WAREHOUSE INCHARGE"].includes(
+    normalizeRoleKey(userRole)
+  );
+
   const dashboardBase = pathname?.startsWith("/admin-dashboard")
     ? "admin-dashboard"
     : "user-dashboard";
@@ -467,6 +474,22 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
 
   const headerIconActions = (
     <>
+          {canScanSpareQr && (
+          <button
+            type="button"
+            onClick={() => setShowQrScanner(true)}
+            className={`inline-flex h-10 min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium transition min-[1100px]:min-h-0 ${
+              showSalesMeta
+                ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                : "bg-purple-600 text-white shadow-md hover:bg-purple-700 hover:shadow-lg"
+            }`}
+            aria-label="Scan Spare QR"
+            title="Scan Spare QR"
+          >
+            <QrCode size={18} />
+            <span className="hidden sm:inline text-xs font-semibold">Scan QR</span>
+          </button>
+          )}
           {shouldShowAddCustomer && (
           <Link
             href={
@@ -717,6 +740,12 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
       onClose={() => setHeaderCustomerModal(null)}
       dashboardBase={dashboardBase}
     />
+    {canScanSpareQr && (
+      <SpareQrScannerModal
+        open={showQrScanner}
+        onClose={() => setShowQrScanner(false)}
+      />
+    )}
     </>
   );
 }
