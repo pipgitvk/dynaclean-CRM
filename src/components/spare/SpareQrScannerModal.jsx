@@ -16,15 +16,10 @@ function extractSpareIdFromScan(rawText) {
   const text = String(rawText || "").trim();
   if (!text) return null;
 
-  // Match /spare-qr/<id> from full URLs or relative paths
-  const urlMatch = text.match(/\/spare-qr\/(\d+)(?:[/?#]|$)/i);
-  if (urlMatch?.[1]) {
-    return urlMatch[1];
-  }
-
-  // Fallback: plain numeric spare_id
-  if (/^\d+$/.test(text)) {
-    return text;
+  // Primary CRM-only QR payload: CRM-SPARE:<id>
+  const crmMatch = text.match(/^CRM-SPARE:(\d+)$/i);
+  if (crmMatch?.[1]) {
+    return crmMatch[1];
   }
 
   return null;
@@ -67,7 +62,7 @@ export default function SpareQrScannerModal({ open, onClose }) {
     if (handledRef.current) return;
     const spareId = extractSpareIdFromScan(decodedText);
     if (!spareId) {
-      setError(`Invalid Spare QR: "${String(decodedText).slice(0, 80)}"`);
+      setError(`Invalid CRM Spare QR code. Please scan a valid CRM-SPARE QR.`);
       return;
     }
     handledRef.current = true;
@@ -190,7 +185,7 @@ export default function SpareQrScannerModal({ open, onClose }) {
     e.preventDefault();
     const spareId = extractSpareIdFromScan(manualInput);
     if (!spareId) {
-      setError("Enter a valid Spare ID (e.g. 556) or spare QR URL.");
+      setError("Enter a valid CRM QR code (e.g. CRM-SPARE:556).");
       return;
     }
     setError("");
@@ -305,14 +300,14 @@ export default function SpareQrScannerModal({ open, onClose }) {
           {/* Manual Spare ID / URL fallback */}
           <form onSubmit={handleManualSubmit} className="pt-2 border-t border-slate-100">
             <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Or enter Spare ID / paste QR URL
+              Or paste CRM QR code
             </label>
             <div className="flex gap-2">
               <input
                 type="text"
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
-                placeholder="e.g. 556"
+                placeholder="e.g. CRM-SPARE:556"
                 className="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#3D1298]/40"
               />
               <button

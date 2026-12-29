@@ -36,6 +36,10 @@ export function saveQrBaseUrl(url) {
   }
 }
 
+export function buildSpareQrPayload(spareId) {
+  return `CRM-SPARE:${String(spareId ?? "").trim()}`;
+}
+
 export function buildSpareQrUrl(spareId, baseUrl) {
   const origin = normalizeBaseUrl(baseUrl || getDefaultQrBaseUrl());
   return `${origin}/spare-qr/${encodeURIComponent(String(spareId))}`;
@@ -83,15 +87,15 @@ function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
   return lines;
 }
 
-export async function downloadSingleSpareLabelPng(spare, baseUrl) {
+export async function downloadSingleSpareLabelPng(spare) {
   const spareId = spare.spare_id ?? spare.id;
-  const qrUrl = buildSpareQrUrl(spareId, baseUrl);
+  const qrPayload = buildSpareQrPayload(spareId);
   const name = spare.item_name || spare.spare_name || "-";
   const spareNumber = spare.spare_number || "";
   const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
   const location = spare.location ? String(spare.location).trim() : "Not set";
 
-  const qrDataUrl = await createQrDataUrl(qrUrl, 420);
+  const qrDataUrl = await createQrDataUrl(qrPayload, 420);
   const canvas = document.createElement("canvas");
   canvas.width = 480;
   canvas.height = 610;
@@ -186,8 +190,8 @@ export async function downloadSparesQrPdf(spares, baseUrl, onProgress) {
     const name = spare.item_name || spare.spare_name || "-";
     const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
     const location = spare.location ? String(spare.location).trim() : "Not set";
-    const qrUrl = buildSpareQrUrl(spareId, baseUrl);
-    const qrDataUrl = await createQrDataUrl(qrUrl, 320);
+    const qrPayload = buildSpareQrPayload(spareId);
+    const qrDataUrl = await createQrDataUrl(qrPayload, 320);
 
     doc.setDrawColor(180, 190, 205);
     doc.setLineWidth(0.3);
@@ -266,8 +270,8 @@ export async function openSparesQrPrintWindow(spares, baseUrl, onProgress) {
     const name = spare.item_name || spare.spare_name || "-";
     const qty = Number(spare.available_qty ?? spare.total_qty ?? spare.total ?? 0);
     const location = spare.location ? String(spare.location).trim() : "Not set";
-    const qrUrl = buildSpareQrUrl(spareId, baseUrl);
-    const imgSrc = await createQrDataUrl(qrUrl, 260);
+    const qrPayload = buildSpareQrPayload(spareId);
+    const imgSrc = await createQrDataUrl(qrPayload, 260);
 
     cards.push(`
       <div class="label">

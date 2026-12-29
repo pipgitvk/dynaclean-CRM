@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, RefreshCw, ImageOff, X } from "lucide-react";
+import { MapPin, RefreshCw, ImageOff, X, PackageMinus, CheckCircle2 } from "lucide-react";
+import SpareIssueModal from "@/components/spare/SpareIssueModal";
 
 function formatUpdatedAt(value) {
   if (!value) return "Not updated yet";
@@ -26,6 +27,8 @@ export default function SpareQrView({ initialSpare }) {
   const [refreshError, setRefreshError] = useState("");
   const [imgError, setImgError] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [issueSuccess, setIssueSuccess] = useState("");
 
   const handleRefresh = async () => {
     if (refreshing) return;
@@ -84,6 +87,13 @@ export default function SpareQrView({ initialSpare }) {
           {refreshError && (
             <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 shadow-sm">
               {refreshError}
+            </div>
+          )}
+
+          {issueSuccess && (
+            <div className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 shadow-sm">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{issueSuccess}</span>
             </div>
           )}
 
@@ -201,12 +211,41 @@ export default function SpareQrView({ initialSpare }) {
             </div>
           </div>
 
+          {/* Issue Stock Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setIssueSuccess("");
+              setIssueOpen(true);
+            }}
+            disabled={!inStock}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#3D1298] hover:bg-[#310e7d] text-white font-bold text-base py-3.5 shadow-md transition active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <PackageMinus className="w-5 h-5 text-[#F7D969]" />
+            {inStock ? "Issue" : "Issue (Out of Stock)"}
+          </button>
+
           {/* Last Updated Timestamp */}
           <p className="text-center text-[13px] text-slate-600 pt-1">
             Last updated: {formatUpdatedAt(spare.updated_at)}
           </p>
         </div>
       </div>
+
+      <SpareIssueModal
+        open={issueOpen}
+        spare={spare}
+        onClose={() => setIssueOpen(false)}
+        onIssued={(updatedSpare, meta) => {
+          if (updatedSpare) {
+            setSpare(updatedSpare);
+            setImgError(false);
+          }
+          setIssueSuccess(
+            `Issued ${meta.issue_qty} qty for ${meta.product_code} (${meta.product_name || "Machine"}). Stock updated!`
+          );
+        }}
+      />
 
       {/* Fullscreen Image Lightbox */}
       {zoomOpen && hasImage && (

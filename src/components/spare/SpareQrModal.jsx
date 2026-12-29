@@ -10,27 +10,21 @@ import {
   MapPin,
   Package,
   QrCode,
+  ShieldCheck,
 } from "lucide-react";
 import {
-  buildSpareQrUrl,
+  buildSpareQrPayload,
   createQrDataUrl,
   downloadSingleSpareLabelPng,
-  getDefaultQrBaseUrl,
-  saveQrBaseUrl,
 } from "@/lib/spareQrClient";
 
 export default function SpareQrModal({ spare, onClose }) {
-  const [baseUrl, setBaseUrl] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [liveDetails, setLiveDetails] = useState(null);
 
   const spareId = spare?.spare_id ?? spare?.id;
-
-  useEffect(() => {
-    setBaseUrl(getDefaultQrBaseUrl());
-  }, []);
 
   useEffect(() => {
     if (!spareId) return;
@@ -55,15 +49,15 @@ export default function SpareQrModal({ spare, onClose }) {
     location: spare?.location || "",
   };
 
-  const scanUrl = spareId && baseUrl ? buildSpareQrUrl(spareId, baseUrl) : "";
+  const qrPayload = spareId ? buildSpareQrPayload(spareId) : "";
 
   useEffect(() => {
-    if (!scanUrl) {
+    if (!qrPayload) {
       setQrDataUrl("");
       return;
     }
     let active = true;
-    createQrDataUrl(scanUrl, 320)
+    createQrDataUrl(qrPayload, 320)
       .then((url) => {
         if (active) setQrDataUrl(url);
       })
@@ -73,22 +67,14 @@ export default function SpareQrModal({ spare, onClose }) {
     return () => {
       active = false;
     };
-  }, [scanUrl]);
+  }, [qrPayload]);
 
   if (!spare) return null;
 
-  const handleBaseUrlChange = (e) => {
-    const val = e.target.value;
-    setBaseUrl(val);
-    if (/^https?:\/\//i.test(val.trim())) {
-      saveQrBaseUrl(val);
-    }
-  };
-
   const handleCopy = async () => {
-    if (!scanUrl) return;
+    if (!qrPayload) return;
     try {
-      await navigator.clipboard.writeText(scanUrl);
+      await navigator.clipboard.writeText(qrPayload);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -100,7 +86,7 @@ export default function SpareQrModal({ spare, onClose }) {
     if (downloading) return;
     setDownloading(true);
     try {
-      await downloadSingleSpareLabelPng(effectiveSpare, baseUrl);
+      await downloadSingleSpareLabelPng(effectiveSpare);
     } catch (err) {
       console.error("Failed to download QR label:", err);
       alert("Failed to download PNG.");
@@ -147,7 +133,7 @@ export default function SpareQrModal({ spare, onClose }) {
               <div className="w-full bg-white rounded-lg p-4 border border-slate-200">
                 <img
                   src={qrDataUrl}
-                  alt={`QR code for ${scanUrl}`}
+                  alt={`QR code for ${qrPayload}`}
                   style={{ imageRendering: "pixelated" }}
                   className="w-56 h-56 object-contain mx-auto block"
                 />
@@ -173,30 +159,17 @@ export default function SpareQrModal({ spare, onClose }) {
             </div>
           </div>
 
-          {/* Editable Base URL */}
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Scan Base URL
-            </label>
-            <input
-              type="text"
-              value={baseUrl}
-              onChange={handleBaseUrlChange}
-              placeholder="http://localhost:3000"
-              className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-slate-400"
-            />
-          </div>
-
-          {/* Copy URL */}
+          {/* CRM-only badge + Copy Code */}
           <div className="flex items-center justify-between gap-2 bg-slate-100 rounded-md px-3 py-2">
-            <span className="text-[11px] text-slate-700 font-medium truncate">
-              {scanUrl}
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 font-semibold truncate">
+              <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              {qrPayload}
             </span>
             <button
               type="button"
               onClick={handleCopy}
               className="text-slate-600 hover:text-slate-900 shrink-0 inline-flex items-center gap-1 text-[11px] font-medium"
-              title="Copy URL"
+              title="Copy QR Code"
             >
               {copied ? (
                 <>

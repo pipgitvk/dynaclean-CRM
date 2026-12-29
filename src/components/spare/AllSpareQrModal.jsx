@@ -13,28 +13,26 @@ import {
   Loader2,
 } from "lucide-react";
 import {
-  buildSpareQrUrl,
+  buildSpareQrPayload,
   createQrDataUrl,
   downloadSingleSpareLabelPng,
   downloadSparesQrPdf,
-  getDefaultQrBaseUrl,
   openSparesQrPrintWindow,
-  saveQrBaseUrl,
 } from "@/lib/spareQrClient";
 
 const PAGE_SIZE = 24;
 
-function QrThumb({ spareId, baseUrl }) {
+function QrThumb({ spareId }) {
   const [src, setSrc] = useState("");
-  const qrUrl = baseUrl ? buildSpareQrUrl(spareId, baseUrl) : "";
+  const qrPayload = spareId ? buildSpareQrPayload(spareId) : "";
 
   useEffect(() => {
-    if (!qrUrl) {
+    if (!qrPayload) {
       setSrc("");
       return;
     }
     let active = true;
-    createQrDataUrl(qrUrl, 220)
+    createQrDataUrl(qrPayload, 220)
       .then((url) => {
         if (active) setSrc(url);
       })
@@ -44,7 +42,7 @@ function QrThumb({ spareId, baseUrl }) {
     return () => {
       active = false;
     };
-  }, [qrUrl]);
+  }, [qrPayload]);
 
   if (!src) {
     return (
@@ -71,7 +69,6 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState("all"); // all | instock | outofstock
-  const [baseUrl, setBaseUrl] = useState("");
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [page, setPage] = useState(1);
   const [busyMode, setBusyMode] = useState(""); // "" | "pdf" | "print"
@@ -79,7 +76,6 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setBaseUrl(getDefaultQrBaseUrl());
     setLoading(true);
     setError("");
     fetch("/api/spare/qr-list", { cache: "no-store" })
@@ -161,14 +157,6 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
 
   const getSelectedSpares = () => spares.filter((s) => selectedIds.has(s.spare_id));
 
-  const handleBaseUrlChange = (e) => {
-    const val = e.target.value;
-    setBaseUrl(val);
-    if (/^https?:\/\//i.test(val.trim())) {
-      saveQrBaseUrl(val);
-    }
-  };
-
   const handleDownloadPdf = async () => {
     const target = getSelectedSpares();
     if (target.length === 0) {
@@ -178,7 +166,7 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
     setBusyMode("pdf");
     setProgress({ current: 0, total: target.length });
     try {
-      await downloadSparesQrPdf(target, baseUrl, (current, total) => {
+      await downloadSparesQrPdf(target, "", (current, total) => {
         setProgress({ current, total });
       });
     } catch (err) {
@@ -199,7 +187,7 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
     setBusyMode("print");
     setProgress({ current: 0, total: target.length });
     try {
-      await openSparesQrPrintWindow(target, baseUrl, (current, total) => {
+      await openSparesQrPrintWindow(target, "", (current, total) => {
         setProgress({ current, total });
       });
     } catch (err) {
@@ -229,7 +217,7 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
                 All Spares QR Codes
               </h2>
               <p className="text-[11px] text-slate-300 truncate">
-                Scan any QR code to view live Spare ID, Name, Image, Available Qty &amp; Storage Location
+                CRM-only QR codes — scan inside CRM header scanner
               </p>
             </div>
           </div>
@@ -266,19 +254,6 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
               <option value="instock">In Stock (&gt; 0)</option>
               <option value="outofstock">Out of Stock (0)</option>
             </select>
-
-            <div className="flex items-center gap-1.5 md:w-72">
-              <span className="text-[11px] font-medium text-slate-600 shrink-0">
-                Base URL:
-              </span>
-              <input
-                type="text"
-                value={baseUrl}
-                onChange={handleBaseUrlChange}
-                placeholder="http://localhost:3000"
-                className="w-full border border-slate-300 rounded-md px-2 py-1.5 text-xs bg-white"
-              />
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -386,7 +361,7 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
                       )}
                     </div>
 
-                    <QrThumb spareId={s.spare_id} baseUrl={baseUrl} />
+                    <QrThumb spareId={s.spare_id} />
 
                     <p className="mt-2 text-xs font-bold text-slate-900 line-clamp-2 min-h-[2rem]">
                       {s.item_name || "-"}
@@ -411,7 +386,7 @@ export default function AllSpareQrModal({ isOpen, onClose }) {
                       <button
                         type="button"
                         onClick={() =>
-                          downloadSingleSpareLabelPng(s, baseUrl).catch(() =>
+                          downloadSingleSpareLabelPng(s).catch(() =>
                             alert("Failed to download PNG")
                           )
                         }

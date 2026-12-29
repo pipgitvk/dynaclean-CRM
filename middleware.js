@@ -44,6 +44,23 @@ export async function middleware(request) {
     }
   }
 
+  // Spare QR scan page — CRM-only for SUPERADMIN, ADMIN, WAREHOUSE INCHARGE
+  if (pathname.startsWith("/spare-qr")) {
+    if (!token) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+    try {
+      const { payload } = await jwtVerify(token, secret);
+      const roleNorm = String(payload.role ?? "").trim().toUpperCase();
+      if (!["SUPERADMIN", "ADMIN", "WAREHOUSE INCHARGE"].includes(roleNorm)) {
+        return NextResponse.redirect(new URL("/user-dashboard", request.url));
+      }
+      return NextResponse.next();
+    } catch {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+  }
+
   // Redirect root to login
   if (pathname === "/") {
     return NextResponse.redirect(new URL("/login", request.url));
@@ -597,5 +614,6 @@ export const config = {
     "/api/schedule-visit",
     "/api/schedule-visit/:path*",
     "/third-party-engineer-dashboard/:path*",
+    "/spare-qr/:path*",
   ],
 };
