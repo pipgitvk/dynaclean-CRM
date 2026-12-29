@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Search, Pencil, Download, QrCode } from "lucide-react";
+import { Eye, Search, Pencil, Download, Barcode } from "lucide-react";
 import Link from "next/link";
 import ExcelJS from "exceljs";
 import { usePathname } from "next/navigation";
@@ -496,10 +496,10 @@ function SpareList({ userRole, previewImage, setPreviewImage, onShowQr }) {
                         <button
                           onClick={() => onShowQr && onShowQr(r)}
                           className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-900"
-                          title="View / Download QR Code"
+                          title="View / Download Barcode"
                         >
-                          <QrCode className="w-3.5 h-3.5" />
-                          QR
+                          <Barcode className="w-3.5 h-3.5" />
+                          Barcode
                         </button>
                         <button
                           onClick={() => handleEditClick(r)}
@@ -568,8 +568,8 @@ function SpareList({ userRole, previewImage, setPreviewImage, onShowQr }) {
                       onClick={() => onShowQr && onShowQr(r)}
                       className="inline-flex items-center gap-1 px-2 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-900"
                     >
-                      <QrCode className="w-3.5 h-3.5" />
-                      QR
+                      <Barcode className="w-3.5 h-3.5" />
+                      Barcode
                     </button>
                     <button
                       onClick={() => handleEditClick(r)}
@@ -1110,8 +1110,8 @@ export default function SpareStockPage() {
             onClick={() => setShowAllQrModal(true)}
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm px-3 sm:px-4 py-1.5 sm:py-2 rounded text-white bg-slate-900 hover:bg-slate-800"
           >
-            <QrCode className="w-4 h-4" />
-            All QR Codes
+            <Barcode className="w-4 h-4" />
+            All Barcodes
           </button>
         </div>
       </div>
@@ -1255,8 +1255,8 @@ export default function SpareStockPage() {
                         onClick={() => setQrSpare(row)}
                         className="inline-flex items-center gap-1 px-2 py-1 bg-slate-900 text-white rounded text-[11px] font-medium hover:bg-slate-800"
                       >
-                        <QrCode className="w-3.5 h-3.5" />
-                        QR
+                        <Barcode className="w-3.5 h-3.5" />
+                        Barcode
                       </button>
                     </div>
                   </div>
@@ -1277,7 +1277,7 @@ export default function SpareStockPage() {
                     <th className="p-2 sm:p-3 border-b">South Godown</th>
                     <th className="p-2 sm:p-3 border-b">Storage Location</th>
                     <th className="p-2 sm:p-3 border-b">Updated At</th>
-                    <th className="p-2 sm:p-3 border-b">QR</th>
+                    <th className="p-2 sm:p-3 border-b">Barcode</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1353,10 +1353,10 @@ export default function SpareStockPage() {
                             type="button"
                             onClick={() => setQrSpare(row)}
                             className="inline-flex items-center gap-1 px-2 py-1 bg-slate-900 text-white text-xs rounded hover:bg-slate-800"
-                            title="View / Download QR Code"
+                            title="View / Download Barcode"
                           >
-                            <QrCode className="w-3.5 h-3.5" />
-                            QR
+                            <Barcode className="w-3.5 h-3.5" />
+                            Barcode
                           </button>
                         </td>
                       </tr>
