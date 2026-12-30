@@ -3,6 +3,13 @@
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 
+const VISIT_LOCATIONS = [
+  "Tamilnadu Office",
+  "Tamilnadu Factory",
+  "Delhi Office",
+  "Delhi Factory",
+];
+
 export default function ScheduleVisitForm({
   customerId,
   customerName,
@@ -14,14 +21,23 @@ export default function ScheduleVisitForm({
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { isSubmitting },
   } = useForm({
     defaultValues: {
+      location: "",
       visitAddress: prefillVisitAddress ? address || "" : "",
     },
   });
 
   const onSubmit = async (data) => {
+    const location = String(data.location || "").trim();
+    if (!location) {
+      toast.error("Please select a location");
+      return;
+    }
+    const finalAddress = String(data.visitAddress || "").trim() || location;
+
     try {
       const res = await fetch("/api/schedule-visit", {
         method: "POST",
@@ -30,7 +46,8 @@ export default function ScheduleVisitForm({
           customerId,
           customerName,
           contact,
-          visitAddress: data.visitAddress,
+          location,
+          visitAddress: finalAddress,
           purpose: data.purpose,
           scheduledDate: data.scheduledDate,
         }),
@@ -49,6 +66,32 @@ export default function ScheduleVisitForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-gray-800">
+      <div>
+        <label className="block font-semibold mb-1 text-gray-700 text-sm">
+          Scheduled Visit Location <span className="text-red-500">*</span>
+        </label>
+        <select
+          {...register("location", {
+            required: true,
+            onChange: (e) => {
+              const val = e.target.value;
+              if (val) setValue("visitAddress", val);
+            },
+          })}
+          defaultValue=""
+          className="w-full p-3 border border-gray-300 rounded-md text-sm bg-white"
+        >
+          <option value="" disabled>
+            Select Location
+          </option>
+          {VISIT_LOCATIONS.map((loc) => (
+            <option key={loc} value={loc}>
+              {loc}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div>
         <label className="block font-semibold mb-1 text-gray-700 text-sm">Visit Address</label>
         <textarea

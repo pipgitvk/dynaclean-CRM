@@ -6,7 +6,7 @@ import { FileText } from "lucide-react";
 import dayjs from "dayjs";
 import SummaryStatCard from "@/components/sales/SummaryStatCard";
 
-export default function TodayReportButton({ variant = "default" }) {
+export default function TodayReportButton({ variant = "default", themed = false }) {
   const [allowed, setAllowed] = useState(true);
   const [loading, setLoading] = useState(true);
   const [count, setCount] = useState(0);
@@ -73,6 +73,7 @@ export default function TodayReportButton({ variant = "default" }) {
         iconWrapClass="bg-violet-500"
         arrowClass="text-violet-500"
         loading={loading}
+        themed={themed}
       />
     );
   }

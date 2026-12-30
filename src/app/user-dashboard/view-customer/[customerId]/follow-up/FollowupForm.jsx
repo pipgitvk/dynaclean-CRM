@@ -26,6 +26,44 @@ function isSameFollowupTag(a, b) {
   return tagEquivalenceKey(a) === tagEquivalenceKey(b);
 }
 
+function isRunningOrderTag(tag) {
+  const k = tagEquivalenceKey(tag);
+  return k === "runningorder" || k === "runningorders";
+}
+
+function isReceivedOrderTag(tag) {
+  const k = tagEquivalenceKey(tag);
+  return k === "receivedorder" || k === "orderreceived";
+}
+
+function isRepeatOrderTag(tag) {
+  const k = tagEquivalenceKey(tag);
+  return k === "repeatorderrunning" || k === "repeatorder";
+}
+
+function isCancelOrderTag(tag) {
+  const k = tagEquivalenceKey(tag);
+  return k === "cancelorder";
+}
+
+function isOrderLifecycleTag(tag) {
+  return (
+    isRunningOrderTag(tag) ||
+    isReceivedOrderTag(tag) ||
+    isRepeatOrderTag(tag) ||
+    isCancelOrderTag(tag)
+  );
+}
+
+function getActiveOrderLifecycleTag(selectedTags = []) {
+  for (let i = selectedTags.length - 1; i >= 0; i--) {
+    if (isOrderLifecycleTag(selectedTags[i])) {
+      return selectedTags[i];
+    }
+  }
+  return null;
+}
+
 function isFollowupTagSelected(selectedTags, tag) {
   return selectedTags.some((t) => isSameFollowupTag(t, tag));
 }
@@ -58,9 +96,10 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     gem_next_followup: "",
     notes: "",
     communication_mode: "",
+    call_status: "New",
     status: "",
     multi_tag: [],
-    stage: "New",
+    stage: "",
     purpose: "",
   });
 
@@ -265,47 +304,52 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     }
   }, [formData.notes, notesCursor]);
 
+  const callStatusList = [
+    "New",
+    "Not Contacted",
+    "Ringing",
+    "Not Response",
+    "Switch Off",
+    "Language Issue",
+    "Wrong Number",
+    "Not Reachable",
+    "Contacted",
+  ];
   const statusList = ["Very Good", "Average", "Poor", "Denied", "Invalid"];
   const baseTagOptions = [
-    "Visiting factory",
-    "Service Issue",
-    "Payment Follow-Up",
-    "Trucks Follow-Up",
-    "Cancel Order",
-    "Order received",
-    "Prime",
-    "Repeat Order",
     "Running Order",
+    "Received Order",
     "Strong Follow-Up",
+    "Cancel Order",
+    "Repeat Order",
+    "Repeat Order Running",
+    "Payment Follow-Up",
+    "Visiting Office",
     "Reseller",
     "Contractor",
-    "N/A",
-  ];
-  const salesOnlyTags = [
-    "Delhi Visiting",
-    "Tamilnadu Visiting",
+    "Municipal",
+    "Trucks Follow-Up",
+    "Service Issues",
     "Online Demo",
-    "Physical Demo",
   ];
-  const tagOptions = useMemo(() => {
-    const isSalesUser =
-      isSalesRole(userRole) && !isServiceSupport && !isGEM;
-    let options;
-    if (!isSalesUser) {
-      options = [...baseTagOptions];
-    } else {
-      const withoutNA = baseTagOptions.filter((tag) => tag !== "N/A");
-      options = [...withoutNA, ...salesOnlyTags, "N/A"];
+  const tagOptions = useMemo(() => [...baseTagOptions], []);
+  const activeOrderTag = useMemo(
+    () => getActiveOrderLifecycleTag(formData.multi_tag),
+    [formData.multi_tag],
+  );
+  const visibleTagOptions = useMemo(() => {
+    if (activeOrderTag && isRunningOrderTag(activeOrderTag)) {
+      return ["Received Order", "Cancel Order"];
     }
-    if (isFromUpcoming && !isServiceSupport && !isGEM) {
-      const withoutNA = options.filter((tag) => tag !== "N/A");
-      const withTl = mergeMissingTagOptions(withoutNA, getTlTagOptions());
-      return [...withTl, "N/A"];
+    if (activeOrderTag && isReceivedOrderTag(activeOrderTag)) {
+      return ["Repeat Order Running"];
     }
-    return options;
-  }, [userRole, isServiceSupport, isGEM, isFromUpcoming]);
+    if (activeOrderTag && isRepeatOrderTag(activeOrderTag)) {
+      return ["Received Order", "Cancel Order"];
+    }
+    return tagOptions;
+  }, [activeOrderTag, tagOptions]);
   const stageOptions = [
-    "New",
     "Contacted",
     "Interested",
     "Demo Scheduled",
@@ -478,9 +522,14 @@ export default function FollowupForm({ customerId, userRole = "" }) {
             setNotesLanguage(stageData.notes_language);
           }
 
+          const fetchedStage = isServiceSupport
+            ? serviceStage
+            : isGEM
+              ? gemStage
+              : dbStage;
           setFormData((prev) => ({
             ...prev,
-            stage: isServiceSupport ? serviceStage : isGEM ? gemStage : dbStage,
+            stage: fetchedStage === "New" ? "" : fetchedStage,
             status: isServiceSupport
               ? serviceStatus
               : isGEM
@@ -551,24 +600,43 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       }
     }
 
+    if (name === "call_status") {
+      setFormData((prev) => ({
+        ...prev,
+        call_status: value,
+        stage:
+          value === "Contacted"
+            ? prev.stage ||
+              (customerCurrentStage && customerCurrentStage !== "New"
+                ? customerCurrentStage
+                : "")
+            : "",
+      }));
+      return;
+    }
+
     setFormData({ ...formData, [name]: value });
   };
 
   const handleTagChange = (tag) => {
-    setFormData(prev => {
+    setFormData((prev) => {
       let newTags = [...prev.multi_tag];
 
       if (tag === "N/A") {
-        // If N/A is selected, clear all other tags and set only N/A
         newTags = newTags.includes("N/A") ? [] : ["N/A"];
       } else {
-        // If any other tag is selected
         if (newTags.includes("N/A")) {
-          // Remove N/A if it exists
-          newTags = newTags.filter(t => t !== "N/A");
+          newTags = newTags.filter((t) => t !== "N/A");
         }
 
-        if (isFollowupTagSelected(newTags, tag)) {
+        if (isOrderLifecycleTag(tag)) {
+          if (isFollowupTagSelected(newTags, tag)) {
+            newTags = newTags.filter((t) => !isOrderLifecycleTag(t));
+          } else {
+            newTags = newTags.filter((t) => !isOrderLifecycleTag(t));
+            newTags.push(tag);
+          }
+        } else if (isFollowupTagSelected(newTags, tag)) {
           newTags = newTags.filter((t) => !isSameFollowupTag(t, tag));
         } else {
           newTags = newTags.filter((t) => !isSameFollowupTag(t, tag));
@@ -588,7 +656,14 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       return;
     }
 
-    if (isServiceSupport) {
+    if (!formData.call_status) {
+      toast.error("Please select call status.");
+      return;
+    }
+
+    const isContacted = formData.call_status === "Contacted";
+
+    if (isServiceSupport && isContacted) {
       if (!formData.status) {
         toast.error("Please select service status.");
         return;
@@ -599,7 +674,7 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       }
     }
 
-    if (isGEM) {
+    if (isGEM && isContacted) {
       if (!formData.status) {
         toast.error("Please select GEM status.");
         return;
@@ -623,7 +698,16 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     }
 
     // Final validation for next_followup_date before submitting
-    if (formData.status !== "Denied" && formData.status !== "Invalid" && formData.next_followup_date) {
+    const isClosedStage =
+      formData.stage === "Lost" ||
+      formData.stage === "Disqualified / Invalid Lead";
+    if (
+      isContacted &&
+      !isClosedStage &&
+      formData.status !== "Denied" &&
+      formData.status !== "Invalid" &&
+      formData.next_followup_date
+    ) {
       const selected = new Date(formData.next_followup_date);
       const maxDate = nextFollowupDateLimits.max ? new Date(nextFollowupDateLimits.max) : null;
 
@@ -648,9 +732,11 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       };
 
       if (isServiceSupport) {
-        payload.service_status = formData.status;
-        payload.service_stage = formData.stage;
-        payload.service_tags = formData.multi_tag.join(", ");
+        if (isContacted) {
+          payload.service_status = formData.status;
+          payload.service_stage = formData.stage;
+          payload.service_tags = formData.multi_tag.join(", ");
+        }
         delete payload.next_followup_date;
         delete payload.status;
         delete payload.stage;
@@ -659,9 +745,11 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       }
 
       if (isGEM) {
-        payload.gem_status = formData.status;
-        payload.gem_stage = formData.stage;
-        payload.gem_tags = formData.multi_tag.join(", ");
+        if (isContacted) {
+          payload.gem_status = formData.status;
+          payload.gem_stage = formData.stage;
+          payload.gem_tags = formData.multi_tag.join(", ");
+        }
         delete payload.next_followup_date;
         delete payload.status;
         delete payload.stage;
@@ -670,10 +758,18 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       }
 
       // Normal Sales / other roles - gem_next_followup nahi bhejna
-      // service_next_followup sirf tab bhejna jab status "Denied" ho
+      // service_next_followup sirf tab bhejna jab Contacted + status "Denied" ho
       if (!isServiceSupport && !isGEM) {
+        if (!isContacted) {
+          delete payload.status;
+          delete payload.stage;
+          delete payload.multi_tag;
+          delete payload.next_followup_date;
+        } else if (isClosedStage) {
+          delete payload.next_followup_date;
+        }
         delete payload.gem_next_followup;
-        if (formData.status !== "Denied") {
+        if (!isContacted || formData.status !== "Denied") {
           delete payload.service_next_followup;
         }
       }
@@ -834,136 +930,191 @@ export default function FollowupForm({ customerId, userRole = "" }) {
 
       <div>
         <label className="block text-sm font-medium text-gray-700">
-          {isGEM ? "GEM Status" : isServiceSupport ? "Service Status" : "Status"}
+          Call Status <span className="text-red-500">*</span>
         </label>
         <select
-          name="status"
-          value={formData.status}
+          name="call_status"
+          value={formData.call_status}
           onChange={handleChange}
-          disabled={false}
           className="w-full px-4 py-2 border rounded-lg"
           required
         >
           <option value="" disabled>
-            Select Status
+            Select Call Status
           </option>
-          {statusList.map((status) => (
-            <option key={status} value={status}>
-              {status}
+          {callStatusList.map((cs) => (
+            <option key={cs} value={cs}>
+              {cs}
             </option>
           ))}
         </select>
       </div>
 
-      {/* Stage Field */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700">
-          {isGEM ? "GEM Stage" : isServiceSupport ? "Service Stage" : "Stage"}{" "}
-          <span className="text-red-500">*</span>
-        </label>
-        <select
-          name="stage"
-          value={formData.stage}
-          onChange={handleChange}
-          disabled={isLoadingCustomer}
-          className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed opacity-60" : ""}`}
-          required
-        >
-          <option value="">
-            {isLoadingCustomer ? "Loading..." : "Select Stage"}
-          </option>
-          {availableStages.map((stage) => (
-            <option key={stage} value={stage}>
-              {stage}
-            </option>
-          ))}
-        </select>
-        {!isLoadingCustomer && (
-          <p className="mt-1 text-xs text-gray-500">
-            Current {isServiceSupport ? "service " : isGEM ? "GEM " : ""}stage:{" "}
-            <strong>{customerCurrentStage}</strong>.
-            {isServiceSupport || isGEM
-              ? " Saved in follow-up history."
-              : " Only forward progression allowed."}
-          </p>
-        )}
-      </div>
-
-      {/* Multi-Tag Selection */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
-          {isGEM
-            ? "GEM Tags (Multiple Selection)"
-            : isServiceSupport
-              ? "Service Tags (Multiple Selection)"
-              : "Tags (Multiple Selection)"}
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {tagOptions.map((tag) => (
-            <label
-              key={tag}
-              className={`inline-flex items-center px-3 py-2 rounded-md cursor-pointer transition-colors ${
-                isFollowupTagSelected(formData.multi_tag, tag)
-                  ? tag === "N/A"
-                    ? "bg-gray-500 text-white"
-                    : "bg-blue-600 text-white"
-                  : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={formData.multi_tag.includes(tag)}
-                onChange={() => handleTagChange(tag)}
-                className="hidden"
-              />
-              <span className="text-sm font-medium">{tag}</span>
+      {/* Customer Status, Stage, Tags & Next Follow-up Date (only when Call Status is Contacted) */}
+      {formData.call_status === "Contacted" && (
+        <>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              {isGEM
+                ? "GEM Status"
+                : isServiceSupport
+                  ? "Service Status"
+                  : "Customer Status"}
             </label>
-          ))}
-        </div>
-        <p className="mt-1 text-xs text-gray-500">
-          {formData.multi_tag.includes("N/A")
-            ? "N/A is selected (no other tags can be selected)"
-            : "Select multiple tags. Selecting N/A will clear all others."}
-        </p>
-      </div>
+            <select
+              name="status"
+              value={formData.status}
+              onChange={handleChange}
+              disabled={false}
+              className="w-full px-4 py-2 border rounded-lg"
+              required
+            >
+              <option value="" disabled>
+                Select Customer Status
+              </option>
+              {statusList.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      {/* Next Follow-up Date - Hide when status is Denied or Invalid, OR for SERVICE SUPPORT/GEM */}
-      {!isRestrictedRole && formData.status !== "Denied" && formData.status !== "Invalid" && (
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Next Follow-up Date (IST)
-          </label>
-          <input
-            type="datetime-local"
-            name="next_followup_date"
-            value={formData.next_followup_date}
-            onChange={handleChange}
-            min={nextFollowupDateLimits.min}
-            max={nextFollowupDateLimits.max}
-            disabled={isLoadingCustomer}
-            className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed" : ""}`}
-            required
-          />
-          <p className="mt-1 text-xs text-red-500">
-            {isLoadingCustomer
-              ? "Loading lead information..."
-              : isFromUpcoming
-              ? "Upcoming lead — you can schedule a follow-up for a maximum of 15 days from now."
-              : formData.stage === "Won (Order Received)"
-              ? "Stage is Won (Order Received) — you can schedule a follow-up for a maximum of 15 days from now."
-              : hasOrder
-              ? "Order exists for this customer — you can schedule a follow-up for a maximum of 15 days from now."
-              : nextFollowupDateLimits.isNewLead
-              ? "This lead is less than 7 days old — you can only schedule a follow-up within the next 48 hours."
-              : "This lead is older than 7 days — you can schedule a follow-up for a maximum of 15 days from now."}
-          </p>
-        </div>
+          {/* Stage Field */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700">
+              {isGEM ? "GEM Stage" : isServiceSupport ? "Service Stage" : "Stage"}{" "}
+              <span className="text-red-500">*</span>
+            </label>
+            <select
+              name="stage"
+              value={formData.stage}
+              onChange={handleChange}
+              disabled={isLoadingCustomer}
+              className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed opacity-60" : ""}`}
+              required
+            >
+              <option value="">
+                {isLoadingCustomer ? "Loading..." : "Select Stage"}
+              </option>
+              {availableStages.map((stage) => (
+                <option key={stage} value={stage}>
+                  {stage}
+                </option>
+              ))}
+            </select>
+            {!isLoadingCustomer && (
+              <p className="mt-1 text-xs text-gray-500">
+                Current {isServiceSupport ? "service " : isGEM ? "GEM " : ""}stage:{" "}
+                <strong>{customerCurrentStage}</strong>.
+                {isServiceSupport || isGEM
+                  ? " Saved in follow-up history."
+                  : " Only forward progression allowed."}
+              </p>
+            )}
+          </div>
+
+          {/* Multi-Tag Selection */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              {isGEM
+                ? "GEM Tags (Multiple Selection)"
+                : isServiceSupport
+                  ? "Service Tags (Multiple Selection)"
+                  : "Tags (Multiple Selection)"}
+            </label>
+            {activeOrderTag &&
+              (isRunningOrderTag(activeOrderTag) ||
+                isReceivedOrderTag(activeOrderTag) ||
+                isRepeatOrderTag(activeOrderTag)) && (
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-gray-500">Selected:</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white">
+                    {activeOrderTag}
+                    <button
+                      type="button"
+                      onClick={() => handleTagChange(activeOrderTag)}
+                      className="rounded px-0.5 text-white/90 hover:bg-blue-700 hover:text-white"
+                      title={`Remove ${activeOrderTag}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              )}
+            <div className="flex flex-wrap gap-2">
+              {visibleTagOptions.map((tag) => (
+                <label
+                  key={tag}
+                  className={`inline-flex items-center px-3 py-2 rounded-md cursor-pointer transition-colors ${
+                    isFollowupTagSelected(formData.multi_tag, tag)
+                      ? tag === "N/A"
+                        ? "bg-gray-500 text-white"
+                        : "bg-blue-600 text-white"
+                      : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.multi_tag.includes(tag)}
+                    onChange={() => handleTagChange(tag)}
+                    className="hidden"
+                  />
+                  <span className="text-sm font-medium">{tag}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              Select multiple tags.
+            </p>
+          </div>
+
+          {/* Next Follow-up Date - Hide when status is Denied or Invalid, stage is Lost or Disqualified / Invalid Lead, OR for SERVICE SUPPORT/GEM */}
+          {!isRestrictedRole &&
+            formData.status !== "Denied" &&
+            formData.status !== "Invalid" &&
+            formData.stage !== "Lost" &&
+            formData.stage !== "Disqualified / Invalid Lead" && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700">
+                  Next Follow-up Date (IST)
+                </label>
+                <input
+                  type="datetime-local"
+                  name="next_followup_date"
+                  value={formData.next_followup_date}
+                  onChange={handleChange}
+                  min={nextFollowupDateLimits.min}
+                  max={nextFollowupDateLimits.max}
+                  disabled={isLoadingCustomer}
+                  className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed" : ""}`}
+                  required
+                />
+                <p className="mt-1 text-xs text-red-500">
+                  {isLoadingCustomer
+                    ? "Loading lead information..."
+                    : isFromUpcoming
+                      ? "Upcoming lead — you can schedule a follow-up for a maximum of 15 days from now."
+                      : formData.stage === "Won (Order Received)"
+                        ? "Stage is Won (Order Received) — you can schedule a follow-up for a maximum of 15 days from now."
+                        : hasOrder
+                          ? "Order exists for this customer — you can schedule a follow-up for a maximum of 15 days from now."
+                          : nextFollowupDateLimits.isNewLead
+                            ? "This lead is less than 7 days old — you can only schedule a follow-up within the next 48 hours."
+                            : "This lead is older than 7 days — you can schedule a follow-up for a maximum of 15 days from now."}
+                </p>
+              </div>
+            )}
+        </>
       )}
 
       {/* Service Next Follow-up Date - Always for SERVICE SUPPORT (regardless of purpose),
-          OR for normal roles when status is Denied */}
+          OR for normal roles when Call Status is Contacted and status is Denied */}
       {(isServiceSupport ||
-        (!isServiceSupport && !isGEM && formData.status === "Denied")) && (
+        (!isServiceSupport &&
+          !isGEM &&
+          formData.call_status === "Contacted" &&
+          formData.status === "Denied")) && (
         <div>
           <label className="block text-sm font-medium text-gray-700">
             Service Next Follow-up Date (IST) <span className="text-red-500">*</span>

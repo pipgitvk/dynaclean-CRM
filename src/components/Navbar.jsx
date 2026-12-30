@@ -23,7 +23,11 @@ import CustomerQuickViewModal from "@/components/Customers/CustomerQuickViewModa
 import CustomerHeaderSearchResultCard from "@/components/Customers/CustomerHeaderSearchResultCard";
 import SpareQrScannerModal from "@/components/spare/SpareQrScannerModal";
 
-export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
+export default function Navbar({
+  onToggleSidebar,
+  showSalesMeta = false,
+  salesTheme = false,
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const { theme } = useTheme();
@@ -435,10 +439,12 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
       className="relative w-full min-w-0 min-[1100px]:w-72 min-[1100px]:shrink-0"
     >
       <div
-        className={`flex min-h-[44px] w-full items-center gap-2 rounded-xl border px-3 py-2 min-[1100px]:min-h-0 min-[1100px]:h-10 ${
+        className={`flex min-h-[44px] w-full items-center gap-2 border px-3.5 py-2 min-[1100px]:min-h-0 min-[1100px]:h-10 ${
           showSalesMeta
-            ? "border-slate-200 bg-slate-50"
-            : "border-gray-200 bg-white"
+            ? salesTheme
+              ? "rounded-full border-slate-200/80 bg-slate-100/80"
+              : "rounded-xl border-slate-200 bg-slate-50"
+            : "rounded-xl border-gray-200 bg-white"
         }`}
       >
         <input
@@ -497,10 +503,12 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
                 ? "/sales-dashboard/add-customer"
                 : "/admin-dashboard/add-customer"
             }
-            className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center rounded-xl text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
+            className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
               showSalesMeta
-                ? "bg-emerald-500 hover:bg-emerald-600"
-                : "bg-green-600 px-3 py-2.5 hover:bg-green-700 min-[1100px]:px-4 min-[1100px]:py-2.5 shadow-md hover:shadow-lg font-medium"
+                ? salesTheme
+                  ? "rounded-full bg-blue-600 shadow-sm hover:bg-blue-700"
+                  : "rounded-xl bg-emerald-500 hover:bg-emerald-600"
+                : "rounded-xl bg-green-600 px-3 py-2.5 hover:bg-green-700 min-[1100px]:px-4 min-[1100px]:py-2.5 shadow-md hover:shadow-lg font-medium"
             }`}
             aria-label="Add Customer"
           >
@@ -511,10 +519,12 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
           <button
             type="button"
             onClick={handleNewTask}
-            className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center rounded-xl text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
+            className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
               showSalesMeta
-                ? "bg-blue-500 hover:bg-blue-600"
-                : "bg-blue-600 px-3 py-2 min-[1100px]:px-4 hover:bg-blue-700 shadow-md hover:shadow-lg"
+                ? salesTheme
+                  ? "rounded-full bg-blue-600 shadow-sm hover:bg-blue-700"
+                  : "rounded-xl bg-blue-500 hover:bg-blue-600"
+                : "rounded-xl bg-blue-600 px-3 py-2 min-[1100px]:px-4 hover:bg-blue-700 shadow-md hover:shadow-lg"
             }`}
             aria-label="New Task"
             title="New Task"
@@ -529,10 +539,12 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
             <button
               type="button"
               onClick={() => setShowNotificationDropdown(!showNotificationDropdown)}
-              className={`relative grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center rounded-xl transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
+              className={`relative grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
                 showSalesMeta
-                  ? "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  : "bg-gray-700 px-3 py-2 text-white shadow-md hover:bg-gray-800 min-[1100px]:px-3"
+                  ? salesTheme
+                    ? "rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    : "rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  : "rounded-xl bg-gray-700 px-3 py-2 text-white shadow-md hover:bg-gray-800 min-[1100px]:px-3"
               }`}
               aria-label="Notifications"
             >
@@ -672,7 +684,9 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
       data-dashboard-navbar
       className={
         showSalesMeta
-          ? "print:hidden w-full min-h-16 h-auto border-b border-slate-200 bg-white py-2 shadow-[0_1px_3px_rgba(0,0,0,0.06)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 lg:px-8 shrink-0"
+          ? salesTheme
+            ? "font-plus-jakarta print:hidden w-full min-h-16 h-auto border-b border-slate-200/80 bg-white py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 shrink-0"
+            : "print:hidden w-full min-h-16 h-auto border-b border-slate-200 bg-white py-2 shadow-[0_1px_3px_rgba(0,0,0,0.06)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 lg:px-8 shrink-0"
           : `print:hidden w-full min-h-16 h-auto py-2 min-[1100px]:py-0 min-[1100px]:h-16 bg-gradient-to-r ${
               theme.navbar?.gradient || theme.sidebar.gradient
             } ${theme.navbar?.textureClass || ""} shadow-lg flex flex-col gap-2 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-4 md:px-6 lg:px-8 border-b ${
@@ -694,20 +708,22 @@ export default function Navbar({ onToggleSidebar, showSalesMeta = false }) {
         </button>
 
         {showSalesMeta ? (
-          <div className="hidden min-w-0 items-center gap-2.5 min-[1100px]:flex">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">
-              <User size={16} />
+          salesTheme ? null : (
+            <div className="hidden min-w-0 items-center gap-2.5 min-[1100px]:flex">
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500">
+                <User size={16} />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-sm font-semibold text-slate-800">
+                  {username ? `Welcome, ${username} 👋` : "Welcome 👋"}
+                </p>
+                <p className="truncate text-xs text-slate-500">
+                  {userRole || "—"}
+                  {reportingManager ? ` | Reporting Manager: ${reportingManager}` : ""}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-semibold text-slate-800">
-                {username ? `Welcome, ${username} 👋` : "Welcome 👋"}
-              </p>
-              <p className="truncate text-xs text-slate-500">
-                {userRole || "—"}
-                {reportingManager ? ` | Reporting Manager: ${reportingManager}` : ""}
-              </p>
-            </div>
-          </div>
+          )
         ) : (
           <div className="hidden min-[1100px]:flex items-center gap-2 min-w-0">
             <User size={20} className={`${theme.sidebar.text} shrink-0`} />

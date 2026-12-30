@@ -7,8 +7,20 @@ import { ensureCustomersGemColumns } from "@/lib/ensureCustomersGemColumns";
 import { ensureCustomersFollowupNotesText } from "@/lib/ensureCustomersFollowupNotesText";
 import { isGemRole } from "@/lib/isGemRole";
 import { updateCustomerNotesLanguage } from "@/lib/customerFollowupNotesLanguage";
+import { recordCustomerTagHistory } from "@/lib/customerTagHistory";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret";
+
+async function ensureCustomersFollowupCallStatusColumn(conn) {
+  const [cols] = await conn.execute(
+    `SHOW COLUMNS FROM customers_followup LIKE 'call_status'`,
+  );
+  if (!cols || cols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE customers_followup ADD COLUMN call_status VARCHAR(50) NULL AFTER comm_mode`,
+    );
+  }
+}
 
 async function getLatestSalesMultiTag(conn, customerId) {
   const [rows] = await conn.execute(
@@ -50,6 +62,7 @@ export async function GET(req, { params }) {
 
   const conn = await getDbConnection();
   await ensureCustomersFollowupNotesText(conn);
+  await ensureCustomersFollowupCallStatusColumn(conn);
 
   let sql = `SELECT 
       followed_date,
@@ -57,6 +70,7 @@ export async function GET(req, { params }) {
       service_next_followup,
       gem_next_followup,
       comm_mode,
+      call_status,
       notes,
       notes_language,
       followed_by,
@@ -115,6 +129,7 @@ export async function POST(req, { params }) {
   await ensureCustomersServiceColumns(conn);
   await ensureCustomersGemColumns(conn);
   await ensureCustomersFollowupNotesText(conn);
+  await ensureCustomersFollowupCallStatusColumn(conn);
 
   // First try to get from customers_followup (existing records), fallback to customers table
   let [rows] = await conn.execute(
@@ -153,7 +168,9 @@ export async function POST(req, { params }) {
     const fourDaysLater = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000);
     nextFollowupDateUTC = fourDaysLater.toISOString();
   } else {
-    nextFollowupDateUTC = convertISTtoUTC(data.next_followup_date);
+    nextFollowupDateUTC = data.next_followup_date
+      ? convertISTtoUTC(data.next_followup_date)
+      : null;
   }
 
   // Convert service_next_followup if provided (SERVICE SUPPORT)
@@ -185,17 +202,20 @@ export async function POST(req, { params }) {
 
   if (userRole === "SERVICE SUPPORT") {
     // SERVICE SUPPORT role - update service_next_followup, preserve others
-    insertServiceNext = serviceNextFollowupUTC;
+    insertServiceNext = serviceNextFollowupUTC || latestDates.service_next_followup || null;
     insertNextDate = latestDates.next_followup_date || null;
     insertGemNext = latestDates.gem_next_followup || null;
   } else if (isGemRole(userRole)) {
     // GEM / GEM PORTAL - update gem_next_followup, preserve others
-    insertGemNext = gemNextFollowupUTC;
+    insertGemNext = gemNextFollowupUTC || latestDates.gem_next_followup || null;
     insertNextDate = latestDates.next_followup_date || null;
     insertServiceNext = latestDates.service_next_followup || null;
   } else {
     // Sales / normal role - update next_followup_date, preserve others
-    insertNextDate = data.status === "Denied" ? null : nextFollowupDateUTC;
+    insertNextDate =
+      data.status === "Denied"
+        ? null
+        : nextFollowupDateUTC || latestDates.next_followup_date || null;
     insertServiceNext = latestDates.service_next_followup || null; // preserve Service date
     insertGemNext = latestDates.gem_next_followup || null;         // preserve GEM date
   }
@@ -208,6 +228,7 @@ export async function POST(req, { params }) {
     });
   }
   const purpose = data.purpose ? data.purpose.slice(0, 100) : null;
+  const callStatus = String(data.call_status || "").trim().slice(0, 50) || null;
   const isServiceSupport = userRole === "SERVICE SUPPORT";
   const serviceStatus = isServiceSupport
     ? String(data.service_status || "").trim().slice(0, 50) || null
@@ -229,18 +250,48 @@ export async function POST(req, { params }) {
     ? String(data.gem_tags || "").trim().slice(0, 255) || null
     : null;
 
+  const previousSalesMultiTag = await getLatestSalesMultiTag(conn, customerId);
   let insertMultiTag = null;
-  if (isServiceSupport || isGEM) {
-    insertMultiTag = await getLatestSalesMultiTag(conn, customerId);
+  let tagHistoryNew = null;
+  let tagHistoryPrev = null;
+  let tagHistorySource = "followup";
+
+  if (isServiceSupport) {
+    insertMultiTag = previousSalesMultiTag;
+    if (data.service_tags !== undefined) {
+      const [prevSvcRows] = await conn.execute(
+        `SELECT service_tags FROM customers WHERE customer_id = ? LIMIT 1`,
+        [customerId],
+      );
+      tagHistoryPrev = prevSvcRows[0]?.service_tags ?? null;
+      tagHistoryNew = serviceTags;
+      tagHistorySource = "service_followup";
+    }
+  } else if (isGEM) {
+    insertMultiTag = previousSalesMultiTag;
+    if (data.gem_tags !== undefined) {
+      const [prevGemRows] = await conn.execute(
+        `SELECT gem_tags FROM customers WHERE customer_id = ? LIMIT 1`,
+        [customerId],
+      );
+      tagHistoryPrev = prevGemRows[0]?.gem_tags ?? null;
+      tagHistoryNew = gemTags;
+      tagHistorySource = "gem_followup";
+    }
   } else {
     const submitted = String(data.multi_tag ?? "").trim();
-    insertMultiTag = submitted || (await getLatestSalesMultiTag(conn, customerId));
+    insertMultiTag = submitted || previousSalesMultiTag;
+    if (data.multi_tag !== undefined && submitted) {
+      tagHistoryPrev = previousSalesMultiTag;
+      tagHistoryNew = submitted;
+      tagHistorySource = "followup";
+    }
   }
 
   await conn.execute(
     `INSERT INTO customers_followup 
-    (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, notes, notes_language, followed_by, multi_tag, purpose)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, call_status, notes, notes_language, followed_by, multi_tag, purpose)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       customerId,
       name,
@@ -251,6 +302,7 @@ export async function POST(req, { params }) {
       insertGemNext,
       followedDateUTC,
       data.communication_mode,
+      callStatus,
       data.notes,
       notesLanguage,
       followedBy,
@@ -261,17 +313,27 @@ export async function POST(req, { params }) {
 
   await updateCustomerNotesLanguage(conn, customerId, notesLanguage);
 
+  if (tagHistoryNew) {
+    await recordCustomerTagHistory(conn, {
+      customerId,
+      newTagsRaw: tagHistoryNew,
+      previousTagsRaw: tagHistoryPrev,
+      changedBy: followedBy,
+      source: tagHistorySource,
+    });
+  }
+
   if (isServiceSupport) {
     await conn.execute(
-      `UPDATE customers SET service_status = ?, service_stage = ?, service_tags = ? WHERE customer_id = ?`,
-      [serviceStatus, serviceStage || "New", serviceTags, customerId],
+      `UPDATE customers SET service_status = COALESCE(?, service_status), service_stage = COALESCE(?, service_stage), service_tags = COALESCE(?, service_tags) WHERE customer_id = ?`,
+      [serviceStatus, serviceStage, serviceTags, customerId],
     );
   }
 
   if (isGEM) {
     await conn.execute(
-      `UPDATE customers SET gem_status = ?, gem_stage = ?, gem_tags = ? WHERE customer_id = ?`,
-      [gemStatus, gemStage || "New", gemTags, customerId],
+      `UPDATE customers SET gem_status = COALESCE(?, gem_status), gem_stage = COALESCE(?, gem_stage), gem_tags = COALESCE(?, gem_tags) WHERE customer_id = ?`,
+      [gemStatus, gemStage, gemTags, customerId],
     );
   }
 
@@ -281,8 +343,8 @@ export async function POST(req, { params }) {
     const secondRowNotes = `(${followedBy}) marked (${name}-${contact}) as Denied dated (${currentDateTime}), ${data.notes}`;
     await conn.execute(
       `INSERT INTO customers_followup 
-      (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, notes, notes_language, followed_by, multi_tag, purpose)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, call_status, notes, notes_language, followed_by, multi_tag, purpose)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         customerId,
         name,
@@ -293,6 +355,7 @@ export async function POST(req, { params }) {
         null,
         followedDateUTC,
         data.communication_mode,
+        callStatus,
         secondRowNotes,
         notesLanguage,
         followedBy,
@@ -305,8 +368,8 @@ export async function POST(req, { params }) {
   // Only update sales status/stage on customers table (not SERVICE SUPPORT or GEM roles)
   if ((data.status || data.stage) && userRole !== "SERVICE SUPPORT" && !isGemRole(userRole)) {
     await conn.execute(
-      `UPDATE customers SET status=?, stage=? WHERE customer_id=?`,
-      [data.status, data.stage || "New", customerId],
+      `UPDATE customers SET status = COALESCE(?, status), stage = COALESCE(?, stage) WHERE customer_id = ?`,
+      [data.status || null, data.stage || null, customerId],
     );
   }
 

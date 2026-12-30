@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Calendar } from "lucide-react";
 import SummaryStatCard from "@/components/sales/SummaryStatCard";
 
-export default function TodaysReportingButton({ variant = "default" }) {
+export default function TodaysReportingButton({ variant = "default", themed = false }) {
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [allowed, setAllowed] = useState(true);
@@ -55,6 +55,7 @@ export default function TodaysReportingButton({ variant = "default" }) {
         iconWrapClass="bg-orange-500"
         arrowClass="text-orange-500"
         loading={loading}
+        themed={themed}
       />
     );
   }

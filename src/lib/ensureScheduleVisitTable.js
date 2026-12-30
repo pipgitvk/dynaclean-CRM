@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS schedule_visit (
   customer_id VARCHAR(64) NOT NULL,
   customer_name VARCHAR(255) NOT NULL,
   contact VARCHAR(64) NULL,
+  location VARCHAR(100) NULL,
   visit_address TEXT NOT NULL,
   purpose TEXT NOT NULL,
   scheduled_date DATETIME NOT NULL,
@@ -17,6 +18,8 @@ CREATE TABLE IF NOT EXISTS schedule_visit (
   approved_by VARCHAR(128) NULL,
   assigned_to VARCHAR(128) NULL,
   rejection_reason TEXT NULL,
+  rescheduled_date DATETIME NULL,
+  status_description TEXT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_schedule_visit_customer (customer_id),
@@ -29,4 +32,22 @@ CREATE TABLE IF NOT EXISTS schedule_visit (
 export async function ensureScheduleVisitTable() {
   const conn = await getDbConnection();
   await conn.execute(CREATE_SCHEDULE_VISIT_TABLE);
+
+  const [reschedCols] = await conn.execute(
+    `SHOW COLUMNS FROM schedule_visit LIKE 'rescheduled_date'`
+  );
+  if (!reschedCols || reschedCols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE schedule_visit ADD COLUMN rescheduled_date DATETIME NULL AFTER rejection_reason`
+    );
+  }
+
+  const [descCols] = await conn.execute(
+    `SHOW COLUMNS FROM schedule_visit LIKE 'status_description'`
+  );
+  if (!descCols || descCols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE schedule_visit ADD COLUMN status_description TEXT NULL AFTER rescheduled_date`
+    );
+  }
 }

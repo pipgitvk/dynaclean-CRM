@@ -1,10 +1,16 @@
 import { getDbConnection } from "@/lib/db";
+import { getSessionPayload } from "@/lib/auth";
 import { NextResponse } from 'next/server';
 
 export async function GET(req) {
   let pool;
   let connection;
   try {
+    const session = await getSessionPayload();
+    const roleNorm = String(session?.role || "").trim().toUpperCase();
+    const isExactSales = roleNorm === "SALES";
+    const sessionUsername = String(session?.username || "").trim();
+
     const { searchParams } = new URL(req.url);
     const dateFrom = searchParams.get("date_from");
     const dateTo = searchParams.get("date_to");
@@ -16,7 +22,9 @@ export async function GET(req) {
     // 2. Get a specific connection from the pool
     connection = await pool.getConnection();
 
-    const [employeeRows] = await connection.execute("SELECT username FROM rep_list WHERE status = 1");
+    const [employeeRows] = isExactSales
+      ? [[{ username: sessionUsername }]]
+      : await connection.execute("SELECT username FROM rep_list WHERE status = 1");
 
     let query = "SELECT * FROM demoregistration";
     const whereClause = [];
@@ -30,7 +38,10 @@ export async function GET(req) {
       whereClause.push("demo_date_time <= ?");
       queryParams.push(`${dateTo} 23:59:59`);
     }
-    if (employeeName) {
+    if (isExactSales) {
+      whereClause.push("LOWER(TRIM(COALESCE(username, ''))) = LOWER(?)");
+      queryParams.push(sessionUsername);
+    } else if (employeeName) {
       whereClause.push("username = ?");
       queryParams.push(employeeName);
     }

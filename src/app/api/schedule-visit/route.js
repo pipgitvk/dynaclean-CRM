@@ -9,6 +9,17 @@ import {
   userOwnsCustomer,
 } from "@/lib/scheduleVisitScope";
 
+async function ensureScheduleVisitLocationColumn(conn) {
+  const [cols] = await conn.execute(
+    `SHOW COLUMNS FROM schedule_visit LIKE 'location'`
+  );
+  if (!cols || cols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE schedule_visit ADD COLUMN location VARCHAR(100) NULL AFTER contact`
+    );
+  }
+}
+
 /**
  * GET /api/schedule-visit
  * List schedule visits with optional filters.
@@ -22,6 +33,7 @@ export async function GET(req) {
 
     await ensureScheduleVisitTable();
     const conn = await getDbConnection();
+    await ensureScheduleVisitLocationColumn(conn);
     const username = payload.username;
     const role = payload.role;
     const { searchParams } = new URL(req.url);
@@ -74,12 +86,14 @@ export async function GET(req) {
 
     const [rows] = await conn.execute(
       `SELECT schedule_visit.id, schedule_visit.customer_id, schedule_visit.customer_name,
-              schedule_visit.contact, schedule_visit.visit_address, schedule_visit.purpose,
+              schedule_visit.contact, c.email AS customer_email, schedule_visit.location, schedule_visit.visit_address, schedule_visit.purpose,
               schedule_visit.scheduled_date, schedule_visit.visit_status, schedule_visit.visited_by,
               schedule_visit.visit_date, schedule_visit.discussion_summary,
               schedule_visit.created_by, schedule_visit.approved_by, schedule_visit.assigned_to,
-              schedule_visit.rejection_reason, schedule_visit.created_at, schedule_visit.updated_at
+              schedule_visit.rejection_reason, schedule_visit.rescheduled_date, schedule_visit.status_description,
+              schedule_visit.created_at, schedule_visit.updated_at
        FROM schedule_visit
+       LEFT JOIN customers c ON c.customer_id = schedule_visit.customer_id
        ${visibility.join}
        ${where}
        ORDER BY schedule_visit.scheduled_date DESC, schedule_visit.id DESC`,
@@ -123,6 +137,7 @@ export async function POST(req) {
       customerId,
       customerName,
       contact,
+      location,
       visitAddress,
       purpose,
       scheduledDate,
@@ -137,6 +152,7 @@ export async function POST(req) {
 
     await ensureScheduleVisitTable();
     const conn = await getDbConnection();
+    await ensureScheduleVisitLocationColumn(conn);
 
     const ownsCustomer = await userOwnsCustomer(conn, customerId, payload);
     if (!ownsCustomer) {
@@ -148,13 +164,14 @@ export async function POST(req) {
 
     const [result] = await conn.execute(
       `INSERT INTO schedule_visit
-        (customer_id, customer_name, contact, visit_address, purpose, scheduled_date,
+        (customer_id, customer_name, contact, location, visit_address, purpose, scheduled_date,
          visit_status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       [
         customerId,
         customerName,
         contact || null,
+        location ? String(location).trim().slice(0, 100) : null,
         visitAddress,
         purpose,
         scheduledDate,

@@ -23,7 +23,16 @@ export async function PATCH(req, { params }) {
 
     const { id } = await params;
     const body = await req.json();
-    const { action, assignedTo, rejectionReason, visitDate, discussionSummary } = body;
+    const {
+      action,
+      assignedTo,
+      rejectionReason,
+      visitDate,
+      discussionSummary,
+      status,
+      description,
+      rescheduledDate,
+    } = body;
 
     if (!action) {
       return NextResponse.json({ success: false, error: "Missing action" }, { status: 400 });
@@ -131,6 +140,69 @@ export async function PATCH(req, { params }) {
         `UPDATE schedule_visit SET visit_status = 'completed' WHERE id = ?`,
         [id]
       );
+    } else if (action === "update_status") {
+      const norm = (v) => String(v || "").trim().toLowerCase();
+      const canEdit =
+        isPrivileged(role) ||
+        norm(visit.created_by) === norm(username) ||
+        norm(visit.assigned_to) === norm(username) ||
+        (await isReportingManagerOf(username, visit.created_by));
+
+      if (!canEdit) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
+
+      const nextStatus = String(status || "").trim().toLowerCase();
+      const trimmedDesc = String(description || "").trim();
+
+      if (!trimmedDesc) {
+        return NextResponse.json(
+          { success: false, error: "Description is required" },
+          { status: 400 }
+        );
+      }
+
+      if (nextStatus === "completed") {
+        await conn.execute(
+          `UPDATE schedule_visit
+           SET visit_status = 'completed',
+               discussion_summary = ?,
+               status_description = ?,
+               rescheduled_date = NULL
+           WHERE id = ?`,
+          [trimmedDesc, trimmedDesc, id]
+        );
+      } else if (nextStatus === "rescheduled") {
+        if (!rescheduledDate) {
+          return NextResponse.json(
+            { success: false, error: "Rescheduled date is required" },
+            { status: 400 }
+          );
+        }
+        await conn.execute(
+          `UPDATE schedule_visit
+           SET visit_status = 'rescheduled',
+               rescheduled_date = ?,
+               status_description = ?
+           WHERE id = ?`,
+          [rescheduledDate, trimmedDesc, id]
+        );
+      } else if (nextStatus === "canceled") {
+        await conn.execute(
+          `UPDATE schedule_visit
+           SET visit_status = 'canceled',
+               rejection_reason = ?,
+               status_description = ?,
+               rescheduled_date = NULL
+           WHERE id = ?`,
+          [trimmedDesc, trimmedDesc, id]
+        );
+      } else {
+        return NextResponse.json(
+          { success: false, error: "Invalid status" },
+          { status: 400 }
+        );
+      }
     } else {
       return NextResponse.json({ success: false, error: "Invalid action" }, { status: 400 });
     }

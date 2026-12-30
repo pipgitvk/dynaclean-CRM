@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
 import { Pencil, RefreshCcw, Download } from "lucide-react";
 import toast from "react-hot-toast";
-import Link from "next/link";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -16,40 +15,27 @@ const SkeletonRows = () => (
   <>
     {[...Array(5)].map((_, i) => (
       <tr key={i} className="border-t border-gray-200 animate-pulse">
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-24"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-32"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-16"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-32"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
-        <td className="p-4">
-          <div className="h-4 bg-gray-200 rounded w-20"></div>
-        </td>
+        {[...Array(7)].map((__, colIdx) => (
+          <td key={colIdx} className="p-4">
+            <div className="h-4 bg-gray-200 rounded w-24"></div>
+          </td>
+        ))}
       </tr>
     ))}
   </>
 );
+
+const getDemoModels = (item) => {
+  const models = [];
+  for (const n of [1, 2, 3]) {
+    const model = String(item?.[`model${n}`] ?? "").trim();
+    const machine = String(item?.[`machine${n}`] ?? "").trim();
+    if (model || machine) {
+      models.push({ n, model, machine });
+    }
+  }
+  return models;
+};
 
 // Custom Status Badge Component
 const StatusBadge = ({ status }) => {
@@ -57,14 +43,16 @@ const StatusBadge = ({ status }) => {
     Complete: "bg-green-100 text-green-700 border-green-200",
     Canceled: "bg-red-100 text-red-700 border-red-200",
     Postponed: "bg-orange-100 text-orange-700 border-orange-200",
+    Rescheduled: "bg-orange-100 text-orange-700 border-orange-200",
     Pending: "bg-blue-50 text-blue-600 border-blue-100",
   };
 
   const current = status || "Pending";
+  const label = current === "Postponed" ? "Rescheduled" : current;
 
   return (
     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${styles[current] || styles.Pending}`}>
-      {current}
+      {label}
     </span>
   );
 };
@@ -151,7 +139,7 @@ export default function DemoRegistrationPage() {
       demo_status: "",
       sort: "demo_date_time",
     });
-    router.push("/user-dashboard/demo-registrations");
+    router.push("/sales-dashboard/demo-registrations");
     toast.success("Filters reset");
   };
 
@@ -178,7 +166,9 @@ export default function DemoRegistrationPage() {
         (a, b) => new Date(a.demo_date_time) - new Date(b.demo_date_time)
       );
     } else if (filters.sort === "customer_name") {
-      temp.sort((a, b) => a.customer_name.localeCompare(b.customer_name));
+      temp.sort((a, b) =>
+        String(a.customer_name || "").localeCompare(String(b.customer_name || ""))
+      );
     }
 
     return temp;
@@ -239,26 +229,32 @@ export default function DemoRegistrationPage() {
       return;
     }
     const doc = new jsPDF({ orientation: "landscape" });
-    const tableData = filteredData.map((item) => [
-      item.customer_name,
-      item.mobile,
-      item.company,
-      item.username,
-      item.demo_address,
-      dayjs(item.demo_date_time).format("DD-MM-YYYY hh:mm A"),
-      item.machine1,
-      item.demo_status || "Pending",
-      item.completion_description ||
-      item.cancel_description ||
-      item.postponed_description ||
-      "-",
-      item.postponed_date
-        ? dayjs(item.postponed_date).format("DD-MM-YYYY")
-        : "-",
-      item.demo_completion_date
-        ? dayjs(item.demo_completion_date).format("DD-MM-YYYY")
-        : "-",
-    ]);
+    const tableData = filteredData.map((item) => {
+      const modelsText = getDemoModels(item)
+        .map((m) => (m.model && m.machine ? `${m.model} (${m.machine})` : m.model || m.machine))
+        .join(", ");
+      return [
+        item.customer_name,
+        item.mobile,
+        item.company,
+        item.username,
+        item.demo_address,
+        item.created_at ? dayjs(item.created_at).format("DD-MM-YYYY hh:mm A") : "-",
+        dayjs(item.demo_date_time).format("DD-MM-YYYY hh:mm A"),
+        modelsText || "-",
+        item.demo_status === "Postponed" ? "Rescheduled" : item.demo_status || "Pending",
+        item.completion_description ||
+        item.cancel_description ||
+        item.postponed_description ||
+        "-",
+        item.postponed_date
+          ? dayjs(item.postponed_date).format("DD-MM-YYYY")
+          : "-",
+        item.demo_completion_date
+          ? dayjs(item.demo_completion_date).format("DD-MM-YYYY")
+          : "-",
+      ];
+    });
     autoTable(doc, {
       head: [
         [
@@ -267,16 +263,17 @@ export default function DemoRegistrationPage() {
           "Company",
           "Username",
           "Address",
-          "Demo Date",
-          "Machine",
+          "Book of Demo Registration",
+          "Demo Scheduled Time",
+          "Model",
           "Status",
           "Description",
-          "Postponed Date",
+          "Rescheduled Date",
           "Completed On",
         ],
       ],
       body: tableData,
-      styles: { fontSize: 8 },
+      styles: { fontSize: 7 },
       headStyles: { fillColor: "#e5e7eb", textColor: 0, fontStyle: "bold" },
     });
     doc.save("demo_registrations.pdf");
@@ -348,7 +345,7 @@ export default function DemoRegistrationPage() {
                 <option value="">All Status</option>
                 <option value="Pending">Pending</option>
                 <option value="Complete">Complete</option>
-                <option value="Postponed">Postponed</option>
+                <option value="Postponed">Rescheduled</option>
                 <option value="Canceled">Canceled</option>
               </select>
             </div>
@@ -392,7 +389,9 @@ export default function DemoRegistrationPage() {
               <thead className="bg-gray-50 hidden lg:table-header-group">
                 <tr>
                   <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Customer</th>
-                  <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Schedule</th>
+                  <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Book of Demo Registration</th>
+                  <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Demo Scheduled Time</th>
+                  <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Model</th>
                   <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Status</th>
                   <th className="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase">Details</th>
                   <th className="px-4 py-4 text-right text-xs font-bold text-gray-500 uppercase">Action</th>
@@ -416,9 +415,12 @@ export default function DemoRegistrationPage() {
                       return "hover:bg-gray-50";
                     };
 
+                    const models = getDemoModels(item);
+                    const email = String(item.email || "").trim();
+
                     return (
                       <tr
-                        key={item.customer_id + item.demo_date_time}
+                        key={item["S.No."] ?? `${item.customer_id}-${item.demo_date_time}`}
                         className={`block lg:table-row transition-colors mb-3 lg:mb-0 shadow-sm lg:shadow-none rounded-lg lg:rounded-none border lg:border-none ${getRowStyle(item.demo_status, item.demo_date_time)}`}
                       >
                         {/* Customer Card Header (Mobile) */}
@@ -426,8 +428,19 @@ export default function DemoRegistrationPage() {
                           <div className="flex justify-between items-start lg:block">
                             <div>
                               <div className="font-bold text-gray-900 text-base lg:text-sm">{item.customer_name}</div>
-                              <div className="text-xs text-gray-500">{item.company}</div>
-                              <div className="text-xs text-blue-500 font-medium lg:hidden mt-1">{item.mobile}</div>
+                              <div className="text-xs text-gray-700 mt-0.5">
+                                {item.mobile ? <span>{item.mobile}</span> : null}
+                                {item.mobile && item.customer_id ? <span> · </span> : null}
+                                {item.customer_id ? (
+                                  <span className="font-bold text-gray-900">ID {item.customer_id}</span>
+                                ) : null}
+                              </div>
+                              {email ? (
+                                <div className="text-xs text-gray-500">{email}</div>
+                              ) : null}
+                              {item.company ? (
+                                <div className="text-xs text-gray-500">{item.company}</div>
+                              ) : null}
                             </div>
                             {/* Status Badge (Mobile Only) */}
                             <div className="lg:hidden">
@@ -436,15 +449,51 @@ export default function DemoRegistrationPage() {
                           </div>
                         </td>
 
-                        <td className="px-4 py-1 lg:py-4 block lg:table-cell">
-                          <div className="text-sm font-semibold text-gray-700">
+                        {/* Book of Demo Registration */}
+                        <td className="px-4 py-1 lg:py-4 block lg:table-cell whitespace-nowrap">
+                          <div className="text-sm font-medium text-gray-700">
+                            <span className="lg:hidden text-gray-400 font-normal mr-2 italic">Booked On:</span>
+                            {item.created_at
+                              ? dayjs(item.created_at).format("DD-MM-YYYY hh:mm A")
+                              : "-"}
+                          </div>
+                        </td>
+
+                        {/* Demo Scheduled Time */}
+                        <td className="px-4 py-1 lg:py-4 block lg:table-cell whitespace-nowrap">
+                          <div className="text-sm font-semibold text-gray-800">
                             <span className="lg:hidden text-gray-400 font-normal mr-2 italic">Scheduled:</span>
-                            {dayjs(item.demo_date_time).format("DD-MM-YYYY hh:mm A")}
+                            {item.demo_date_time
+                              ? dayjs(item.demo_date_time).format("DD-MM-YYYY hh:mm A")
+                              : "-"}
                           </div>
                           {item.postponed_date && (
                             <div className="text-[10px] text-orange-700 font-bold mt-1 bg-orange-100 inline-block px-1 rounded">
-                              POSTPONED TO: {dayjs(item.postponed_date).format("DD-MM-YYYY")}
+                              RESCHEDULED TO: {dayjs(item.postponed_date).format("DD-MM-YYYY")}
                             </div>
+                          )}
+                        </td>
+
+                        {/* Model */}
+                        <td className="px-4 py-1 lg:py-4 block lg:table-cell">
+                          <span className="lg:hidden text-gray-400 font-normal mr-2 italic text-sm">Model:</span>
+                          {models.length > 0 ? (
+                            <div className="space-y-1">
+                              {models.map((m) => (
+                                <div key={m.n} className="text-xs">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 text-gray-900 font-semibold border border-gray-200">
+                                    {m.model || "-"}
+                                  </span>
+                                  {m.machine && (
+                                    <span className="block text-[11px] text-gray-500 mt-0.5 max-w-[220px] truncate" title={m.machine}>
+                                      {m.machine}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-sm text-gray-400">-</span>
                           )}
                         </td>
 
@@ -454,7 +503,7 @@ export default function DemoRegistrationPage() {
                         </td>
 
                         <td className="px-4 py-1 lg:py-4 block lg:table-cell">
-                          <div className="text-xs text-gray-600 truncate max-w-[280px] lg:max-w-none italic">
+                          <div className="text-xs text-gray-600 truncate max-w-[240px] italic">
                             <span className="lg:hidden text-gray-400 font-normal not-italic mr-2 font-bold uppercase">Note:</span>
                             {item.completion_description || item.postponed_description || item.cancel_description || "No notes"}
                           </div>
@@ -477,12 +526,6 @@ export default function DemoRegistrationPage() {
                             >
                               <Pencil size={18} />
                             </button>
-                            <Link
-                              href={`/user-dashboard/view-customer/${item.customer_id}`}
-                              className="bg-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-blue-700 shadow-sm"
-                            >
-                              View
-                            </Link>
                           </div>
                         </td>
                       </tr>
@@ -490,7 +533,7 @@ export default function DemoRegistrationPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="5" className="p-10 text-center text-gray-400 font-medium">
+                    <td colSpan="7" className="p-10 text-center text-gray-400 font-medium">
                       No matching demo records found.
                     </td>
                   </tr>
@@ -530,7 +573,7 @@ export default function DemoRegistrationPage() {
                 className="p-2 border rounded w-full text-sm"
               >
                 <option value="Complete">Complete</option>
-                <option value="Postponed">Postponed</option>
+                <option value="Postponed">Rescheduled</option>
                 <option value="Canceled">Canceled</option>
               </select>
             </div>
@@ -541,7 +584,7 @@ export default function DemoRegistrationPage() {
                   htmlFor="postpone-date"
                   className="block text-sm font-medium text-gray-700"
                 >
-                  Postpone Date
+                  Rescheduled Date
                 </label>
                 <TypeableDateFilterInput value={postponeDate} onChange={setPostponeDate} id="postpone-date" className="p-2 border rounded w-full text-sm"/>
               </div>

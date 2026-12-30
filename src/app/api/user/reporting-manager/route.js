@@ -28,7 +28,7 @@ export async function GET() {
     // Get manager details from rep_list table
     const conn = await getDbConnection();
     const [rows] = await conn.execute(
-      `SELECT username, email, userRole 
+      `SELECT username, email, userRole, gender 
        FROM rep_list 
        WHERE username = ? AND status = 1 LIMIT 1`,
       [managerUsername]
@@ -43,14 +43,24 @@ export async function GET() {
     }
 
     const manager = rows[0];
-    const managerName = manager.username;
+    const rawName = String(manager.username || "").trim();
+    const g = String(manager.gender || "").trim().toLowerCase();
+    const hasTitle = /^(mr|mrs|ms|miss)\b\.?/i.test(rawName);
+    const managerName = !hasTitle
+      ? g === "female"
+        ? `Miss ${rawName}`
+        : g === "male"
+          ? `Mr. ${rawName}`
+          : rawName
+      : rawName;
 
     return NextResponse.json({
       success: true,
       reportingManager: {
         username: manager.username,
         name: managerName,
-        email: manager.email
+        email: manager.email,
+        gender: manager.gender || null,
       }
     });
 

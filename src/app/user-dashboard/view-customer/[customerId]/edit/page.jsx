@@ -81,7 +81,15 @@ export default async function EditCustomerPage({ params }) {
       <h1 className="text-2xl font-bold mb-6 text-center text-blue-700">
         Edit Customer #{customerId}
       </h1>
-      <UpdateLeadSourceForm initialData={customerData} leadSources={leadSources} serviceEmployees={serviceEmployees} gemEmployees={gemEmployees} userRole={userRole} dashboardBase="user-dashboard" />
+      <UpdateLeadSourceForm
+        initialData={customerData}
+        leadSources={leadSources}
+        serviceEmployees={serviceEmployees}
+        gemEmployees={gemEmployees}
+        userRole={userRole}
+        dashboardBase="user-dashboard"
+        onlyLeadSource
+      />
       <EditCustomerForm initialData={customerData} userRole={userRole} />
     </div>
   );

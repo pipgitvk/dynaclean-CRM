@@ -53,6 +53,19 @@ export function buildScheduleVisitVisibilityWhere({ role, username, reportees = 
     return { whereClause: "AND 1=0", params: [], join: "" };
   }
 
+  // Exact SALES role: strictly only their own visits
+  if (normalizeRoleKey(role) === "SALES") {
+    return {
+      whereClause: `AND (
+        LOWER(TRIM(COALESCE(schedule_visit.created_by, ''))) = LOWER(?)
+        OR LOWER(TRIM(COALESCE(schedule_visit.assigned_to, ''))) = LOWER(?)
+        OR LOWER(TRIM(COALESCE(schedule_visit.visited_by, ''))) = LOWER(?)
+      )`,
+      params: [u, u, u],
+      join: "",
+    };
+  }
+
   const visibleUsers = [...new Set([u, ...reportees.filter(Boolean)])];
   const placeholders = visibleUsers.map(() => "?").join(",");
   const ownership = buildCustomerOwnershipSql({ role, username });

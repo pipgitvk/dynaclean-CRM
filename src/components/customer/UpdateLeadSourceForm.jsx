@@ -17,6 +17,7 @@ export default function UpdateLeadSourceForm({
   gemEmployees = [],
   userRole,
   dashboardBase = "admin-dashboard",
+  onlyLeadSource = false,
 }) {
   const router = useRouter();
   const [currentLeadSource, setCurrentLeadSource] = useState(
@@ -67,17 +68,18 @@ export default function UpdateLeadSourceForm({
     try {
       const requestBody = {};
       const salesReassignAllowed =
-        canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD");
+        onlyLeadSource ||
+        (canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD"));
       const nextLead = trimLeadSource(selectedLeadSource);
       const salesChanged =
         salesReassignAllowed && salesLeadSourcesDiffer(nextLead, currentLeadSource);
       const nextService = trimLeadSource(selectedServiceLeadSource);
       const prevService = trimLeadSource(initialData.service_lead_source);
-      const serviceChanged = nextService !== prevService;
+      const serviceChanged = !onlyLeadSource && nextService !== prevService;
       const nextGem = trimLeadSource(selectedGemEmployee);
       const prevGem = trimLeadSource(initialData.gem_lead_source);
       const gemChanged =
-        canManageGemAssignment && nextGem !== prevGem;
+        !onlyLeadSource && canManageGemAssignment && nextGem !== prevGem;
 
       if (salesChanged) {
         if (!nextLead) {
@@ -152,22 +154,24 @@ export default function UpdateLeadSourceForm({
 
   return (
     <div className="space-y-6">
-      <div className="bg-gray-50 p-4 rounded-md">
-        <p className="font-semibold text-lg mb-1">
-          Current Lead Source:{" "}
-          <span className="font-normal">{currentLeadSource || "—"}</span>
-        </p>
-        <p className="text-sm text-gray-600">
-          Current Service Lead Source:{" "}
-          <span className="font-medium text-gray-800">
-            {trimLeadSource(selectedServiceLeadSource) || "—"}
-          </span>
-        </p>
-      </div>
+      {!onlyLeadSource && (
+        <div className="bg-gray-50 p-4 rounded-md">
+          <p className="font-semibold text-lg mb-1">
+            Current Lead Source:{" "}
+            <span className="font-normal">{currentLeadSource || "—"}</span>
+          </p>
+          <p className="text-sm text-gray-600">
+            Current Service Lead Source:{" "}
+            <span className="font-medium text-gray-800">
+              {trimLeadSource(selectedServiceLeadSource) || "—"}
+            </span>
+          </p>
+        </div>
+      )}
 
       <form onSubmit={handleUpdate} className="space-y-4">
         <>
-          {canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD") && (
+          {(onlyLeadSource || (canReassignLeads && !(roleKey === "SERVICE SUPPORT" || roleKey === "SERVICE HEAD"))) && (
             <div>
               <label
                 htmlFor="lead_source_select"
@@ -197,7 +201,7 @@ export default function UpdateLeadSourceForm({
               </select>
             </div>
           )}
-          {canManageServiceLeadSource && (
+          {!onlyLeadSource && canManageServiceLeadSource && (
             <div>
               <label
                 htmlFor="service_lead_source_select"
@@ -222,7 +226,7 @@ export default function UpdateLeadSourceForm({
             </div>
           )}
           
-          {canManageGemAssignment && gemEmployees.length > 0 && (
+          {!onlyLeadSource && canManageGemAssignment && gemEmployees.length > 0 && (
             <div>
               <label
                 htmlFor="gem_employee_select"

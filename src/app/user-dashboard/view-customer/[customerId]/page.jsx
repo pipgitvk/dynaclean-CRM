@@ -28,6 +28,8 @@ import {
   sqlCustomerOrderBelongsToCustomer,
 } from "@/lib/customerOrderScope";
 import { userHasModuleKey } from "@/lib/userModuleAccessServer";
+import { fetchCustomerTagHistory } from "@/lib/customerTagHistory";
+import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
 import Link from "next/link";
 import axios from "axios";
 import { notFound } from "next/navigation";
@@ -238,6 +240,41 @@ export default async function CustomerPage({ params }) {
     includeContactLabel: showFollowupContactColumn,
   });
   const fups = mergeFollowupHistories(employeeFups, tlFups);
+  const savedTagHistory = await fetchCustomerTagHistory(conn, customerId);
+
+  let tagHistory = savedTagHistory;
+  if (tagHistory.length === 0) {
+    // Fallback: derive historical tag changes from existing follow-up rows
+    const chrono = [...fups]
+      .filter((r) => String(r.multi_tag || "").trim())
+      .reverse();
+    let prev = "";
+    const derived = [];
+    for (const r of chrono) {
+      const curr = String(r.multi_tag || "").trim();
+      if (curr.toLowerCase() !== prev.toLowerCase()) {
+        derived.push({
+          id: `f-${r.time_stamp || r.followed_date}-${derived.length}`,
+          tag: curr,
+          previous_tag: prev || null,
+          changed_by: r.followed_by || null,
+          source: r.followup_source === "TL" ? "tl_followup" : "followup",
+          created_at: r.time_stamp || r.followed_date || null,
+        });
+        prev = curr;
+      }
+    }
+    tagHistory = derived.reverse();
+  }
+
+  const formatTagSource = (src) => {
+    const s = String(src || "").toLowerCase();
+    if (s === "edit_customer") return "Edit Customer";
+    if (s === "service_followup") return "Service Follow-up";
+    if (s === "gem_followup") return "GEM Follow-up";
+    if (s === "tl_followup") return "TL Follow-up";
+    return "Follow-up";
+  };
 
   // await conn.end();
 
@@ -555,6 +592,88 @@ export default async function CustomerPage({ params }) {
               </Link>
             )}
           </div>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-bold mb-4">Tag History</h2>
+            {tagHistory.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                No tag history recorded yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto bg-white border border-gray-200 rounded-lg">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                  <thead className="bg-gray-50 text-gray-600 uppercase text-xs tracking-wide">
+                    <tr>
+                      <th className="px-4 py-2.5 text-left whitespace-nowrap">
+                        Date &amp; Time
+                      </th>
+                      <th className="px-4 py-2.5 text-left">Tag</th>
+                      <th className="px-4 py-2.5 text-left">Previous Tag</th>
+                      <th className="px-4 py-2.5 text-left whitespace-nowrap">
+                        Updated By
+                      </th>
+                      <th className="px-4 py-2.5 text-left whitespace-nowrap">
+                        Source
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {tagHistory.map((item) => (
+                      <tr key={item.id} className="hover:bg-gray-50">
+                        <td className="px-4 py-2 whitespace-nowrap text-gray-700">
+                          {item.created_at
+                            ? formatCrmDatetimeForISTDisplay(item.created_at)
+                            : "-"}
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            {String(item.tag || "")
+                              .split(",")
+                              .map((t) => t.trim())
+                              .filter(Boolean)
+                              .map((t, idx) => (
+                                <span
+                                  key={`${item.id}-t-${idx}`}
+                                  className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800"
+                                >
+                                  {t}
+                                </span>
+                              ))}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2 text-gray-600">
+                          {item.previous_tag ? (
+                            <div className="flex flex-wrap gap-1">
+                              {String(item.previous_tag)
+                                .split(",")
+                                .map((t) => t.trim())
+                                .filter(Boolean)
+                                .map((t, idx) => (
+                                  <span
+                                    key={`${item.id}-p-${idx}`}
+                                    className="inline-block rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-600"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap text-gray-700">
+                          {item.changed_by || "-"}
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap text-gray-600">
+                          {formatTagSource(item.source)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           <section>
             <h2 className="text-2xl font-bold mb-4">Follow-up History</h2>

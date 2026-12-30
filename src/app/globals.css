@@ -357,3 +357,100 @@ body:has(.dashboard-print-shell) {
     page-break-inside: avoid;
   }
 }
+
+/* Sales dashboard customizable color theme (driven by --st-accent) */
+.sales-themed {
+  --st-accent: #2563eb;
+  background-color: color-mix(in srgb, var(--st-accent) 6%, #f8fafc);
+}
+
+.sales-theme-sidebar {
+  border-color: color-mix(in srgb, var(--st-accent) 18%, #ffffff);
+  background: linear-gradient(
+    to bottom,
+    #ffffff 0%,
+    color-mix(in srgb, var(--st-accent) 6%, #ffffff) 55%,
+    color-mix(in srgb, var(--st-accent) 14%, #ffffff) 100%
+  );
+}
+
+.sales-theme-card {
+  border-color: color-mix(in srgb, var(--st-accent) 18%, #ffffff);
+  background: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--st-accent) 6%, #ffffff) 55%,
+    color-mix(in srgb, var(--st-accent) 14%, #ffffff) 100%
+  );
+}
+
+.sales-theme-card:hover {
+  border-color: color-mix(in srgb, var(--st-accent) 32%, #ffffff);
+}
+
+.sales-theme-section {
+  border-color: color-mix(in srgb, var(--st-accent) 26%, #ffffff);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--st-accent) 4%, #ffffff) 0%,
+    color-mix(in srgb, var(--st-accent) 10%, #ffffff) 55%,
+    color-mix(in srgb, var(--st-accent) 20%, #ffffff) 100%
+  );
+}
+
+.sales-theme-orb {
+  background-color: color-mix(in srgb, var(--st-accent) 20%, transparent);
+}
+
+.sales-theme-orb-soft {
+  background-color: color-mix(in srgb, var(--st-accent) 13%, transparent);
+}
+
+.sales-theme-active-pill {
+  background: linear-gradient(
+    to right,
+    var(--st-accent),
+    color-mix(in srgb, var(--st-accent) 80%, #ffffff)
+  );
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--st-accent) 55%, transparent);
+}
+
+.sales-theme-accent-bg {
+  background-color: var(--st-accent);
+}
+
+.sales-theme-accent-soft {
+  background-color: color-mix(in srgb, var(--st-accent) 12%, #ffffff);
+  color: var(--st-accent);
+}
+
+.sales-theme-accent-text {
+  color: var(--st-accent);
+}
+
+.sales-theme-group-active {
+  background-color: color-mix(in srgb, var(--st-accent) 10%, #ffffff);
+  color: var(--st-accent);
+}
+
+.sales-theme-hero {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--st-accent) 88%, #ffffff) 0%,
+    color-mix(in srgb, var(--st-accent) 70%, #ffffff) 100%
+  );
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--st-accent) 40%, transparent);
+}
+
+.sales-theme-btn {
+  background-color: color-mix(in srgb, var(--st-accent) 88%, #0f172a);
+  color: #ffffff;
+}
+
+.sales-theme-btn:hover {
+  background-color: var(--st-accent);
+}
+
+.sales-theme-table-shell {
+  border-color: color-mix(in srgb, var(--st-accent) 30%, #cbd5e1);
+}
