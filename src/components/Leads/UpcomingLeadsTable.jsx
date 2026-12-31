@@ -20,6 +20,10 @@ export default function UpcomingLeadsTable({
   const [showTable, setShowTable] = useState(false);
   const rowsPerPage = 10;
   const isServiceSupport = userRole === "SERVICE SUPPORT";
+  const isExactSales = String(userRole || "").trim().toUpperCase() === "SALES";
+  const customerBasePath = isExactSales
+    ? "/sales-dashboard"
+    : dashboardPrefix.replace("/sales-dashboard", "/user-dashboard");
   const appliedFiltersRef = useRef(defaultUpcomingLeadsFilters());
 
   const fetchFilteredData = async (filters) => {
@@ -214,14 +218,14 @@ export default function UpcomingLeadsTable({
                         <td className="px-4 py-3">
                           <div className="flex justify-center gap-2">
                             <a
-                              href={`${dashboardPrefix.replace('/sales-dashboard', '/user-dashboard')}/view-customer/${lead.customer_id}`}
+                              href={`${customerBasePath}/view-customer/${lead.customer_id}`}
                               className="text-blue-600 hover:text-blue-800 p-1 inline-flex items-center gap-1 text-xs font-medium"
                               title="View"
                             >
                               <Eye size={14} /> View
                             </a>
                             <a
-                              href={`${dashboardPrefix.replace('/sales-dashboard', '/user-dashboard')}/view-customer/${lead.customer_id}/follow-up?source=upcoming`}
+                              href={`${customerBasePath}/view-customer/${lead.customer_id}/follow-up?source=upcoming`}
                               className="text-green-600 hover:text-green-800 p-1 inline-flex items-center gap-1 text-xs font-medium"
                               title="Follow Up"
                             >
@@ -265,13 +269,13 @@ export default function UpcomingLeadsTable({
                       </div>
                       <div className="flex gap-2 mt-3">
                       <a
-                        href={`${dashboardPrefix.replace('/sales-dashboard', '/user-dashboard')}/view-customer/${lead.customer_id}`}
+                        href={`${customerBasePath}/view-customer/${lead.customer_id}`}
                         className="text-blue-600 hover:text-blue-800 text-xs font-medium inline-flex items-center gap-1"
                       >
                         <Eye size={14} /> View
                       </a>
                       <a
-                        href={`${dashboardPrefix.replace('/sales-dashboard', '/user-dashboard')}/view-customer/${lead.customer_id}/follow-up?source=upcoming`}
+                        href={`${customerBasePath}/view-customer/${lead.customer_id}/follow-up?source=upcoming`}
                         className="text-green-600 hover:text-green-800 text-xs font-medium inline-flex items-center gap-1"
                       >
                         <PenLine size={14} /> Follow

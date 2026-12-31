@@ -12,7 +12,7 @@ import {
 const CARDS = [
   {
     key: "new_assigned",
-    title: "New Assigned Inquiries",
+    title: "New Assigned Enquiries",
     subtitle: "Status: New",
     href: "/sales-dashboard/assigned/new",
     icon: UserPlus,
@@ -42,7 +42,7 @@ const CARDS = [
   },
   {
     key: "reassigned",
-    title: "Total Re-assigned Inquiries",
+    title: "Total Re-assigned Enquiries",
     subtitle: "Assigned to you",
     href: "/sales-dashboard/assigned/reassigned",
     icon: Repeat2,
@@ -83,7 +83,7 @@ export default function UpcomingAssignedInquiries() {
   return (
     <div className="space-y-3">
       <h2 className="sales-theme-accent-text text-lg font-bold">
-        Upcoming Assigned Inquiries
+        Upcoming Assigned Enquiries
       </h2>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

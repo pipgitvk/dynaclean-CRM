@@ -12,6 +12,8 @@ import {
   getCrmDateKeyIST,
   getCrmInstantMs,
 } from "@/lib/timezone";
+import { useUser } from "@/context/UserContext";
+import { useIsExactSalesFromLayout } from "@/components/layouts/SalesLayoutShell";
 
 const PAGE_SIZE = 20;
 
@@ -95,6 +97,20 @@ export default function InquiryListPage({
   topContent = null,
   onDataLoaded = null,
 }) {
+  const { user } = useUser() || {};
+  const isExactSalesLayout = useIsExactSalesFromLayout();
+  const isExactSales =
+    isExactSalesLayout ||
+    String(user?.role || "").trim().toUpperCase() === "SALES";
+  const getFollowUpHref = (customerId) =>
+    isExactSales
+      ? `/sales-dashboard/view-customer/${customerId}/follow-up`
+      : `/user-dashboard/view-customer/${customerId}/follow-up`;
+  const getViewCustomerHref = (customerId) =>
+    isExactSales
+      ? `/sales-dashboard/view-customer/${customerId}`
+      : `/user-dashboard/view-customer/${customerId}`;
+
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -413,13 +429,13 @@ export default function InquiryListPage({
                         <td className="px-5 py-4 align-middle whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
                             <Link
-                              href={`/user-dashboard/view-customer/${r.customer_id}`}
+                              href={getViewCustomerHref(r.customer_id)}
                               className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                             >
                               View
                             </Link>
                             <Link
-                              href={`/user-dashboard/view-customer/${r.customer_id}/follow-up`}
+                              href={getFollowUpHref(r.customer_id)}
                               className="sales-theme-btn inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
                             >
                               Follow up
@@ -505,13 +521,13 @@ export default function InquiryListPage({
                     </div>
                     <div className="flex items-center gap-2 pt-1">
                       <Link
-                        href={`/user-dashboard/view-customer/${r.customer_id}`}
+                        href={getViewCustomerHref(r.customer_id)}
                         className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700"
                       >
                         View
                       </Link>
                       <Link
-                        href={`/user-dashboard/view-customer/${r.customer_id}/follow-up`}
+                        href={getFollowUpHref(r.customer_id)}
                         className="sales-theme-btn inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-xs font-semibold"
                       >
                         Follow up

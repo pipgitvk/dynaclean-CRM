@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS schedule_visit (
   customer_name VARCHAR(255) NOT NULL,
   contact VARCHAR(64) NULL,
   location VARCHAR(100) NULL,
+  model TEXT NULL,
   visit_address TEXT NOT NULL,
   purpose TEXT NOT NULL,
   scheduled_date DATETIME NOT NULL,
@@ -48,6 +49,15 @@ export async function ensureScheduleVisitTable() {
   if (!descCols || descCols.length === 0) {
     await conn.execute(
       `ALTER TABLE schedule_visit ADD COLUMN status_description TEXT NULL AFTER rescheduled_date`
+    );
+  }
+
+  const [modelCols] = await conn.execute(
+    `SHOW COLUMNS FROM schedule_visit LIKE 'model'`
+  );
+  if (!modelCols || modelCols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE schedule_visit ADD COLUMN model TEXT NULL AFTER location`
     );
   }
 }

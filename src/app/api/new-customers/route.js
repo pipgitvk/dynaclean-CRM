@@ -72,6 +72,34 @@ export async function POST(req) {
 
     const conn = await getDbConnection();
 
+    // Ensure optional GSTIN company registration date column exists
+    const [regDateCols] = await conn.execute(
+      `SHOW COLUMNS FROM customers LIKE 'company_reg_date'`
+    );
+    if (!regDateCols || regDateCols.length === 0) {
+      await conn.execute(
+        `ALTER TABLE customers ADD COLUMN company_reg_date DATE NULL AFTER gstin`
+      );
+    }
+
+    // Ensure products_interest can store multiple selected products without truncation
+    const [productInterestCols] = await conn.execute(
+      `SHOW COLUMNS FROM customers LIKE 'products_interest'`
+    );
+    if (
+      productInterestCols?.[0]?.Type &&
+      /^varchar/i.test(String(productInterestCols[0].Type))
+    ) {
+      await conn.execute(
+        `ALTER TABLE customers MODIFY COLUMN products_interest TEXT NULL`
+      );
+    }
+
+    const companyRegDateRaw = String(fields.company_reg_date || "").trim();
+    const companyRegDate = /^\d{4}-\d{2}-\d{2}$/.test(companyRegDateRaw)
+      ? companyRegDateRaw
+      : null;
+
     // ✅ Check for duplicate phone
     fields.phone = normalizePhone(fields.phone);
 
@@ -101,10 +129,10 @@ export async function POST(req) {
         first_name, last_name, email, phone, address, company,
         lead_source, lead_campaign, status,
         followup_notes, communication_history, products_interest,
-        sales_representative, assigned_to, tags, notes, gstin,
+        sales_representative, assigned_to, tags, state, notes, gstin, company_reg_date,
         next_follow_date, date_created, visiting_card
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         fields.first_name,
         fields.last_name || "",
@@ -121,8 +149,10 @@ export async function POST(req) {
         createdby,
         createdby,
         fields.tags,
+        String(fields.state || "").trim(),
         fields.notes,
         fields.gstin || "",
+        companyRegDate,
         next_followup_date || null,
         now,
         visiting_card,

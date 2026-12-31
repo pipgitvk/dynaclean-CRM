@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import QuotationViewModal from "@/components/Quotation/QuotationViewModal";
 import ViewCustomerSubpageBack from "@/components/Customers/ViewCustomerSubpageBack";
 
@@ -201,6 +202,14 @@ export default function CustomerQuotationsTable({
                       >
                         View
                       </button>
+                      {dashboardBase === "sales-dashboard" && !q.has_order && (
+                        <Link
+                          href={`/sales-dashboard/order/new?quote_number=${encodeURIComponent(q.quote_number)}`}
+                          className="sales-theme-btn px-4 py-2 rounded font-medium text-sm transition-colors inline-block whitespace-nowrap"
+                        >
+                          Order Process
+                        </Link>
+                      )}
                       {isSuperAdmin && (
                         <a
                           href={`/admin-dashboard/quotations/${encodeURIComponent(q.quote_number)}/edit`}
@@ -259,6 +268,14 @@ export default function CustomerQuotationsTable({
                   >
                     View
                   </button>
+                  {dashboardBase === "sales-dashboard" && !q.has_order && (
+                    <Link
+                      href={`/sales-dashboard/order/new?quote_number=${encodeURIComponent(q.quote_number)}`}
+                      className="sales-theme-btn px-4 py-2 rounded font-medium text-sm text-center inline-block whitespace-nowrap"
+                    >
+                      Order Process
+                    </Link>
+                  )}
                   {isSuperAdmin && (
                     <a
                       href={`/admin-dashboard/quotations/${encodeURIComponent(q.quote_number)}/edit`}

@@ -43,14 +43,14 @@ export async function POST(req) {
        FROM customers c 
        WHERE c.customer_id = ?`,
       [
-        demo_address,
-        demo_date_time,
-        machine1,
-        model1,
-        machine2,
-        model2,
-        machine3,
-        model3,
+        demo_address || "",
+        demo_date_time || null,
+        machine1 || "",
+        model1 || "",
+        machine2 || "",
+        model2 || "",
+        machine3 || "",
+        model3 || "",
         username,
         customerId,
       ]

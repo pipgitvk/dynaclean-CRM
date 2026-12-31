@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import Navbar from "@/components/Navbar";
 import Sidebar from "@/components/sales/Sidebar";
 import { UserProvider } from "@/context/UserContext";
@@ -8,6 +8,12 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import ImpersonationWrapper from "@/components/ImpersonationWrapper";
 const DEFAULT_SALES_ACCENT = "#2563eb";
 const SALES_THEME_STORAGE_KEY = "sales-theme-accent";
+
+const SalesThemeRoleContext = createContext(false);
+
+export function useIsExactSalesFromLayout() {
+  return useContext(SalesThemeRoleContext);
+}
 
 function LayoutContent({
   children,
@@ -92,16 +98,18 @@ export default function SalesLayoutShell({
   enableSalesTheme = false,
 }) {
   return (
-    <ThemeProvider>
-      <LayoutContent
-        menuItems={menuItems}
-        showBackButton={showBackButton}
-        backButtonPath={backButtonPath}
-        showBackToUserCrm={showBackToUserCrm}
-        enableSalesTheme={enableSalesTheme}
-      >
-        {children}
-      </LayoutContent>
-    </ThemeProvider>
+    <SalesThemeRoleContext.Provider value={enableSalesTheme}>
+      <ThemeProvider>
+        <LayoutContent
+          menuItems={menuItems}
+          showBackButton={showBackButton}
+          backButtonPath={backButtonPath}
+          showBackToUserCrm={showBackToUserCrm}
+          enableSalesTheme={enableSalesTheme}
+        >
+          {children}
+        </LayoutContent>
+      </ThemeProvider>
+    </SalesThemeRoleContext.Provider>
   );
 }

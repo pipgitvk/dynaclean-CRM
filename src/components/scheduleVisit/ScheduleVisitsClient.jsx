@@ -142,8 +142,13 @@ export default function ScheduleVisitsClient({
     }
   };
 
+  const isExactSales = String(role || "").trim().toUpperCase() === "SALES";
   const customerLinkPrefix =
-    dashboardPrefix === "admin-dashboard" ? "admin-dashboard" : "user-dashboard";
+    dashboardPrefix === "admin-dashboard"
+      ? "admin-dashboard"
+      : isExactSales
+        ? "sales-dashboard"
+        : "user-dashboard";
 
   return (
     <div className="space-y-4">
@@ -193,6 +198,7 @@ export default function ScheduleVisitsClient({
               <tr>
                 <th className="p-3 text-left whitespace-nowrap">Scheduled Plan Date</th>
                 <th className="p-3 text-left">Customer Details</th>
+                <th className="p-3 text-left">Model</th>
                 <th className="p-3 text-left whitespace-nowrap">Date of Visit</th>
                 <th className="p-3 text-left whitespace-nowrap">Scheduled Visit Location</th>
                 <th className="p-3 text-left">Status</th>
@@ -220,11 +226,11 @@ export default function ScheduleVisitsClient({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={isSalesView ? 6 : 14} className="p-8 text-center text-gray-500">Loading...</td>
+                <td colSpan={isSalesView ? 7 : 14} className="p-8 text-center text-gray-500">Loading...</td>
               </tr>
             ) : data.length === 0 ? (
               <tr>
-                <td colSpan={isSalesView ? 6 : 14} className="p-8 text-center text-gray-500">No visits found</td>
+                <td colSpan={isSalesView ? 7 : 14} className="p-8 text-center text-gray-500">No visits found</td>
               </tr>
             ) : (
               data.map((row) =>
@@ -254,6 +260,26 @@ export default function ScheduleVisitsClient({
                         <div className="text-xs text-gray-500">
                           {row.customer_email}
                         </div>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      {row.model && String(row.model).trim() ? (
+                        <div className="flex flex-wrap gap-1 max-w-[14rem]">
+                          {String(row.model)
+                            .split(",")
+                            .map((m) => m.trim())
+                            .filter(Boolean)
+                            .map((code, idx) => (
+                              <span
+                                key={`${row.id}-m-${idx}`}
+                                className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200"
+                              >
+                                {code}
+                              </span>
+                            ))}
+                        </div>
+                      ) : (
+                        "—"
                       )}
                     </td>
                     <td className="p-3 whitespace-nowrap text-gray-800 font-medium">

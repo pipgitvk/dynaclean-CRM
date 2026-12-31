@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getDbConnection } from "@/lib/db";
 import DemoForm from "./DemoForm";
 import ViewCustomerSubpageBack from "@/components/Customers/ViewCustomerSubpageBack";
@@ -7,8 +8,37 @@ import { getSessionPayload } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export default async function DemoRegistrationPage({ params }) {
+function buildQueryString(sp) {
+  if (!sp || typeof sp !== "object") return "";
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    if (Array.isArray(v)) {
+      v.forEach((item) => {
+        if (item !== undefined && item !== null) params.append(k, String(item));
+      });
+    } else if (v !== undefined && v !== null) {
+      params.set(k, String(v));
+    }
+  }
+  const str = params.toString();
+  return str ? `?${str}` : "";
+}
+
+export default async function DemoRegistrationPage({ params, searchParams }) {
   const { customerId } = await params;
+  const sp = await searchParams;
+  const qs = buildQueryString(sp);
+
+  const payload = await getSessionPayload();
+  if (!payload) {
+    return null;
+  }
+
+  if (String(payload.role || "").trim().toUpperCase() === "SALES") {
+    redirect(`/sales-dashboard/view-customer/${customerId}/demo${qs}`);
+  }
+
+  const username = payload.username || "Unknown";
 
   // ✅ Connect to DB
   const conn = await getDbConnection();
@@ -28,18 +58,6 @@ export default async function DemoRegistrationPage({ params }) {
   }
 
   const customer = rows[0];
-
-  // ✅ Get username from JWT token in cookies
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-
-  let username = "Unknown";
-  const payload = await getSessionPayload();
-  if (!payload) {
-    // You can handle unauthorized access here, e.g., redirect or return an error
-    return null;
-  }
-  username = payload.username;
 
   // ✅ Render
   return (

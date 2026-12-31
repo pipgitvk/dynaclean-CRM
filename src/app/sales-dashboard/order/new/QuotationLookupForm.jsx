@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 
-export default function QuotationLookupForm({ onLoad }) {
-  const [quoteId, setQuoteId] = useState("");
+export default function QuotationLookupForm({ onLoad, initialQuoteId = "" }) {
+  const [quoteId, setQuoteId] = useState(initialQuoteId);
   const [error, setError] = useState("");
 
   async function handleLookup(e) {

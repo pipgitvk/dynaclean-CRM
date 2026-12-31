@@ -51,6 +51,8 @@ export default async function CustomersPage({ searchParams }) {
   const searchParamsResolved = await searchParams;
   const {
     status: statusParam,
+    call_status,
+    state: stateFilter,
     stage,
     product,
     lead_campaign,
@@ -73,6 +75,8 @@ export default async function CustomersPage({ searchParams }) {
 
   const status = resolveStatusForQuery(statusParam);
   const isVeryGoodFollowupToday = filter === "very_good_followup_today";
+  const isNotFollowed15d = filter === "not_followed_15d";
+  const isOverdueFollowup = filter === "overdue_followup";
   const todayIst = getTodayYmdIST();
   const isTodayReportingTlList =
     filter === "today_reporting" &&
@@ -107,6 +111,8 @@ export default async function CustomersPage({ searchParams }) {
 
   const customerConditions = [];
   const customerParams = [];
+  const baseOwnerConditions = [];
+  const baseOwnerParams = [];
 
   // SALES CUM BACKOFFICE: show ALL customers (no ownership restriction)
   const isSalesCumBackoffice = userRole === "SALES CUM BACKOFFICE";
@@ -122,8 +128,31 @@ export default async function CustomersPage({ searchParams }) {
     userRole !== "EA"
   ) {
     // Only filter by assigned fields for non-admin roles
-    customerConditions.push("(c.lead_source = ? OR c.sales_representative = ? OR c.assigned_to = ?)");
+    const ownCond = "(c.lead_source = ? OR c.sales_representative = ? OR c.assigned_to = ?)";
+    customerConditions.push(ownCond);
     customerParams.push(username, username, username);
+    baseOwnerConditions.push(ownCond);
+    baseOwnerParams.push(username, username, username);
+  }
+
+  // Card filters: Not Followed Up (> 15 days) & Overdue Follow-ups
+  if (isNotFollowed15d) {
+    customerConditions.push(
+      "COALESCE(cf.followed_date, c.date_created) < DATE_SUB(NOW(), INTERVAL 15 DAY)"
+    );
+    customerConditions.push(
+      "UPPER(TRIM(COALESCE(c.status, ''))) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')"
+    );
+  } else if (isOverdueFollowup) {
+    customerConditions.push(
+      "cf.next_followup_date IS NOT NULL AND cf.next_followup_date < NOW()"
+    );
+    customerConditions.push(
+      "UPPER(TRIM(COALESCE(c.status, ''))) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')"
+    );
+    customerConditions.push(
+      "UPPER(TRIM(COALESCE(c.stage, ''))) NOT IN ('WON (ORDER RECEIVED)', 'LOST', 'DISQUALIFIED / INVALID LEAD')"
+    );
   }
 
   // effectiveStatus: SALES CUM BACKOFFICE can also filter by status from UI
@@ -207,6 +236,14 @@ export default async function CustomersPage({ searchParams }) {
     customerConditions.push("c.status = ?");
     customerParams.push(effectiveStatus);
   }
+  if (call_status && !isTodayReportingTlList) {
+    customerConditions.push("UPPER(TRIM(COALESCE(cf.call_status, ''))) = UPPER(TRIM(?))");
+    customerParams.push(String(call_status).trim());
+  }
+  if (stateFilter) {
+    customerConditions.push("TRIM(c.state) = ?");
+    customerParams.push(String(stateFilter).trim());
+  }
   if (stage) {
     customerConditions.push("c.stage = ?");
     customerParams.push(stage);
@@ -216,21 +253,49 @@ export default async function CustomersPage({ searchParams }) {
     customerParams.push(product);
   }
   if (lead_campaign) {
-    customerConditions.push("c.lead_campaign = ?");
-    customerParams.push(lead_campaign);
+    customerConditions.push("TRIM(c.lead_campaign) = ?");
+    customerParams.push(String(lead_campaign).trim());
   }
   if (lead_source && isSalesCumBackoffice) {
     customerConditions.push("c.lead_source = ?");
     customerParams.push(lead_source);
   }
 
-  appendCustomerListSearchFilter(customerConditions, customerParams, search);
+  if (search && String(search).trim()) {
+    const trimmedSearch = String(search).trim();
+    const term = `%${trimmedSearch}%`;
+    // Match everything visible in the table (including state, stage, lead_campaign, call_status, and follow-up multi_tag)
+    customerConditions.push(
+      `(CAST(c.customer_id AS CHAR) LIKE ? OR c.first_name LIKE ? OR c.last_name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.address LIKE ? OR c.company LIKE ? OR c.lead_source LIKE ? OR c.lead_campaign LIKE ? OR c.status LIKE ? OR c.state LIKE ? OR c.stage LIKE ? OR c.products_interest LIKE ? OR c.tags LIKE ? OR c.notes LIKE ? OR c.date_created LIKE ? ${
+        isTodayReportingTlList ? "OR tlf.multi_tag LIKE ?" : "OR cf.multi_tag LIKE ? OR cf.call_status LIKE ?"
+      })`
+    );
+    customerParams.push(
+      term, term, term, term, term, term, term, term, term,
+      term, term, term, term, term, term, term, term
+    );
+    if (!isTodayReportingTlList) {
+      customerParams.push(term);
+    }
+  }
 
   if (date_from && date_to) {
     const createdBounds = mysqlBoundsForIstDateRange(date_from, date_to);
     if (createdBounds) {
       customerConditions.push("c.date_created >= ? AND c.date_created <= ?");
       customerParams.push(createdBounds.start, createdBounds.end);
+    }
+  } else if (date_from) {
+    const createdBounds = mysqlBoundsForIstDateRange(date_from, date_from);
+    if (createdBounds) {
+      customerConditions.push("c.date_created >= ?");
+      customerParams.push(createdBounds.start);
+    }
+  } else if (date_to) {
+    const createdBounds = mysqlBoundsForIstDateRange(date_to, date_to);
+    if (createdBounds) {
+      customerConditions.push("c.date_created <= ?");
+      customerParams.push(createdBounds.end);
     }
   }
 
@@ -265,6 +330,7 @@ export default async function CustomersPage({ searchParams }) {
       c.email,
       c.phone,
       c.status,
+      c.state,
       c.stage,
       c.notes,
       c.date_created,
@@ -273,6 +339,7 @@ export default async function CustomersPage({ searchParams }) {
       c.products_interest,
       COALESCE(c.tags, '') AS tags,
       COALESCE(${isTodayReportingTlList ? "tlf.multi_tag" : "cf.multi_tag"}, '') AS multi_tag,
+      ${isTodayReportingTlList ? "''" : "COALESCE(cf.call_status, '')"} AS call_status,
       ${isTodayReportingTlList ? "tlf.next_followup_date" : "cf.next_followup_date"} AS next_follow_date,
       ${isTodayReportingTlList ? "tlf.notes" : "cf.notes"} AS latest_followup_notes,
       COALESCE(${isTodayReportingTlList ? "tlf" : "tl_report"}.next_followup_date, '') AS reporting_date,
@@ -283,6 +350,8 @@ export default async function CustomersPage({ searchParams }) {
       SELECT 
         customer_id,
         multi_tag,
+        call_status,
+        followed_date,
         next_followup_date,
         notes,
         ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY time_stamp DESC) AS rn
@@ -320,6 +389,8 @@ export default async function CustomersPage({ searchParams }) {
         SELECT 
           customer_id,
           multi_tag,
+          call_status,
+          followed_date,
           next_followup_date,
           notes,
           ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY time_stamp DESC) AS rn
@@ -336,15 +407,76 @@ export default async function CustomersPage({ searchParams }) {
       ${joinClause}
       WHERE ${whereClauseString}
     `;
-    const [countResult] = await conn.execute(countSql, allParams);
-    totalRecords = countResult[0].total;
-    totalPages = Math.ceil(totalRecords / pageSize);
 
-    // Add ORDER BY and pagination
+    // Summary card counts (scoped to user ownership, independent of active card filter)
+    const cardWhereClause =
+      baseOwnerConditions.length > 0 ? baseOwnerConditions.join(" AND ") : "1=1";
+    const cardCountsSql = `
+      SELECT
+        SUM(
+          CASE
+            WHEN COALESCE(cf.followed_date, c.date_created) < DATE_SUB(NOW(), INTERVAL 15 DAY)
+              AND UPPER(TRIM(COALESCE(c.status, ''))) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')
+            THEN 1 ELSE 0
+          END
+        ) AS notFollowed15d,
+        SUM(
+          CASE
+            WHEN cf.next_followup_date IS NOT NULL
+              AND cf.next_followup_date < NOW()
+              AND UPPER(TRIM(COALESCE(c.status, ''))) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')
+              AND UPPER(TRIM(COALESCE(c.stage, ''))) NOT IN ('WON (ORDER RECEIVED)', 'LOST', 'DISQUALIFIED / INVALID LEAD')
+            THEN 1 ELSE 0
+          END
+        ) AS overdueFollowup
+      FROM customers c
+      LEFT JOIN (
+        SELECT
+          customer_id,
+          followed_date,
+          next_followup_date,
+          ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY time_stamp DESC) AS rn
+        FROM customers_followup
+      ) cf ON c.customer_id = cf.customer_id AND cf.rn = 1
+      WHERE ${cardWhereClause}
+    `;
+
     sql += ` ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
     const paginatedParams = [...allParams, pageSize, offset];
 
-    const [rows] = await conn.execute(sql, paginatedParams);
+    const stateWhere =
+      baseOwnerConditions.length > 0
+        ? `${baseOwnerConditions.join(" AND ")} AND c.state IS NOT NULL AND TRIM(c.state) != ''`
+        : "c.state IS NOT NULL AND TRIM(c.state) != ''";
+
+    const campaignWhere =
+      baseOwnerConditions.length > 0
+        ? `${baseOwnerConditions.join(" AND ")} AND c.lead_campaign IS NOT NULL AND TRIM(c.lead_campaign) != ''`
+        : "c.lead_campaign IS NOT NULL AND TRIM(c.lead_campaign) != ''";
+
+    const [[countResult], [rows], [cardCountRows], [stateRows], [campaignRows]] = await Promise.all([
+      conn.execute(countSql, allParams),
+      conn.execute(sql, paginatedParams),
+      conn.execute(cardCountsSql, baseOwnerParams),
+      conn.execute(
+        `SELECT DISTINCT TRIM(c.state) AS st FROM customers c WHERE ${stateWhere} ORDER BY st ASC`,
+        baseOwnerParams
+      ),
+      conn.execute(
+        `SELECT DISTINCT TRIM(c.lead_campaign) AS lc FROM customers c WHERE ${campaignWhere} ORDER BY lc ASC`,
+        baseOwnerParams
+      ),
+    ]);
+
+    const states = (stateRows || []).map((r) => r.st).filter(Boolean);
+    const campaigns = (campaignRows || []).map((r) => r.lc).filter(Boolean);
+
+    totalRecords = countResult[0].total;
+    totalPages = Math.ceil(totalRecords / pageSize);
+    const cardCounts = {
+      notFollowed15d: Number(cardCountRows?.[0]?.notFollowed15d || 0),
+      overdueFollowup: Number(cardCountRows?.[0]?.overdueFollowup || 0),
+    };
 
     // Fetch lead sources for Sales cum Backoffice filter
     let leadSources = [];
@@ -367,11 +499,15 @@ export default async function CustomersPage({ searchParams }) {
     }
 
     return (
-      <div className="p-6 max-w-7xl mx-auto text-gray-700 border">
-        <h1 className="text-2xl font-bold mb-4">
+      <div className="font-plus-jakarta w-full p-1 sm:p-2 text-slate-800">
+        <h1 className="sr-only">
           {filter === "very_good_followup_today"
             ? "Very Good Customers (Today's Follow-up)"
-            : "Customers"}
+            : isNotFollowed15d
+              ? "Customers (Not Followed Up > 15 Days)"
+              : isOverdueFollowup
+                ? "Customers (Overdue Follow-ups)"
+                : "Customers"}
         </h1>
         <CustomerTable
           rows={rows}
@@ -383,7 +519,10 @@ export default async function CustomersPage({ searchParams }) {
           userRole={userRole}
           employees={employees}
           leadSources={leadSources}
+          states={states}
+          campaigns={campaigns}
           isSalesCumBackoffice={isSalesCumBackoffice}
+          cardCounts={cardCounts}
         />
       </div>
     );

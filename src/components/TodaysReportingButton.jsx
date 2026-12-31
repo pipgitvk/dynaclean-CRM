@@ -47,7 +47,7 @@ export default function TodaysReportingButton({ variant = "default", themed = fa
   if (variant === "sales") {
     return (
       <SummaryStatCard
-        href="/sales-dashboard/customers?filter=today_reporting"
+        href="/sales-dashboard/tl-report"
         label="TL Report"
         count={count}
         suffix="Reports"

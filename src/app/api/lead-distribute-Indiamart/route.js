@@ -69,6 +69,16 @@ export async function POST(req) {
 
     const customerId = await customerResult.insertId;
 
+    // Allow NULL communication_mode on initial manual-assign row
+    const [commModeCols] = await conn.execute(
+      `SHOW COLUMNS FROM customers_followup LIKE 'communication_mode'`,
+    );
+    if (commModeCols?.[0]?.Null === "NO") {
+      await conn.execute(
+        `ALTER TABLE customers_followup MODIFY COLUMN communication_mode VARCHAR(50) NULL DEFAULT NULL`,
+      );
+    }
+
     // ✅ Insert into follow-up table
     await conn.execute(
       `INSERT INTO customers_followup (
@@ -83,7 +93,7 @@ export async function POST(req) {
         next_followup_date,
         now,
         createdby,
-        fields.communication_mode,
+        fields.communication_mode || null,
         fields.notes,
         fields.email || "",
       ],

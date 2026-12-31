@@ -15,6 +15,7 @@ export default function ScheduleVisitModal({
   variant = "action",
   moduleGated = false,
   prefillVisitAddress = true,
+  minimalForm = false,
   triggerClassName = "",
   TriggerIcon = null,
 }) {
@@ -155,7 +156,11 @@ export default function ScheduleVisitModal({
             onClick={closeModal}
           />
           <div className="flex min-h-full items-center justify-center p-4">
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden">
+            <div
+              className={`relative bg-white rounded-xl shadow-xl w-full max-h-[94vh] overflow-hidden flex flex-col ${
+                minimalForm ? "max-w-2xl min-h-[680px]" : "max-w-lg"
+              }`}
+            >
               <div className="flex items-center justify-between p-4 border-b">
                 <h2 className="text-lg font-semibold text-gray-900">Schedule Visit</h2>
                 <button
@@ -169,7 +174,11 @@ export default function ScheduleVisitModal({
                 </button>
               </div>
 
-              <div className="p-4 overflow-y-auto max-h-[calc(90vh-64px)] space-y-4">
+              <div
+                className={`overflow-y-auto flex-1 space-y-4 ${
+                  minimalForm ? "p-6" : "p-4 max-h-[calc(90vh-64px)]"
+                }`}
+              >
                 {!initialCustomerId && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -244,6 +253,7 @@ export default function ScheduleVisitModal({
                     address={address}
                     onSuccess={handleSuccess}
                     prefillVisitAddress={prefillVisitAddress}
+                    minimalForm={minimalForm}
                   />
                 ) : (
                   <p className="text-sm text-gray-500 text-center py-4">

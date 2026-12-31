@@ -138,7 +138,7 @@ function getActiveMenuPath(pathname, paths, options = {}) {
     if (!p) continue;
     if (options.supportContext && /\/gem-crm\/bids(\/|$)/.test(p)) continue;
 
-    let matches = false;
+    let matches = false;  
     if (isDashboardRootPath(p)) {
       matches = normalized === p;
     } else {

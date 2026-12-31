@@ -263,7 +263,8 @@
 // }
 
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   formatCrmDatetimeForISTDisplay,
   getCrmDateKeyIST,
@@ -281,7 +282,7 @@ function pickNextFollowupField(entry, userRole) {
 function getContactDisplayName(entry) {
   return (
     String(entry.contact_name || entry.contact_label || "")
-      .replace(/\s*\(ID:\s*\d+\)\s*$/i, "")
+      .replace(/\s*\(ID:\s*\d+\)\s*$/i, "") 
       .trim() || ""
   );
 }
@@ -346,12 +347,281 @@ function FollowupTagsCell({ multiTag }) {
   );
 }
 
+function CombinedUploadCell({ uploads = [] }) {
+  if (!uploads.length) return "-";
+  return (
+    <div className="space-y-2.5">
+      {uploads.map((upload, uploadIndex) => (
+        <div
+          key={uploadIndex}
+          className="space-y-1 border-b border-gray-200 pb-2 last:border-b-0 last:pb-0 text-xs leading-relaxed"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-gray-700">
+            <span className="font-semibold text-gray-900">
+              {upload.datetime
+                ? formatCrmDatetimeForISTDisplay(upload.datetime)
+                : "-"}
+            </span>
+            <span className="text-gray-400">•</span>
+            <span>
+              <span className="font-semibold text-gray-600">User:</span>{" "}
+              {upload.user_name || "-"}
+            </span>
+          </div>
+          <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-gray-800">
+            <span className="font-semibold text-gray-600">Summary:</span>{" "}
+            {upload.summary || "-"}
+          </div>
+          <div className="text-gray-800">
+            <span className="font-semibold text-gray-600">Key Points:</span>{" "}
+            {upload.keypoints?.length > 0 ? (
+              <ul className="mt-0.5 list-disc list-inside space-y-0.5">
+                {upload.keypoints.map((point, pointIndex) => (
+                  <li key={pointIndex}>{point}</li>
+                ))}
+              </ul>
+            ) : (
+              "-"
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SearchableNameFilter({ value, onChange, options, mergedByPhone }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 240 });
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const allLabel = mergedByPhone ? "All customer IDs" : "All Names";
+
+  const formatLabel = (option) =>
+    mergedByPhone
+      ? `ID ${option.id}${option.name ? ` — ${option.name}` : ""}`
+      : `${option.name} (${option.id})`;
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.id === value) || null,
+    [options, value],
+  );
+
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (opt) =>
+        String(opt.name || "").toLowerCase().includes(q) ||
+        String(opt.id || "").toLowerCase().includes(q),
+    );
+  }, [options, query]);
+
+  const updatePosition = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.max(240, rect.width);
+    const maxLeft = Math.max(8, window.innerWidth - width - 8);
+    setMenuPos({
+      top: rect.bottom + 4,
+      left: Math.min(rect.left, maxLeft),
+      width,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      return;
+    }
+    updatePosition();
+    const timer = setTimeout(() => inputRef.current?.focus(), 0);
+
+    const handleClickOutside = (e) => {
+      if (
+        triggerRef.current?.contains(e.target) ||
+        menuRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const handleScrollOrResize = (e) => {
+      if (menuRef.current?.contains(e.target)) return;
+      updatePosition();
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleScrollOrResize);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleScrollOrResize);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+    };
+  }, [open]);
+
+  const handleSelect = (nextValue) => {
+    onChange(nextValue);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full min-w-[140px] max-w-[190px] items-center justify-between gap-1.5 rounded border border-gray-300 bg-white px-2 py-1 text-left text-xs font-medium text-gray-700 normal-case hover:border-gray-400 focus:border-indigo-500 focus:outline-none"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={mergedByPhone ? "Filter by customer ID" : "Filter by name"}
+      >
+        <span className="truncate">
+          {selectedOption ? formatLabel(selectedOption) : allLabel}
+        </span>
+        <span className="flex shrink-0 items-center gap-0.5">
+          {value !== "all" && (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange("all");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onChange("all");
+                }
+              }}
+              className="rounded px-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              title="Clear filter"
+            >
+              ×
+            </span>
+          )}
+          <svg
+            className={`h-3.5 w-3.5 text-gray-500 transition-transform ${open ? "rotate-180" : ""}`}
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path
+              fillRule="evenodd"
+              d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+              clipRule="evenodd"
+            />
+          </svg>
+        </span>
+      </button>
+
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: menuPos.top,
+              left: menuPos.left,
+              width: menuPos.width,
+            }}
+            className="z-[9999] overflow-hidden rounded-md border border-gray-200 bg-white shadow-lg"
+            role="listbox"
+          >
+            <div className="border-b border-gray-100 p-1.5">
+              <div className="relative">
+                <svg
+                  className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search name or ID..."
+                  className="w-full rounded border border-gray-300 bg-gray-50 py-1 pl-7 pr-2 text-xs text-gray-800 placeholder:text-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="max-h-52 overflow-y-auto py-1 text-xs">
+              {(!query.trim() ||
+                allLabel.toLowerCase().includes(query.trim().toLowerCase())) && (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={value === "all"}
+                    onClick={() => handleSelect("all")}
+                    className={`flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-indigo-50 ${value === "all"
+                      ? "bg-indigo-50 font-semibold text-indigo-700"
+                      : "text-gray-700"
+                      }`}
+                  >
+                    <span>{allLabel}</span>
+                  </button>
+                )}
+              {filteredOptions.length === 0 ? (
+                <div className="px-3 py-2 text-center text-gray-400">
+                  No match found
+                </div>
+              ) : (
+                filteredOptions.map((option) => {
+                  const selected = value === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => handleSelect(option.id)}
+                      className={`flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-indigo-50 ${selected
+                        ? "bg-indigo-50 font-semibold text-indigo-700"
+                        : "text-gray-700"
+                        }`}
+                    >
+                      <span className="truncate">{formatLabel(option)}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export default function FollowUpHistory({
   entries = [],
   cust_analysis_external,
   userRole = "",
   /** Same phone → multiple customer_id rows; first column highlights ID per follow-up. */
   mergedByPhone = false,
+  scrollAfter10 = false,
+  salesView = false,
+  customerStatus = "",
 }) {
   const isServiceSupport = userRole === "SERVICE SUPPORT";
   const isGEM = isGemRole(userRole);
@@ -436,8 +706,13 @@ export default function FollowUpHistory({
       (a, b) => getCrmInstantMs(b.datetime) - getCrmInstantMs(a.datetime),
     );
 
-  const totalColumns = (hasUploads ? 10 : 6) + (showNameColumn ? 1 : 0);
+  const baseColumns = salesView ? 8 : 6;
+  const uploadColumns = hasUploads ? (salesView ? 1 : 4) : 0;
+  const totalColumns = baseColumns + uploadColumns + (showNameColumn ? 1 : 0);
   const showUploadOnlyRows = nameFilter === "all";
+  const shouldScroll =
+    scrollAfter10 &&
+    visibleFollowupRows.length + (showUploadOnlyRows ? uploadOnlyRows.length : 0) > 10;
 
   const getRowUploads = (entry) => {
     if (!hasUploads || !entry?.followed_date) return [];
@@ -445,78 +720,131 @@ export default function FollowUpHistory({
     return uploadsByDate[dateKey] || [];
   };
 
-  const tableMinWidth = hasUploads
-    ? showNameColumn
-      ? "min-w-[1180px]"
-      : "min-w-[1040px]"
-    : showNameColumn
-      ? "min-w-[880px]"
-      : "min-w-[720px]";
+  const tableMinWidth = salesView
+    ? hasUploads
+      ? "min-w-[1220px]"
+      : "min-w-[1060px]"
+    : hasUploads
+      ? showNameColumn
+        ? "min-w-[1180px]"
+        : "min-w-[1040px]"
+      : showNameColumn
+        ? "min-w-[880px]"
+        : "min-w-[720px]";
 
   return (
-    <div className="overflow-x-auto bg-white shadow rounded w-full max-w-full">
+    <div
+      className={`overflow-x-auto bg-white shadow rounded w-full max-w-full ${shouldScroll ? "max-h-[520px] overflow-y-auto" : ""
+        }`}
+    >
       <table
         className={`w-full divide-y divide-gray-200 text-sm table-auto ${tableMinWidth}`}
       >
-        <thead className="bg-gray-100 text-gray-700 uppercase text-xs tracking-wide">
+        <thead
+          className={`bg-gray-100 text-gray-700 uppercase text-xs tracking-wide ${shouldScroll ? "sticky top-0 z-10" : ""
+            }`}
+        >
           <tr>
             {showNameColumn && (
               <th className="px-3 py-2 text-left normal-case">
-                <select
-                  value={nameFilter}
-                  onChange={(e) => setNameFilter(e.target.value)}
-                  className="w-full min-w-[120px] max-w-[180px] rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 normal-case"
-                  aria-label={mergedByPhone ? "Filter by customer ID" : "Filter by name"}
-                >
-                  <option value="all">
-                    {mergedByPhone ? "All customer IDs" : "All Names"}
-                  </option>
-                  {nameOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {mergedByPhone
-                        ? `ID ${option.id}${option.name ? ` — ${option.name}` : ""}`
-                        : `${option.name} (${option.id})`}
+                {salesView ? (
+                  <SearchableNameFilter
+                    value={nameFilter}
+                    onChange={setNameFilter}
+                    options={nameOptions}
+                    mergedByPhone={mergedByPhone}
+                  />
+                ) : (
+                  <select
+                    value={nameFilter}
+                    onChange={(e) => setNameFilter(e.target.value)}
+                    className="w-full min-w-[120px] max-w-[180px] rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 normal-case"
+                    aria-label={mergedByPhone ? "Filter by customer ID" : "Filter by name"}
+                  >
+                    <option value="all">
+                      {mergedByPhone ? "All customer IDs" : "All Names"}
                     </option>
-                  ))}
-                </select>
+                    {nameOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {mergedByPhone
+                          ? `ID ${option.id}${option.name ? ` — ${option.name}` : ""}`
+                          : `${option.name} (${option.id})`}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </th>
             )}
-            <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7.5rem]">
-              {nextFollowupLabel}
-            </th>
-            <th className="px-3 py-2 text-left whitespace-nowrap min-w-[6rem]">
-              Followed By
-            </th>
-            <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7.5rem]">
-              Followed Date
-            </th>
-            <th className="px-3 py-2 text-left whitespace-nowrap min-w-[4.5rem]">
-              Mode
-            </th>
-            <th className="px-3 py-2 text-left min-w-[5.5rem]">Tags</th>
-            <th className="px-3 py-2 text-left min-w-[12rem] max-w-[22rem]">
-              Remarks
-            </th>
-            {hasUploads && (
+            {salesView ? (
               <>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[6rem]">
+                  Followed By
+                </th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[8.5rem]">
+                  Date of Followed
+                </th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[8.5rem]">
+                  Next Follow-up Date
+                </th>
                 <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7rem]">
-                  Date & Time
+                  Customer Status
                 </th>
-                <th className="px-3 py-2 text-left min-w-[5rem]">User</th>
-                <th className="px-3 py-2 text-left min-w-[10rem] max-w-[18rem]">
-                  Summary
+                <th className="px-3 py-2 text-left min-w-[6.5rem]">Tag</th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[6.5rem]">
+                  Call Status
                 </th>
-                <th className="px-3 py-2 text-left min-w-[8rem] max-w-[14rem]">
-                  Key Points
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7rem]">
+                  Communication Mode
+                </th>
+                <th className="px-3 py-2 text-left min-w-[12rem] max-w-[22rem]">
+                  Remark
+                </th>
+              </>
+            ) : (
+              <>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7.5rem]">
+                  {nextFollowupLabel}
+                </th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[6rem]">
+                  Followed By
+                </th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7.5rem]">
+                  Followed Date
+                </th>
+                <th className="px-3 py-2 text-left whitespace-nowrap min-w-[4.5rem]">
+                  Mode
+                </th>
+                <th className="px-3 py-2 text-left min-w-[5.5rem]">Tags</th>
+                <th className="px-3 py-2 text-left min-w-[12rem] max-w-[22rem]">
+                  Remarks
                 </th>
               </>
             )}
+            {hasUploads &&
+              (salesView ? (
+                <th className="px-3 py-2 text-left min-w-[16rem] max-w-[26rem]">
+                  Analysis Details
+                </th>
+              ) : (
+                <>
+                  <th className="px-3 py-2 text-left whitespace-nowrap min-w-[7rem]">
+                    Date & Time
+                  </th>
+                  <th className="px-3 py-2 text-left min-w-[5rem]">User</th>
+                  <th className="px-3 py-2 text-left min-w-[10rem] max-w-[18rem]">
+                    Summary
+                  </th>
+                  <th className="px-3 py-2 text-left min-w-[8rem] max-w-[14rem]">
+                    Key Points
+                  </th>
+                </>
+              ))}
           </tr>
         </thead>
 
         <tbody className="bg-white divide-y divide-gray-200">
           {visibleFollowupRows.length === 0 &&
-          (!showUploadOnlyRows || uploadOnlyRows.length === 0) ? (
+            (!showUploadOnlyRows || uploadOnlyRows.length === 0) ? (
             <tr>
               <td colSpan={totalColumns} className="text-center py-4 text-gray-500">
                 No Data Available
@@ -563,66 +891,125 @@ export default function FollowUpHistory({
                         )}
                       </td>
                     )}
-                    <td className={`px-3 py-2 align-top ${cellBg}`}>
-                      {nextFollowup
-                        ? formatCrmDatetimeForISTDisplay(nextFollowup)
-                        : "-"}
-                    </td>
-                    <td className={`px-3 py-2 align-top ${cellBg}`}>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span>{entry.followed_by || "-"}</span>
-                        {entry.followup_source === "TL" ? (
-                          <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
-                            TL
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className={`px-3 py-2 align-top ${cellBg}`}>
-                      {entry.followed_date
-                        ? formatCrmDatetimeForISTDisplay(entry.followed_date)
-                        : "-"}
-                    </td>
-                    <td className={`px-3 py-2 align-top ${cellBg}`}>
-                      {entry.comm_mode || "-"}
-                    </td>
-                    <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
-                      <FollowupTagsCell multiTag={entry.multi_tag} />
-                    </td>
-                    <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
-                      {yellowRow ? (
-                        <TlRemarksCell entry={entry} />
-                      ) : (
-                        <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-snug text-gray-800">
-                          {entry.notes || "-"}
-                        </div>
-                      )}
-                    </td>
-                    {hasUploads && (
+                    {salesView ? (
                       <>
                         <td className={`px-3 py-2 align-top ${cellBg}`}>
-                          {rowUploads.length > 0
-                            ? rowUploads.map((upload, uploadIndex) => (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span>{entry.followed_by || "-"}</span>
+                            {entry.followup_source === "TL" ? (
+                              <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                                TL
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className={`px-3 py-2 align-top whitespace-nowrap ${cellBg}`}>
+                          {entry.followed_date
+                            ? formatCrmDatetimeForISTDisplay(entry.followed_date)
+                            : "-"}
+                        </td>
+                        <td className={`px-3 py-2 align-top whitespace-nowrap ${cellBg}`}>
+                          {nextFollowup
+                            ? formatCrmDatetimeForISTDisplay(nextFollowup)
+                            : "-"}
+                        </td>
+                        <td className={`px-3 py-2 align-top whitespace-nowrap ${cellBg}`}>
+                          {entry.customer_status || customerStatus || "-"}
+                        </td>
+                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                          <FollowupTagsCell multiTag={entry.multi_tag} />
+                        </td>
+                        <td className={`px-3 py-2 align-top whitespace-nowrap ${cellBg}`}>
+                          {entry.call_status || "-"}
+                        </td>
+                        <td className={`px-3 py-2 align-top whitespace-nowrap ${cellBg}`}>
+                          {(() => {
+                            const mode = String(entry.comm_mode || entry.communication_mode || "").trim();
+                            if (!mode) return "-";
+                            const low = mode.toLowerCase();
+                            if (!entry.comm_mode && (low === "phone" || low === "unknown")) return "-";
+                            return mode;
+                          })()}
+                        </td>
+                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                          {yellowRow ? (
+                            <TlRemarksCell entry={entry} />
+                          ) : (
+                            <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-snug text-gray-800">
+                              {entry.notes || "-"}
+                            </div>
+                          )}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className={`px-3 py-2 align-top ${cellBg}`}>
+                          {nextFollowup
+                            ? formatCrmDatetimeForISTDisplay(nextFollowup)
+                            : "-"}
+                        </td>
+                        <td className={`px-3 py-2 align-top ${cellBg}`}>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span>{entry.followed_by || "-"}</span>
+                            {entry.followup_source === "TL" ? (
+                              <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                                TL
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className={`px-3 py-2 align-top ${cellBg}`}>
+                          {entry.followed_date
+                            ? formatCrmDatetimeForISTDisplay(entry.followed_date)
+                            : "-"}
+                        </td>
+                        <td className={`px-3 py-2 align-top ${cellBg}`}>
+                          {entry.comm_mode || "-"}
+                        </td>
+                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                          <FollowupTagsCell multiTag={entry.multi_tag} />
+                        </td>
+                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                          {yellowRow ? (
+                            <TlRemarksCell entry={entry} />
+                          ) : (
+                            <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-snug text-gray-800">
+                              {entry.notes || "-"}
+                            </div>
+                          )}
+                        </td>
+                      </>
+                    )}
+                    {hasUploads &&
+                      (salesView ? (
+                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                          <CombinedUploadCell uploads={rowUploads} />
+                        </td>
+                      ) : (
+                        <>
+                          <td className={`px-3 py-2 align-top ${cellBg}`}>
+                            {rowUploads.length > 0
+                              ? rowUploads.map((upload, uploadIndex) => (
                                 <div key={uploadIndex} className="mb-2 last:mb-0">
                                   {upload.datetime
                                     ? formatCrmDatetimeForISTDisplay(upload.datetime)
                                     : "-"}
                                 </div>
                               ))
-                            : "-"}
-                        </td>
-                        <td className={`px-3 py-2 align-top ${cellBg}`}>
-                          {rowUploads.length > 0
-                            ? rowUploads.map((upload, uploadIndex) => (
+                              : "-"}
+                          </td>
+                          <td className={`px-3 py-2 align-top ${cellBg}`}>
+                            {rowUploads.length > 0
+                              ? rowUploads.map((upload, uploadIndex) => (
                                 <div key={uploadIndex} className="mb-2 last:mb-0">
                                   {upload.user_name || "-"}
                                 </div>
                               ))
-                            : "-"}
-                        </td>
-                        <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
-                          {rowUploads.length > 0
-                            ? rowUploads.map((upload, uploadIndex) => (
+                              : "-"}
+                          </td>
+                          <td className={`px-3 py-2 min-w-0 align-top ${cellBg}`}>
+                            {rowUploads.length > 0
+                              ? rowUploads.map((upload, uploadIndex) => (
                                 <div
                                   key={uploadIndex}
                                   className="mb-2 last:mb-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
@@ -630,11 +1017,11 @@ export default function FollowUpHistory({
                                   {upload.summary || "-"}
                                 </div>
                               ))
-                            : "-"}
-                        </td>
-                        <td className={`px-3 py-2 align-top ${cellBg}`}>
-                          {rowUploads.length > 0
-                            ? rowUploads.map((upload, uploadIndex) => (
+                              : "-"}
+                          </td>
+                          <td className={`px-3 py-2 align-top ${cellBg}`}>
+                            {rowUploads.length > 0
+                              ? rowUploads.map((upload, uploadIndex) => (
                                 <div key={uploadIndex} className="mb-2 last:mb-0">
                                   {upload.keypoints?.length > 0 ? (
                                     <ul className="list-disc list-inside space-y-1">
@@ -647,48 +1034,53 @@ export default function FollowUpHistory({
                                   )}
                                 </div>
                               ))
-                            : "-"}
-                        </td>
-                      </>
-                    )}
+                              : "-"}
+                          </td>
+                        </>
+                      ))}
                   </tr>
                 );
               })}
 
               {showUploadOnlyRows &&
                 uploadOnlyRows.map((upload, index) => (
-                <tr key={`upload-${upload.datetime || index}`} className="align-top">
-                  {showNameColumn && <td className="px-3 py-2">-</td>}
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">-</td>
-                  <td className="px-3 py-2">
-                    {upload.datetime
-                      ? formatCrmDatetimeForISTDisplay(upload.datetime)
-                      : "-"}
-                  </td>
-                  <td className="px-3 py-2">{upload.user_name || "-"}</td>
-                  <td className="px-3 py-2 min-w-0">
-                    <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                      {upload.summary || "-"}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    {upload.keypoints?.length > 0 ? (
-                      <ul className="list-disc list-inside space-y-1">
-                        {upload.keypoints.map((point, pointIndex) => (
-                          <li key={pointIndex}>{point}</li>
-                        ))}
-                      </ul>
+                  <tr key={`upload-${upload.datetime || index}`} className="align-top">
+                    {showNameColumn && <td className="px-3 py-2">-</td>}
+                    {Array.from({ length: baseColumns }).map((_, i) => (
+                      <td key={`empty-${i}`} className="px-3 py-2">-</td>
+                    ))}
+                    {salesView ? (
+                      <td className="px-3 py-2 min-w-0 align-top">
+                        <CombinedUploadCell uploads={[upload]} />
+                      </td>
                     ) : (
-                      "-"
+                      <>
+                        <td className="px-3 py-2">
+                          {upload.datetime
+                            ? formatCrmDatetimeForISTDisplay(upload.datetime)
+                            : "-"}
+                        </td>
+                        <td className="px-3 py-2">{upload.user_name || "-"}</td>
+                        <td className="px-3 py-2 min-w-0">
+                          <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                            {upload.summary || "-"}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          {upload.keypoints?.length > 0 ? (
+                            <ul className="list-disc list-inside space-y-1">
+                              {upload.keypoints.map((point, pointIndex) => (
+                                <li key={pointIndex}>{point}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            "-"
+                          )}
+                        </td>
+                      </>
                     )}
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                ))}
             </>
           )}
         </tbody>

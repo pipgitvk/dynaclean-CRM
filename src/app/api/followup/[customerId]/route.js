@@ -22,6 +22,36 @@ async function ensureCustomersFollowupCallStatusColumn(conn) {
   }
 }
 
+async function ensureCustomersFollowupExpectedDateColumn(conn) {
+  const [cols] = await conn.execute(
+    `SHOW COLUMNS FROM customers_followup LIKE 'expected_date'`,
+  );
+  if (!cols || cols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE customers_followup ADD COLUMN expected_date DATE NULL AFTER call_status`,
+    );
+  }
+}
+
+async function ensureCustomersFollowupMunicipalColumns(conn) {
+  const [stateCols] = await conn.execute(
+    `SHOW COLUMNS FROM customers_followup LIKE 'state'`,
+  );
+  if (!stateCols || stateCols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE customers_followup ADD COLUMN state VARCHAR(100) NULL AFTER expected_date`,
+    );
+  }
+  const [desigCols] = await conn.execute(
+    `SHOW COLUMNS FROM customers_followup LIKE 'designation'`,
+  );
+  if (!desigCols || desigCols.length === 0) {
+    await conn.execute(
+      `ALTER TABLE customers_followup ADD COLUMN designation VARCHAR(150) NULL AFTER state`,
+    );
+  }
+}
+
 async function getLatestSalesMultiTag(conn, customerId) {
   const [rows] = await conn.execute(
     `SELECT multi_tag FROM customers_followup
@@ -63,6 +93,8 @@ export async function GET(req, { params }) {
   const conn = await getDbConnection();
   await ensureCustomersFollowupNotesText(conn);
   await ensureCustomersFollowupCallStatusColumn(conn);
+  await ensureCustomersFollowupExpectedDateColumn(conn);
+  await ensureCustomersFollowupMunicipalColumns(conn);
 
   let sql = `SELECT 
       followed_date,
@@ -71,6 +103,9 @@ export async function GET(req, { params }) {
       gem_next_followup,
       comm_mode,
       call_status,
+      expected_date,
+      state,
+      designation,
       notes,
       notes_language,
       followed_by,
@@ -130,6 +165,8 @@ export async function POST(req, { params }) {
   await ensureCustomersGemColumns(conn);
   await ensureCustomersFollowupNotesText(conn);
   await ensureCustomersFollowupCallStatusColumn(conn);
+  await ensureCustomersFollowupExpectedDateColumn(conn);
+  await ensureCustomersFollowupMunicipalColumns(conn);
 
   // First try to get from customers_followup (existing records), fallback to customers table
   let [rows] = await conn.execute(
@@ -229,6 +266,15 @@ export async function POST(req, { params }) {
   }
   const purpose = data.purpose ? data.purpose.slice(0, 100) : null;
   const callStatus = String(data.call_status || "").trim().slice(0, 50) || null;
+  const expectedDateRaw = String(data.expected_date || "").trim();
+  const expectedDate = /^\d{4}-\d{2}-\d{2}$/.test(expectedDateRaw)
+    ? expectedDateRaw
+    : null;
+  const municipalState =
+    String(data.municipal_state || data.state || "").trim().slice(0, 100) || null;
+  const municipalDesignation =
+    String(data.municipal_designation || data.designation || "").trim().slice(0, 150) ||
+    null;
   const isServiceSupport = userRole === "SERVICE SUPPORT";
   const serviceStatus = isServiceSupport
     ? String(data.service_status || "").trim().slice(0, 50) || null
@@ -290,8 +336,8 @@ export async function POST(req, { params }) {
 
   await conn.execute(
     `INSERT INTO customers_followup 
-    (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, call_status, notes, notes_language, followed_by, multi_tag, purpose)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    (customer_id, name, contact, email, next_followup_date, service_next_followup, gem_next_followup, followed_date, comm_mode, call_status, expected_date, state, designation, notes, notes_language, followed_by, multi_tag, purpose)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       customerId,
       name,
@@ -303,6 +349,9 @@ export async function POST(req, { params }) {
       followedDateUTC,
       data.communication_mode,
       callStatus,
+      expectedDate,
+      municipalState,
+      municipalDesignation,
       data.notes,
       notesLanguage,
       followedBy,

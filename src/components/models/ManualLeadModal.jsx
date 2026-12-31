@@ -160,7 +160,7 @@ export default function ManualLeadModal({
       next_follow_date: now,
       date_created: now,
       visiting_card: "",
-      communication_mode: "Phone",
+      communication_mode: null,
     };
 
     const res = await fetch("/api/lead-distribute-Indiamart", {

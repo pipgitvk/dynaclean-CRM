@@ -33,7 +33,39 @@ function isRunningOrderTag(tag) {
 
 function isReceivedOrderTag(tag) {
   const k = tagEquivalenceKey(tag);
-  return k === "receivedorder" || k === "orderreceived";
+  return /^receivedorder\d*$/.test(k) || /^orderreceived\d*$/.test(k);
+}
+
+function getReceivedOrderNumberFromTag(tag) {
+  const match = String(tag || "").match(/\d+/);
+  return match ? Number(match[0]) : 0;
+}
+
+function countSavedReceivedOrders(history) {
+  if (!Array.isArray(history) || history.length === 0) return 0;
+  const chrono = [...history].sort((a, b) => {
+    const aTs = new Date(a.time_stamp || a.followed_date || 0).getTime();
+    const bTs = new Date(b.time_stamp || b.followed_date || 0).getTime();
+    return aTs - bTs;
+  });
+  let count = 0;
+  let prevWasReceived = false;
+  for (const row of chrono) {
+    const tags = parseTagList(row.multi_tag);
+    const recvTag = tags.find((t) => isReceivedOrderTag(t));
+    if (recvTag) {
+      const explicitNum = getReceivedOrderNumberFromTag(recvTag);
+      if (explicitNum > count) {
+        count = explicitNum;
+      } else if (!prevWasReceived) {
+        count += 1;
+      }
+      prevWasReceived = true;
+    } else if (tags.length > 0) {
+      prevWasReceived = false;
+    }
+  }
+  return count;
 }
 
 function isRepeatOrderTag(tag) {
@@ -89,6 +121,7 @@ export default function FollowupForm({ customerId, userRole = "" }) {
   const isServiceSupport = userRole === "SERVICE SUPPORT";
   const isGEM = isGemRole(userRole);
   const isRestrictedRole = isServiceSupport || isGEM;
+  const isExactSales = String(userRole || "").trim().toUpperCase() === "SALES";
   const [formData, setFormData] = useState({
     followed_date: "",
     next_followup_date: "",
@@ -101,6 +134,9 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     multi_tag: [],
     stage: "",
     purpose: "",
+    expected_date: "",
+    municipal_state: "",
+    municipal_designation: "",
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -109,7 +145,13 @@ export default function FollowupForm({ customerId, userRole = "" }) {
   const [customerCreatedAt, setCustomerCreatedAt] = useState(null);
   const [isLoadingCustomer, setIsLoadingCustomer] = useState(true);
   const [hasOrder, setHasOrder] = useState(false);
-  const [notesLanguage, setNotesLanguage] = useState("");
+  const [alreadyContacted, setAlreadyContacted] = useState(false);
+  const [savedOrderTag, setSavedOrderTag] = useState(null);
+  const [orderTagStack, setOrderTagStack] = useState([]);
+  const [savedReceivedCount, setSavedReceivedCount] = useState(0);
+  const [stateDropdownOpen, setStateDropdownOpen] = useState(false);
+  const stateContainerRef = useRef(null);
+  const [notesLanguage, setNotesLanguage] = useState(isExactSales ? "en" : "");
 
   // Languages supported by Google Input Tools (GOOGLE_ITC map in transliterate API)
   const notesLanguageOptions = [
@@ -304,6 +346,61 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     }
   }, [formData.notes, notesCursor]);
 
+  const INDIAN_STATES = useMemo(
+    () => [
+      "Andhra Pradesh",
+      "Arunachal Pradesh",
+      "Assam",
+      "Bihar",
+      "Chhattisgarh",
+      "Delhi",
+      "Goa",
+      "Gujarat",
+      "Haryana",
+      "Himachal Pradesh",
+      "Jharkhand",
+      "Karnataka",
+      "Kerala",
+      "Madhya Pradesh",
+      "Maharashtra",
+      "Manipur",
+      "Meghalaya",
+      "Mizoram",
+      "Nagaland",
+      "Odisha",
+      "Punjab",
+      "Rajasthan",
+      "Sikkim",
+      "Tamil Nadu",
+      "Telangana",
+      "Tripura",
+      "Uttar Pradesh",
+      "Uttarakhand",
+      "West Bengal",
+    ],
+    []
+  );
+
+  const filteredStates = useMemo(() => {
+    const q = String(formData.municipal_state || "").trim().toLowerCase();
+    if (!q) return INDIAN_STATES;
+    return INDIAN_STATES.filter((st) => st.toLowerCase().includes(q));
+  }, [INDIAN_STATES, formData.municipal_state]);
+
+  useEffect(() => {
+    if (!stateDropdownOpen) return;
+    const handleOutside = (e) => {
+      if (
+        stateContainerRef.current &&
+        !stateContainerRef.current.contains(e.target)
+      ) {
+        setStateDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [stateDropdownOpen]);
+
   const callStatusList = [
     "New",
     "Not Contacted",
@@ -331,12 +428,33 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     "Trucks Follow-Up",
     "Service Issues",
     "Online Demo",
+    "Prime",
   ];
   const tagOptions = useMemo(() => [...baseTagOptions], []);
   const activeOrderTag = useMemo(
     () => getActiveOrderLifecycleTag(formData.multi_tag),
     [formData.multi_tag],
   );
+  const nextReceivedOrderLabel = useMemo(() => {
+    if (!isExactSales) return "Received Order";
+    const extraInSession = orderTagStack
+      .slice(savedOrderTag ? 1 : 0)
+      .filter((t) => isReceivedOrderTag(t)).length;
+    const total = savedReceivedCount + extraInSession;
+    const nextNum = Math.max(2, total + 1);
+    return `Received Order ${nextNum}`;
+  }, [isExactSales, orderTagStack, savedOrderTag, savedReceivedCount]);
+
+  const isPrimeSelected = useMemo(
+    () => formData.multi_tag.some((t) => tagEquivalenceKey(t) === "prime"),
+    [formData.multi_tag]
+  );
+
+  const PRIME_BLOCKED_KEYS = useMemo(
+    () => new Set(["strongfollowup", "contractor", "reseller", "municipal"]),
+    []
+  );
+
   const visibleTagOptions = useMemo(() => {
     if (activeOrderTag && isRunningOrderTag(activeOrderTag)) {
       return ["Received Order", "Cancel Order"];
@@ -345,10 +463,34 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       return ["Repeat Order Running"];
     }
     if (activeOrderTag && isRepeatOrderTag(activeOrderTag)) {
-      return ["Received Order", "Cancel Order"];
+      return [
+        isExactSales ? nextReceivedOrderLabel : "Received Order",
+        "Cancel Order",
+      ];
+    }
+    if (
+      isExactSales &&
+      savedOrderTag &&
+      activeOrderTag &&
+      isCancelOrderTag(activeOrderTag)
+    ) {
+      return [];
+    }
+    if (isExactSales && isPrimeSelected) {
+      return tagOptions.filter(
+        (t) => !PRIME_BLOCKED_KEYS.has(tagEquivalenceKey(t))
+      );
     }
     return tagOptions;
-  }, [activeOrderTag, tagOptions]);
+  }, [
+    activeOrderTag,
+    tagOptions,
+    isExactSales,
+    savedOrderTag,
+    nextReceivedOrderLabel,
+    isPrimeSelected,
+    PRIME_BLOCKED_KEYS,
+  ]);
   const stageOptions = [
     "Contacted",
     "Interested",
@@ -482,6 +624,8 @@ export default function FollowupForm({ customerId, userRole = "" }) {
 
         let latestCommMode = "";
         let salesTagsFromHistory = [];
+        let contactedInHistory = false;
+        let historyReceivedCount = 0;
 
         // Fetch last comm_mode and followed_date from followup history
         if (followupResponse.ok) {
@@ -494,12 +638,37 @@ export default function FollowupForm({ customerId, userRole = "" }) {
             if (lastFollowup.comm_mode) {
               latestCommMode = lastFollowup.comm_mode;
             }
+            if (isExactSales) {
+              contactedInHistory = followupData.history.some(
+                (h) =>
+                  String(h.call_status || "").trim().toLowerCase() ===
+                  "contacted"
+              );
+              historyReceivedCount = countSavedReceivedOrders(
+                followupData.history
+              );
+            }
             if (!isServiceSupport && !isGEM) {
               salesTagsFromHistory = latestSalesTagsFromHistory(
                 followupData.history,
               );
             }
           }
+        }
+
+        if (isExactSales) {
+          salesTagsFromHistory = salesTagsFromHistory.filter(
+            (t) => tagEquivalenceKey(t) !== "prime"
+          );
+          setAlreadyContacted(contactedInHistory);
+          setSavedReceivedCount(historyReceivedCount);
+          const initialOrderTag = getActiveOrderLifecycleTag(salesTagsFromHistory);
+          const lockableTag =
+            initialOrderTag && !isCancelOrderTag(initialOrderTag)
+              ? initialOrderTag
+              : null;
+          setSavedOrderTag(lockableTag);
+          setOrderTagStack(lockableTag ? [lockableTag] : []);
         }
 
         if (stageResponse.ok) {
@@ -529,6 +698,11 @@ export default function FollowupForm({ customerId, userRole = "" }) {
               : dbStage;
           setFormData((prev) => ({
             ...prev,
+            call_status:
+              isExactSales && contactedInHistory
+                ? "Contacted"
+                : prev.call_status,
+            expected_date: "",
             stage: fetchedStage === "New" ? "" : fetchedStage,
             status: isServiceSupport
               ? serviceStatus
@@ -568,7 +742,12 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     }));
   }, []);
 
-  const availableStages = stageOptions;
+  const availableStages = useMemo(() => {
+    if (isExactSales && alreadyContacted) {
+      return [...stageOptions, "Not Reachable", "Not Contacted"];
+    }
+    return stageOptions;
+  }, [isExactSales, alreadyContacted]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -618,7 +797,57 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     setFormData({ ...formData, [name]: value });
   };
 
+  const isCurrentOrderTagLocked =
+    isExactSales &&
+    Boolean(savedOrderTag) &&
+    orderTagStack.length <= 1 &&
+    Boolean(activeOrderTag) &&
+    isSameFollowupTag(activeOrderTag, savedOrderTag);
+
   const handleTagChange = (tag) => {
+    if (
+      isExactSales &&
+      isOrderLifecycleTag(tag) &&
+      isFollowupTagSelected(formData.multi_tag, tag)
+    ) {
+      // Cannot remove the saved base order tag
+      if (
+        savedOrderTag &&
+        orderTagStack.length <= 1 &&
+        isSameFollowupTag(tag, savedOrderTag)
+      ) {
+        return;
+      }
+
+      const nextStack =
+        orderTagStack.length > 0 ? orderTagStack.slice(0, -1) : [];
+      const fallbackTag = nextStack.length > 0 ? nextStack[nextStack.length - 1] : null;
+      setOrderTagStack(nextStack);
+
+      setFormData((prev) => {
+        const withoutOrder = prev.multi_tag.filter(
+          (t) => !isOrderLifecycleTag(t)
+        );
+        return {
+          ...prev,
+          multi_tag: fallbackTag ? [...withoutOrder, fallbackTag] : withoutOrder,
+        };
+      });
+      return;
+    }
+
+    if (
+      isExactSales &&
+      isOrderLifecycleTag(tag) &&
+      !isFollowupTagSelected(formData.multi_tag, tag)
+    ) {
+      setOrderTagStack((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && isSameFollowupTag(last, tag)) return prev;
+        return [...prev, tag];
+      });
+    }
+
     setFormData((prev) => {
       let newTags = [...prev.multi_tag];
 
@@ -639,29 +868,71 @@ export default function FollowupForm({ customerId, userRole = "" }) {
         } else if (isFollowupTagSelected(newTags, tag)) {
           newTags = newTags.filter((t) => !isSameFollowupTag(t, tag));
         } else {
+          if (
+            isExactSales &&
+            tagEquivalenceKey(tag) !== "prime" &&
+            PRIME_BLOCKED_KEYS.has(tagEquivalenceKey(tag)) &&
+            newTags.some((t) => tagEquivalenceKey(t) === "prime")
+          ) {
+            return prev;
+          }
           newTags = newTags.filter((t) => !isSameFollowupTag(t, tag));
+          if (isExactSales && tagEquivalenceKey(tag) === "prime") {
+            newTags = newTags.filter(
+              (t) => !PRIME_BLOCKED_KEYS.has(tagEquivalenceKey(t))
+            );
+          }
           newTags.push(tag);
         }
       }
 
-      return { ...prev, multi_tag: newTags };
+      return {
+        ...prev,
+        multi_tag: newTags,
+        ...(isExactSales && (isRunningOrderTag(tag) || isRepeatOrderTag(tag))
+          ? { expected_date: "" }
+          : {}),
+      };
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!notesLanguage) {
+    if (!isExactSales && !notesLanguage) {
       toast.error("Please select a language.");
       return;
     }
 
-    if (!formData.call_status) {
+    if (!formData.call_status && !(isExactSales && alreadyContacted)) {
       toast.error("Please select call status.");
       return;
     }
 
-    const isContacted = formData.call_status === "Contacted";
+    const isContacted =
+      formData.call_status === "Contacted" || (isExactSales && alreadyContacted);
+    const hasExpectedDateTagSelected = formData.multi_tag.some(
+      (t) => isRunningOrderTag(t) || isRepeatOrderTag(t)
+    );
+    const hasMunicipalSelected = formData.multi_tag.some(
+      (t) => tagEquivalenceKey(t) === "municipal"
+    );
+
+    if (isExactSales && isContacted && hasExpectedDateTagSelected && !formData.expected_date) {
+      toast.error("Please select expected date.");
+      return;
+    }
+
+    if (isExactSales && isContacted && hasMunicipalSelected) {
+      if (!formData.municipal_state.trim()) {
+        toast.error("Please enter state.");
+        return;
+      }
+      if (!formData.municipal_designation.trim()) {
+        toast.error("Please enter designation.");
+        return;
+      }
+    }
 
     if (isServiceSupport && isContacted) {
       if (!formData.status) {
@@ -727,8 +998,10 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       // ✅ Send datetime-local values directly (no UTC conversion)
       const payload = {
         ...formData,
+        call_status:
+          isExactSales && alreadyContacted ? "Contacted" : formData.call_status,
         multi_tag: formData.multi_tag.join(", "),
-        notes_language: notesLanguage,
+        notes_language: isExactSales ? "en" : notesLanguage,
       };
 
       if (isServiceSupport) {
@@ -765,8 +1038,24 @@ export default function FollowupForm({ customerId, userRole = "" }) {
           delete payload.stage;
           delete payload.multi_tag;
           delete payload.next_followup_date;
+          delete payload.expected_date;
+          delete payload.municipal_state;
+          delete payload.municipal_designation;
+          if (isExactSales) {
+            payload.notes = "";
+          }
         } else if (isClosedStage) {
           delete payload.next_followup_date;
+        }
+        if (!isExactSales || !hasExpectedDateTagSelected) {
+          delete payload.expected_date;
+        }
+        if (!isExactSales || !hasMunicipalSelected) {
+          delete payload.municipal_state;
+          delete payload.municipal_designation;
+        }
+        if (isExactSales) {
+          delete payload.stage;
         }
         delete payload.gem_next_followup;
         if (!isContacted || formData.status !== "Denied") {
@@ -781,7 +1070,13 @@ export default function FollowupForm({ customerId, userRole = "" }) {
       });
 
       if (res.ok) {
-        router.push(`/user-dashboard/view-customer/${customerId}`);
+        const isExactSales =
+          String(userRole || "").trim().toUpperCase() === "SALES";
+        router.push(
+          isExactSales
+            ? `/sales-dashboard/view-customer/${customerId}`
+            : `/user-dashboard/view-customer/${customerId}`
+        );
       } else {
         toast.error("Something went wrong.");
       }
@@ -794,95 +1089,99 @@ export default function FollowupForm({ customerId, userRole = "" }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 text-gray-700">
-      <div>
-        <label className="block text-sm font-medium text-gray-700">
-          Followed Date (IST) <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="datetime-local"
-          name="followed_date"
-          value={formData.followed_date}
-          onChange={handleChange}
-          min={followedDateLimits.min}
-          max={followedDateLimits.max}
-          className="w-full px-4 py-2 border rounded-lg"
-          required
-        />
-        <p className="mt-1 text-xs text-gray-500">
-          You can only select dates from the last 24 hours
-        </p>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <label className="block text-sm font-medium text-gray-700">Notes</label>
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-gray-600">
-              Language <span className="text-red-500">*</span>:
-            </label>
-            <select
-              value={notesLanguage}
-              onChange={handleNotesLanguageChange}
-              disabled={isNotesTransliterating}
-              required
-              className="text-sm px-2 py-1 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-gray-400 disabled:opacity-60"
-            >
-              <option value="">Select Language</option>
-              {notesLanguageOptions.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="relative">
-          <textarea
-            ref={notesTextareaRef}
-            name="notes"
-            rows={4}
-            value={formData.notes}
-            onChange={handleNotesChange}
-            onKeyDown={handleNotesKeyDown}
-            onClick={(e) =>
-              loadNotesSuggestions(
-                e.target.value,
-                e.target.selectionStart ?? e.target.value.length,
-                notesLanguage
-              )
-            }
-            disabled={isNotesTransliterating}
-            className="w-full px-4 py-2 border rounded-lg disabled:opacity-60"
+      {!isExactSales && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700">
+            Followed Date (IST) <span className="text-red-500">*</span>
+          </label>
+          <input
+            type="datetime-local"
+            name="followed_date"
+            value={formData.followed_date}
+            onChange={handleChange}
+            min={followedDateLimits.min}
+            max={followedDateLimits.max}
+            className="w-full px-4 py-2 border rounded-lg"
             required
           />
-          {notesSuggestions.length > 0 && notesLanguage !== "en" && (
-            <ul className="absolute left-0 right-0 top-full z-50 mt-1 flex flex-wrap gap-1 rounded-md border border-gray-200 bg-white p-1 shadow-lg text-sm">
-              {notesSuggestions.map((item, index) => (
-                <li
-                  key={`${item}-${index}`}
-                  onMouseEnter={() => setNotesSuggestionIndex(index)}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    applyNotesSuggestion(" ", index);
-                  }}
-                  className={`cursor-pointer rounded px-2 py-1 ${
-                    index === notesSuggestionIndex
-                      ? "bg-sky-500 text-white"
-                      : "hover:bg-gray-100"
-                  }`}
-                >
-                  {item}
-                </li>
-              ))}
-            </ul>
-          )}
-          {notesLanguage !== "en" && (
-            <p className="mt-1 text-xs text-gray-500">
-              Type in English letters, use ↑↓ to pick suggestions, Space to confirm
-            </p>
-          )}
+          <p className="mt-1 text-xs text-gray-500">
+            You can only select dates from the last 24 hours
+          </p>
         </div>
-      </div>
+      )}
+
+      {!isExactSales && (
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-sm font-medium text-gray-700">Notes</label>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-600">
+                Language <span className="text-red-500">*</span>:
+              </label>
+              <select
+                value={notesLanguage}
+                onChange={handleNotesLanguageChange}
+                disabled={isNotesTransliterating}
+                required
+                className="text-sm px-2 py-1 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-gray-400 disabled:opacity-60"
+              >
+                <option value="">Select Language</option>
+                {notesLanguageOptions.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="relative">
+            <textarea
+              ref={notesTextareaRef}
+              name="notes"
+              rows={4}
+              value={formData.notes}
+              onChange={handleNotesChange}
+              onKeyDown={handleNotesKeyDown}
+              onClick={(e) =>
+                loadNotesSuggestions(
+                  e.target.value,
+                  e.target.selectionStart ?? e.target.value.length,
+                  notesLanguage
+                )
+              }
+              disabled={isNotesTransliterating}
+              className="w-full px-4 py-2 border rounded-lg disabled:opacity-60"
+              required
+            />
+            {notesSuggestions.length > 0 && notesLanguage !== "en" && (
+              <ul className="absolute left-0 right-0 top-full z-50 mt-1 flex flex-wrap gap-1 rounded-md border border-gray-200 bg-white p-1 shadow-lg text-sm">
+                {notesSuggestions.map((item, index) => (
+                  <li
+                    key={`${item}-${index}`}
+                    onMouseEnter={() => setNotesSuggestionIndex(index)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      applyNotesSuggestion(" ", index);
+                    }}
+                    className={`cursor-pointer rounded px-2 py-1 ${
+                      index === notesSuggestionIndex
+                        ? "bg-sky-500 text-white"
+                        : "hover:bg-gray-100"
+                    }`}
+                  >
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {notesLanguage !== "en" && (
+              <p className="mt-1 text-xs text-gray-500">
+                Type in English letters, use ↑↓ to pick suggestions, Space to confirm
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div>
         <label className="block text-sm font-medium text-gray-700">
@@ -928,30 +1227,32 @@ export default function FollowupForm({ customerId, userRole = "" }) {
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700">
-          Call Status <span className="text-red-500">*</span>
-        </label>
-        <select
-          name="call_status"
-          value={formData.call_status}
-          onChange={handleChange}
-          className="w-full px-4 py-2 border rounded-lg"
-          required
-        >
-          <option value="" disabled>
-            Select Call Status
-          </option>
-          {callStatusList.map((cs) => (
-            <option key={cs} value={cs}>
-              {cs}
+      {!(isExactSales && (isLoadingCustomer || alreadyContacted)) && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700">
+            Call Status <span className="text-red-500">*</span>
+          </label>
+          <select
+            name="call_status"
+            value={formData.call_status}
+            onChange={handleChange}
+            className="w-full px-4 py-2 border rounded-lg"
+            required
+          >
+            <option value="" disabled>
+              Select Call Status
             </option>
-          ))}
-        </select>
-      </div>
+            {callStatusList.map((cs) => (
+              <option key={cs} value={cs}>
+                {cs}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
-      {/* Customer Status, Stage, Tags & Next Follow-up Date (only when Call Status is Contacted) */}
-      {formData.call_status === "Contacted" && (
+      {/* Customer Status, Stage, Tags & Next Follow-up Date (only when Call Status is Contacted or already contacted) */}
+      {(formData.call_status === "Contacted" || (isExactSales && alreadyContacted)) && (
         <>
           <div>
             <label className="block text-sm font-medium text-gray-700">
@@ -981,38 +1282,40 @@ export default function FollowupForm({ customerId, userRole = "" }) {
           </div>
 
           {/* Stage Field */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700">
-              {isGEM ? "GEM Stage" : isServiceSupport ? "Service Stage" : "Stage"}{" "}
-              <span className="text-red-500">*</span>
-            </label>
-            <select
-              name="stage"
-              value={formData.stage}
-              onChange={handleChange}
-              disabled={isLoadingCustomer}
-              className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed opacity-60" : ""}`}
-              required
-            >
-              <option value="">
-                {isLoadingCustomer ? "Loading..." : "Select Stage"}
-              </option>
-              {availableStages.map((stage) => (
-                <option key={stage} value={stage}>
-                  {stage}
+          {!isExactSales && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700">
+                {isGEM ? "GEM Stage" : isServiceSupport ? "Service Stage" : "Stage"}{" "}
+                <span className="text-red-500">*</span>
+              </label>
+              <select
+                name="stage"
+                value={formData.stage}
+                onChange={handleChange}
+                disabled={isLoadingCustomer}
+                className={`w-full px-4 py-2 border rounded-lg ${isLoadingCustomer ? "bg-gray-100 cursor-not-allowed opacity-60" : ""}`}
+                required
+              >
+                <option value="">
+                  {isLoadingCustomer ? "Loading..." : "Select Stage"}
                 </option>
-              ))}
-            </select>
-            {!isLoadingCustomer && (
-              <p className="mt-1 text-xs text-gray-500">
-                Current {isServiceSupport ? "service " : isGEM ? "GEM " : ""}stage:{" "}
-                <strong>{customerCurrentStage}</strong>.
-                {isServiceSupport || isGEM
-                  ? " Saved in follow-up history."
-                  : " Only forward progression allowed."}
-              </p>
-            )}
-          </div>
+                {availableStages.map((stage) => (
+                  <option key={stage} value={stage}>
+                    {stage}
+                  </option>
+                ))}
+              </select>
+              {!isLoadingCustomer && (
+                <p className="mt-1 text-xs text-gray-500">
+                  Current {isServiceSupport ? "service " : isGEM ? "GEM " : ""}stage:{" "}
+                  <strong>{customerCurrentStage}</strong>.
+                  {isServiceSupport || isGEM
+                    ? " Saved in follow-up history."
+                    : " Only forward progression allowed."}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Multi-Tag Selection */}
           <div>
@@ -1026,19 +1329,24 @@ export default function FollowupForm({ customerId, userRole = "" }) {
             {activeOrderTag &&
               (isRunningOrderTag(activeOrderTag) ||
                 isReceivedOrderTag(activeOrderTag) ||
-                isRepeatOrderTag(activeOrderTag)) && (
+                isRepeatOrderTag(activeOrderTag) ||
+                (isExactSales &&
+                  savedOrderTag &&
+                  isCancelOrderTag(activeOrderTag))) && (
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-gray-500">Selected:</span>
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white">
                     {activeOrderTag}
-                    <button
-                      type="button"
-                      onClick={() => handleTagChange(activeOrderTag)}
-                      className="rounded px-0.5 text-white/90 hover:bg-blue-700 hover:text-white"
-                      title={`Remove ${activeOrderTag}`}
-                    >
-                      ×
-                    </button>
+                    {!isCurrentOrderTagLocked && (
+                      <button
+                        type="button"
+                        onClick={() => handleTagChange(activeOrderTag)}
+                        className="rounded px-0.5 text-white/90 hover:bg-blue-700 hover:text-white"
+                        title={`Remove ${activeOrderTag}`}
+                      >
+                        ×
+                      </button>
+                    )}
                   </span>
                 </div>
               )}
@@ -1068,6 +1376,103 @@ export default function FollowupForm({ customerId, userRole = "" }) {
               Select multiple tags.
             </p>
           </div>
+
+          {/* Expected Date - shown when Running Order or Repeat Order Running tag is selected (SALES only) */}
+          {isExactSales &&
+            formData.multi_tag.some(
+              (t) => isRunningOrderTag(t) || isRepeatOrderTag(t)
+            ) && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700">
+                  Expected Date <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  name="expected_date"
+                  value={formData.expected_date}
+                  onChange={handleChange}
+                  className="w-full px-4 py-2 border rounded-lg"
+                  required
+                />
+              </div>
+            )}
+
+          {/* State & Designation - shown when Municipal tag is selected (SALES only) */}
+          {isExactSales &&
+            formData.multi_tag.some(
+              (t) => tagEquivalenceKey(t) === "municipal"
+            ) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div ref={stateContainerRef} className="relative">
+                  <label className="block text-sm font-medium text-gray-700">
+                    State <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="municipal_state"
+                    value={formData.municipal_state}
+                    onFocus={() => setStateDropdownOpen(true)}
+                    onChange={(e) => {
+                      handleChange(e);
+                      if (!stateDropdownOpen) setStateDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setStateDropdownOpen(false);
+                    }}
+                    autoComplete="off"
+                    placeholder="Enter or select state"
+                    className="w-full px-4 py-2 border rounded-lg"
+                    required
+                  />
+                  {stateDropdownOpen && (
+                    <ul className="absolute left-0 right-0 top-full z-40 mt-1 max-h-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg text-sm">
+                      {filteredStates.length === 0 ? (
+                        <li className="px-3 py-2 text-xs text-gray-500">
+                          No matching state
+                        </li>
+                      ) : (
+                        filteredStates.map((st) => (
+                          <li key={st}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  municipal_state: st,
+                                }));
+                                setStateDropdownOpen(false);
+                              }}
+                              className={`w-full text-left px-3 py-1.5 hover:bg-blue-50 cursor-pointer ${
+                                formData.municipal_state === st
+                                  ? "bg-blue-50 font-semibold text-blue-700"
+                                  : "text-gray-700"
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">
+                    Designation <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="municipal_designation"
+                    value={formData.municipal_designation}
+                    onChange={handleChange}
+                    placeholder="Enter designation"
+                    className="w-full px-4 py-2 border rounded-lg"
+                    required
+                  />
+                </div>
+              </div>
+            )}
 
           {/* Next Follow-up Date - Hide when status is Denied or Invalid, stage is Lost or Disqualified / Invalid Lead, OR for SERVICE SUPPORT/GEM */}
           {!isRestrictedRole &&
@@ -1163,6 +1568,26 @@ export default function FollowupForm({ customerId, userRole = "" }) {
           </p>
         </div>
       )}
+
+      {isExactSales &&
+        !isLoadingCustomer &&
+        (formData.call_status === "Contacted" || alreadyContacted) && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Notes
+            </label>
+            <textarea
+              ref={notesTextareaRef}
+              name="notes"
+              rows={4}
+              value={formData.notes}
+              onChange={handleNotesChange}
+              onKeyDown={handleNotesKeyDown}
+              className="w-full px-4 py-2 border rounded-lg"
+              required
+            />
+          </div>
+        )}
 
       <button
         type="submit"

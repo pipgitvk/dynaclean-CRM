@@ -6,8 +6,8 @@ export default function NewAssignedInquiriesPage() {
   return (
     <InquiryListPage
       apiUrl="/api/sales-dashboard/assigned-inquiries?type=new_assigned"
-      title="New Assigned Inquiries"
-      subtitle="Assigned inquiries with Status: New"
+      title="New Assigned Enquiries"
+      subtitle="Assigned enquiries with Status: New"
       badgeClass="bg-violet-100 text-violet-700"
       backHref="/sales-dashboard"
       variant="fresh"

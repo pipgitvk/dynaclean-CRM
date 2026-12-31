@@ -120,19 +120,21 @@ export async function fetchCustomerFollowupHistory(
     includeContactLabelOpt !== undefined ? Boolean(includeContactLabelOpt) : ids.length > 1;
   const selectFields = includeContactLabel
     ? `cf.next_followup_date, cf.service_next_followup, cf.gem_next_followup,
-       cf.followed_date, cf.followed_by, cf.notes, cf.comm_mode, cf.time_stamp,
+       cf.followed_date, cf.followed_by, cf.notes, cf.comm_mode, cf.communication_mode,
+       cf.call_status, cf.expected_date, cf.state, cf.designation, cf.time_stamp,
        cf.multi_tag,
+       c.status AS customer_status,
        cf.customer_id,
        TRIM(CONCAT(COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, ''))) AS contact_name`
     : `cf.next_followup_date, cf.service_next_followup, cf.gem_next_followup,
-       cf.followed_date, cf.followed_by, cf.notes, cf.comm_mode, cf.time_stamp,
-       cf.multi_tag`;
+       cf.followed_date, cf.followed_by, cf.notes, cf.comm_mode, cf.communication_mode,
+       cf.call_status, cf.expected_date, cf.state, cf.designation, cf.time_stamp,
+       cf.multi_tag,
+       c.status AS customer_status`;
 
   let sql = `SELECT ${selectFields}
-     FROM customers_followup cf`;
-  if (includeContactLabel) {
-    sql += " LEFT JOIN customers c ON c.customer_id = cf.customer_id";
-  }
+     FROM customers_followup cf
+     LEFT JOIN customers c ON c.customer_id = cf.customer_id`;
 
   const scope = [];
   const params = [];

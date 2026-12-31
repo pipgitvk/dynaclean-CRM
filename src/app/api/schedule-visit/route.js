@@ -69,24 +69,29 @@ export async function GET(req) {
       where += " AND schedule_visit.customer_id = ?";
       params.push(customerId);
     }
+    const isExactSales = String(role || "").trim().toUpperCase() === "SALES";
+    const dateFilterCol = isExactSales
+      ? "schedule_visit.created_at"
+      : "schedule_visit.scheduled_date";
+
     if (dateFrom) {
-      where += " AND schedule_visit.scheduled_date >= ?";
+      where += ` AND ${dateFilterCol} >= ?`;
       params.push(dateFrom);
     }
     if (dateTo) {
-      where += " AND schedule_visit.scheduled_date <= ?";
+      where += ` AND ${dateFilterCol} <= ?`;
       params.push(dateTo + " 23:59:59");
     }
     if (search) {
       where +=
-        " AND (schedule_visit.customer_name LIKE ? OR schedule_visit.contact LIKE ? OR schedule_visit.purpose LIKE ? OR schedule_visit.visit_address LIKE ?)";
+        " AND (schedule_visit.customer_name LIKE ? OR schedule_visit.contact LIKE ? OR schedule_visit.purpose LIKE ? OR schedule_visit.visit_address LIKE ? OR schedule_visit.model LIKE ?)";
       const s = `%${search}%`;
-      params.push(s, s, s, s);
+      params.push(s, s, s, s, s);
     }
 
     const [rows] = await conn.execute(
       `SELECT schedule_visit.id, schedule_visit.customer_id, schedule_visit.customer_name,
-              schedule_visit.contact, c.email AS customer_email, schedule_visit.location, schedule_visit.visit_address, schedule_visit.purpose,
+              schedule_visit.contact, c.email AS customer_email, schedule_visit.location, schedule_visit.model, schedule_visit.visit_address, schedule_visit.purpose,
               schedule_visit.scheduled_date, schedule_visit.visit_status, schedule_visit.visited_by,
               schedule_visit.visit_date, schedule_visit.discussion_summary,
               schedule_visit.created_by, schedule_visit.approved_by, schedule_visit.assigned_to,
@@ -96,7 +101,7 @@ export async function GET(req) {
        LEFT JOIN customers c ON c.customer_id = schedule_visit.customer_id
        ${visibility.join}
        ${where}
-       ORDER BY schedule_visit.scheduled_date DESC, schedule_visit.id DESC`,
+       ORDER BY ${dateFilterCol} DESC, schedule_visit.id DESC`,
       params
     );
 
@@ -138,12 +143,22 @@ export async function POST(req) {
       customerName,
       contact,
       location,
+      model,
       visitAddress,
       purpose,
       scheduledDate,
     } = body;
 
-    if (!customerId || !customerName || !visitAddress || !purpose || !scheduledDate) {
+    const isExactSales = String(payload.role || "").trim().toUpperCase() === "SALES";
+    const finalVisitAddress = String(visitAddress || location || "").trim();
+    const finalPurpose = String(purpose || "").trim();
+
+    if (
+      !customerId ||
+      !customerName ||
+      !scheduledDate ||
+      (isExactSales ? !location : !finalVisitAddress || !finalPurpose)
+    ) {
       return NextResponse.json(
         { success: false, error: "Missing required fields" },
         { status: 400 }
@@ -164,16 +179,17 @@ export async function POST(req) {
 
     const [result] = await conn.execute(
       `INSERT INTO schedule_visit
-        (customer_id, customer_name, contact, location, visit_address, purpose, scheduled_date,
+        (customer_id, customer_name, contact, location, model, visit_address, purpose, scheduled_date,
          visit_status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
       [
         customerId,
         customerName,
         contact || null,
         location ? String(location).trim().slice(0, 100) : null,
-        visitAddress,
-        purpose,
+        model ? String(model).trim() : null,
+        finalVisitAddress,
+        finalPurpose,
         scheduledDate,
         payload.username,
       ]

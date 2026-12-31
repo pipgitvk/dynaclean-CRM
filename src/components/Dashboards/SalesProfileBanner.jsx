@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { User, Camera, Loader2, BarChart3 } from "lucide-react";
+import Link from "next/link";
+import { User, Camera, Loader2, BarChart3, FileText, Calendar, ArrowRight } from "lucide-react";
 import dayjs from "dayjs";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -35,6 +36,11 @@ export default function SalesProfileBanner({
   const [target, setTarget] = useState(0);
   const [completed, setCompleted] = useState(0);
   const [accentHex, setAccentHex] = useState("#2563eb");
+  const [reportCounts, setReportCounts] = useState({
+    today: null,
+    lead: null,
+    tl: null,
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -113,6 +119,45 @@ export default function SalesProfileBanner({
       .finally(() => {
         if (active) setLoadingTarget(false);
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const today = dayjs().format("YYYY-MM-DD");
+    const startDate = `${today} 00:00:00`;
+    const endDate = `${today} 23:59:59`;
+
+    Promise.all([
+      fetch(
+        `/api/dashboard-data?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`,
+        { cache: "no-store" }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) =>
+          d
+            ? (d.followups?.length || 0) +
+              (d.quotations?.length || 0) +
+              (d.newOrders?.length || 0) +
+              (d.demos?.length || 0)
+            : 0
+        )
+        .catch(() => 0),
+      fetch("/api/sales-dashboard/quick-cards", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => Number(d?.lead_report?.total || 0))
+        .catch(() => 0),
+      fetch("/api/dashboard/todays-reporting", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => Number(d?.count || 0))
+        .catch(() => 0),
+    ]).then(([todayCount, leadCount, tlCount]) => {
+      if (!active) return;
+      setReportCounts({ today: todayCount, lead: leadCount, tl: tlCount });
+    });
+
     return () => {
       active = false;
     };
@@ -228,6 +273,60 @@ export default function SalesProfileBanner({
             </p>
           )}
         </div>
+      </div>
+
+      {/* Middle: Quick Report Buttons in the gap */}
+      <div className="flex flex-1 flex-wrap items-center justify-center gap-2.5 self-center lg:px-4">
+        <Link
+          href="/sales-dashboard/today-reports"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-500 text-white shadow-xs">
+            <FileText size={16} />
+          </span>
+          <span>Today Report</span>
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold tabular-nums text-violet-700">
+            {reportCounts.today === null ? "…" : reportCounts.today}
+          </span>
+          <ArrowRight
+            size={15}
+            className="text-violet-500 transition group-hover:translate-x-0.5"
+          />
+        </Link>
+
+        <Link
+          href="/sales-dashboard/lead-reports"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white shadow-xs">
+            <BarChart3 size={16} />
+          </span>
+          <span>Lead Report</span>
+          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold tabular-nums text-indigo-700">
+            {reportCounts.lead === null ? "…" : reportCounts.lead}
+          </span>
+          <ArrowRight
+            size={15}
+            className="text-indigo-600 transition group-hover:translate-x-0.5"
+          />
+        </Link>
+
+        <Link
+          href="/sales-dashboard/tl-report"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+        >
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-500 text-white shadow-xs">
+            <Calendar size={16} />
+          </span>
+          <span>TL Report</span>
+          <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold tabular-nums text-orange-700">
+            {reportCounts.tl === null ? "…" : reportCounts.tl}
+          </span>
+          <ArrowRight
+            size={15}
+            className="text-orange-500 transition group-hover:translate-x-0.5"
+          />
+        </Link>
       </div>
 
       {/* Right: Compact Target vs Achieved Donut Card */}

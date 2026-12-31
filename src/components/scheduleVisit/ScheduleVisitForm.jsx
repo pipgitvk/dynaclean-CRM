@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
+import SearchableProductField from "@/components/customer/SearchableProductField";
 
 const VISIT_LOCATIONS = [
   "Tamilnadu Office",
@@ -17,7 +20,11 @@ export default function ScheduleVisitForm({
   address,
   onSuccess,
   prefillVisitAddress = true,
+  minimalForm = false,
+  redirectOnSuccess = "",
 }) {
+  const router = useRouter();
+  const [selectedModels, setSelectedModels] = useState("");
   const {
     register,
     handleSubmit,
@@ -37,6 +44,9 @@ export default function ScheduleVisitForm({
       return;
     }
     const finalAddress = String(data.visitAddress || "").trim() || location;
+    const finalPurpose = minimalForm
+      ? String(data.purpose || "").trim()
+      : data.purpose;
 
     try {
       const res = await fetch("/api/schedule-visit", {
@@ -47,15 +57,21 @@ export default function ScheduleVisitForm({
           customerName,
           contact,
           location,
+          model: minimalForm ? selectedModels : "",
           visitAddress: finalAddress,
-          purpose: data.purpose,
+          purpose: finalPurpose,
           scheduledDate: data.scheduledDate,
         }),
       });
       const result = await res.json();
       if (res.ok && result.success) {
         toast.success("Visit schedule submitted for approval");
-        onSuccess?.();
+        if (redirectOnSuccess) {
+          router.push(redirectOnSuccess);
+          router.refresh();
+        } else {
+          onSuccess?.();
+        }
       } else {
         toast.error(result.error || "Submission failed");
       }
@@ -92,23 +108,42 @@ export default function ScheduleVisitForm({
         </select>
       </div>
 
-      <div>
-        <label className="block font-semibold mb-1 text-gray-700 text-sm">Visit Address</label>
-        <textarea
-          {...register("visitAddress", { required: true })}
-          className="w-full h-20 p-3 border border-gray-300 rounded-md text-sm"
-          placeholder="Enter visit address"
-        />
-      </div>
+      {minimalForm && (
+        <div>
+          <label className="block font-semibold mb-1 text-gray-700 text-sm">
+            Model
+          </label>
+          <SearchableProductField
+            value={selectedModels}
+            onChange={setSelectedModels}
+            multiple
+            valueKey="code"
+            placeholder="Search and select models"
+          />
+        </div>
+      )}
 
-      <div>
-        <label className="block font-semibold mb-1 text-gray-700 text-sm">Purpose</label>
-        <textarea
-          {...register("purpose", { required: true })}
-          className="w-full h-16 p-3 border border-gray-300 rounded-md text-sm"
-          placeholder="Purpose of visit"
-        />
-      </div>
+      {!minimalForm && (
+        <>
+          <div>
+            <label className="block font-semibold mb-1 text-gray-700 text-sm">Visit Address</label>
+            <textarea
+              {...register("visitAddress", { required: !minimalForm })}
+              className="w-full h-20 p-3 border border-gray-300 rounded-md text-sm"
+              placeholder="Enter visit address"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1 text-gray-700 text-sm">Purpose</label>
+            <textarea
+              {...register("purpose", { required: !minimalForm })}
+              className="w-full h-16 p-3 border border-gray-300 rounded-md text-sm"
+              placeholder="Purpose of visit"
+            />
+          </div>
+        </>
+      )}
 
       <div>
         <label className="block font-semibold mb-1 text-gray-700 text-sm">Scheduled Date & Time</label>
