@@ -104,12 +104,19 @@ export default async function SalesFollowUpPage({ params, searchParams }) {
         <p>
           <strong>Name:</strong> {customer.followup_name}
         </p>
-        <p>
-          <strong>Contact:</strong> {customer.followup_contact}
-        </p>
-        <p>
-          <strong>Email:</strong> {customer.followup_email}
-        </p>
+        <div>
+          <p>
+            <strong>Contact:</strong> {customer.followup_contact}
+          </p>
+          {customer.followup_email &&
+          String(customer.followup_email).trim() &&
+          String(customer.followup_email).trim() !== "—" &&
+          String(customer.followup_email).trim() !== "-" ? (
+            <p className="text-sm text-gray-600 mt-0.5 break-words">
+              {String(customer.followup_email).trim()}
+            </p>
+          ) : null}
+        </div>
         <p>
           <strong>Status:</strong> {customer.status || "N/A"}
         </p>

@@ -9,6 +9,7 @@ import ViewCustomerQuotationsLink from "@/components/Customers/ViewCustomerQuota
 import CustomerWhatsAppLink from "@/components/Customers/CustomerWhatsAppLink";
 import CustomerGstinEditor from "@/components/Customers/CustomerGstinEditor";
 import CustomerProductEditor from "@/components/Customers/CustomerProductEditor";
+import CustomerEmailEditor from "@/components/Customers/CustomerEmailEditor";
 import CustomerPerformaInvoiceButton from "@/components/invoice/CustomerPerformaInvoiceButton";
 import ScheduleVisitModal from "@/components/scheduleVisit/ScheduleVisitModal";
 import { canShowScheduleVisitOnCustomerProfile } from "@/lib/scheduleVisitScope";
@@ -338,11 +339,10 @@ export default async function ViewCustomerPageContent({
                           <CustomerWhatsAppLink phone={customer.phone} />
                         ) : null}
                       </div>
-                      {customer.email && String(customer.email).trim() ? (
-                        <div className="mt-0.5 text-sm text-gray-600 break-words">
-                          {customer.email}
-                        </div>
-                      ) : null}
+                      <CustomerEmailEditor
+                        customerId={customerId}
+                        initialEmail={customer.email || ""}
+                      />
                     </dd>
                   </div>
 
@@ -864,7 +864,7 @@ export default async function ViewCustomerPageContent({
             )}
           </div>
 
-          {!(viewCustomerBase === "sales-dashboard" && tagHistory.length === 0) && (
+          {viewCustomerBase !== "sales-dashboard" && (
           <section className="mb-8">
             <h2 className="text-2xl font-bold mb-4">Tag History</h2>
             {tagHistory.length === 0 ? (
