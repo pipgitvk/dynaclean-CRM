@@ -3,6 +3,7 @@ import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
 import { mysqlUpperBoundIstDayEnd } from "@/lib/timezone";
+import { ensureCustomerHideFromTlReportColumn } from "@/lib/tlReportVisibility";
 
 export async function GET(request) {
   try {
@@ -13,6 +14,7 @@ export async function GET(request) {
 
     const username = payload.username;
     const connection = await getDbConnection();
+    await ensureCustomerHideFromTlReportColumn(connection);
 
     const today = getTodayYmdIST();
     const reportingThrough =
@@ -29,6 +31,7 @@ export async function GET(request) {
        ) tlf_latest ON c.customer_id = tlf_latest.customer_id
        INNER JOIN TL_followups tlf ON tlf.id = tlf_latest.latest_id
        WHERE c.sales_representative = ? 
+       AND COALESCE(c.hide_from_tl_report, 0) = 0
        AND tlf.next_followup_date IS NOT NULL
        AND tlf.next_followup_date <= ?`,
       [username, reportingThrough]

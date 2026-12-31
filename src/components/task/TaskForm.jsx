@@ -43,7 +43,7 @@ const initialFormData = () => {
   };
 };
 
-export default function TaskForm({ username }) {
+export default function TaskForm({ username, redirectTo = "/user-dashboard" }) {
   const router = useRouter();
   const [formData, setFormData] = useState(initialFormData);
 
@@ -127,7 +127,7 @@ export default function TaskForm({ username }) {
               ? `✅ Task created (ID ${data.task_id}). Recurring runs will continue automatically.`
               : "✅ Task added successfully")
         );
-        router.push("/user-dashboard");
+        router.push(redirectTo);
       } else if (res.status === 409) {
         const err = await res.json().catch(() => ({ error: "Duplicate task" }));
         toast.error(err.error || "A task with the same name and description already exists.");

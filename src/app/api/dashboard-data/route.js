@@ -53,11 +53,20 @@ export async function GET(req) {
         cf.customer_id,
         c.first_name AS name,
         c.phone,
+        c.email,
+        c.products_interest,
+        COALESCE(c.tags, '') AS tags,
+        COALESCE(cf.multi_tag, '') AS multi_tag,
+        c.state,
+        c.lead_campaign,
+        c.date_created,
         c.lead_source,
         c.stage,
         c.status,
+        COALESCE(cf.call_status, '') AS call_status,
         cf.notes,
-        cf.followed_date
+        cf.followed_date,
+        cf.next_followup_date
       FROM
         customers_followup cf
       JOIN
@@ -141,12 +150,83 @@ export async function GET(req) {
     }
     const [demos] = await conn.execute(demosQuery, demosParams);
 
+    // 6. Fetch Completed Visits (schedule_visit)
+    let completedVisits = [];
+    try {
+      let visitsQuery = `
+        SELECT
+          id,
+          customer_id,
+          customer_name,
+          contact,
+          location,
+          model,
+          visit_status,
+          scheduled_date,
+          visit_date,
+          created_by,
+          assigned_to
+        FROM schedule_visit
+        WHERE LOWER(TRIM(COALESCE(visit_status, ''))) IN ('completed', 'visited', 'complete')
+          AND COALESCE(visit_date, updated_at, scheduled_date) >= ?
+          AND COALESCE(visit_date, updated_at, scheduled_date) <= ?
+      `.trim();
+      const visitsParams = [startDate, endDate];
+      if (selectedEmployee !== "all") {
+        visitsQuery += ` AND (TRIM(created_by) = TRIM(?) OR TRIM(assigned_to) = TRIM(?))`;
+        visitsParams.push(selectedEmployee, selectedEmployee);
+      }
+      const [visitRows] = await conn.execute(visitsQuery, visitsParams);
+      completedVisits = visitRows || [];
+    } catch {
+      completedVisits = [];
+    }
+
+    // 7. Fetch Completed Online Demos (demoregistration)
+    let completedDemos = [];
+    try {
+      let completedDemosQuery = `
+        SELECT
+          customer_name,
+          mobile,
+          company,
+          demo_date_time,
+          demo_address,
+          username,
+          machine1,
+          model1,
+          machine2,
+          model2,
+          machine3,
+          model3,
+          demo_status
+        FROM demoregistration
+        WHERE LOWER(TRIM(COALESCE(demo_status, ''))) IN ('complete', 'completed')
+          AND COALESCE(demo_date_time, created_at) >= ?
+          AND COALESCE(demo_date_time, created_at) <= ?
+      `.trim();
+      const completedDemosParams = [startDate, endDate];
+      if (selectedEmployee !== "all") {
+        completedDemosQuery += ` AND TRIM(username) = TRIM(?)`;
+        completedDemosParams.push(selectedEmployee);
+      }
+      const [demoDoneRows] = await conn.execute(
+        completedDemosQuery,
+        completedDemosParams
+      );
+      completedDemos = demoDoneRows || [];
+    } catch {
+      completedDemos = [];
+    }
+
     return NextResponse.json({
       employees,
       followups,
       quotations,
       newOrders,
       demos,
+      completedVisits,
+      completedDemos,
     });
   } catch (error) {
     console.error("Database query error:", error);
@@ -158,6 +238,8 @@ export async function GET(req) {
         quotations: [],
         newOrders: [],
         demos: [],
+        completedVisits: [],
+        completedDemos: [],
         warning: "DB overloaded (too many connections)",
       });
     }

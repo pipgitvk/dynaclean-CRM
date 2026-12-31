@@ -161,34 +161,182 @@ export async function GET(req) {
       params.push(like, like, like, like, like, like, like, like, like, like);
     }
 
+    const isExactSalesRole = normalizeRoleKey(role) === "SALES";
+    const cardFilter = isExactSalesRole
+      ? String(searchParams.get("cardFilter") || "").trim().toLowerCase()
+      : "";
+    const tagOutcome = isExactSalesRole
+      ? String(searchParams.get("tagOutcome") || "").trim().toLowerCase()
+      : "";
+    const callStatusFilter = isExactSalesRole
+      ? String(searchParams.get("callStatus") || "").trim()
+      : "";
+    const hasCallStatusFilter = Boolean(
+      callStatusFilter && callStatusFilter.toLowerCase() !== "all"
+    );
+    const includeCallStatus =
+      isExactSalesRole && searchParams.get("includeCallStatus") === "1";
+
+    const targetReassignUser =
+      employeeName && employeeName !== "all"
+        ? String(employeeName).trim()
+        : !canViewAllCustomers(role) && username
+          ? String(username).trim()
+          : "";
+
+    const buildCfLatestJoin = (alias, withCallStatus = false) =>
+      " LEFT JOIN (" +
+      `SELECT cf.customer_id AS cf_customer_id, cf.multi_tag AS cf_multi_tag${
+        withCallStatus ? ", cf.call_status AS cf_call_status" : ""
+      }, ` +
+      "ROW_NUMBER() OVER (PARTITION BY cf.customer_id ORDER BY cf.time_stamp DESC, cf.s_no DESC) AS rn " +
+      "FROM customers_followup cf" +
+      `) cf_latest ON cf_latest.cf_customer_id = ${alias}.customer_id AND cf_latest.rn = 1`;
+
+    const buildTagOutcomeCond = (outcome, alias) => {
+      const expr = `LOWER(CONCAT_WS(',', COALESCE(${alias}.tags, ''), COALESCE(cf_latest.cf_multi_tag, '')))`;
+      if (outcome === "won") {
+        return `(${expr} LIKE '%order%receiv%' OR ${expr} LIKE '%order%reciev%' OR ${expr} LIKE '%receiv%order%' OR ${expr} LIKE '%reciev%order%')`;
+      }
+      if (outcome === "lost") {
+        return `${expr} LIKE '%cancel%order%'`;
+      }
+      return "";
+    };
+
     if (mode === "charts") {
+      const useTagWonLost =
+        searchParams.get("tagWonLost") === "1" && isExactSalesRole;
+
+      const cfLatestJoin =
+        useTagWonLost || hasCallStatusFilter
+          ? buildCfLatestJoin("customers", hasCallStatusFilter)
+          : "";
+      const chartCallJoin = hasCallStatusFilter ? cfLatestJoin : "";
+      const chartWhereClause = hasCallStatusFilter
+        ? whereClause +
+          " AND UPPER(TRIM(COALESCE(cf_latest.cf_call_status, ''))) = UPPER(TRIM(?))"
+        : whereClause;
+      const chartParams = hasCallStatusFilter
+        ? [...params, callStatusFilter]
+        : params;
+
+      const wonCond = useTagWonLost
+        ? buildTagOutcomeCond("won", "customers")
+        : "stage = 'Won (Order Received)'";
+      const lostCond = useTagWonLost
+        ? buildTagOutcomeCond("lost", "customers")
+        : "stage = 'Lost'";
+
       const statusSql =
         "SELECT status, COUNT(*) as count FROM customers" +
-        whereClause +
+        chartCallJoin +
+        chartWhereClause +
         " GROUP BY status";
       const campaignSql =
-        "SELECT lead_campaign as campaign, COUNT(*) as count FROM customers" +
-        whereClause +
+        "SELECT lead_campaign as campaign, COUNT(*) as count, " +
+        `SUM(CASE WHEN ${wonCond} THEN 1 ELSE 0 END) as won, ` +
+        `SUM(CASE WHEN ${lostCond} THEN 1 ELSE 0 END) as lost ` +
+        "FROM customers" +
+        cfLatestJoin +
+        chartWhereClause +
         " GROUP BY lead_campaign";
       const stageSql =
         "SELECT stage, COUNT(*) as count FROM customers" +
-        whereClause +
+        chartCallJoin +
+        chartWhereClause +
         " GROUP BY stage";
 
-      const [statusRows] = await conn.execute(statusSql, params);
-      const [campaignRows] = await conn.execute(campaignSql, params);
-      const [stageRows] = await conn.execute(stageSql, params);
+      const reassignSql =
+        "SELECT COUNT(*) as count, " +
+        `SUM(CASE WHEN ${wonCond} THEN 1 ELSE 0 END) as won, ` +
+        `SUM(CASE WHEN ${lostCond} THEN 1 ELSE 0 END) as lost ` +
+        "FROM customers" +
+        cfLatestJoin +
+        chartWhereClause +
+        " AND customer_id IN (SELECT customer_id FROM bulk_lead_reassign_history WHERE lead_type = 'sales'" +
+        (targetReassignUser
+          ? " AND LOWER(TRIM(COALESCE(assigned_to, ''))) = LOWER(?)"
+          : "") +
+        ")";
+      const reassignParams = targetReassignUser
+        ? [...chartParams, targetReassignUser]
+        : [...chartParams];
+
+      const [[statusRows], [campaignRows], [stageRows], [reassignRows]] =
+        await Promise.all([
+          conn.execute(statusSql, chartParams),
+          conn.execute(campaignSql, chartParams),
+          conn.execute(stageSql, chartParams),
+          conn
+            .execute(reassignSql, reassignParams)
+            .catch(() => [[{ count: 0, won: 0, lost: 0 }]]),
+        ]);
 
       return NextResponse.json({
         employees,
         statusStats: statusRows,
         campaignStats: campaignRows,
         stageStats: stageRows,
+        reassignedCount: Number(reassignRows?.[0]?.count || 0),
+        reassignedWon: Number(reassignRows?.[0]?.won || 0),
+        reassignedLost: Number(reassignRows?.[0]?.lost || 0),
       });
     }
 
-    const countSql = "SELECT COUNT(*) as total FROM customers" + whereClause;
-    const [countRows] = await conn.execute(countSql, params);
+    let tableWhereClause = whereClause;
+    const tableParams = [...params];
+    const needsTagJoin =
+      isExactSalesRole &&
+      (hasCallStatusFilter || tagOutcome === "won" || tagOutcome === "lost");
+    const tableCfJoin = needsTagJoin
+      ? buildCfLatestJoin("c", hasCallStatusFilter)
+      : "";
+    const callStatusSelect = isExactSalesRole
+      ? hasCallStatusFilter
+        ? "COALESCE(cf_latest.cf_call_status, '') AS call_status,"
+        : includeCallStatus
+          ? "COALESCE((SELECT cf_cs.call_status FROM customers_followup cf_cs WHERE cf_cs.customer_id = c.customer_id ORDER BY cf_cs.time_stamp DESC, cf_cs.s_no DESC LIMIT 1), '') AS call_status,"
+          : ""
+      : "";
+
+    if (isExactSalesRole) {
+      if (hasCallStatusFilter) {
+        tableWhereClause +=
+          " AND UPPER(TRIM(COALESCE(cf_latest.cf_call_status, ''))) = UPPER(TRIM(?))";
+        tableParams.push(callStatusFilter);
+      }
+
+      if (cardFilter === "india_mart") {
+        tableWhereClause +=
+          " AND LOWER(TRIM(COALESCE(c.lead_campaign, ''))) = 'india_mart'";
+      } else if (cardFilter === "manager_assigned") {
+        tableWhereClause +=
+          " AND LOWER(TRIM(COALESCE(c.lead_campaign, ''))) = 'manager_assigned'";
+      } else if (cardFilter === "marketing") {
+        tableWhereClause +=
+          " AND LOWER(TRIM(COALESCE(c.lead_campaign, ''))) IN ('social_media', 'google_ads', 'website_visit')";
+      } else if (cardFilter === "reassigned") {
+        tableWhereClause +=
+          " AND c.customer_id IN (SELECT customer_id FROM bulk_lead_reassign_history WHERE lead_type = 'sales'" +
+          (targetReassignUser
+            ? " AND LOWER(TRIM(COALESCE(assigned_to, ''))) = LOWER(?)"
+            : "") +
+          ")";
+        if (targetReassignUser) tableParams.push(targetReassignUser);
+      }
+
+      const tagCond = buildTagOutcomeCond(tagOutcome, "c");
+      if (tagCond) {
+        tableWhereClause += ` AND ${tagCond}`;
+      }
+    }
+
+    const countSql =
+      "SELECT COUNT(*) as total FROM customers c" +
+      tableCfJoin +
+      tableWhereClause;
+    const [countRows] = await conn.execute(countSql, tableParams);
     const total = countRows[0]?.total || 0;
     const totalPages =
       total === 0 ? 1 : Math.max(Math.ceil(total / pageSize), 1);
@@ -218,16 +366,17 @@ export async function GET(req) {
     }
 
     const dataSql =
-      "SELECT c.customer_id, c.date_created, c.lead_campaign, c.first_name, c.last_name, c.company, c.phone, c.status, c.lead_source, c.address, c.state, " + serviceLeadSourceColumn + " c.stage, " +
+      "SELECT c.customer_id, c.date_created, c.lead_campaign, c.first_name, c.last_name, c.company, c.phone, c.status, " + callStatusSelect + " c.lead_source, c.address, c.state, " + serviceLeadSourceColumn + " c.stage, " +
       "(SELECT MIN(cf.followed_date) FROM customers_followup cf WHERE cf.customer_id = c.customer_id) as contacted_time, " +
       "(SELECT cf.next_followup_date FROM customers_followup cf WHERE cf.customer_id = c.customer_id AND cf.next_followup_date IS NOT NULL ORDER BY cf.followed_date ASC LIMIT 1) as next_followup_time, " +
       "(SELECT COUNT(*) FROM customers_followup cf WHERE cf.customer_id = c.customer_id) as followup_count " +
       "FROM customers c" +
-      whereClause +
+      tableCfJoin +
+      tableWhereClause +
       orderByClause +
       " LIMIT ? OFFSET ?";
 
-    const dataParams = [...params, ...orderByParams, pageSize, offset];
+    const dataParams = [...tableParams, ...orderByParams, pageSize, offset];
     const [customerRows] = await conn.execute(dataSql, dataParams);
 
     let rowsForResponse = customerRows;

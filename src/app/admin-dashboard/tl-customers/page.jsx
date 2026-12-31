@@ -1,6 +1,7 @@
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import TLCustomersTable from "@/app/user-dashboard/tl-customers/TLCustomersTable";
+import { ensureCustomerHideFromTlReportColumn } from "@/lib/tlReportVisibility";
 import Link from "next/link";
 import {
   fetchTLCustomersKpiStats,
@@ -17,6 +18,7 @@ export default async function AdminTLCustomersPage({ searchParams }) {
 
   const searchParamsResolved = await searchParams;
   const conn = await getDbConnection();
+  await ensureCustomerHideFromTlReportColumn(conn);
 
   const pageSize = 50;
   const {

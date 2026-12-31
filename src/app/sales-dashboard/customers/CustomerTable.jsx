@@ -425,24 +425,32 @@ export default function CustomerTable({
   const topScrollRef = useRef(null);
   const tableScrollRef = useRef(null);
   const tableRef = useRef(null);
+  const theadRef = useRef(null);
   const syncingScrollRef = useRef(false);
-  const [scrollDims, setScrollDims] = useState({ scrollWidth: 0, clientWidth: 0 });
+  const [scrollDims, setScrollDims] = useState({
+    scrollWidth: 0,
+    clientWidth: 0,
+    headerHeight: 48,
+  });
 
   useEffect(() => {
     if (!isExactSales) return;
     const measure = () => {
       const wrap = tableScrollRef.current;
       const tbl = tableRef.current;
+      const thead = theadRef.current;
       if (!wrap || !tbl) return;
       setScrollDims({
         scrollWidth: tbl.scrollWidth,
         clientWidth: wrap.clientWidth,
+        headerHeight: thead ? thead.getBoundingClientRect().height : 48,
       });
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (tableScrollRef.current) ro.observe(tableScrollRef.current);
     if (tableRef.current) ro.observe(tableRef.current);
+    if (theadRef.current) ro.observe(theadRef.current);
     window.addEventListener("resize", measure);
     return () => {
       ro.disconnect();
@@ -730,17 +738,6 @@ export default function CustomerTable({
 
       {/* Table Card */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-        {/* Top Horizontal Scrollbar (synced with table) */}
-        {showTopScrollbar && (
-          <div
-            ref={topScrollRef}
-            onScroll={handleTopScroll}
-            className="hidden lg:block overflow-x-auto overflow-y-hidden border-b border-slate-100 bg-slate-50/70"
-            aria-label="Scroll table horizontally"
-          >
-            <div style={{ width: scrollDims.scrollWidth, height: 1 }} />
-          </div>
-        )}
         {/* Desktop Table */}
         <div
           ref={tableScrollRef}
@@ -748,7 +745,10 @@ export default function CustomerTable({
           className="hidden lg:block overflow-auto max-h-[65vh]"
         >
           <table ref={tableRef} className="min-w-full text-[15px]">
-            <thead className="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-sm font-bold text-slate-700">
+            <thead
+              ref={theadRef}
+              className="bg-slate-50/95 sticky top-0 z-20 border-b border-slate-200/80 text-sm font-bold text-slate-700"
+            >
               <tr>
                 {isExactSales && (
                   <th className="px-4 py-3.5 text-left whitespace-nowrap">Customer ID</th>
@@ -776,6 +776,33 @@ export default function CustomerTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {showTopScrollbar && (
+                <tr>
+                  <td
+                    colSpan={10}
+                    className="p-0 border-b border-slate-200/70 bg-slate-50/95"
+                    style={{
+                      position: "sticky",
+                      top: scrollDims.headerHeight,
+                      zIndex: 15,
+                    }}
+                  >
+                    <div
+                      ref={topScrollRef}
+                      onScroll={handleTopScroll}
+                      className="overflow-x-scroll overflow-y-hidden"
+                      style={{
+                        position: "sticky",
+                        left: 0,
+                        width: scrollDims.clientWidth || "100%",
+                      }}
+                      aria-label="Scroll table horizontally"
+                    >
+                      <div style={{ width: scrollDims.scrollWidth, height: 1 }} />
+                    </div>
+                  </td>
+                </tr>
+              )}
               {filtered.map((r) => {
                 const nextDisp = formatNextFollowupDisplay(r.next_follow_date, isExactSales);
                 return (

@@ -2,6 +2,7 @@ import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { getTodayYmdIST } from "@/lib/prospectCommitmentRules";
 import { mysqlUpperBoundIstDayEnd } from "@/lib/timezone";
+import { ensureCustomerHideFromTlReportColumn } from "@/lib/tlReportVisibility";
 import TlReportTable from "./TlReportTable";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export default async function TlReportPage() {
   const isExactSales = userRole.toUpperCase() === "SALES";
 
   const conn = await getDbConnection();
+  await ensureCustomerHideFromTlReportColumn(conn);
+
   const today = getTodayYmdIST();
   const reportingThrough =
     mysqlUpperBoundIstDayEnd(today) ?? `${today} 23:59:59`;
@@ -78,6 +81,7 @@ export default async function TlReportPage() {
        FROM customers_followup
      ) cf ON cf.customer_id = c.customer_id AND cf.rn = 1
      WHERE c.sales_representative = ?
+       AND COALESCE(c.hide_from_tl_report, 0) = 0
        AND tlf.next_followup_date IS NOT NULL
        AND tlf.next_followup_date <= ?
      ORDER BY tlf.next_followup_date DESC, tlf.id DESC`,

@@ -64,7 +64,25 @@ const SkeletonCards = () => (
   </>
 );
 
-export default function CustomerTable({ customers, isLoading }) {
+function renderCallStatusBadge(callStatus) {
+  const s = String(callStatus || "").trim();
+  if (!s) return <span className="text-gray-400">—</span>;
+  const low = s.toLowerCase();
+  let cls = "bg-slate-100 text-slate-700";
+  if (low === "contacted") cls = "bg-emerald-50 text-emerald-700";
+  else if (low === "not contacted" || low === "not response" || low === "wrong number")
+    cls = "bg-rose-50 text-rose-700";
+  else if (low === "ringing" || low === "switch off" || low === "not reachable")
+    cls = "bg-amber-50 text-amber-700";
+  else if (low === "new") cls = "bg-indigo-50 text-indigo-700";
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${cls}`}>
+      {s}
+    </span>
+  );
+}
+
+export default function CustomerTable({ customers, isLoading, showCallStatus = false }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -150,11 +168,25 @@ export default function CustomerTable({ customers, isLoading }) {
       c.first_name,
       c.company,
       c.status,
+      ...(showCallStatus ? [c.call_status || "-"] : []),
       c.stage || "-",
       c.lead_source,
     ]);
     autoTable(doc, {
-      head: [["#", "Customer ID", "Date", "Campaign", "Name", "Company", "Status", "Stage", "Source"]],
+      head: [
+        [
+          "#",
+          "Customer ID",
+          "Date",
+          "Campaign",
+          "Name",
+          "Company",
+          "Status",
+          ...(showCallStatus ? ["Call Status"] : []),
+          "Stage",
+          "Source",
+        ],
+      ],
       body: tableData,
       styles: { fontSize: 8 },
       headStyles: { fillColor: "#e5e7eb", textColor: 0, fontStyle: "bold" },
@@ -227,6 +259,9 @@ export default function CustomerTable({ customers, isLoading }) {
               <th className="px-3 py-3 font-semibold text-left">Name</th>
               <th className="px-3 py-3 font-semibold text-left">Company</th>
               <th className="px-3 py-3 font-semibold text-left">Status</th>
+              {showCallStatus && (
+                <th className="px-3 py-3 font-semibold text-left whitespace-nowrap">Call Status</th>
+              )}
               <th className="px-3 py-3 font-semibold text-left">Stage</th>
               <th className="px-3 py-3 font-semibold text-left">Source</th>
               <th className="px-3 py-3 font-semibold text-left">Service Source</th>
@@ -253,6 +288,11 @@ export default function CustomerTable({ customers, isLoading }) {
                     {c.company}
                   </td>
                   <td className="px-3 py-3 text-left">{c.status}</td>
+                  {showCallStatus && (
+                    <td className="px-3 py-3 text-left">
+                      {renderCallStatusBadge(c.call_status)}
+                    </td>
+                  )}
                   <td className="px-3 py-3 text-left">
                     {c.stage ? (
                       <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
@@ -276,7 +316,7 @@ export default function CustomerTable({ customers, isLoading }) {
               ))
             ) : (
               <tr>
-                <td colSpan="11" className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={showCallStatus ? 12 : 11} className="px-6 py-4 text-center text-gray-500">
                   No customers found.
                 </td>
               </tr>
@@ -314,6 +354,11 @@ export default function CustomerTable({ customers, isLoading }) {
                 <div>
                   <strong>Status:</strong> {c.status}
                 </div>
+                {showCallStatus && (
+                  <div>
+                    <strong>Call Status:</strong> {renderCallStatusBadge(c.call_status)}
+                  </div>
+                )}
                 <div>
                   <strong>Stage:</strong> {c.stage || "-"}
                 </div>

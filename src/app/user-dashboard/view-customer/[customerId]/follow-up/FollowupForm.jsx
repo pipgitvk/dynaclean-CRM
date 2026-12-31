@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 
 import { isGemRole } from "@/lib/isGemRole";
 import { isSalesRole } from "@/lib/isSalesRole";
+import SearchableTagMultiSelect from "@/components/Customers/SearchableTagMultiSelect";
 import {
   getTlTagOptions,
   mergeMissingTagOptions,
@@ -148,7 +149,7 @@ export default function FollowupForm({ customerId, userRole = "" }) {
   const [alreadyContacted, setAlreadyContacted] = useState(false);
   const [savedOrderTag, setSavedOrderTag] = useState(null);
   const [orderTagStack, setOrderTagStack] = useState([]);
-  const [savedReceivedCount, setSavedReceivedCount] = useState(0);
+  const [newOrderCount, setNewOrderCount] = useState(0);
   const [stateDropdownOpen, setStateDropdownOpen] = useState(false);
   const stateContainerRef = useRef(null);
   const [notesLanguage, setNotesLanguage] = useState(isExactSales ? "en" : "");
@@ -430,20 +431,28 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     "Online Demo",
     "Prime",
   ];
-  const tagOptions = useMemo(() => [...baseTagOptions], []);
+  const SALES_HIDDEN_TAG_KEYS = useMemo(
+    () => new Set(["contractor", "municipal", "prime", "reseller"]),
+    []
+  );
+  const tagOptions = useMemo(
+    () =>
+      isExactSales
+        ? baseTagOptions.filter(
+            (t) => !SALES_HIDDEN_TAG_KEYS.has(tagEquivalenceKey(t))
+          )
+        : [...baseTagOptions],
+    [isExactSales, SALES_HIDDEN_TAG_KEYS]
+  );
   const activeOrderTag = useMemo(
     () => getActiveOrderLifecycleTag(formData.multi_tag),
     [formData.multi_tag],
   );
   const nextReceivedOrderLabel = useMemo(() => {
     if (!isExactSales) return "Received Order";
-    const extraInSession = orderTagStack
-      .slice(savedOrderTag ? 1 : 0)
-      .filter((t) => isReceivedOrderTag(t)).length;
-    const total = savedReceivedCount + extraInSession;
-    const nextNum = Math.max(2, total + 1);
-    return `Received Order ${nextNum}`;
-  }, [isExactSales, orderTagStack, savedOrderTag, savedReceivedCount]);
+    if (newOrderCount <= 0) return "Received Order";
+    return `Received Order ${newOrderCount + 1}`;
+  }, [isExactSales, newOrderCount]);
 
   const isPrimeSelected = useMemo(
     () => formData.multi_tag.some((t) => tagEquivalenceKey(t) === "prime"),
@@ -456,25 +465,23 @@ export default function FollowupForm({ customerId, userRole = "" }) {
   );
 
   const visibleTagOptions = useMemo(() => {
-    if (activeOrderTag && isRunningOrderTag(activeOrderTag)) {
-      return ["Received Order", "Cancel Order"];
+    const gateTag = isExactSales ? savedOrderTag : activeOrderTag;
+    if (gateTag && isRunningOrderTag(gateTag)) {
+      return [
+        isExactSales && newOrderCount > 0
+          ? nextReceivedOrderLabel
+          : "Received Order",
+        "Cancel Order",
+      ];
     }
-    if (activeOrderTag && isReceivedOrderTag(activeOrderTag)) {
+    if (gateTag && isReceivedOrderTag(gateTag)) {
       return ["Repeat Order Running"];
     }
-    if (activeOrderTag && isRepeatOrderTag(activeOrderTag)) {
+    if (gateTag && isRepeatOrderTag(gateTag)) {
       return [
         isExactSales ? nextReceivedOrderLabel : "Received Order",
         "Cancel Order",
       ];
-    }
-    if (
-      isExactSales &&
-      savedOrderTag &&
-      activeOrderTag &&
-      isCancelOrderTag(activeOrderTag)
-    ) {
-      return [];
     }
     if (isExactSales && isPrimeSelected) {
       return tagOptions.filter(
@@ -488,6 +495,7 @@ export default function FollowupForm({ customerId, userRole = "" }) {
     isExactSales,
     savedOrderTag,
     nextReceivedOrderLabel,
+    newOrderCount,
     isPrimeSelected,
     PRIME_BLOCKED_KEYS,
   ]);
@@ -625,7 +633,6 @@ export default function FollowupForm({ customerId, userRole = "" }) {
         let latestCommMode = "";
         let salesTagsFromHistory = [];
         let contactedInHistory = false;
-        let historyReceivedCount = 0;
 
         // Fetch last comm_mode and followed_date from followup history
         if (followupResponse.ok) {
@@ -644,9 +651,6 @@ export default function FollowupForm({ customerId, userRole = "" }) {
                   String(h.call_status || "").trim().toLowerCase() ===
                   "contacted"
               );
-              historyReceivedCount = countSavedReceivedOrders(
-                followupData.history
-              );
             }
             if (!isServiceSupport && !isGEM) {
               salesTagsFromHistory = latestSalesTagsFromHistory(
@@ -661,7 +665,6 @@ export default function FollowupForm({ customerId, userRole = "" }) {
             (t) => tagEquivalenceKey(t) !== "prime"
           );
           setAlreadyContacted(contactedInHistory);
-          setSavedReceivedCount(historyReceivedCount);
           const initialOrderTag = getActiveOrderLifecycleTag(salesTagsFromHistory);
           const lockableTag =
             initialOrderTag && !isCancelOrderTag(initialOrderTag)
@@ -686,6 +689,10 @@ export default function FollowupForm({ customerId, userRole = "" }) {
           );
           setCustomerCreatedAt(stageData.date_created || null);
           setHasOrder(stageData.has_order === 1 || stageData.has_order === true);
+          const fetchedOrderCount = Number(stageData.order_count || 0);
+          if (isExactSales) {
+            setNewOrderCount(fetchedOrderCount);
+          }
 
           if (stageData.notes_language) {
             setNotesLanguage(stageData.notes_language);
@@ -696,6 +703,14 @@ export default function FollowupForm({ customerId, userRole = "" }) {
             : isGEM
               ? gemStage
               : dbStage;
+          const nextSalesTags =
+            isExactSales &&
+            fetchedOrderCount >= 3 &&
+            !salesTagsFromHistory.some(
+              (t) => tagEquivalenceKey(t) === "prime"
+            )
+              ? [...salesTagsFromHistory, "Prime"]
+              : salesTagsFromHistory;
           setFormData((prev) => ({
             ...prev,
             call_status:
@@ -713,7 +728,7 @@ export default function FollowupForm({ customerId, userRole = "" }) {
               ? serviceTags
               : isGEM
                 ? gemTags
-                : salesTagsFromHistory,
+                : nextSalesTags,
           }));
         }
       } catch (error) {
@@ -996,11 +1011,16 @@ export default function FollowupForm({ customerId, userRole = "" }) {
 
     try {
       // ✅ Send datetime-local values directly (no UTC conversion)
+      const effectiveMultiTag =
+        isExactSales &&
+        newOrderCount >= 3 &&
+        !formData.multi_tag.some((t) => tagEquivalenceKey(t) === "prime")
+          ? [...formData.multi_tag, "Prime"]
+          : formData.multi_tag;
       const payload = {
         ...formData,
-        call_status:
-          isExactSales && alreadyContacted ? "Contacted" : formData.call_status,
-        multi_tag: formData.multi_tag.join(", "),
+        call_status: formData.call_status,
+        multi_tag: effectiveMultiTag.join(", "),
         notes_language: isExactSales ? "en" : notesLanguage,
       };
 
@@ -1227,29 +1247,27 @@ export default function FollowupForm({ customerId, userRole = "" }) {
         </div>
       )}
 
-      {!(isExactSales && (isLoadingCustomer || alreadyContacted)) && (
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Call Status <span className="text-red-500">*</span>
-          </label>
-          <select
-            name="call_status"
-            value={formData.call_status}
-            onChange={handleChange}
-            className="w-full px-4 py-2 border rounded-lg"
-            required
-          >
-            <option value="" disabled>
-              Select Call Status
+      <div>
+        <label className="block text-sm font-medium text-gray-700">
+          Call Status <span className="text-red-500">*</span>
+        </label>
+        <select
+          name="call_status"
+          value={formData.call_status}
+          onChange={handleChange}
+          className="w-full px-4 py-2 border rounded-lg"
+          required
+        >
+          <option value="" disabled>
+            Select Call Status
+          </option>
+          {callStatusList.map((cs) => (
+            <option key={cs} value={cs}>
+              {cs}
             </option>
-            {callStatusList.map((cs) => (
-              <option key={cs} value={cs}>
-                {cs}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+          ))}
+        </select>
+      </div>
 
       {/* Customer Status, Stage, Tags & Next Follow-up Date (only when Call Status is Contacted or already contacted) */}
       {(formData.call_status === "Contacted" || (isExactSales && alreadyContacted)) && (
@@ -1324,57 +1342,76 @@ export default function FollowupForm({ customerId, userRole = "" }) {
                 ? "GEM Tags (Multiple Selection)"
                 : isServiceSupport
                   ? "Service Tags (Multiple Selection)"
-                  : "Tags (Multiple Selection)"}
+                  : isExactSales
+                    ? "Follow-up Tags"
+                    : "Tags (Multiple Selection)"}
             </label>
-            {activeOrderTag &&
-              (isRunningOrderTag(activeOrderTag) ||
-                isReceivedOrderTag(activeOrderTag) ||
-                isRepeatOrderTag(activeOrderTag) ||
-                (isExactSales &&
-                  savedOrderTag &&
-                  isCancelOrderTag(activeOrderTag))) && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-gray-500">Selected:</span>
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white">
-                    {activeOrderTag}
-                    {!isCurrentOrderTagLocked && (
-                      <button
-                        type="button"
-                        onClick={() => handleTagChange(activeOrderTag)}
-                        className="rounded px-0.5 text-white/90 hover:bg-blue-700 hover:text-white"
-                        title={`Remove ${activeOrderTag}`}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
+            {isExactSales ? (
+              <SearchableTagMultiSelect
+                options={visibleTagOptions}
+                selected={formData.multi_tag}
+                isSelected={(tag) =>
+                  isFollowupTagSelected(formData.multi_tag, tag)
+                }
+                isLocked={(tag) =>
+                  (newOrderCount >= 3 && tagEquivalenceKey(tag) === "prime") ||
+                  (isCurrentOrderTagLocked &&
+                    activeOrderTag &&
+                    isSameFollowupTag(tag, activeOrderTag))
+                }
+                onToggle={handleTagChange}
+                placeholder="Select follow-up tags..."
+              />
+            ) : (
+              <>
+                {activeOrderTag &&
+                  (isRunningOrderTag(activeOrderTag) ||
+                    isReceivedOrderTag(activeOrderTag) ||
+                    isRepeatOrderTag(activeOrderTag)) && (
+                    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-gray-500">Selected:</span>
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white">
+                        {activeOrderTag}
+                        {!isCurrentOrderTagLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleTagChange(activeOrderTag)}
+                            className="rounded px-0.5 text-white/90 hover:bg-blue-700 hover:text-white"
+                            title={`Remove ${activeOrderTag}`}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                <div className="flex flex-wrap gap-2">
+                  {visibleTagOptions.map((tag) => (
+                    <label
+                      key={tag}
+                      className={`inline-flex items-center px-3 py-2 rounded-md cursor-pointer transition-colors ${
+                        isFollowupTagSelected(formData.multi_tag, tag)
+                          ? tag === "N/A"
+                            ? "bg-gray-500 text-white"
+                            : "bg-blue-600 text-white"
+                          : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.multi_tag.includes(tag)}
+                        onChange={() => handleTagChange(tag)}
+                        className="hidden"
+                      />
+                      <span className="text-sm font-medium">{tag}</span>
+                    </label>
+                  ))}
                 </div>
-              )}
-            <div className="flex flex-wrap gap-2">
-              {visibleTagOptions.map((tag) => (
-                <label
-                  key={tag}
-                  className={`inline-flex items-center px-3 py-2 rounded-md cursor-pointer transition-colors ${
-                    isFollowupTagSelected(formData.multi_tag, tag)
-                      ? tag === "N/A"
-                        ? "bg-gray-500 text-white"
-                        : "bg-blue-600 text-white"
-                      : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={formData.multi_tag.includes(tag)}
-                    onChange={() => handleTagChange(tag)}
-                    className="hidden"
-                  />
-                  <span className="text-sm font-medium">{tag}</span>
-                </label>
-              ))}
-            </div>
-            <p className="mt-1 text-xs text-gray-500">
-              Select multiple tags.
-            </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Select multiple tags.
+                </p>
+              </>
+            )}
           </div>
 
           {/* Expected Date - shown when Running Order or Repeat Order Running tag is selected (SALES only) */}

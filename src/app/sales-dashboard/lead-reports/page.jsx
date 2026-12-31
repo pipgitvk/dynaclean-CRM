@@ -5,8 +5,46 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import CustomerTable from "@/components/CustomerTable_user";
 import CustomerCharts from "@/components/CustomerCharts";
+import { useIsExactSalesFromLayout } from "@/components/layouts/SalesLayoutShell";
+import { getCrmDateKeyIST } from "@/lib/timezone";
+import dayjs from "dayjs";
 import { RefreshCcw } from "lucide-react";
 import { toast } from "react-hot-toast";
+
+function getIstDateRangeForPreset(preset) {
+  const todayKey =
+    getCrmDateKeyIST(new Date().toISOString()) || dayjs().format("YYYY-MM-DD");
+  const base = dayjs(todayKey);
+  if (preset === "today") {
+    return { startDate: todayKey, endDate: todayKey };
+  }
+  if (preset === "this_week") {
+    const day = base.day();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    return {
+      startDate: base.add(diffToMonday, "day").format("YYYY-MM-DD"),
+      endDate: base.add(diffToMonday + 6, "day").format("YYYY-MM-DD"),
+    };
+  }
+  if (preset === "this_month") {
+    return {
+      startDate: base.startOf("month").format("YYYY-MM-DD"),
+      endDate: base.endOf("month").format("YYYY-MM-DD"),
+    };
+  }
+  return { startDate: "", endDate: "" };
+}
+
+function detectDatePreset(startDate, endDate) {
+  if (!startDate && !endDate) return "";
+  for (const preset of ["today", "this_week", "this_month"]) {
+    const range = getIstDateRangeForPreset(preset);
+    if (startDate === range.startDate && endDate === range.endDate) {
+      return preset;
+    }
+  }
+  return "custom";
+}
 
 const campaignList = [
   { value: "india_mart", label: "India Mart" },
@@ -17,20 +55,35 @@ const campaignList = [
   { value: "reference", label: "Reference" },
 ];
 const statusList = ["Very Good", "Average", "Poor", "Denied", "Invalid"];
+const callStatusList = [
+  "New",
+  "Not Contacted",
+  "Ringing",
+  "Not Response",
+  "Switch Off",
+  "Language Issue",
+  "Wrong Number",
+  "Not Reachable",
+  "Contacted",
+];
 
 export default function ReportsPage() {
+  const isExactSales = useIsExactSalesFromLayout();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const prevFetchSignatureRef = useRef("");
+  const prevChartSignatureRef = useRef("");
 
   const [filters, setFilters] = useState({
     startDate: "",
     endDate: "",
     leadCampaign: "all",
     status: "all",
+    callStatus: "all",
     employeeName: "all",
   });
+  const [datePreset, setDatePreset] = useState("");
   const [customers, setCustomers] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,6 +91,9 @@ export default function ReportsPage() {
     statusStats: [],
     campaignStats: [],
     stageStats: [],
+    reassignedCount: 0,
+    reassignedWon: 0,
+    reassignedLost: 0,
   });
   const [pagination, setPagination] = useState({
     total: 0,
@@ -58,10 +114,21 @@ export default function ReportsPage() {
         prevFetchSignatureRef.current !== "";
       prevFetchSignatureRef.current = signature;
 
+      const chartParams = new URLSearchParams(searchParams.toString());
+      chartParams.delete("search");
+      chartParams.delete("page");
+      chartParams.delete("cardFilter");
+      chartParams.delete("tagOutcome");
+      const chartSignature = `${isExactSales ? "S" : "O"}|${chartParams.toString()}`;
+      const shouldFetchCharts = prevChartSignatureRef.current !== chartSignature;
+
       if (!searchOnly) {
         setIsLoading(true);
       }
       const params = new URLSearchParams(searchParams);
+      if (isExactSales) {
+        params.set("includeCallStatus", "1");
+      }
 
       try {
         const res = await fetch(`/api/customers-data?${params.toString()}`);
@@ -81,23 +148,34 @@ export default function ReportsPage() {
             toast("No data found for the selected filters.");
           }
 
-          const chartRes = await fetch(
-            `/api/customers-data?${params.toString()}&mode=charts`
-          );
-          const chartData = await chartRes.json();
+          if (shouldFetchCharts) {
+            const chartRes = await fetch(
+              `/api/customers-data?${chartParams.toString()}&mode=charts${
+                isExactSales ? "&tagWonLost=1" : ""
+              }`
+            );
+            const chartData = await chartRes.json();
 
-          if (chartRes.ok) {
-            setChartStats({
-              statusStats: chartData.statusStats || [],
-              campaignStats: chartData.campaignStats || [],
-              stageStats: chartData.stageStats || [],
-            });
-          } else {
-            setChartStats({
-              statusStats: [],
-              campaignStats: [],
-              stageStats: [],
-            });
+            if (chartRes.ok) {
+              prevChartSignatureRef.current = chartSignature;
+              setChartStats({
+                statusStats: chartData.statusStats || [],
+                campaignStats: chartData.campaignStats || [],
+                stageStats: chartData.stageStats || [],
+                reassignedCount: Number(chartData.reassignedCount || 0),
+                reassignedWon: Number(chartData.reassignedWon || 0),
+                reassignedLost: Number(chartData.reassignedLost || 0),
+              });
+            } else {
+              setChartStats({
+                statusStats: [],
+                campaignStats: [],
+                stageStats: [],
+                reassignedCount: 0,
+                reassignedWon: 0,
+                reassignedLost: 0,
+              });
+            }
           }
         } else {
           toast.error(data.error || "Failed to fetch data.");
@@ -108,7 +186,14 @@ export default function ReportsPage() {
             currentPage: 1,
             pageSize: 50,
           });
-          setChartStats({ statusStats: [], campaignStats: [], stageStats: [] });
+          setChartStats({
+            statusStats: [],
+            campaignStats: [],
+            stageStats: [],
+            reassignedCount: 0,
+            reassignedWon: 0,
+            reassignedLost: 0,
+          });
         }
       } catch (error) {
         console.error("Failed to load lead reports:", error);
@@ -120,24 +205,35 @@ export default function ReportsPage() {
           currentPage: 1,
           pageSize: 50,
         });
-        setChartStats({ statusStats: [], campaignStats: [], stageStats: [] });
+        setChartStats({
+          statusStats: [],
+          campaignStats: [],
+          stageStats: [],
+          reassignedCount: 0,
+          reassignedWon: 0,
+          reassignedLost: 0,
+        });
       } finally {
         setIsLoading(false);
       }
     };
 
     // Initialize filters from URL on page load
+    const nextStart = searchParams.get("startDate") || "";
+    const nextEnd = searchParams.get("endDate") || "";
     setFilters({
-      startDate: searchParams.get("startDate") || "",
-      endDate: searchParams.get("endDate") || "",
+      startDate: nextStart,
+      endDate: nextEnd,
       leadCampaign: searchParams.get("leadCampaign") || "all",
       status: searchParams.get("status") || "all",
+      callStatus: searchParams.get("callStatus") || "all",
       employeeName: searchParams.get("employeeName") || "all",
       stage: searchParams.get("stage") || "all",
     });
+    setDatePreset(detectDatePreset(nextStart, nextEnd));
 
     fetchAllData();
-  }, [searchParams]);
+  }, [searchParams, isExactSales]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
@@ -155,22 +251,76 @@ export default function ReportsPage() {
     router.push(`${pathname}?${newParams.toString()}`, { scroll: false });
   };
 
+  const handleDatePresetChange = (preset) => {
+    setDatePreset(preset);
+    if (preset === "custom") return;
+    const range = getIstDateRangeForPreset(preset);
+    const nextFilters = {
+      ...filters,
+      startDate: range.startDate,
+      endDate: range.endDate,
+    };
+    setFilters(nextFilters);
+    const newParams = new URLSearchParams();
+    Object.keys(nextFilters).forEach((key) => {
+      if (nextFilters[key] && nextFilters[key] !== "all") {
+        newParams.set(key, nextFilters[key]);
+      }
+    });
+    newParams.set("page", "1");
+    router.push(`${pathname}?${newParams.toString()}`, { scroll: false });
+  };
+
   const handleReset = () => {
     setFilters({
       startDate: "",
       endDate: "",
       leadCampaign: "all",
       status: "all",
+      callStatus: "all",
       employeeName: "all",
       stage: "all",
     });
+    setDatePreset("");
     setCustomers(null);
     setPagination({ total: 0, totalPages: 1, currentPage: 1, pageSize: 50 });
     router.push(pathname, { scroll: false });
     // toast.success("Filters have been reset.");
   };
 
-  const totalLeads = pagination.total || 0;
+  const activeCardFilter = searchParams.get("cardFilter") || "";
+  const activeTagOutcome = searchParams.get("tagOutcome") || "";
+
+  const handleCardSelect = (cardKey, outcome = "") => {
+    const newParams = new URLSearchParams(searchParams.toString());
+    if (!cardKey) {
+      newParams.delete("cardFilter");
+    } else {
+      newParams.set("cardFilter", cardKey);
+    }
+    if (!outcome || (activeCardFilter === cardKey && activeTagOutcome === outcome)) {
+      newParams.delete("tagOutcome");
+    } else {
+      newParams.set("tagOutcome", outcome);
+    }
+    newParams.set("page", "1");
+    router.push(`${pathname}?${newParams.toString()}`, { scroll: false });
+  };
+
+  const CARD_LABELS = {
+    "": "Total Leads",
+    india_mart: "India Mart",
+    manager_assigned: "Manager Assigned",
+    reassigned: "Re-assigned Leads",
+    marketing: "Marketing Leads",
+  };
+
+  const totalLeads = isExactSales
+    ? (chartStats.campaignStats || []).reduce(
+        (sum, row) => sum + Number(row.count || 0),
+        0
+      )
+    : pagination.total || 0;
   const stageStats = chartStats.stageStats || [];
 
   const getStageCount = (label) => {
@@ -178,32 +328,118 @@ export default function ReportsPage() {
     return row ? Number(row.count || 0) : 0;
   };
 
+  const getCampaignMetrics = (slug) => {
+    const row = (chartStats.campaignStats || []).find(
+      (c) => String(c.campaign || "").trim().toLowerCase() === slug.toLowerCase()
+    );
+    return {
+      count: row ? Number(row.count || 0) : 0,
+      won: row ? Number(row.won || 0) : 0,
+      lost: row ? Number(row.lost || 0) : 0,
+    };
+  };
+
+  const indiaMartMetrics = getCampaignMetrics("india_mart");
+  const managerAssignedMetrics = getCampaignMetrics("manager_assigned");
+  const reassignedMetrics = {
+    count: Number(chartStats.reassignedCount || 0),
+    won: Number(chartStats.reassignedWon || 0),
+    lost: Number(chartStats.reassignedLost || 0),
+  };
+  const smMetrics = getCampaignMetrics("social_media");
+  const gaMetrics = getCampaignMetrics("google_ads");
+  const wvMetrics = getCampaignMetrics("website_visit");
+  const marketingMetrics = {
+    count: smMetrics.count + gaMetrics.count + wvMetrics.count,
+    won: smMetrics.won + gaMetrics.won + wvMetrics.won,
+    lost: smMetrics.lost + gaMetrics.lost + wvMetrics.lost,
+  };
+
   const newLeads = getStageCount("New");
-  const wonLeads = getStageCount("Won (Order Received)");
-  const lostLeads = getStageCount("Lost");
+  const wonLeads = isExactSales
+    ? (chartStats.campaignStats || []).reduce(
+        (sum, row) => sum + Number(row.won || 0),
+        0
+      )
+    : getStageCount("Won (Order Received)");
+  const lostLeads = isExactSales
+    ? (chartStats.campaignStats || []).reduce(
+        (sum, row) => sum + Number(row.lost || 0),
+        0
+      )
+    : getStageCount("Lost");
   const conversionRate =
     totalLeads > 0 ? ((wonLeads / totalLeads) * 100).toFixed(1) : "0.0";
 
   return (
     <div className="container mx-auto p-6 space-y-8">
-      <h1 className="text-3xl font-bold text-gray-800 border-b-2 pb-2">
-        Lead Reports
-      </h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 pb-3">
+        <h1 className="text-3xl font-bold text-gray-800">Lead Reports</h1>
+        {isExactSales && (
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            {datePreset === "custom" && (
+              <>
+                <TypeableDateFilterInput
+                  value={filters.startDate}
+                  onChange={(v) =>
+                    handleFilterChange({ target: { name: "startDate", value: v } })
+                  }
+                  className="h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm focus:ring-blue-500 focus:border-blue-500"
+                />
+                <span className="text-sm text-gray-500">to</span>
+                <TypeableDateFilterInput
+                  value={filters.endDate}
+                  onChange={(v) =>
+                    handleFilterChange({ target: { name: "endDate", value: v } })
+                  }
+                  className="h-10 px-3 border border-gray-300 rounded-lg bg-white text-sm focus:ring-blue-500 focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleFetchData}
+                  disabled={isLoading}
+                  className="sales-theme-btn h-10 px-4 rounded-lg text-sm font-semibold transition disabled:opacity-50 cursor-pointer"
+                >
+                  Apply
+                </button>
+              </>
+            )}
+            <select
+              value={datePreset}
+              onChange={(e) => handleDatePresetChange(e.target.value)}
+              aria-label="Date Range"
+              className="h-10 min-w-[155px] px-3.5 border border-gray-300 rounded-lg bg-white text-sm font-semibold text-gray-800 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
+            >
+              <option value="">All Time</option>
+              <option value="today">Today</option>
+              <option value="this_week">This Week</option>
+              <option value="this_month">Monthly</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+        )}
+      </div>
 
       {/* 📊 Filters and Fetch Button */}
-      <div className="bg-gray-50 rounded-xl p-6 shadow-md border border-gray-100 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6 items-end">
-        <div>
-          <label className="text-sm font-medium text-gray-700 block mb-1">
-            Date From
-          </label>
-          <TypeableDateFilterInput value={filters.startDate} onChange={(v) => handleFilterChange({ target: { name: "startDate", value: v } })} className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"/>
-        </div>
-        <div>
-          <label className="text-sm font-medium text-gray-700 block mb-1">
-            Date To
-          </label>
-          <TypeableDateFilterInput value={filters.endDate} onChange={(v) => handleFilterChange({ target: { name: "endDate", value: v } })} className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"/>
-        </div>
+      <div
+        className={`bg-gray-50 rounded-xl p-6 shadow-md border border-gray-100 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6 items-end`}
+      >
+        {!isExactSales && (
+          <>
+            <div>
+              <label className="text-sm font-medium text-gray-700 block mb-1">
+                Date From
+              </label>
+              <TypeableDateFilterInput value={filters.startDate} onChange={(v) => handleFilterChange({ target: { name: "startDate", value: v } })} className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"/>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-gray-700 block mb-1">
+                Date To
+              </label>
+              <TypeableDateFilterInput value={filters.endDate} onChange={(v) => handleFilterChange({ target: { name: "endDate", value: v } })} className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"/>
+            </div>
+          </>
+        )}
         <div>
           <label className="text-sm font-medium text-gray-700 block mb-1">
             Lead Campaign
@@ -270,6 +506,26 @@ export default function ReportsPage() {
             ))}
           </select>
         </div>
+        {isExactSales && (
+          <div>
+            <label className="text-sm font-medium text-gray-700 block mb-1">
+              Call Status
+            </label>
+            <select
+              name="callStatus"
+              value={filters.callStatus}
+              onChange={handleFilterChange}
+              className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="all">All</option>
+              {callStatusList.map((cs) => (
+                <option key={cs} value={cs}>
+                  {cs}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label className="text-sm font-medium text-gray-700 block mb-1">
             Employee Name
@@ -305,42 +561,163 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Total Leads
-          </span>
-          <span className="text-2xl font-bold text-gray-900">{totalLeads}</span>
+      {isExactSales ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[
+            {
+              key: "",
+              title: "Total Leads",
+              count: totalLeads,
+              won: wonLeads,
+              lost: lostLeads,
+              countClass: "text-gray-900",
+            },
+            {
+              key: "india_mart",
+              title: "India Mart",
+              count: indiaMartMetrics.count,
+              won: indiaMartMetrics.won,
+              lost: indiaMartMetrics.lost,
+              countClass: "text-emerald-600",
+            },
+            {
+              key: "manager_assigned",
+              title: "Manager Assigned",
+              count: managerAssignedMetrics.count,
+              won: managerAssignedMetrics.won,
+              lost: managerAssignedMetrics.lost,
+              countClass: "text-amber-600",
+            },
+            {
+              key: "reassigned",
+              title: "Re-assigned Leads",
+              count: reassignedMetrics.count,
+              won: reassignedMetrics.won,
+              lost: reassignedMetrics.lost,
+              countClass: "text-teal-600",
+            },
+            {
+              key: "marketing",
+              title: "Marketing Leads",
+              count: marketingMetrics.count,
+              won: marketingMetrics.won,
+              lost: marketingMetrics.lost,
+              countClass: "text-pink-600",
+              sub: "Social Media + Google Ads + Website Visit",
+            },
+          ].map((card) => {
+            const isSelected = activeCardFilter === card.key;
+            const isWonSelected = isSelected && activeTagOutcome === "won";
+            const isLostSelected = isSelected && activeTagOutcome === "lost";
+            return (
+              <div
+                key={card.title}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleCardSelect(card.key, "")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleCardSelect(card.key, "");
+                  }
+                }}
+                aria-pressed={isSelected}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: "var(--st-accent)",
+                        backgroundColor:
+                          "color-mix(in srgb, var(--st-accent) 9%, #ffffff)",
+                      }
+                    : undefined
+                }
+                className={`rounded-xl shadow-sm border p-4 flex flex-col gap-1 text-left transition cursor-pointer select-none ${
+                  isSelected
+                    ? "ring-1 ring-[var(--st-accent)] shadow-md"
+                    : "bg-white border-gray-200 hover:border-gray-300 hover:shadow-md"
+                }`}
+              >
+                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                  {card.title}
+                </span>
+                <span className={`text-2xl font-bold ${card.countClass}`}>
+                  {card.count}
+                </span>
+                <div className="mt-1 flex items-center gap-2 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCardSelect(card.key, "won");
+                    }}
+                    className={`rounded px-1.5 py-0.5 transition cursor-pointer ${
+                      isWonSelected
+                        ? "bg-emerald-600 text-white"
+                        : "text-emerald-600 hover:bg-emerald-50"
+                    }`}
+                  >
+                    Won: {card.won}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCardSelect(card.key, "lost");
+                    }}
+                    className={`rounded px-1.5 py-0.5 transition cursor-pointer ${
+                      isLostSelected
+                        ? "bg-rose-600 text-white"
+                        : "text-rose-600 hover:bg-rose-50"
+                    }`}
+                  >
+                    Lost: {card.lost}
+                  </button>
+                </div>
+                {card.sub && (
+                  <span className="text-[11px] text-gray-400">{card.sub}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            New Leads
-          </span>
-          <span className="text-2xl font-bold text-blue-600">{newLeads}</span>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              Total Leads
+            </span>
+            <span className="text-2xl font-bold text-gray-900">{totalLeads}</span>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              New Leads
+            </span>
+            <span className="text-2xl font-bold text-blue-600">{newLeads}</span>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              Won
+            </span>
+            <span className="text-2xl font-bold text-emerald-600">
+              {wonLeads}
+            </span>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              Lost
+            </span>
+            <span className="text-2xl font-bold text-rose-600">{lostLeads}</span>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              Conversion Rate
+            </span>
+            <span className="text-2xl font-bold text-indigo-600">
+              {conversionRate}%
+            </span>
+          </div>
         </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Won
-          </span>
-          <span className="text-2xl font-bold text-emerald-600">
-            {wonLeads}
-          </span>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Lost
-          </span>
-          <span className="text-2xl font-bold text-rose-600">{lostLeads}</span>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col gap-1">
-          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-            Conversion Rate
-          </span>
-          <span className="text-2xl font-bold text-indigo-600">
-            {conversionRate}%
-          </span>
-        </div>
-      </div>
+      )}
 
       {/* 📈 Charts Section */}
       {customers && customers.length > 0 && (
@@ -350,6 +727,7 @@ export default function ReportsPage() {
             statusStats={chartStats.statusStats}
             campaignStats={chartStats.campaignStats}
             stageStats={chartStats.stageStats}
+            hideStatusChart={isExactSales}
           />
         </div>
       )}
@@ -357,13 +735,35 @@ export default function ReportsPage() {
       {/* 📋 Table Section */}
       <div className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
         <div className="p-6">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-xl font-bold text-gray-800">Customer List</h3>
+          <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-bold text-gray-800">Customer List</h3>
+              {isExactSales && (activeCardFilter || activeTagOutcome) && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+                  {CARD_LABELS[activeCardFilter] || "Total Leads"}
+                  {activeTagOutcome
+                    ? ` · ${activeTagOutcome === "won" ? "Won" : "Lost"}`
+                    : ""}
+                  <button
+                    type="button"
+                    onClick={() => handleCardSelect("", "")}
+                    className="ml-0.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    title="Clear card filter"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+            </div>
             <span className="text-gray-600 font-semibold">
               Total Records: {pagination.total}
             </span>
           </div>
-          <CustomerTable customers={customers} isLoading={isLoading} />
+          <CustomerTable
+            customers={customers}
+            isLoading={isLoading}
+            showCallStatus={isExactSales}
+          />
           {pagination.totalPages > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
               <span>

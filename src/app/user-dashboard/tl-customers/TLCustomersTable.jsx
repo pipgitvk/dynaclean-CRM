@@ -16,12 +16,14 @@ import {
   UserPlus,
   Edit,
   Eye,
+  EyeOff,
   RefreshCw,
   Loader2,
   Shield,
   FileSpreadsheet,
   FileText,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import CustomerQuickViewModal from "@/components/Customers/CustomerQuickViewModal";
 import CustomerSearchSuggestionItem from "@/components/Customers/CustomerSearchSuggestionItem";
 import { applyTLCustomersChipFilter } from "@/lib/tlCustomersChipFilter";
@@ -164,6 +166,46 @@ export default function TLCustomersTable({
   const searchSuggestDebounceRef = useRef(null);
   const searchSuggestAbortRef = useRef(null);
   const [customerQuickViewModal, setCustomerQuickViewModal] = useState(null);
+  const [hiddenTlMap, setHiddenTlMap] = useState({});
+  const [togglingTlId, setTogglingTlId] = useState(null);
+
+  const isLeadHiddenFromTlReport = (customer) => {
+    const key = String(customer.customer_id);
+    if (key in hiddenTlMap) return hiddenTlMap[key];
+    return Boolean(Number(customer.hide_from_tl_report || 0));
+  };
+
+  const handleToggleHideFromTlReport = async (customer) => {
+    const key = String(customer.customer_id);
+    const current = isLeadHiddenFromTlReport(customer);
+    const next = !current;
+    setTogglingTlId(key);
+    try {
+      const res = await fetch("/api/admin/tl-report-visibility", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerId: customer.customer_id,
+          hideFromTlReport: next,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        toast.error(data?.error || "Failed to update TL Report visibility.");
+        return;
+      }
+      setHiddenTlMap((prev) => ({ ...prev, [key]: Boolean(data.hideFromTlReport) }));
+      toast.success(
+        data.hideFromTlReport
+          ? `Lead #${customer.customer_id} hidden from TL Report.`
+          : `Lead #${customer.customer_id} visible in TL Report.`
+      );
+    } catch {
+      toast.error("Network error while updating visibility.");
+    } finally {
+      setTogglingTlId(null);
+    }
+  };
 
   const fetchSearchSuggestions = useCallback((q) => {
     if (searchSuggestDebounceRef.current) {
@@ -1720,6 +1762,48 @@ export default function TLCustomersTable({
                           className="text-gray-600 hover:text-gray-800"
                         />
                       </button>
+                      {isAdmin && (() => {
+                        const isHidden = isLeadHiddenFromTlReport(customer);
+                        const isSaving = togglingTlId === String(customer.customer_id);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleHideFromTlReport(customer)}
+                            disabled={isSaving}
+                            role="switch"
+                            aria-checked={isHidden}
+                            title={
+                              isHidden
+                                ? "Show in Sales TL Report"
+                                : "Remove from Sales TL Report"
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 border text-[10px] font-bold transition cursor-pointer disabled:opacity-60 ${
+                              isHidden
+                                ? "border-rose-300 bg-rose-50 text-rose-700"
+                                : "border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            {isSaving ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : isHidden ? (
+                              <EyeOff size={12} className="text-rose-600" />
+                            ) : (
+                              <Eye size={12} className="text-emerald-600" />
+                            )}
+                            <span
+                              className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors ${
+                                isHidden ? "bg-rose-600" : "bg-slate-300"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform ${
+                                  isHidden ? "translate-x-3" : "translate-x-0.5"
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     {/* Assign Modal */}

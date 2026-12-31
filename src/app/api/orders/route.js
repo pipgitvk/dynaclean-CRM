@@ -12,6 +12,7 @@ import fs from "fs/promises"; // Use fs.promises for async file operations
 import path from "path";
 import { sendTemplatedEmail } from "@/lib/template-utils";
 import { syncPreBookingsForOrder } from "@/lib/syncPreBookingsForOrder";
+import { ensurePrimeTagForCustomerOrders } from "@/lib/autoPrimeTag";
 import { derivePaymentStatus } from "@/lib/paymentOrderStatus";
 import {
   appendSqlWhereClause,
@@ -473,6 +474,15 @@ export async function POST(req) {
     } catch (preBookingErr) {
       console.error("⚠️ Error updating pre-bookings:", preBookingErr);
       // Don't fail the order creation if pre-booking update fails
+    }
+
+    // 7b. Auto-assign "Prime" tag once customer reaches 3+ valid orders
+    if (customerIdFromQuotation) {
+      try {
+        await ensurePrimeTagForCustomerOrders(conn, customerIdFromQuotation);
+      } catch (primeErr) {
+        console.error("⚠️ Error syncing Prime tag:", primeErr);
+      }
     }
 
     // Seed dispatch rows per quantity from quotation items

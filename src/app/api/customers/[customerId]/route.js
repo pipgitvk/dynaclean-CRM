@@ -30,6 +30,14 @@ export async function GET(request, { params }) {
           INNER JOIN quotations_records qr ON no.quote_number = qr.quote_number
           WHERE qr.customer_id = c.customer_id
         ), 1, 0) AS has_order,
+        (
+          SELECT COUNT(DISTINCT no.order_id)
+          FROM neworder no
+          LEFT JOIN quotations_records qr ON no.quote_number = qr.quote_number
+          WHERE (no.customer_id = c.customer_id OR qr.customer_id = c.customer_id)
+            AND COALESCE(no.is_cancelled, 0) = 0
+            AND (no.approval_status IS NULL OR no.approval_status <> 'rejected')
+        ) AS order_count,
         ${latestFollowupNotesLanguageSelectSql}
        FROM customers c
        WHERE c.customer_id = ?

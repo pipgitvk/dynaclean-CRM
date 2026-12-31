@@ -295,7 +295,7 @@ export default function AddCustomerForm() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block font-medium">Company Tags *</label>
+          <label className="block font-medium">Client Type *</label>
           <select
             {...register("tags", { required: true })}
             className="w-full p-2 border rounded-md"
@@ -307,11 +307,13 @@ export default function AddCustomerForm() {
             <option value="healthcare">Healthcare Facilities</option>
             <option value="institute">Educational Institutions</option>
             <option value="govt">Government Facilities</option>
-            <option value="property">Property Management Companies</option>
             <option value="construction">Construction Company</option>
-            <option value="transport">Transportation Companies</option>
             <option value="society">Society</option>
             <option value="dealer">Dealer</option>
+            <option value="Contractor">Contractor</option>
+            <option value="Reseller">Reseller</option>
+            <option value="Municipal">Municipal</option>
+            <option value="Individual">Individual</option>
             <option value="Other">Others</option>
           </select>
         </div>

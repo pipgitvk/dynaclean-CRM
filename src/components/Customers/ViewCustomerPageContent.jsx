@@ -1,6 +1,7 @@
 import { getDbConnection } from "@/lib/db";
 import { getSessionPayload } from "@/lib/auth";
 import { ensureCustomersFollowupNotesText } from "@/lib/ensureCustomersFollowupNotesText";
+import { getValidNewOrderCount } from "@/lib/autoPrimeTag";
 import dayjs from "dayjs";
 import FollowUpHistory from "@/components/Leads/FollowUpHistory";
 import CustomerContactsModal from "@/components/Customers/CustomerContactsModal";
@@ -10,6 +11,7 @@ import CustomerWhatsAppLink from "@/components/Customers/CustomerWhatsAppLink";
 import CustomerGstinEditor from "@/components/Customers/CustomerGstinEditor";
 import CustomerProductEditor from "@/components/Customers/CustomerProductEditor";
 import CustomerEmailEditor from "@/components/Customers/CustomerEmailEditor";
+import CustomerClientTypeEditor from "@/components/Customers/CustomerClientTypeEditor";
 import CustomerPerformaInvoiceButton from "@/components/invoice/CustomerPerformaInvoiceButton";
 import ScheduleVisitModal from "@/components/scheduleVisit/ScheduleVisitModal";
 import { canShowScheduleVisitOnCustomerProfile } from "@/lib/scheduleVisitScope";
@@ -35,6 +37,39 @@ import { formatCrmDatetimeForISTDisplay } from "@/lib/timezone";
 import Link from "next/link";
 import axios from "axios";
 import { notFound } from "next/navigation";
+
+const CLIENT_TYPE_LABELS = {
+  facility: "Facilities Management Company",
+  industry: "Industrial Facilities",
+  commercial: "Commercial Buildings",
+  healthcare: "Healthcare Facilities",
+  institute: "Educational Institutions",
+  govt: "Government Facilities",
+  property: "Property Management Companies",
+  construction: "Construction Company",
+  transport: "Transportation Companies",
+  society: "Society",
+  dealer: "Dealer",
+  contractor: "Contractor",
+  reseller: "Reseller",
+  municipal: "Municipal",
+  individual: "Individual",
+  other: "Others",
+};
+
+function formatClientType(rawTags) {
+  const s = String(rawTags || "").trim();
+  if (!s) return "-";
+  return s
+    .split(",")
+    .map((part) => {
+      const t = part.trim();
+      if (!t) return "";
+      return CLIENT_TYPE_LABELS[t.toLowerCase()] || t;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
 
 function CustomerTagsDisplay({ tags, multiTag }) {
   const segment = String(tags || "").trim();
@@ -291,10 +326,24 @@ export default async function ViewCustomerPageContent({
     return "Follow-up";
   };
 
+  const isPrimeCustomer =
+    viewCustomerBase === "sales-dashboard" &&
+    ((await getValidNewOrderCount(conn, customerId)) >= 3 ||
+      /\bprime\b/i.test(
+        `${customer.latest_multi_tag || ""},${customer.tags || ""}`
+      ));
+
   return (
     <div className="mx-auto text-gray-700 px-4 py-8">
-      <h1 className="text-2xl font-semibold mb-6">
-        {customer.first_name || "Unnamed"} (ID: {customer.customer_id})
+      <h1 className="text-2xl font-semibold mb-6 flex items-center gap-2.5 flex-wrap">
+        <span>
+          {customer.first_name || "Unnamed"} (ID: {customer.customer_id})
+        </span>
+        {isPrimeCustomer && (
+          <span className="inline-flex items-center rounded-full bg-yellow-400 px-3 py-0.5 text-xs font-bold uppercase tracking-wide text-yellow-950 border border-yellow-500/40 shadow-sm">
+            Prime
+          </span>
+        )}
       </h1>
 
       <div className="grid grid-cols-1 gap-8 mb-8">
@@ -482,6 +531,18 @@ export default async function ViewCustomerPageContent({
                       )}
                     </>
                   )}
+
+                  <div>
+                    <dt className="text-sm font-medium text-gray-500">
+                      Client Type
+                    </dt>
+                    <dd className="mt-1 text-gray-800">
+                      <CustomerClientTypeEditor
+                        customerId={customer.customer_id}
+                        initialClientType={customer.tags || ""}
+                      />
+                    </dd>
+                  </div>
                 </dl>
               ) : (
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-6">

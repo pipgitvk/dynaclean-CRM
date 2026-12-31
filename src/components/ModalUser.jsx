@@ -26,7 +26,7 @@ export default function Modal({ isOpen, onClose, title, data }) {
     if (title.includes("Quotations")) {
       return "/user-dashboard/quotations";
     }
-    if (title.includes("New Orders")) {
+    if (title.includes("New Orders") || title.includes("Orders Received")) {
       return "/user-dashboard/order";
     }
     if (title.includes("Demo Registrations")) {
@@ -38,8 +38,8 @@ export default function Modal({ isOpen, onClose, title, data }) {
   const basePath = getBasePath();
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-opacity-75 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-7xl w-full max-h-[90vh] flex flex-col">
         <div className="flex justify-between items-center p-4 border-b">
           <h3 className="text-xl font-bold text-gray-800">{title}</h3>
           <button
@@ -95,7 +95,7 @@ export default function Modal({ isOpen, onClose, title, data }) {
                             <Eye size={16} /> View
                           </Link>
                         )}
-                        {title.includes("New Orders") && (
+                        {(title.includes("New Orders") || title.includes("Orders Received")) && (
                           <Link
                             href={`${basePath}/${row["Order ID"]}`}
                             className="text-blue-600 hover:underline flex items-center gap-1 justify-center"

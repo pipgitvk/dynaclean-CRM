@@ -287,9 +287,12 @@ export default function Navbar({
   const handleNewTask = () => {
     // Determine the correct route based on current dashboard
     const isAdminDashboard = pathname?.startsWith("/admin-dashboard");
+    const isSalesDashboard = pathname?.startsWith("/sales-dashboard");
     const newTaskRoute = isAdminDashboard
       ? "/admin-dashboard/new-task"
-      : "/user-dashboard/new-task";
+      : isSalesDashboard
+        ? "/sales-dashboard/new-task"
+        : "/user-dashboard/new-task";
     router.push(newTaskRoute);
   };
 

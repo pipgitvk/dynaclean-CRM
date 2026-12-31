@@ -36,7 +36,13 @@ const CAMPAIGN_DEFINITIONS = [
   { value: "reference", label: "Reference", color: "#3B82F6" },
 ];
 
-export default function CustomerCharts({ customers, statusStats, campaignStats, stageStats }) {
+export default function CustomerCharts({
+  customers,
+  statusStats,
+  campaignStats,
+  stageStats,
+  hideStatusChart = false,
+}) {
   const [chartData, setChartData] = useState({
     status: {},
     campaign: {},
@@ -236,17 +242,25 @@ export default function CustomerCharts({ customers, statusStats, campaignStats, 
   };
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-      {chartData.status.labels && chartData.status.labels.length > 0 && (
-        <div className="bg-white p-6 rounded-lg shadow-md border border-gray-200 aspect-w-1 aspect-h-1">
-          <h4 className="text-center font-bold mb-4 text-gray-800">
-            Customer Status Breakdown
-          </h4>
-          <div className="h-64 sm:h-80">
-            <Pie data={chartData.status} options={chartOptions} />
+    <div
+      className={
+        hideStatusChart
+          ? "grid grid-cols-1 gap-8 max-w-xl mx-auto"
+          : "grid grid-cols-1 md:grid-cols-2 gap-8"
+      }
+    >
+      {!hideStatusChart &&
+        chartData.status.labels &&
+        chartData.status.labels.length > 0 && (
+          <div className="bg-white p-6 rounded-lg shadow-md border border-gray-200 aspect-w-1 aspect-h-1">
+            <h4 className="text-center font-bold mb-4 text-gray-800">
+              Customer Status Breakdown
+            </h4>
+            <div className="h-64 sm:h-80">
+              <Pie data={chartData.status} options={chartOptions} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
       {chartData.campaign.labels && chartData.campaign.labels.length > 0 && (
         <div className="bg-white p-6 rounded-lg shadow-md border border-gray-200 aspect-w-1 aspect-h-1">
           <h4 className="text-center font-bold mb-4 text-gray-800">

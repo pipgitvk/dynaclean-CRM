@@ -1,8 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, RotateCcw, Clock, AlertTriangle } from "lucide-react";
+import dayjs from "dayjs";
+import { ArrowLeft, RotateCcw } from "lucide-react";
+
+function getTlDatePresetRange(preset) {
+  const todayKey =
+    getCrmDateKeyIST(new Date().toISOString()) || dayjs().format("YYYY-MM-DD");
+  const base = dayjs(todayKey);
+  if (preset === "today") {
+    return { from: todayKey, to: todayKey };
+  }
+  if (preset === "this_week") {
+    const day = base.day();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    return {
+      from: base.add(diffToMonday, "day").format("YYYY-MM-DD"),
+      to: base.add(diffToMonday + 6, "day").format("YYYY-MM-DD"),
+    };
+  }
+  if (preset === "this_month") {
+    return {
+      from: base.startOf("month").format("YYYY-MM-DD"),
+      to: base.endOf("month").format("YYYY-MM-DD"),
+    };
+  }
+  return { from: "", to: "" };
+}
 import {
   formatCrmDatetimeForISTDisplay,
   getCrmDateKeyIST,
@@ -71,9 +96,18 @@ export default function TlReportTable({
   serverNowMs = 0,
 }) {
   const [search, setSearch] = useState("");
+  const [datePreset, setDatePreset] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [activeCard, setActiveCard] = useState("all"); // all | not_followed_tl | overdue_followup
+
+  const handleDatePresetChange = (preset) => {
+    setDatePreset(preset);
+    if (preset === "custom") return;
+    const range = getTlDatePresetRange(preset);
+    setFromDate(range.from);
+    setToDate(range.to);
+  };
 
   const viewBase = isExactSales ? "sales-dashboard" : "user-dashboard";
 
@@ -118,15 +152,73 @@ export default function TlReportTable({
   }, [items, activeCard, search, fromDate, toDate]);
 
   const hasFilters = Boolean(
-    search.trim() || fromDate || toDate || activeCard !== "all"
+    search.trim() || datePreset || fromDate || toDate || activeCard !== "all"
   );
 
   const resetFilters = () => {
     setSearch("");
+    setDatePreset("");
     setFromDate("");
     setToDate("");
     setActiveCard("all");
   };
+
+  const topScrollRef = useRef(null);
+  const tableScrollRef = useRef(null);
+  const tableRef = useRef(null);
+  const syncingScrollRef = useRef(false);
+  const [scrollDims, setScrollDims] = useState({ scrollWidth: 0, clientWidth: 0 });
+
+  useEffect(() => {
+    const measure = () => {
+      const wrap = tableScrollRef.current;
+      const tbl = tableRef.current;
+      if (!wrap || !tbl) return;
+      setScrollDims({
+        scrollWidth: tbl.scrollWidth,
+        clientWidth: wrap.clientWidth,
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (tableScrollRef.current) ro.observe(tableScrollRef.current);
+    if (tableRef.current) ro.observe(tableRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [filtered]);
+
+  const handleTopScroll = () => {
+    if (syncingScrollRef.current) return;
+    const top = topScrollRef.current;
+    const wrap = tableScrollRef.current;
+    if (!top || !wrap) return;
+    if (wrap.scrollLeft !== top.scrollLeft) {
+      syncingScrollRef.current = true;
+      wrap.scrollLeft = top.scrollLeft;
+      requestAnimationFrame(() => {
+        syncingScrollRef.current = false;
+      });
+    }
+  };
+
+  const handleTableScroll = () => {
+    if (syncingScrollRef.current) return;
+    const top = topScrollRef.current;
+    const wrap = tableScrollRef.current;
+    if (!top || !wrap) return;
+    if (top.scrollLeft !== wrap.scrollLeft) {
+      syncingScrollRef.current = true;
+      top.scrollLeft = wrap.scrollLeft;
+      requestAnimationFrame(() => {
+        syncingScrollRef.current = false;
+      });
+    }
+  };
+
+  const showTopScrollbar = scrollDims.scrollWidth > scrollDims.clientWidth + 1;
 
   return (
     <div className="font-plus-jakarta w-full space-y-4">
@@ -151,93 +243,57 @@ export default function TlReportTable({
           </div>
         </div>
 
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by phone or ID"
-          className="w-full rounded-xl bg-white px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60 sm:w-72"
-        />
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <input
-          type="date"
-          value={fromDate}
-          onChange={(e) => setFromDate(e.target.value)}
-          aria-label="From reporting date"
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 shadow-xs focus:outline-none focus:ring-2 focus:ring-slate-300"
-        />
-        <input
-          type="date"
-          value={toDate}
-          onChange={(e) => setToDate(e.target.value)}
-          aria-label="To reporting date"
-          className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 shadow-xs focus:outline-none focus:ring-2 focus:ring-slate-300"
-        />
-        <button
-          type="button"
-          onClick={resetFilters}
-          disabled={!hasFilters}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset filters
-        </button>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => toggleCard("not_followed_tl")}
-          className={`flex items-center gap-4 rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md cursor-pointer ${
-            activeCard === "not_followed_tl"
-              ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200"
-              : "border-amber-200 bg-amber-50/50 hover:border-amber-400"
-          }`}
-        >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
-            <Clock className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-700">
-              Not Follow-up on TL Report Date &amp; Time
-            </p>
-            <p className="text-3xl font-bold leading-tight text-amber-800 tabular-nums">
-              {cardCounts.notFollowedTl}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Reporting date/time ke baad follow-up nahi hua hai
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleCard("overdue_followup")}
-          className={`flex items-center gap-4 rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md cursor-pointer ${
-            activeCard === "overdue_followup"
-              ? "border-rose-500 bg-rose-50 ring-2 ring-rose-200"
-              : "border-rose-200 bg-rose-50/50 hover:border-rose-400"
-          }`}
-        >
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
-            <AlertTriangle className="h-6 w-6" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-700">
-              Overdue Follow-up (Day &amp; Time)
-            </p>
-            <p className="text-3xl font-bold leading-tight text-rose-700 tabular-nums">
-              {cardCounts.overdueFollowup}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              TL follow-up ke baad lead owner ka koi follow-up nahi hua
-            </p>
-          </div>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by phone or ID"
+            className="w-full rounded-xl bg-white px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60 sm:w-64"
+          />
+          <select
+            value={datePreset}
+            onChange={(e) => handleDatePresetChange(e.target.value)}
+            aria-label="Reporting date filter"
+            className="h-[42px] min-w-[135px] rounded-xl bg-white px-3.5 text-sm font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60 cursor-pointer"
+          >
+            <option value="">All</option>
+            <option value="today">Today</option>
+            <option value="this_week">This Week</option>
+            <option value="this_month">Monthly</option>
+            <option value="custom">Custom</option>
+          </select>
+          {datePreset === "custom" && (
+            <>
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                aria-label="From reporting date"
+                className="h-[42px] rounded-xl bg-white px-3 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60"
+              />
+              <span className="text-xs font-medium text-white/80">to</span>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                aria-label="To reporting date"
+                className="h-[42px] rounded-xl bg-white px-3 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60"
+              />
+            </>
+          )}
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              title="Reset filters"
+              className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-3.5 text-sm font-medium text-white transition hover:bg-white/25 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Full-width Table */}
@@ -248,15 +304,27 @@ export default function TlReportTable({
           </div>
         ) : (
           <>
+            {/* Top Horizontal Scrollbar (synced with table) */}
+            {showTopScrollbar && (
+              <div
+                ref={topScrollRef}
+                onScroll={handleTopScroll}
+                className="hidden overflow-x-auto overflow-y-hidden border-b border-slate-100 bg-slate-50/70 md:block"
+                aria-label="Scroll table horizontally"
+              >
+                <div style={{ width: scrollDims.scrollWidth, height: 1 }} />
+              </div>
+            )}
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-sm">
+            <div
+              ref={tableScrollRef}
+              onScroll={handleTableScroll}
+              className="hidden overflow-x-auto md:block"
+            >
+              <table ref={tableRef} className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-white text-xs font-medium text-slate-500">
                   <tr>
                     <th className="px-5 py-3.5">Customer</th>
-                    <th className="px-5 py-3.5 whitespace-nowrap">
-                      Reporting Date
-                    </th>
                     <th className="px-5 py-3.5 whitespace-nowrap">
                       Followed Date
                     </th>
@@ -266,11 +334,10 @@ export default function TlReportTable({
                     <th className="px-5 py-3.5 whitespace-nowrap">Status</th>
                     <th className="px-5 py-3.5">Tags</th>
                     <th className="px-5 py-3.5">Notes</th>
-                    <th className="px-5 py-3.5">TL Tags</th>
-                    <th className="px-5 py-3.5">TL Notes</th>
                     <th className="px-5 py-3.5 whitespace-nowrap">
-                      Followed By
+                      Reporting Date
                     </th>
+                    <th className="px-5 py-3.5">TL Notes</th>
                     <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -295,15 +362,17 @@ export default function TlReportTable({
                         className="transition hover:bg-slate-50/70"
                       >
                         <td className="px-5 py-4 align-middle">
-                          <div className="font-semibold text-slate-900">
+                          <div className="text-xs font-bold text-slate-800 tabular-nums">
+                            ID {r.customer_id}
+                          </div>
+                          <div className="mt-0.5 font-semibold text-slate-900">
                             {r.name}
                           </div>
-                          <div className="mt-0.5 text-[13px] text-slate-600 tabular-nums">
-                            {r.phone ? `${r.phone} · ` : ""}
-                            <span className="font-semibold text-slate-800">
-                              ID {r.customer_id}
-                            </span>
-                          </div>
+                          {r.phone && (
+                            <div className="mt-0.5 text-[13px] text-slate-600 tabular-nums">
+                              {r.phone}
+                            </div>
+                          )}
                           {r.email && (
                             <div className="text-xs text-slate-400">
                               {r.email}
@@ -313,23 +382,6 @@ export default function TlReportTable({
                             <div className="text-xs text-slate-500">
                               {r.company}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 align-middle whitespace-nowrap">
-                          <div className="font-medium text-slate-800">
-                            {r.reporting_date
-                              ? formatCrmDatetimeForISTDisplay(
-                                  r.reporting_date,
-                                  "DD MMM YYYY, hh:mm A"
-                                )
-                              : "-"}
-                          </div>
-                          {badge && (
-                            <span
-                              className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}
-                            >
-                              {badge.label}
-                            </span>
                           )}
                         </td>
                         <td className="px-5 py-4 align-middle whitespace-nowrap text-slate-700">
@@ -386,37 +438,27 @@ export default function TlReportTable({
                             {r.notes || "-"}
                           </div>
                         </td>
-                        <td className="px-5 py-4 align-middle">
-                          {tags.length > 0 ? (
-                            <div className="flex flex-wrap gap-1 max-w-[220px]">
-                              {tags.map((t, idx) => (
-                                <span
-                                  key={`${r.tl_followup_id}-tag-${idx}`}
-                                  className="inline-block rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800"
-                                >
-                                  {t}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">-</span>
+                        <td className="px-5 py-4 align-middle whitespace-nowrap">
+                          <div className="font-bold text-slate-900">
+                            {r.reporting_date
+                              ? formatCrmDatetimeForISTDisplay(
+                                  r.reporting_date,
+                                  "DD MMM YYYY, hh:mm A"
+                                )
+                              : "-"}
+                          </div>
+                          {badge && (
+                            <span
+                              className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                            >
+                              {badge.label}
+                            </span>
                           )}
                         </td>
                         <td className="px-5 py-4 align-middle text-slate-700 max-w-xs">
                           <div className="line-clamp-2" title={r.tl_notes}>
                             {r.tl_notes || "-"}
                           </div>
-                        </td>
-                        <td className="px-5 py-4 align-middle whitespace-nowrap text-slate-700">
-                          <div>{r.followed_by || "-"}</div>
-                          {r.followed_date && (
-                            <div className="text-xs text-slate-400">
-                              {formatCrmDatetimeForISTDisplay(
-                                r.followed_date,
-                                "DD MMM YYYY"
-                              )}
-                            </div>
-                          )}
                         </td>
                         <td className="px-5 py-4 align-middle whitespace-nowrap">
                           <div className="flex items-center justify-end gap-2">
@@ -452,13 +494,15 @@ export default function TlReportTable({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-900">{r.name}</p>
-                        <p className="text-xs text-slate-500 tabular-nums">
-                          {r.phone ? `${r.phone} · ` : ""}
-                          <span className="font-semibold text-slate-800">
-                            ID {r.customer_id}
-                          </span>
+                        <p className="text-xs font-bold text-slate-800 tabular-nums">
+                          ID {r.customer_id}
                         </p>
+                        <p className="font-semibold text-slate-900">{r.name}</p>
+                        {r.phone && (
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {r.phone}
+                          </p>
+                        )}
                         {r.email && (
                           <p className="text-xs text-slate-400">{r.email}</p>
                         )}
@@ -472,17 +516,6 @@ export default function TlReportTable({
                       )}
                     </div>
                     <div className="space-y-1 text-xs text-slate-600">
-                      <p>
-                        <span className="text-slate-400">Reporting Date:</span>{" "}
-                        <span className="text-slate-800">
-                          {r.reporting_date
-                            ? formatCrmDatetimeForISTDisplay(
-                                r.reporting_date,
-                                "DD MMM YYYY, hh:mm A"
-                              )
-                            : "-"}
-                        </span>
-                      </p>
                       <p>
                         <span className="text-slate-400">Followed Date:</span>{" "}
                         <span className="text-slate-800">
@@ -527,12 +560,19 @@ export default function TlReportTable({
                         <span className="text-slate-800">{r.notes || "-"}</span>
                       </p>
                       <p>
-                        <span className="text-slate-400">TL Notes:</span>{" "}
-                        {r.tl_notes || "-"}
+                        <span className="text-slate-400">Reporting Date:</span>{" "}
+                        <span className="font-bold text-slate-900">
+                          {r.reporting_date
+                            ? formatCrmDatetimeForISTDisplay(
+                                r.reporting_date,
+                                "DD MMM YYYY, hh:mm A"
+                              )
+                            : "-"}
+                        </span>
                       </p>
                       <p>
-                        <span className="text-slate-400">Followed By:</span>{" "}
-                        {r.followed_by || "-"}
+                        <span className="text-slate-400">TL Notes:</span>{" "}
+                        {r.tl_notes || "-"}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 pt-1">
