@@ -20,6 +20,7 @@ async function getQuotations(username, role, { search, date_from, date_to, custo
     query = `
       SELECT 
         qr.quote_number,
+        qr.customer_id,
         qr.quote_date,
         qr.company_name,
         qr.grand_total,
@@ -45,6 +46,7 @@ async function getQuotations(username, role, { search, date_from, date_to, custo
     query = `
       SELECT 
         qr.quote_number,
+        qr.customer_id,
         qr.quote_date,
         qr.company_name,
         qr.grand_total,
@@ -104,7 +106,31 @@ async function getQuotations(username, role, { search, date_from, date_to, custo
   query += ` ORDER BY qr.quote_date DESC `;
 
   const [rows] = await conn.execute(query, values);
-  return rows;
+
+  const prospectQuoteSet = new Set();
+  if (rows.length > 0) {
+    try {
+      const [pRows] = await conn.execute(
+        `SELECT DISTINCT LOWER(TRIM(quote_number)) AS qn
+         FROM prospects
+         WHERE quote_number IS NOT NULL AND TRIM(quote_number) <> ''`
+      );
+      for (const pr of pRows || []) {
+        if (pr.qn) prospectQuoteSet.add(String(pr.qn));
+      }
+    } catch {
+      // ignore if prospects table missing
+    }
+  }
+
+  return rows.map((r) => ({
+    ...r,
+    has_prospect: prospectQuoteSet.has(
+      String(r.quote_number || "").trim().toLowerCase()
+    )
+      ? 1
+      : 0,
+  }));
 }
 
 export default async function QuotationPage({ searchParams }) {
@@ -130,7 +156,7 @@ export default async function QuotationPage({ searchParams }) {
     <div className="max-w-7xl mx-auto p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h1 className="text-2xl font-bold text-gray-800">
-          Quotation Management
+          Quotation Management &amp; Make Prospect
         </h1>
         <div className="flex items-center gap-3">
           <Link

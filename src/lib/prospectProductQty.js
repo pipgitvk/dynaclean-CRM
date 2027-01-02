@@ -17,12 +17,12 @@ export function isProductLineForQty(line) {
 }
 
 /**
- * Fetches total product-only quantity per quotation number in one batched query.
+ * Fetches total product-only quantity AND ex-GST taxable amount per quotation number in one batched query.
  * @param {import("mysql2/promise").PoolConnection} conn
  * @param {string[]} quoteNumbers
- * @returns {Promise<Map<string, number>>} keyed by UPPER(TRIM(quote_number))
+ * @returns {Promise<Map<string, { qty: number, amountExGst: number }>>} keyed by UPPER(TRIM(quote_number))
  */
-export async function getProductQtyMapForQuotes(conn, quoteNumbers) {
+export async function getProductMetricsMapForQuotes(conn, quoteNumbers) {
   const result = new Map();
   const uniqueQuotes = [
     ...new Set(
@@ -43,6 +43,9 @@ export async function getProductQtyMapForQuotes(conn, quoteNumbers) {
          qi.item_name,
          qi.item_code,
          COALESCE(qi.quantity, 0) AS quantity,
+         qi.total_taxable_amt,
+         qi.taxable_price,
+         qi.price_per_unit,
          EXISTS(
            SELECT 1 FROM products_list pl
            WHERE LOWER(TRIM(pl.item_code)) = LOWER(TRIM(qi.item_code))
@@ -63,7 +66,10 @@ export async function getProductQtyMapForQuotes(conn, quoteNumbers) {
          TRIM(qi.quote_number) AS qn,
          qi.item_name,
          qi.item_code,
-         COALESCE(qi.quantity, 0) AS quantity
+         COALESCE(qi.quantity, 0) AS quantity,
+         qi.total_taxable_amt,
+         qi.taxable_price,
+         qi.price_per_unit
        FROM quotation_items qi
        WHERE TRIM(qi.quote_number) IN (${placeholders})`,
       uniqueQuotes
@@ -74,11 +80,33 @@ export async function getProductQtyMapForQuotes(conn, quoteNumbers) {
   for (const r of rows) {
     const key = String(r.qn ?? "").trim().toUpperCase();
     if (!key) continue;
-    if (!result.has(key)) result.set(key, 0);
+    if (!result.has(key)) result.set(key, { qty: 0, amountExGst: 0 });
     if (!isProductLineForQty(r)) continue;
     const q = Math.max(0, Number(r.quantity) || 0);
-    result.set(key, result.get(key) + q);
+    const taxableTotal = Number(r.total_taxable_amt);
+    const lineExGst =
+      Number.isFinite(taxableTotal) && taxableTotal > 0
+        ? taxableTotal
+        : (Number(r.taxable_price || r.price_per_unit || 0) || 0) * q;
+    const cur = result.get(key);
+    cur.qty += q;
+    cur.amountExGst += Number.isFinite(lineExGst) ? lineExGst : 0;
   }
 
   return result;
+}
+
+/**
+ * Fetches total product-only quantity per quotation number in one batched query.
+ * @param {import("mysql2/promise").PoolConnection} conn
+ * @param {string[]} quoteNumbers
+ * @returns {Promise<Map<string, number>>} keyed by UPPER(TRIM(quote_number))
+ */
+export async function getProductQtyMapForQuotes(conn, quoteNumbers) {
+  const metricsMap = await getProductMetricsMapForQuotes(conn, quoteNumbers);
+  const out = new Map();
+  for (const [k, v] of metricsMap.entries()) {
+    out.set(k, v.qty);
+  }
+  return out;
 }

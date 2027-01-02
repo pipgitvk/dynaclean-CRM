@@ -2,17 +2,29 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Check, TrendingUp } from "lucide-react";
 import QuotationViewModal from "@/components/Quotation/QuotationViewModal";
+
+function getAddProspectHref(q) {
+  const qn = encodeURIComponent(q.quote_number);
+  if (q.customer_id) {
+    return `/sales-dashboard/prospects/new?customers=${encodeURIComponent(q.customer_id)}&quote_number=${qn}`;
+  }
+  return `/sales-dashboard/prospects/new?quote_number=${qn}`;
+}
 
 export default function UserQuotationsListClient({ quotations }) {
   const [modalQuote, setModalQuote] = useState(null);
   const [statusFilter, setStatusFilter] = useState("");
+  const [prospectFilter, setProspectFilter] = useState("");
 
-  const displayed = statusFilter === "completed"
-    ? quotations.filter(q => q.has_order)
-    : statusFilter === "pending"
-    ? quotations.filter(q => !q.has_order)
-    : quotations;
+  const displayed = quotations.filter((q) => {
+    if (statusFilter === "completed" && !q.has_order) return false;
+    if (statusFilter === "pending" && q.has_order) return false;
+    if (prospectFilter === "yes" && !q.has_prospect) return false;
+    if (prospectFilter === "no" && q.has_prospect) return false;
+    return true;
+  });
 
   return (
     <>
@@ -22,7 +34,7 @@ export default function UserQuotationsListClient({ quotations }) {
         showAddProspectLink
       />
 
-      <div className="flex gap-2 mb-3">
+      <div className="flex flex-wrap gap-2 mb-3">
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -31,6 +43,16 @@ export default function UserQuotationsListClient({ quotations }) {
           <option value="">All Status</option>
           <option value="completed">Completed</option>
           <option value="pending">Pending</option>
+        </select>
+
+        <select
+          value={prospectFilter}
+          onChange={(e) => setProspectFilter(e.target.value)}
+          className="border border-gray-300 rounded px-3 py-1 text-sm w-44"
+        >
+          <option value="">All Prospect</option>
+          <option value="yes">Prospect</option>
+          <option value="no">Not Prospect</option>
         </select>
       </div>
 
@@ -107,6 +129,24 @@ export default function UserQuotationsListClient({ quotations }) {
                           Edit
                         </Link>
                       ) : null}
+                      {q.has_prospect ? (
+                        <span
+                          className="inline-flex items-center justify-center rounded border border-emerald-300 bg-emerald-100 p-1.5 text-emerald-700 cursor-not-allowed"
+                          title="Prospect already added"
+                          aria-label="Prospect already added"
+                        >
+                          <Check size={16} strokeWidth={2.75} />
+                        </span>
+                      ) : (
+                        <Link
+                          href={getAddProspectHref(q)}
+                          className="inline-flex items-center justify-center rounded bg-teal-600 p-1.5 text-white transition hover:bg-teal-700"
+                          title="Add Prospect"
+                          aria-label="Add Prospect"
+                        >
+                          <TrendingUp size={16} />
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -183,6 +223,24 @@ export default function UserQuotationsListClient({ quotations }) {
                     Edit
                   </Link>
                 ) : null}
+                {q.has_prospect ? (
+                  <span
+                    className="inline-flex items-center justify-center rounded border border-emerald-300 bg-emerald-100 p-1.5 text-emerald-700 cursor-not-allowed"
+                    title="Prospect already added"
+                    aria-label="Prospect already added"
+                  >
+                    <Check size={16} strokeWidth={2.75} />
+                  </span>
+                ) : (
+                  <Link
+                    href={getAddProspectHref(q)}
+                    className="inline-flex items-center justify-center rounded bg-teal-600 p-1.5 text-white transition hover:bg-teal-700"
+                    title="Add Prospect"
+                    aria-label="Add Prospect"
+                  >
+                    <TrendingUp size={16} />
+                  </Link>
+                )}
               </div>
             </div>
           ))

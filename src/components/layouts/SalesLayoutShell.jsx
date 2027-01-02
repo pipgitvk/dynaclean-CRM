@@ -79,13 +79,7 @@ function LayoutContent({
         />
         <UserProvider>
           <ImpersonationWrapper>
-            <main
-              className={
-                enableSalesTheme
-                  ? "min-h-0 min-w-0 w-full flex-1 overflow-auto bg-white p-3.5 sm:p-4 md:p-5 text-slate-900"
-                  : "min-h-0 min-w-0 w-full flex-1 overflow-auto p-3.5 sm:p-4 md:p-5 text-slate-900"
-              }
-            >
+            <main className="min-h-0 min-w-0 w-full flex-1 overflow-auto p-3.5 sm:p-4 md:p-5 text-slate-900">
               {children}
             </main>
           </ImpersonationWrapper>

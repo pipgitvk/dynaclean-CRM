@@ -43,7 +43,7 @@ export default function UpcomingAssignedInquiries() {
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Link
             href="/sales-dashboard/assigned/new"
-            className="group relative flex flex-col items-center justify-center overflow-hidden rounded-2xl px-4 py-3 text-center text-white shadow-md transition hover:shadow-lg"
+            className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl px-4 py-3 text-left text-white shadow-md transition hover:shadow-lg"
             style={{
               background:
                 "linear-gradient(125deg, color-mix(in srgb, var(--st-accent, #0d9488) 38%, #07191f) 0%, color-mix(in srgb, var(--st-accent, #0d9488) 76%, #0f172a) 55%, var(--st-accent, #0d9488) 100%)",
@@ -58,22 +58,25 @@ export default function UpcomingAssignedInquiries() {
               className="pointer-events-none absolute -left-8 -bottom-8 h-24 w-24 rounded-full bg-white/5"
             />
 
-            <div className="relative z-10 flex items-center gap-2 text-xs font-bold text-white/95">
-              <span
-                className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/15 text-white"
-                aria-hidden
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/35" />
-              </span>
-              New Assigned Enquiries
+            <span
+              className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 text-white"
+              aria-hidden
+            >
+              <UserPlus className="h-6 w-6" />
+              <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-amber-400 ring-2 ring-amber-400/35" />
+            </span>
+
+            <div className="relative z-10 min-w-0 flex-1">
+              <p className="truncate text-xs font-bold text-white/95">
+                New Assigned Enquiries
+              </p>
+              <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-white">
+                {loading ? "…" : counts.new_assigned}
+              </p>
+              <p className="text-[11px] font-semibold text-white/80">
+                Status: New
+              </p>
             </div>
-            <p className="relative z-10 my-0.5 text-3xl font-black leading-tight tabular-nums text-white">
-              {loading ? "…" : counts.new_assigned}
-            </p>
-            <p className="relative z-10 text-[11px] font-semibold text-white/80">
-              Status: New
-            </p>
           </Link>
 
           <Link
@@ -96,15 +99,15 @@ export default function UpcomingAssignedInquiries() {
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Link
             href="/sales-dashboard/assigned/overdue"
-            className="group flex flex-col items-center justify-center rounded-2xl border border-red-300 bg-red-100/90 px-4 py-3 text-center shadow-xs transition hover:border-red-400 hover:bg-red-200/70 hover:shadow-sm"
+            className="group flex flex-col items-center justify-center rounded-2xl border border-red-400 bg-red-200/80 px-4 py-3 text-center shadow-xs transition hover:border-red-500 hover:bg-red-200 hover:shadow-sm"
           >
-            <p className="text-xs font-bold text-slate-700">
+            <p className="text-xs font-bold text-red-950">
               Overdue Assigned Follow-ups
             </p>
-            <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-red-900">
+            <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-red-950">
               {loading ? "…" : counts.overdue}
             </p>
-            <p className="text-[11px] font-semibold text-slate-700">
+            <p className="text-[11px] font-semibold text-red-900/80">
               Due before today
             </p>
           </Link>

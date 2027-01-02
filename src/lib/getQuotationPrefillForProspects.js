@@ -1,4 +1,5 @@
 import { userMayUseCustomerForProspect } from "@/lib/prospectCustomerAccess";
+import { isProductLineForQty } from "@/lib/prospectProductQty";
 
 function itemModel(it) {
   const name = String(it.item_name ?? "").trim();
@@ -77,22 +78,45 @@ export async function getQuotationPrefillForProspects(
   let itemRows = [];
   try {
     const [rows] = await conn.execute(
-      `SELECT quote_number, item_name, item_code, specification, quantity,
-              price_per_unit, total_price
-       FROM quotation_items
-       WHERE quote_number = ?
-          OR TRIM(quote_number) = TRIM(?)
-       ORDER BY item_name, item_code`,
+      `SELECT qi.quote_number, qi.item_name, qi.item_code, qi.specification, qi.quantity,
+              qi.price_per_unit, qi.total_price,
+              EXISTS(
+                SELECT 1 FROM products_list pl
+                WHERE LOWER(TRIM(pl.item_code)) = LOWER(TRIM(qi.item_code))
+              ) AS in_products,
+              EXISTS(
+                SELECT 1 FROM spare_list sl
+                WHERE LOWER(TRIM(sl.spare_number)) = LOWER(TRIM(qi.item_code))
+              ) AS in_spare
+       FROM quotation_items qi
+       WHERE qi.quote_number = ?
+          OR TRIM(qi.quote_number) = TRIM(?)
+       ORDER BY qi.item_name, qi.item_code`,
       [canonicalQuoteNumber, canonicalQuoteNumber],
     );
     itemRows = rows || [];
   } catch (e) {
     console.error("getQuotationPrefillForProspects quotation_items:", e);
-    return { quoteAmounts, quotationLinesByCustomer };
+    try {
+      const [fallbackRows] = await conn.execute(
+        `SELECT quote_number, item_name, item_code, specification, quantity,
+                price_per_unit, total_price
+         FROM quotation_items
+         WHERE quote_number = ?
+            OR TRIM(quote_number) = TRIM(?)
+         ORDER BY item_name, item_code`,
+        [canonicalQuoteNumber, canonicalQuoteNumber],
+      );
+      itemRows = fallbackRows || [];
+    } catch (fallbackErr) {
+      console.error("getQuotationPrefillForProspects fallback:", fallbackErr);
+      return { quoteAmounts, quotationLinesByCustomer };
+    }
   }
 
   const lines = [];
   for (const it of itemRows || []) {
+    if (!isProductLineForQty(it)) continue;
     const qty = Math.max(0, parseInt(String(it.quantity ?? 0), 10) || 0);
     const model = itemModel(it);
     if (!model && qty < 1) continue;

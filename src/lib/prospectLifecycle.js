@@ -295,11 +295,9 @@ export async function enrichProspectRowsWithLifecycle(conn, rows) {
       row.order_id,
     );
     const lifecycle_status = resolveProspectLifecycleStatus(row, has_order);
-    const amount_ex_gst = subtotalForQuote(
-      subMap,
-      row.quote_number,
-      row.amount,
-    );
+    const amount_ex_gst = Number.isFinite(Number(row.product_amount_ex_gst))
+      ? Number(row.product_amount_ex_gst)
+      : subtotalForQuote(subMap, row.quote_number, row.amount);
     const commitment_dates = allCommitmentDatesForDisplay(row);
     const commitment_passed = commitmentDatePassed(row.commitment_date);
     return {

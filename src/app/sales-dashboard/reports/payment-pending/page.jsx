@@ -380,14 +380,6 @@ export default function PaymentPendingReport() {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={exportToCSV}
-                  className="h-10 px-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap"
-                >
-                  <Download size={14} />
-                  CSV
-                </button>
               </div>
             </div>
           </div>

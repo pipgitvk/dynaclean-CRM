@@ -1566,6 +1566,17 @@ function reorganizeSalesSidebarGroups(items, roleKey) {
         return leafTask;
       }
 
+      if (Array.isArray(item?.children) && item?.name === "Sales") {
+        return {
+          ...item,
+          children: item.children.map((child) =>
+            child?.moduleKey === "quotations" || child?.name === "Quotation"
+              ? { ...child, name: "Quotation/Prospect" }
+              : child
+          ),
+        };
+      }
+
       if (item?.moduleKey === "documents" || item?.name === "Resource Center") {
       let nextChildren = Array.isArray(item?.children)
         ? [...item.children]
@@ -1789,7 +1800,7 @@ function mergeMyCustomerAndReportsForSales(items, roleKey) {
 
   const mergedGroup = {
     ...baseGroup,
-    name: "Customers and Report",
+    name: "Customers/Reports",
     children: mergedChildren,
   };
 

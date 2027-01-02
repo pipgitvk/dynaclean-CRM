@@ -13,7 +13,7 @@ export default function UpcomingEnquirySummaryCards({
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <Link
           href="/sales-dashboard/fresh-inquiries"
-          className="group relative flex flex-col items-center justify-center overflow-hidden rounded-2xl px-4 py-3 text-center text-white shadow-md transition hover:shadow-lg"
+          className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl px-4 py-3 text-left text-white shadow-md transition hover:shadow-lg"
           style={{
             background:
               "linear-gradient(125deg, color-mix(in srgb, var(--st-accent, #0d9488) 38%, #07191f) 0%, color-mix(in srgb, var(--st-accent, #0d9488) 76%, #0f172a) 55%, var(--st-accent, #0d9488) 100%)",
@@ -28,29 +28,32 @@ export default function UpcomingEnquirySummaryCards({
             className="pointer-events-none absolute -left-8 -bottom-8 h-24 w-24 rounded-full bg-white/5"
           />
 
-          <div className="relative z-10 flex items-center gap-2 text-xs font-bold text-white/95">
-            <span
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-inner"
-              style={{
-                backgroundColor:
-                  "color-mix(in srgb, var(--st-accent, #0d9488) 28%, #e2fdf6)",
-                color:
-                  "color-mix(in srgb, var(--st-accent, #0d9488) 32%, #07191f)",
-              }}
-              aria-hidden
-            >
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current">
-                <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" />
-              </svg>
-            </span>
-            Fresh Inquiries
+          <span
+            className="relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-inner"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--st-accent, #0d9488) 28%, #e2fdf6)",
+              color:
+                "color-mix(in srgb, var(--st-accent, #0d9488) 32%, #07191f)",
+            }}
+            aria-hidden
+          >
+            <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current">
+              <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" />
+            </svg>
+          </span>
+
+          <div className="relative z-10 min-w-0 flex-1">
+            <p className="truncate text-xs font-bold text-white/95">
+              Fresh Inquiries
+            </p>
+            <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-white">
+              {freshCount}
+            </p>
+            <p className="text-[11px] font-semibold text-white/80">
+              Status: New
+            </p>
           </div>
-          <p className="relative z-10 my-0.5 text-3xl font-black leading-tight tabular-nums text-white">
-            {freshCount}
-          </p>
-          <p className="relative z-10 text-[11px] font-semibold text-white/80">
-            Status: New
-          </p>
         </Link>
 
         <Link
@@ -69,19 +72,21 @@ export default function UpcomingEnquirySummaryCards({
         </Link>
       </div>
 
-      {/* Bottom Centered Card: Overdue Follow-ups */}
-      <Link
-        href="/sales-dashboard/overdue-followups"
-        className="group mx-auto flex w-full flex-col items-center justify-center rounded-2xl border border-red-300 bg-red-100/90 px-4 py-3 text-center shadow-xs transition hover:border-red-400 hover:bg-red-200/70 hover:shadow-sm sm:w-[calc(50%-0.375rem)]"
-      >
-        <p className="text-xs font-bold text-slate-700">Overdue Follow-ups</p>
-        <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-red-900">
-          {overdueCount}
-        </p>
-        <p className="text-[11px] font-semibold text-slate-700">
-          Due before today
-        </p>
-      </Link>
+      {/* Bottom Row: Overdue Follow-ups aligned directly below Fresh Inquiries */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <Link
+          href="/sales-dashboard/overdue-followups"
+          className="group flex flex-col items-center justify-center rounded-2xl border border-red-400 bg-red-200/80 px-4 py-3 text-center shadow-xs transition hover:border-red-500 hover:bg-red-200 hover:shadow-sm"
+        >
+          <p className="text-xs font-bold text-red-950">Overdue Follow-ups</p>
+          <p className="my-0.5 text-3xl font-black leading-tight tabular-nums text-red-950">
+            {overdueCount}
+          </p>
+          <p className="text-[11px] font-semibold text-red-900/80">
+            Due before today
+          </p>
+        </Link>
+      </div>
     </div>
   );
 }

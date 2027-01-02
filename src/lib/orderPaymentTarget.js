@@ -342,23 +342,25 @@ export async function enrichProspectRowsWithPaymentStatus(conn, rows) {
 
   await persistProspectPaymentStatusesToDb(conn, enriched);
 
-  // Override display qty with product-only qty (excludes CAMC/AMC/service & spares)
+  // Override display qty & ex-GST amount with product-only values (excludes CAMC/AMC/service & spares)
   try {
-    const { getProductQtyMapForQuotes } = await import(
+    const { getProductMetricsMapForQuotes } = await import(
       "@/lib/prospectProductQty"
     );
     const quoteNums = enriched
       .map((r) => String(r.quote_number ?? "").trim())
       .filter(Boolean);
-    const productQtyMap = await getProductQtyMapForQuotes(conn, quoteNums);
+    const metricsMap = await getProductMetricsMapForQuotes(conn, quoteNums);
     for (const row of enriched) {
       const qnKey = String(row.quote_number ?? "").trim().toUpperCase();
-      if (qnKey && productQtyMap.has(qnKey)) {
-        row.qty = productQtyMap.get(qnKey);
+      if (qnKey && metricsMap.has(qnKey)) {
+        const m = metricsMap.get(qnKey);
+        row.qty = m.qty;
+        row.product_amount_ex_gst = m.amountExGst;
       }
     }
   } catch (qtyErr) {
-    console.error("prospect product-only qty enrich:", qtyErr);
+    console.error("prospect product-only qty/amount enrich:", qtyErr);
   }
 
   const { enrichProspectRowsWithLifecycle } = await import(

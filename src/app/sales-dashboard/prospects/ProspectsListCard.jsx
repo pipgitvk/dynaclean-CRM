@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCrmDateOnly } from "@/lib/crmDateFormat";
+import { isProductItem, isServiceCharge } from "@/lib/dispatchSerialRules";
 
 import {
   useEffect,
@@ -107,7 +108,7 @@ function formatNotesPreview(text, maxLen = 72) {
 }
 
 /** Tokens inside parentheses (e.g. DV-30); skip (Qty n). */
-function parseModelCodes(modelText) {
+function parseModelCodes(modelText, { productOnly = false } = {}) {
   if (modelText == null || String(modelText).trim() === "") {
     return { codes: [], fallback: null };
   }
@@ -120,6 +121,10 @@ function parseModelCodes(modelText) {
     const inner = m[1].trim();
     if (!inner) continue;
     if (/^Qty\s*\d+$/i.test(inner)) continue;
+    if (productOnly) {
+      if (isServiceCharge("", inner)) continue;
+      if (!isProductItem(inner)) continue;
+    }
     const key = inner.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -127,11 +132,16 @@ function parseModelCodes(modelText) {
   }
   if (codes.length > 0) return { codes, fallback: null };
   const fb = s.replace(/\s+/g, " ").trim();
+  if (productOnly && fb && isServiceCharge(fb, "")) {
+    return { codes: [], fallback: null };
+  }
   return { codes: [], fallback: fb || null };
 }
 
 function ModelCodesChips({ rowId, model, salesTheme = false }) {
-  const { codes, fallback } = parseModelCodes(model);
+  const { codes, fallback } = parseModelCodes(model, {
+    productOnly: salesTheme,
+  });
   if (codes.length > 0) {
     return (
       <div className="flex flex-wrap gap-1.5 py-0.5">
@@ -957,12 +967,20 @@ export default function ProspectsListCard({
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
               Prospects
             </h1>
-            <Link
-              href="/sales-dashboard/prospects/new"
-              className="sales-theme-btn inline-flex items-center justify-center gap-1 rounded-lg px-4 py-2.5 text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
-            >
-              + Add quotation
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/sales-dashboard/quotations"
+                className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 whitespace-nowrap"
+              >
+                View Quotation
+              </Link>
+              <Link
+                href="/sales-dashboard/prospects/new"
+                className="sales-theme-btn inline-flex items-center justify-center gap-1 rounded-lg px-4 py-2.5 text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+              >
+                + Add quotation
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1171,7 +1189,11 @@ export default function ProspectsListCard({
                       {row.qty}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3.5 text-xs font-bold text-slate-900 tabular-nums sm:px-4 sm:text-sm">
-                      {formatAmount(row.amount)}
+                      {formatAmount(
+                        viewerIsAdmin
+                          ? row.amount
+                          : (row.amount_ex_gst ?? row.amount)
+                      )}
                     </td>
                     <td className="min-w-[6.5rem] px-3 py-3.5 text-slate-800 tabular-nums sm:px-4">
                       <CommitmentDatesCell row={row} />

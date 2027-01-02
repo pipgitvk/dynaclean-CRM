@@ -408,7 +408,7 @@ body:has(.dashboard-print-shell) {
 /* Sales dashboard customizable color theme (driven by --st-accent) */
 .sales-themed {
   --st-accent: #2563eb;
-  background-color: #ffffff !important;
+  background-color: color-mix(in srgb, var(--st-accent) 9%, #ffffff) !important;
   font-weight: 500;
 }
 
@@ -436,7 +436,7 @@ body:has(.dashboard-print-shell) {
 
 .sales-theme-card {
   border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
-  background: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
+  background: color-mix(in srgb, var(--st-accent) 2%, #ffffff);
 }
 
 .sales-theme-card:hover {
@@ -445,7 +445,7 @@ body:has(.dashboard-print-shell) {
 
 .sales-theme-section {
   border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
-  background: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
+  background: color-mix(in srgb, var(--st-accent) 2%, #ffffff);
 }
 
 .sales-theme-orb {
