@@ -202,6 +202,53 @@ function transformMenuItemPaths(item, roleKey) {
     return { ...item, path: "/sales-dashboard/denied-leads" };
   }
 
+  // Rename "Leads Management" -> "My Customer" and hide "Add Customer" for exact SALES role
+  if (
+    roleUpper === "SALES" &&
+    item.moduleKey === "leads-management" &&
+    item.name === "Leads Management"
+  ) {
+    return {
+      ...item,
+      name: "My Customer",
+      ...(item.children?.length
+        ? {
+            children: item.children
+              .filter((child) => child.moduleKey !== "add-customer")
+              .map((child) => transformMenuItemPaths(child, roleKey)),
+          }
+        : {}),
+    };
+  }
+
+  // Map Employee CRM links to /sales-dashboard/* routes for exact SALES role
+  if (roleUpper === "SALES" && item.path?.startsWith("/empcrm/user-dashboard")) {
+    const salesEmpCrmRoutes = {
+      "/empcrm/user-dashboard": "/sales-dashboard/employee-crm",
+      "/empcrm/user-dashboard/profile": "/sales-dashboard/profile",
+      "/empcrm/user-dashboard/leave": "/sales-dashboard/leave",
+      "/empcrm/user-dashboard/attendance-summary":
+        "/sales-dashboard/attendance-summary",
+      "/empcrm/user-dashboard/attendance": "/sales-dashboard/attendance",
+      "/empcrm/user-dashboard/documents": "/sales-dashboard/documents",
+      "/empcrm/user-dashboard/salary": "/sales-dashboard/salary",
+      "/empcrm/user-dashboard/payslips": "/sales-dashboard/payslips",
+      "/empcrm/user-dashboard/settings": "/sales-dashboard/settings",
+    };
+    const nextPath = salesEmpCrmRoutes[item.path] || item.path;
+    return {
+      ...item,
+      path: nextPath,
+      ...(item.children?.length
+        ? {
+            children: item.children.map((child) =>
+              transformMenuItemPaths(child, roleKey)
+            ),
+          }
+        : {}),
+    };
+  }
+
   // Don't transform admin-dashboard, accounts-dashboard or empcrm paths (same URLs for all roles).
   if (
     item.path?.startsWith("/admin-dashboard") ||
@@ -309,6 +356,13 @@ const allMenuItems = [
         moduleKey: "daily-report",
         roles: ["ALL"],
         icon: "FileText",
+      },
+      {
+        path: "/sales-dashboard/tl-report",
+        name: "TL Report",
+        moduleKey: "daily-report",
+        roles: ["SALES"],
+        icon: "ClipboardList",
       },
       {
         path: "/user-dashboard/service-support-report",
@@ -1464,7 +1518,62 @@ export default async function getSidebarMenuItems() {
   // Transform paths based on role-specific dashboard
   items = items.map((item) => transformMenuItemPaths(item, roleKey));
 
+  items = mergeMyCustomerAndReportsForSales(items, roleKey);
+
   items = stripDuplicateHrOperationsForHrRole(items, roleKey);
 
   return items;
+}
+
+function mergeMyCustomerAndReportsForSales(items, roleKey) {
+  if (String(roleKey || "").trim().toUpperCase() !== "SALES") return items;
+  const myCustomerIdx = items.findIndex(
+    (it) => it?.moduleKey === "leads-management" || it?.name === "My Customer"
+  );
+  const reportsIdx = items.findIndex(
+    (it) => it?.name === "Reports" && Array.isArray(it?.children)
+  );
+  if (myCustomerIdx === -1 && reportsIdx === -1) return items;
+
+  const myCustomerChildren =
+    myCustomerIdx !== -1 ? items[myCustomerIdx]?.children || [] : [];
+  const reportsChildren =
+    reportsIdx !== -1 ? items[reportsIdx]?.children || [] : [];
+
+  const seenKeys = new Set();
+  const mergedChildren = [...myCustomerChildren, ...reportsChildren].filter(
+    (child) => {
+      const key = `${child?.path || ""}|${child?.name || ""}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    }
+  );
+
+  const insertAt =
+    myCustomerIdx !== -1 && reportsIdx !== -1
+      ? Math.min(myCustomerIdx, reportsIdx)
+      : myCustomerIdx !== -1
+        ? myCustomerIdx
+        : reportsIdx;
+
+  const baseGroup =
+    myCustomerIdx !== -1 ? items[myCustomerIdx] : items[reportsIdx];
+
+  const mergedGroup = {
+    ...baseGroup,
+    name: "My Customers and Report",
+    children: mergedChildren,
+  };
+
+  const out = [];
+  items.forEach((it, idx) => {
+    if (idx === insertAt) {
+      out.push(mergedGroup);
+      return;
+    }
+    if (idx === myCustomerIdx || idx === reportsIdx) return;
+    out.push(it);
+  });
+  return out;
 }

@@ -17,7 +17,7 @@ export default function LeadDistributionForm({ initialReps }) {
     const dataToSave = [];
     for (let i = 0; i < count; i++) {
       const username = formData.get(`username_${i}`);
-      const priority = formData.get(`priority_${i}`);
+      const priority = formData.get(`priority_${i}`); 
       const maxLeads = formData.get(`max_leads_${i}`);
 
       dataToSave.push({

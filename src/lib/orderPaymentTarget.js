@@ -342,6 +342,25 @@ export async function enrichProspectRowsWithPaymentStatus(conn, rows) {
 
   await persistProspectPaymentStatusesToDb(conn, enriched);
 
+  // Override display qty with product-only qty (excludes CAMC/AMC/service & spares)
+  try {
+    const { getProductQtyMapForQuotes } = await import(
+      "@/lib/prospectProductQty"
+    );
+    const quoteNums = enriched
+      .map((r) => String(r.quote_number ?? "").trim())
+      .filter(Boolean);
+    const productQtyMap = await getProductQtyMapForQuotes(conn, quoteNums);
+    for (const row of enriched) {
+      const qnKey = String(row.quote_number ?? "").trim().toUpperCase();
+      if (qnKey && productQtyMap.has(qnKey)) {
+        row.qty = productQtyMap.get(qnKey);
+      }
+    }
+  } catch (qtyErr) {
+    console.error("prospect product-only qty enrich:", qtyErr);
+  }
+
   const { enrichProspectRowsWithLifecycle } = await import(
     "@/lib/prospectLifecycle"
   );

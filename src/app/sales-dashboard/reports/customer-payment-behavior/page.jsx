@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
+import Link from "next/link";
 import {
   filterCustomerPaymentBehaviorOrders,
   sortCustomerPaymentBehaviorOrders,
@@ -16,7 +17,7 @@ import {
   getDefaultCustomerPaymentBehaviorDateRange,
 } from "@/lib/customerPaymentBehaviorReportFetch";
 import dayjs from "dayjs";
-import { Download, Search, Calendar, DollarSign, AlertTriangle, ChevronLeft, ChevronRight, ArrowUp, ArrowDown } from "lucide-react";
+import { Download, Search, Calendar, DollarSign, AlertTriangle, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, PhoneCall, History, X, Loader2 } from "lucide-react";
 
 export default function CustomerPaymentBehaviorReport() {
     const defaultRange = getDefaultCustomerPaymentBehaviorDateRange();
@@ -36,6 +37,9 @@ export default function CustomerPaymentBehaviorReport() {
     const [appliedFilterStatus, setAppliedFilterStatus] = useState('all');
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 20;
+    const [followupModalOpen, setFollowupModalOpen] = useState(false);
+    const [historyModalOpen, setHistoryModalOpen] = useState(false);
+    const [selectedOrder, setSelectedOrder] = useState(null);
 
     const fetchReport = async (opts = {}) => {
         try {
@@ -148,7 +152,22 @@ export default function CustomerPaymentBehaviorReport() {
         <div className="bg-white border border-gray-200 rounded-lg p-4 mb-3 shadow-sm hover:shadow-md transition-shadow">
             <div className="flex justify-between items-start mb-3">
                 <div>
-                    <p className="font-bold text-gray-800 text-lg">{order.order_id}</p>
+                    <Link
+                        href={`/sales-dashboard/order/${encodeURIComponent(order.order_id)}`}
+                        className="font-bold text-blue-700 hover:text-blue-900 hover:underline text-lg inline-block"
+                    >
+                        {order.order_id}
+                    </Link>
+                    {order.quote_number && (
+                        <div className="mt-0.5">
+                            <Link
+                                href={`/sales-dashboard/quotations/${encodeURIComponent(order.quote_number)}`}
+                                className="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                            >
+                                {order.quote_number}
+                            </Link>
+                        </div>
+                    )}
                     <p className="text-sm text-gray-600">{order.client_name}</p>
                     <p className="text-xs text-gray-500">{order.company_name}</p>
                 </div>
@@ -194,6 +213,30 @@ export default function CustomerPaymentBehaviorReport() {
                         {order.payment_date ? dayjs(order.payment_date).format("DD-MM-YYYY") : "N/A"}
                     </p>
                 </div>
+            </div>
+            <div className="mt-3 pt-3 border-t border-gray-100 flex items-center gap-2">
+                <button
+                    type="button"
+                    onClick={() => {
+                        setSelectedOrder(order);
+                        setFollowupModalOpen(true);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 cursor-pointer"
+                >
+                    <PhoneCall size={14} />
+                    Followup
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        setSelectedOrder(order);
+                        setHistoryModalOpen(true);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md bg-gray-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-gray-800 cursor-pointer"
+                >
+                    <History size={14} />
+                    History
+                </button>
             </div>
         </div>
     );
@@ -260,31 +303,31 @@ export default function CustomerPaymentBehaviorReport() {
             </div>
 
             {/* Filters and Actions */}
-            <div className="bg-white rounded-lg shadow p-3 md:p-4 mb-4 space-y-3">
-                <div className="flex flex-col md:flex-row gap-3 md:gap-4 flex-wrap">
-                    <div className="min-w-[140px] flex-1 md:flex-none md:w-40">
+            <div className="bg-white rounded-lg shadow p-3 md:p-4 mb-4 space-y-2">
+                <div className="flex flex-wrap lg:flex-nowrap items-end gap-2.5">
+                    <div className="min-w-[130px] flex-1 lg:flex-none lg:w-36">
                         <label className="text-xs font-medium text-gray-600 block mb-1">From date</label>
                         <TypeableDateFilterInput
                             value={from}
                             onChange={setFrom}
-                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full h-10 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                     </div>
-                    <div className="min-w-[140px] flex-1 md:flex-none md:w-40">
+                    <div className="min-w-[130px] flex-1 lg:flex-none lg:w-36">
                         <label className="text-xs font-medium text-gray-600 block mb-1">To date</label>
                         <TypeableDateFilterInput
                             value={to}
                             onChange={setTo}
-                            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full h-10 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                     </div>
                     {String(userRole).toUpperCase() !== "SALES" && (
-                        <div className="min-w-[160px] flex-1 md:flex-none md:w-48">
+                        <div className="min-w-[140px] flex-1 lg:flex-none lg:w-44">
                             <label className="text-xs font-medium text-gray-600 block mb-1">Employee</label>
                             <select
                                 value={filterEmployee}
                                 onChange={(e) => setFilterEmployee(e.target.value)}
-                                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                                className="w-full h-10 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                             >
                                 <option value="">All employees</option>
                                 {employeeOptions.map((name) => (
@@ -295,10 +338,8 @@ export default function CustomerPaymentBehaviorReport() {
                             </select>
                         </div>
                     )}
-                </div>
-                <div className="flex flex-col md:flex-row gap-3 md:gap-4">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+                    <div className="relative flex-1 min-w-[200px]">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
                         <input
                             type="text"
                             placeholder="Search orders..."
@@ -310,35 +351,35 @@ export default function CustomerPaymentBehaviorReport() {
                                     handleApplySearch();
                                 }
                             }}
-                            className="w-full pl-10 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full h-10 pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
                     </div>
 
-                    <div className="flex gap-2 flex-wrap items-center">
-                        <select
-                            value={filterStatus}
-                            onChange={(e) => setFilterStatus(e.target.value)}
-                            className="flex-1 md:flex-none px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        >
-                            <option value="all">All Status</option>
-                            <option value="pending">Payment Awaited</option>
-                            <option value="on_time">On Time Paid</option>
-                            <option value="missing">Overdue</option>
-                            <option value="late">Overdue Cleared</option>
-                        </select>
+                    <select
+                        value={filterStatus}
+                        onChange={(e) => setFilterStatus(e.target.value)}
+                        className="h-10 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shrink-0"
+                    >
+                        <option value="all">All Status</option>
+                        <option value="pending">Payment Awaited</option>
+                        <option value="on_time">On Time Paid</option>
+                        <option value="missing">Overdue</option>
+                        <option value="late">Overdue Cleared</option>
+                    </select>
 
+                    <div className="flex gap-2 items-center shrink-0">
                         <ManualFilterSearchButton onClick={handleApplySearch} />
 
                         <button
                             onClick={exportToCSV}
-                            className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-3 md:px-4 py-2 rounded-lg transition-colors text-sm"
+                            className="flex items-center gap-2 h-10 bg-green-600 hover:bg-green-700 text-white px-3 md:px-4 rounded-lg transition-colors text-sm whitespace-nowrap"
                         >
                             <Download size={16} />
                             <span className="hidden md:inline">Export CSV</span>
                         </button>
                     </div>
                 </div>
-                <p className="text-xs text-gray-500 mt-2">{MANUAL_FILTER_HINT}</p>
+                <p className="text-xs text-gray-500">{MANUAL_FILTER_HINT}</p>
             </div>
 
             {/* Mobile Card View */}
@@ -438,13 +479,16 @@ export default function CustomerPaymentBehaviorReport() {
                                 <th className="px-4 py-3 text-center font-semibold">
                                     Status
                                 </th>
+                                <th className="px-4 py-3 text-center font-semibold">
+                                    Actions
+                                </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
                             {loading ? (
                                 Array.from({ length: 10 }).map((_, idx) => (
                                     <tr key={idx} className="animate-pulse">
-                                        {Array.from({ length: 11 }).map((_, cellIdx) => (
+                                        {Array.from({ length: 12 }).map((_, cellIdx) => (
                                             <td key={cellIdx} className="px-4 py-3">
                                                 <div className="h-4 bg-gray-300 rounded"></div>
                                             </td>
@@ -454,7 +498,25 @@ export default function CustomerPaymentBehaviorReport() {
                             ) : paginatedOrders.length > 0 ? (
                                 paginatedOrders.map((order, index) => (
                                     <tr key={index} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-4 py-3 font-medium text-gray-800">{order.order_id}</td>
+                                        <td className="px-4 py-3 font-medium whitespace-nowrap">
+                                            <div>
+                                                <Link
+                                                    href={`/sales-dashboard/order/${encodeURIComponent(order.order_id)}`}
+                                                    className="font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+                                                >
+                                                    {order.order_id}
+                                                </Link>
+                                            </div>
+                                            {order.quote_number && (
+                                                <Link
+                                                    href={`/sales-dashboard/quotations/${encodeURIComponent(order.quote_number)}`}
+                                                    className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline mt-0.5 inline-block"
+                                                    title="View Quotation"
+                                                >
+                                                    {order.quote_number}
+                                                </Link>
+                                            )}
+                                        </td>
                                         <td className="px-4 py-3">
                                             <div className="text-xs">
                                                 <div className="font-semibold text-gray-800">{order.client_name}</div>
@@ -488,11 +550,39 @@ export default function CustomerPaymentBehaviorReport() {
                                         <td className="px-4 py-3 text-center">
                                             {getPaymentBehaviorBadge(order.payment_behavior)}
                                         </td>
+                                        <td className="px-4 py-3">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedOrder(order);
+                                                        setFollowupModalOpen(true);
+                                                    }}
+                                                    title="Followup"
+                                                    aria-label="Followup"
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700 transition cursor-pointer"
+                                                >
+                                                    <PhoneCall size={15} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectedOrder(order);
+                                                        setHistoryModalOpen(true);
+                                                    }}
+                                                    title="History"
+                                                    aria-label="History"
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-gray-700 text-white hover:bg-gray-800 transition cursor-pointer"
+                                                >
+                                                    <History size={15} />
+                                                </button>
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={11} className="px-6 py-8 text-center text-gray-500">
+                                    <td colSpan={12} className="px-6 py-8 text-center text-gray-500">
                                         No orders found
                                     </td>
                                 </tr>
@@ -557,6 +647,312 @@ export default function CustomerPaymentBehaviorReport() {
                     </div>
                 </div>
             )}
+
+            <FollowupModal
+                open={followupModalOpen}
+                onClose={() => {
+                    setFollowupModalOpen(false);
+                    setSelectedOrder(null);
+                }}
+                order={selectedOrder}
+                onSaved={() => {
+                    setFollowupModalOpen(false);
+                    setSelectedOrder(null);
+                }}
+            />
+
+            <HistoryModal
+                open={historyModalOpen}
+                onClose={() => {
+                    setHistoryModalOpen(false);
+                    setSelectedOrder(null);
+                }}
+                order={selectedOrder}
+            />
+        </div>
+    );
+}
+
+function FollowupModal({ open, onClose, order, onSaved }) {
+    const [followedDate, setFollowedDate] = useState("");
+    const [communicationMode, setCommunicationMode] = useState("Call");
+    const [nextFollowupDate, setNextFollowupDate] = useState("");
+    const [notes, setNotes] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+
+    useEffect(() => {
+        if (!open) return;
+        setFollowedDate(dayjs().format("YYYY-MM-DDTHH:mm"));
+        setCommunicationMode("Call");
+        setNextFollowupDate("");
+        setNotes("");
+    }, [open, order?.order_id]);
+
+    if (!open) return null;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-xl rounded-lg bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b px-5 py-4">
+                    <div>
+                        <div className="text-lg font-bold text-gray-900">Add Followup</div>
+                        <div className="text-xs text-gray-600">
+                            {order?.order_id ? `Order: ${order.order_id}` : ""}
+                            {order?.client_name ? ` | ${order.client_name}` : ""}
+                            {order?.company_name ? ` | ${order.company_name}` : ""}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 cursor-pointer"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="space-y-4 px-5 py-4">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="flex flex-col">
+                            <label className="mb-1 text-xs font-semibold text-gray-700">
+                                Followed Date
+                            </label>
+                            <input
+                                type="datetime-local"
+                                value={followedDate}
+                                readOnly
+                                className="rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                        </div>
+                        <div className="flex flex-col">
+                            <label className="mb-1 text-xs font-semibold text-gray-700">
+                                Communication Mode
+                            </label>
+                            <select
+                                value={communicationMode}
+                                onChange={(e) => setCommunicationMode(e.target.value)}
+                                className="rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                                <option value="Call">Call</option>
+                                <option value="WhatsApp">WhatsApp</option>
+                                <option value="Email">Email</option>
+                                <option value="Visit">Visit</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="flex flex-col">
+                            <label className="mb-1 text-xs font-semibold text-gray-700">
+                                Next Followup Date
+                            </label>
+                            <input
+                                type="datetime-local"
+                                value={nextFollowupDate}
+                                onChange={(e) => setNextFollowupDate(e.target.value)}
+                                className="rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                        </div>
+                        <div className="flex flex-col">
+                            <label className="mb-1 text-xs font-semibold text-gray-700">
+                                Pending Amount
+                            </label>
+                            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-red-600">
+                                ₹{Number(order?.remaining_amount || 0).toFixed(2)}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col">
+                        <label className="mb-1 text-xs font-semibold text-gray-700">Notes</label>
+                        <textarea
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            rows={4}
+                            className="resize-none rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="Call details / customer response / payment plan..."
+                        />
+                    </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t px-5 py-4">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-md bg-gray-200 px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-300 cursor-pointer"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={async () => {
+                            if (!order?.order_id) return;
+                            if (!notes.trim()) {
+                                alert("Notes required");
+                                return;
+                            }
+                            try {
+                                setSubmitting(true);
+                                const res = await fetch("/api/reports/payment-pending/followups", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                        order_id: order.order_id,
+                                        customer_id: order.customer_id || null,
+                                        client_name: order.client_name || null,
+                                        company_name: order.company_name || null,
+                                        contact: order.contact || null,
+                                        followed_date: followedDate || null,
+                                        communication_mode: communicationMode || null,
+                                        next_followup_date: nextFollowupDate || null,
+                                        notes: notes.trim(),
+                                    }),
+                                });
+
+                                const data = await res.json();
+                                if (!res.ok || !data?.success) {
+                                    throw new Error(data?.error || "Failed to save followup");
+                                }
+
+                                alert("Followup saved");
+                                onSaved?.();
+                            } catch (e) {
+                                alert(e?.message || "Failed to save followup");
+                            } finally {
+                                setSubmitting(false);
+                            }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                    >
+                        {submitting ? <Loader2 size={16} className="animate-spin" /> : <PhoneCall size={16} />}
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function HistoryModal({ open, onClose, order }) {
+    const [loading, setLoading] = useState(false);
+    const [followups, setFollowups] = useState([]);
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        if (!open || !order?.order_id) return;
+        let cancelled = false;
+
+        async function run() {
+            try {
+                setError("");
+                setLoading(true);
+                const res = await fetch(
+                    `/api/reports/payment-pending/followups?order_id=${encodeURIComponent(order.order_id)}`,
+                );
+                const data = await res.json();
+                if (!res.ok || !data?.success) {
+                    throw new Error(data?.error || "Failed to fetch history");
+                }
+                if (cancelled) return;
+                setFollowups(data.followups || []);
+            } catch (e) {
+                if (cancelled) return;
+                setError(e?.message || "Failed to fetch history");
+                setFollowups([]);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        }
+
+        run();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [open, order?.order_id]);
+
+    if (!open) return null;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-2xl rounded-lg bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b px-5 py-4">
+                    <div>
+                        <div className="text-lg font-bold text-gray-900">Followup History</div>
+                        <div className="text-xs text-gray-600">
+                            {order?.order_id ? `Order: ${order.order_id}` : ""}
+                            {order?.client_name ? ` | ${order.client_name}` : ""}
+                            {order?.company_name ? ` | ${order.company_name}` : ""}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 cursor-pointer"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+                    {loading ? (
+                        <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-700">
+                            <Loader2 size={18} className="animate-spin" />
+                            Loading...
+                        </div>
+                    ) : error ? (
+                        <div className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+                    ) : followups.length === 0 ? (
+                        <div className="rounded-md bg-gray-50 px-4 py-8 text-center text-sm text-gray-600">
+                            No followups yet
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {followups.map((f) => (
+                                <div key={f.id} className="rounded-md border border-gray-200 p-4">
+                                    <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+                                        <div className="text-sm font-semibold text-gray-900">
+                                            {f.created_by || "Unknown"}
+                                        </div>
+                                        <div className="text-xs text-gray-600">
+                                            {f.created_at ? dayjs(f.created_at).format("DD-MM-YYYY hh:mm A") : ""}
+                                        </div>
+                                    </div>
+                                    <div className="mt-2 text-sm text-gray-800 whitespace-pre-wrap">{f.notes}</div>
+                                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                                        {f.followed_date && (
+                                            <div className="inline-flex items-center rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">
+                                                Followed: {dayjs(f.followed_date).format("DD-MM-YYYY hh:mm A")}
+                                            </div>
+                                        )}
+                                        {f.communication_mode && (
+                                            <div className="inline-flex items-center rounded-full bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-800">
+                                                Mode: {String(f.communication_mode)}
+                                            </div>
+                                        )}
+                                        {f.next_followup_date && (
+                                            <div className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+                                                Next: {dayjs(f.next_followup_date).format("DD-MM-YYYY hh:mm A")}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex items-center justify-end border-t px-5 py-4">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-md bg-gray-200 px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-300 cursor-pointer"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
         </div>
     );
 }

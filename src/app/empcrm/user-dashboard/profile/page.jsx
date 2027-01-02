@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { User, Calendar, MapPin, Briefcase, GraduationCap, Building, Loader2, Download, ExternalLink, FileText, AlertCircle, CheckCircle, Clock, XCircle, Edit, ArrowLeft } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import toast from "react-hot-toast";
 import { labelForReassignKey } from "@/lib/profileReassignFields";
 
@@ -21,6 +21,10 @@ function parseReassignedLabels(submission) {
 
 export default function UserProfileView() {
   const router = useRouter();
+  const pathname = usePathname();
+  const profileEditPath = pathname?.startsWith("/sales-dashboard")
+    ? "/sales-dashboard/profile/edit"
+    : "/empcrm/user-dashboard/profile/edit";
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [latestSubmission, setLatestSubmission] = useState(null);
@@ -96,7 +100,7 @@ export default function UserProfileView() {
               {/* Show "Edit Reassigned Fields" button when HR has requested corrections */}
               {hasReassignedFields && (
                 <button
-                  onClick={() => router.push("/empcrm/user-dashboard/profile/edit")}
+                  onClick={() => router.push(profileEditPath)}
                   className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-amber-600 text-white rounded-lg hover:bg-amber-700 font-medium transition-colors shadow-md hover:shadow-lg"
                 >
                   <Edit className="w-4 h-4" />
@@ -106,7 +110,7 @@ export default function UserProfileView() {
               {/* Show regular Edit button only if no pending submission or privileged editor */}
               {(latestSubmission === null || isPrivilegedEditor) && !hasReassignedFields && (
                 <button
-                  onClick={() => router.push("/empcrm/user-dashboard/profile/edit")}
+                  onClick={() => router.push(profileEditPath)}
                   className="inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium transition-colors shadow-md hover:shadow-lg"
                 >
                   <Edit className="w-4 h-4" />
@@ -211,7 +215,7 @@ export default function UserProfileView() {
                 <h2 className="text-lg font-bold text-gray-900 mb-2">Profile Not Found</h2>
                 <p className="text-gray-600 mb-6">Your profile hasn't been created yet.</p>
                 <button
-                  onClick={() => router.push("/empcrm/user-dashboard/profile/edit")}
+                  onClick={() => router.push(profileEditPath)}
                   className="inline-flex items-center justify-center gap-2 py-2.5 px-6 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
                 >
                   <Edit className="w-4 h-4" />

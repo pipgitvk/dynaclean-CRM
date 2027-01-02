@@ -166,53 +166,135 @@ export default function PaymentPendingReport() {
     setTotalOrdersCardClicks((clicks) => Math.min(clicks + 1, 8));
   };
 
+  const summaryStats = useMemo(() => {
+    let totalAmount = 0;
+    let totalPaid = 0;
+    let totalRemaining = 0;
+    for (const o of filteredOrders) {
+      totalAmount += Number(o.total_amount || 0);
+      totalPaid += Number(o.paid_amount || 0);
+      totalRemaining += Number(o.remaining_amount || 0);
+    }
+    return {
+      count: filteredOrders.length,
+      totalAmount,
+      totalPaid,
+      totalRemaining,
+    };
+  }, [filteredOrders]);
+
+  const formatInr = (val) =>
+    `₹${Number(val || 0).toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+
   const SkeletonRow = () => (
     <tr className="animate-pulse">
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-20"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-32"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-24"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-24"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-20"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-16"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-16"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-20"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-16"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-24"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-4 bg-gray-300 rounded w-48"></div></td>
-      <td className="px-4 py-3 border-b"><div className="h-8 bg-gray-300 rounded w-28"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-24"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-36"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-24"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-24"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-20 ml-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-16 ml-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-16 ml-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-6 bg-slate-200/80 rounded-full w-24 mx-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-12 mx-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-28 mx-auto"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-4 bg-slate-200/80 rounded w-24"></div></td>
+      <td className="px-4 py-4 border-b border-slate-100"><div className="h-8 bg-slate-200/80 rounded-lg w-20 mx-auto"></div></td>
     </tr>
   );
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto p-4 md:p-6">
-      <div className="mb-1">
-        <h1 className="text-2xl font-bold text-gray-800 mb-0.5">Payment Pending Report</h1>
-        <p className="text-xs text-gray-600">
-          Track orders with pending payments
-          {userRole === "SALES" && " (Your orders only)"}
-        </p>
-      </div>
-
-      {/* Cards and Filters Layout */}
-      <div className="mb-4 flex flex-col gap-4 xl:flex-row xl:items-start">
-        {/* Cards - Left Side */}
-        <div className="w-full shrink-0 xl:w-[min(100%,42rem)] xl:min-w-[22rem]">
-          <PaymentPendingStatsBar
-            orders={filteredOrders}
-            onOrdersClick={handleTotalOrdersCardClick}
-            totalOrdersCardClicks={totalOrdersCardClicks}
-            showDeleteAll
-            deletingAll={deletingAll}
-            onDeleteAll={handleDeleteAllData}
-          />
+    <div className="font-plus-jakarta w-full max-w-[1600px] mx-auto p-2 sm:p-4 space-y-5">
+      {/* Themed Hero Header + 4 KPI Cards */}
+      <section
+        className="rounded-2xl border p-5 sm:p-6 shadow-xs space-y-5"
+        style={{
+          borderColor: "color-mix(in srgb, var(--st-accent) 20%, #e2e8f0)",
+          background:
+            "linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 13%, #ffffff) 0%, color-mix(in srgb, var(--st-accent) 6%, #ffffff) 100%)",
+        }}
+      >
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            Payment Pending Report
+          </h1>
+          <p className="mt-1 text-sm font-medium text-slate-600">
+            Track orders with pending payments
+            {userRole === "SALES" && " (your orders only)"}
+          </p>
         </div>
 
-        {/* Filters - Right Side */}
-        <div className="min-w-0 flex-1 rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
-          <div className="space-y-3">
-            {/* Row 1: Search Box */}
-            <div className="relative w-full max-w-lg">
-              <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-400" size={14} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <button
+            type="button"
+            onClick={handleTotalOrdersCardClick}
+            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 text-left border-l-4 transition hover:shadow-sm cursor-pointer"
+            style={{ borderLeftColor: "var(--st-accent)" }}
+          >
+            <div className="text-xs font-semibold text-slate-600">
+              Total orders
+            </div>
+            <div
+              className="mt-1.5 text-3xl font-extrabold tracking-tight tabular-nums leading-tight"
+              style={{ color: "var(--st-accent)" }}
+            >
+              {summaryStats.count}
+            </div>
+          </button>
+
+          <div
+            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
+            style={{ borderLeftColor: "#b91c1c" }}
+          >
+            <div className="text-xs font-semibold text-slate-600">
+              Pending (remaining)
+            </div>
+            <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-red-700">
+              {formatInr(summaryStats.totalRemaining)}
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
+            style={{ borderLeftColor: "#0f172a" }}
+          >
+            <div className="text-xs font-semibold text-slate-600">
+              Order value
+            </div>
+            <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-slate-900">
+              {formatInr(summaryStats.totalAmount)}
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
+            style={{ borderLeftColor: "#047857" }}
+          >
+            <div className="text-xs font-semibold text-slate-600">
+              Received
+            </div>
+            <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-emerald-700">
+              {formatInr(summaryStats.totalPaid)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Unified Filter + Table Card */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+        {/* Filter Bar */}
+        <div className="p-4 sm:p-5 border-b border-slate-100 space-y-2.5">
+          <p className="text-xs font-medium text-slate-500">
+            {MANUAL_FILTER_HINT}
+          </p>
+          <div className="flex flex-col lg:flex-row lg:items-end gap-3">
+            <div className="flex-1 min-w-0">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Search
+              </label>
               <input
                 type="text"
                 placeholder="Search..."
@@ -224,39 +306,43 @@ export default function PaymentPendingReport() {
                     handleApplySearch();
                   }
                 }}
-                className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full h-10 px-3.5 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-50"
               />
             </div>
-            <p className="text-xs text-gray-500">{MANUAL_FILTER_HINT}</p>
 
-            {/* Row 2: Date Filters + Status + Buttons */}
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="w-full min-w-[9.5rem] flex-1 sm:max-w-[11rem]">
-                <label className="mb-1 block text-[11px] font-medium text-gray-500">From</label>
+            <div className="flex flex-wrap sm:flex-nowrap items-end gap-2.5">
+              <div className="w-full sm:w-36">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  From
+                </label>
                 <TypeableDateFilterInput
                   value={dueDateFrom}
                   onChange={setDueDateFrom}
-                  className="w-full min-w-0 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 focus:outline-none"
                   title="From Date"
                 />
               </div>
 
-              <div className="w-full min-w-[9.5rem] flex-1 sm:max-w-[11rem]">
-                <label className="mb-1 block text-[11px] font-medium text-gray-500">To</label>
+              <div className="w-full sm:w-36">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  To
+                </label>
                 <TypeableDateFilterInput
                   value={dueDateTo}
                   onChange={setDueDateTo}
-                  className="w-full min-w-0 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 focus:outline-none"
                   title="To Date"
                 />
               </div>
 
-              <div className="w-full min-w-[8rem] flex-1 sm:max-w-[9rem]">
-                <label className="mb-1 block text-[11px] font-medium text-gray-500">Status</label>
+              <div className="w-full sm:w-28">
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Status
+                </label>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 focus:outline-none cursor-pointer"
                 >
                   <option value="all">All</option>
                   <option value="due">Overdue</option>
@@ -264,11 +350,14 @@ export default function PaymentPendingReport() {
                 </select>
               </div>
 
-              <div className="flex flex-wrap gap-2 pb-0.5">
-                <ManualFilterSearchButton
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
                   onClick={handleApplySearch}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-md"
-                />
+                  className="sales-theme-btn h-10 px-4 rounded-lg text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  Search
+                </button>
 
                 {(dueDateFrom || dueDateTo || statusFilter !== "all" || searchQuery) && (
                   <button
@@ -283,7 +372,8 @@ export default function PaymentPendingReport() {
                       setAppliedStatusFilter("all");
                       setAppliedSearchQuery("");
                     }}
-                    className="inline-flex items-center justify-center gap-1 bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded-md text-sm font-semibold transition-colors"
+                    title="Clear filters"
+                    className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <X size={14} />
                     Clear
@@ -293,7 +383,7 @@ export default function PaymentPendingReport() {
                 <button
                   type="button"
                   onClick={exportToCSV}
-                  className="inline-flex items-center justify-center gap-1 bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-md text-sm font-semibold transition-colors"
+                  className="h-10 px-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap"
                 >
                   <Download size={14} />
                   CSV
@@ -302,167 +392,190 @@ export default function PaymentPendingReport() {
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-lg shadow overflow-hidden">
-        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-200px)]">
-          <table className="w-full min-w-[1100px] text-sm">
-            <thead className="bg-gray-800 text-white sticky top-0 z-10">
+        {/* Table */}
+        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-220px)]">
+          <table className="w-full min-w-[1150px] text-sm">
+            <thead className="bg-slate-50/90 text-slate-600 sticky top-0 z-10 text-xs font-semibold border-b border-slate-200/80">
               <tr>
-                <th 
-                  className="px-4 py-3 text-left font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('order_id')}
+                <th
+                  className="px-4 py-3.5 text-left cursor-pointer hover:text-slate-900 transition-colors whitespace-nowrap"
+                  onClick={() => handleSort("order_id")}
                 >
                   Order ID <SortIcon columnKey="order_id" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-left font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('client_name')}
+                <th
+                  className="px-4 py-3.5 text-left cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("client_name")}
                 >
                   Customer <SortIcon columnKey="client_name" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-left font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('contact')}
+                <th
+                  className="px-4 py-3.5 text-left cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("contact")}
                 >
                   Contact <SortIcon columnKey="contact" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-left font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('created_by')}
+                <th
+                  className="px-4 py-3.5 text-left cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("created_by")}
                 >
                   Employee <SortIcon columnKey="created_by" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-right font-semibold whitespace-nowrap cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('total_amount')}
+                <th
+                  className="px-4 py-3.5 text-right whitespace-nowrap cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("total_amount")}
                 >
                   Total Amount <SortIcon columnKey="total_amount" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-right font-semibold whitespace-nowrap cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('paid_amount')}
+                <th
+                  className="px-4 py-3.5 text-right whitespace-nowrap cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("paid_amount")}
                 >
                   Paid <SortIcon columnKey="paid_amount" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-right font-semibold whitespace-nowrap cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('remaining_amount')}
+                <th
+                  className="px-4 py-3.5 text-right whitespace-nowrap cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("remaining_amount")}
                 >
                   Remaining <SortIcon columnKey="remaining_amount" />
                 </th>
-                <th 
-                  className="px-4 py-3 text-center font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('due_date')}
+                <th
+                  className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("due_date")}
                 >
                   Due Date <SortIcon columnKey="due_date" />
                 </th>
                 <th
-                  className="px-4 py-3 text-center font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('latest_deduction')}
+                  className="px-4 py-3.5 text-center cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("latest_deduction")}
                 >
                   Tag <SortIcon columnKey="latest_deduction" />
                 </th>
                 <th
-                  className="px-4 py-3 text-center font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('next_followup_date')}
+                  className="px-4 py-3.5 text-center whitespace-nowrap cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("next_followup_date")}
                 >
                   Next Followup <SortIcon columnKey="next_followup_date" />
                 </th>
                 <th
-                  className="px-4 py-3 text-left font-semibold cursor-pointer hover:bg-gray-700 transition-colors"
-                  onClick={() => handleSort('latest_remark')}
+                  className="px-4 py-3.5 text-left cursor-pointer hover:text-slate-900 transition-colors"
+                  onClick={() => handleSort("latest_remark")}
                 >
                   Last Remark <SortIcon columnKey="latest_remark" />
                 </th>
-                <th className="px-4 py-3 text-center font-semibold">Actions</th>
+                <th className="px-4 py-3.5 text-center">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-slate-100">
               {loading ? (
-                Array.from({ length: 10 }).map((_, idx) => <SkeletonRow key={idx} />)
+                Array.from({ length: 8 }).map((_, idx) => <SkeletonRow key={idx} />)
               ) : filteredOrders.length > 0 ? (
                 filteredOrders.map((order, index) => {
-                  const isOverdue = dayjs(order.due_date).isBefore(dayjs(), 'day');
+                  const isOverdue = dayjs(order.due_date).isBefore(dayjs(), "day");
                   return (
-                    <tr key={index} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3 border-b font-medium text-gray-800">
-                        <div>{order.order_id}</div>
+                    <tr
+                      key={order.order_id || index}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="px-4 py-4 align-middle whitespace-nowrap">
+                        <div className="font-bold text-slate-900 text-xs sm:text-sm tabular-nums">
+                          {order.order_id}
+                        </div>
                         {order.quote_number && (
                           <Link
                             href={`/sales-dashboard/quotations/${encodeURIComponent(order.quote_number)}`}
-                            className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline mt-0.5 inline-block"
+                            style={{ color: "var(--st-accent)" }}
+                            className="text-xs font-semibold underline underline-offset-2 hover:opacity-80 mt-0.5 inline-block"
                             title="View Quotation"
                           >
                             {order.quote_number}
                           </Link>
                         )}
                       </td>
-                      <td className="px-4 py-3 border-b">
-                        <div className="text-xs">
-                          <div className="font-semibold text-gray-800">{order.client_name}</div>
-                          <div className="text-gray-600">{order.company_name}</div>
+                      <td className="px-4 py-4 align-middle max-w-[260px]">
+                        <div className="font-bold text-slate-900 text-sm leading-snug">
+                          {order.client_name}
                         </div>
+                        {order.company_name && (
+                          <div className="mt-0.5 text-xs text-slate-500 leading-snug break-words">
+                            {order.company_name}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-4 py-3 border-b text-gray-700">{order.contact}</td>
-                      <td className="px-4 py-3 border-b text-gray-700">{order.created_by}</td>
-                      <td className="px-4 py-3 border-b text-right font-medium tabular-nums whitespace-nowrap text-gray-800">
-                        ₹{order.total_amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td className="px-4 py-4 align-middle text-slate-700 text-sm tabular-nums whitespace-nowrap">
+                        {order.contact || "—"}
                       </td>
-                      <td className="px-4 py-3 border-b text-right tabular-nums whitespace-nowrap text-green-600">
-                        ₹{order.paid_amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td className="px-4 py-4 align-middle text-slate-700 text-sm whitespace-nowrap">
+                        {order.created_by || "—"}
                       </td>
-                      <td className="px-4 py-3 border-b text-right font-semibold tabular-nums whitespace-nowrap text-red-600">
-                        ₹{order.remaining_amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <td className="px-4 py-4 align-middle text-right font-medium tabular-nums whitespace-nowrap text-slate-800">
+                        {formatInr(order.total_amount)}
                       </td>
-                      <td className="px-4 py-3 border-b text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${
-                          isOverdue ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'
-                        }`}>
+                      <td className="px-4 py-4 align-middle text-right font-medium tabular-nums whitespace-nowrap text-emerald-700">
+                        {formatInr(order.paid_amount)}
+                      </td>
+                      <td className="px-4 py-4 align-middle text-right font-bold tabular-nums whitespace-nowrap text-red-700">
+                        {formatInr(order.remaining_amount)}
+                      </td>
+                      <td className="px-4 py-4 align-middle text-center whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums ${
+                            isOverdue
+                              ? "bg-rose-50 text-rose-700 border border-rose-200/70"
+                              : "bg-amber-50 text-amber-800 border border-amber-200/70"
+                          }`}
+                        >
+                          {isOverdue && <span aria-hidden>⚠</span>}
                           {dayjs(order.due_date).format("DD-MM-YYYY")}
-                          {isOverdue && <span aria-hidden>⚠️</span>}
                         </span>
                       </td>
-                      <td className="px-4 py-3 border-b text-center">
+                      <td className="px-4 py-4 align-middle text-center">
                         {order.latest_deduction ? (
-                          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                            order.latest_deduction === "LD" ? "bg-blue-100 text-blue-700" :
-                            order.latest_deduction === "SD" ? "bg-green-100 text-green-700" :
-                            order.latest_deduction === "TDS" ? "bg-purple-100 text-purple-700" :
-                            "bg-gray-100 text-gray-700"
-                          }`}>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                              order.latest_deduction === "LD"
+                                ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                : order.latest_deduction === "SD"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : order.latest_deduction === "TDS"
+                                    ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                    : "bg-slate-100 text-slate-700 border border-slate-200"
+                            }`}
+                          >
                             {order.latest_deduction}
                           </span>
                         ) : (
-                          <span className="text-xs text-gray-400">—</span>
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 border-b text-center text-gray-700">
+                      <td className="px-4 py-4 align-middle text-center text-slate-700 text-xs sm:text-sm whitespace-nowrap tabular-nums">
                         {order.next_followup_date
                           ? dayjs(order.next_followup_date).format("DD-MM-YYYY hh:mm A")
-                          : "-"}
+                          : "—"}
                       </td>
-                      <td className="px-4 py-3 border-b text-sm text-gray-700 min-w-xs">
+                      <td className="px-4 py-4 align-middle text-sm text-slate-700 max-w-[200px]">
                         {order.latest_remark ? (
-                          <div className="line-clamp-3 hover:line-clamp-none hover:whitespace-normal cursor-help" title={order.latest_remark}>
+                          <div
+                            className="line-clamp-2 hover:line-clamp-none cursor-help"
+                            title={order.latest_remark}
+                          >
                             {order.latest_remark}
                           </div>
                         ) : (
-                          <span className="text-xs text-gray-400">—</span>
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 border-b">
-                        <div className="flex items-center justify-center gap-2">
+                      <td className="px-4 py-4 align-middle">
+                        <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
                               setSelectedOrder(order);
                               setFollowupModalOpen(true);
                             }}
-                            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                            className="sales-theme-btn rounded-lg px-4 py-2 text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
                           >
-                            <PhoneCall size={14} />
                             Followup
                           </button>
                           <button
@@ -471,10 +584,11 @@ export default function PaymentPendingReport() {
                               setSelectedOrder(order);
                               setHistoryModalOpen(true);
                             }}
-                            className="inline-flex items-center gap-2 rounded-md bg-gray-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-gray-800"
+                            title="Followup History"
+                            aria-label="Followup History"
+                            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer"
                           >
                             <History size={14} />
-                            History
                           </button>
                         </div>
                       </td>
@@ -483,7 +597,10 @@ export default function PaymentPendingReport() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={12} className="px-6 py-8 text-center text-gray-500">
+                  <td
+                    colSpan={12}
+                    className="px-6 py-10 text-center text-sm text-slate-500"
+                  >
                     No pending payments found
                   </td>
                 </tr>
@@ -491,7 +608,7 @@ export default function PaymentPendingReport() {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       <FollowupModal
         open={followupModalOpen}
@@ -503,6 +620,7 @@ export default function PaymentPendingReport() {
         onSaved={() => {
           setFollowupModalOpen(false);
           setSelectedOrder(null);
+          fetchReport();
         }}
       />
 

@@ -9,6 +9,7 @@ import {
   getCrmInstantMs,
 } from "@/lib/timezone";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Eye,
   Pencil,
@@ -517,6 +518,13 @@ export default function CustomerTable({
 
         {isExactSales && (
           <div className="flex flex-wrap items-end gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
+            <Link
+              href="/sales-dashboard/add-customer"
+              className="sales-theme-btn inline-flex h-10 items-center gap-1.5 rounded-lg px-4 text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+            >
+              <UserPlus className="h-4 w-4 shrink-0" />
+              Add Customer
+            </Link>
             <div className="flex flex-col gap-1">
               <label className="text-xs font-bold text-slate-700">
                 Received Enquiry

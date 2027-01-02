@@ -128,7 +128,11 @@ function getIstCalendarYearMonth() {
  * @param {(key: string) => string} get
  * @param {object|null|undefined} basePartial
  */
-function mergeProspectAdminCalendarDefaultsWithGetter(get, basePartial) {
+function mergeProspectAdminCalendarDefaultsWithGetter(
+  get,
+  basePartial,
+  options = null,
+) {
   const b = basePartial
     ? { ...basePartial }
     : {
@@ -141,7 +145,7 @@ function mergeProspectAdminCalendarDefaultsWithGetter(get, basePartial) {
       };
   const cyRaw = String(get("commitment_year") ?? "").trim();
   const cmRaw = String(get("commitment_month") ?? "").trim();
-  const { year: defY } = getIstCalendarYearMonth();
+  const { year: defY, month: defM } = getIstCalendarYearMonth();
 
   if (cyRaw === "" || cyRaw.toLowerCase() === "default") {
     b.commitmentYear = defY;
@@ -152,7 +156,7 @@ function mergeProspectAdminCalendarDefaultsWithGetter(get, basePartial) {
   }
 
   if (cmRaw === "" || cmRaw.toLowerCase() === "default") {
-    b.commitmentMonth = null;
+    b.commitmentMonth = options?.defaultToCurrentMonth ? defM : null;
   } else if (cmRaw.toLowerCase() === "all") {
     b.commitmentMonth = null;
   } else {
@@ -163,10 +167,15 @@ function mergeProspectAdminCalendarDefaultsWithGetter(get, basePartial) {
 }
 
 /** Merge calendar defaults for admin prospects list (Next.js searchParams). */
-export function mergeProspectAdminCalendarDefaults(resolved, basePartial) {
+export function mergeProspectAdminCalendarDefaults(
+  resolved,
+  basePartial,
+  options = null,
+) {
   return mergeProspectAdminCalendarDefaultsWithGetter(
     (k) => firstSearchParam(resolved?.[k]),
     basePartial,
+    options,
   );
 }
 
@@ -174,10 +183,12 @@ export function mergeProspectAdminCalendarDefaults(resolved, basePartial) {
 export function mergeProspectAdminCalendarDefaultsFromUrlSearchParams(
   sp,
   basePartial,
+  options = null,
 ) {
   return mergeProspectAdminCalendarDefaultsWithGetter(
     (k) => String(sp.get(k) ?? "").trim(),
     basePartial,
+    options,
   );
 }
 

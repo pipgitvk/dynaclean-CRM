@@ -135,6 +135,7 @@ export async function GET(req) {
     
     // search functionality (ID, phone, name, email, GSTIN - matches All Clients)
     const search = searchParams.get("search");
+    const isExactSalesRole = normalizeRoleKey(role) === "SALES";
 
     if (search && search.trim()) {
       const like = `%${search.trim()}%`;
@@ -143,7 +144,33 @@ export async function GET(req) {
           ? "service_lead_source"
           : "lead_source";
 
-      whereClause += `
+      if (isExactSalesRole && !globalSearch) {
+        whereClause += `
+    AND (
+      first_name LIKE ?
+      OR last_name LIKE ?
+      OR company LIKE ?
+      OR email LIKE ?
+      OR CAST(phone AS CHAR) LIKE ?
+      OR CAST(customer_id AS CHAR) LIKE ?
+      OR ${assignmentSearchColumn} LIKE ?
+      OR sales_representative LIKE ?
+      OR assigned_to LIKE ?
+      OR gstin LIKE ?
+      OR products_interest LIKE ?
+      OR state LIKE ?
+      OR tags LIKE ?
+      OR lead_campaign LIKE ?
+      OR status LIKE ?
+      OR CAST(date_created AS CHAR) LIKE ?
+    )
+  `;
+        params.push(
+          like, like, like, like, like, like, like, like,
+          like, like, like, like, like, like, like, like
+        );
+      } else {
+        whereClause += `
     AND (
       first_name LIKE ?
       OR last_name LIKE ?
@@ -157,11 +184,10 @@ export async function GET(req) {
       OR gstin LIKE ?
     )
   `;
-
-      params.push(like, like, like, like, like, like, like, like, like, like);
+        params.push(like, like, like, like, like, like, like, like, like, like);
+      }
     }
 
-    const isExactSalesRole = normalizeRoleKey(role) === "SALES";
     const cardFilter = isExactSalesRole
       ? String(searchParams.get("cardFilter") || "").trim().toLowerCase()
       : "";
@@ -173,6 +199,12 @@ export async function GET(req) {
       : "";
     const hasCallStatusFilter = Boolean(
       callStatusFilter && callStatusFilter.toLowerCase() !== "all"
+    );
+    const tagFilter = isExactSalesRole
+      ? String(searchParams.get("tagFilter") || "").trim()
+      : "";
+    const hasTagFilter = Boolean(
+      tagFilter && tagFilter.toLowerCase() !== "all"
     );
     const includeCallStatus =
       isExactSalesRole && searchParams.get("includeCallStatus") === "1";
@@ -193,44 +225,99 @@ export async function GET(req) {
       "FROM customers_followup cf" +
       `) cf_latest ON cf_latest.cf_customer_id = ${alias}.customer_id AND cf_latest.rn = 1`;
 
-    const buildTagOutcomeCond = (outcome, alias) => {
+    const buildOrderProcessJoin = (alias) =>
+      " LEFT JOIN (" +
+      "SELECT DISTINCT cid AS op_cid FROM (" +
+      "SELECT customer_id AS cid FROM neworder " +
+      "WHERE customer_id IS NOT NULL AND customer_id > 0 " +
+      "AND COALESCE(is_cancelled, 0) = 0 " +
+      "AND (approval_status IS NULL OR approval_status <> 'rejected') " +
+      "UNION " +
+      "SELECT qr.customer_id AS cid FROM neworder no " +
+      "INNER JOIN quotations_records qr ON no.quote_number = qr.quote_number " +
+      "WHERE qr.customer_id IS NOT NULL AND qr.customer_id > 0 " +
+      "AND COALESCE(no.is_cancelled, 0) = 0 " +
+      "AND (no.approval_status IS NULL OR no.approval_status <> 'rejected')" +
+      ") op_u" +
+      `) op_orders ON op_orders.op_cid = ${alias}.customer_id`;
+
+    const buildReceivedOrderTagCond = (alias) => {
       const expr = `LOWER(CONCAT_WS(',', COALESCE(${alias}.tags, ''), COALESCE(cf_latest.cf_multi_tag, '')))`;
+      return `(${expr} LIKE '%order%receiv%' OR ${expr} LIKE '%order%reciev%' OR ${expr} LIKE '%receiv%order%' OR ${expr} LIKE '%reciev%order%')`;
+    };
+
+    const buildCancelOrderTagCond = (alias) => {
+      const expr = `LOWER(CONCAT_WS(',', COALESCE(${alias}.tags, ''), COALESCE(cf_latest.cf_multi_tag, '')))`;
+      return `${expr} LIKE '%cancel%order%'`;
+    };
+
+    const buildOutcomeCond = (outcome, alias) => {
       if (outcome === "won") {
-        return `(${expr} LIKE '%order%receiv%' OR ${expr} LIKE '%order%reciev%' OR ${expr} LIKE '%receiv%order%' OR ${expr} LIKE '%reciev%order%')`;
+        return "op_orders.op_cid IS NOT NULL";
       }
       if (outcome === "lost") {
-        return `${expr} LIKE '%cancel%order%'`;
+        return `(op_orders.op_cid IS NULL AND (${buildCancelOrderTagCond(alias)} OR ${buildReceivedOrderTagCond(alias)}))`;
       }
       return "";
+    };
+
+    const buildTagFilterSql = (rawTag, alias) => {
+      const low = String(rawTag || "").trim().toLowerCase();
+      if (!low || low === "all") return { sql: "", params: [] };
+      if (
+        low === "received order" ||
+        low === "order received" ||
+        low === "order-received" ||
+        low === "order-recieved"
+      ) {
+        return { sql: buildReceivedOrderTagCond(alias), params: [] };
+      }
+      if (low === "cancel order" || low === "cancel-order") {
+        return { sql: buildCancelOrderTagCond(alias), params: [] };
+      }
+      const expr = `LOWER(CONCAT_WS(',', COALESCE(${alias}.tags, ''), COALESCE(cf_latest.cf_multi_tag, '')))`;
+      return { sql: `${expr} LIKE LOWER(?)`, params: [`%${rawTag.trim()}%`] };
     };
 
     if (mode === "charts") {
       const useTagWonLost =
         searchParams.get("tagWonLost") === "1" && isExactSalesRole;
 
-      const cfLatestJoin =
-        useTagWonLost || hasCallStatusFilter
-          ? buildCfLatestJoin("customers", hasCallStatusFilter)
-          : "";
-      const chartCallJoin = hasCallStatusFilter ? cfLatestJoin : "";
-      const chartWhereClause = hasCallStatusFilter
-        ? whereClause +
-          " AND UPPER(TRIM(COALESCE(cf_latest.cf_call_status, ''))) = UPPER(TRIM(?))"
-        : whereClause;
-      const chartParams = hasCallStatusFilter
-        ? [...params, callStatusFilter]
-        : params;
+      const chartNeedsCfJoin =
+        useTagWonLost || hasCallStatusFilter || hasTagFilter;
+      const cfLatestJoin = chartNeedsCfJoin
+        ? buildCfLatestJoin("customers", hasCallStatusFilter)
+        : "";
+      const chartFilterJoin =
+        hasCallStatusFilter || hasTagFilter ? cfLatestJoin : "";
+      let chartWhereClause = whereClause;
+      const chartParams = [...params];
+      if (hasCallStatusFilter) {
+        chartWhereClause +=
+          " AND UPPER(TRIM(COALESCE(cf_latest.cf_call_status, ''))) = UPPER(TRIM(?))";
+        chartParams.push(callStatusFilter);
+      }
+      if (hasTagFilter) {
+        const tf = buildTagFilterSql(tagFilter, "customers");
+        if (tf.sql) {
+          chartWhereClause += ` AND ${tf.sql}`;
+          chartParams.push(...tf.params);
+        }
+      }
 
+      const chartOpJoin = useTagWonLost
+        ? buildOrderProcessJoin("customers")
+        : "";
       const wonCond = useTagWonLost
-        ? buildTagOutcomeCond("won", "customers")
+        ? buildOutcomeCond("won", "customers")
         : "stage = 'Won (Order Received)'";
       const lostCond = useTagWonLost
-        ? buildTagOutcomeCond("lost", "customers")
+        ? buildOutcomeCond("lost", "customers")
         : "stage = 'Lost'";
 
       const statusSql =
         "SELECT status, COUNT(*) as count FROM customers" +
-        chartCallJoin +
+        chartFilterJoin +
         chartWhereClause +
         " GROUP BY status";
       const campaignSql =
@@ -239,11 +326,12 @@ export async function GET(req) {
         `SUM(CASE WHEN ${lostCond} THEN 1 ELSE 0 END) as lost ` +
         "FROM customers" +
         cfLatestJoin +
+        chartOpJoin +
         chartWhereClause +
         " GROUP BY lead_campaign";
       const stageSql =
         "SELECT stage, COUNT(*) as count FROM customers" +
-        chartCallJoin +
+        chartFilterJoin +
         chartWhereClause +
         " GROUP BY stage";
 
@@ -253,6 +341,7 @@ export async function GET(req) {
         `SUM(CASE WHEN ${lostCond} THEN 1 ELSE 0 END) as lost ` +
         "FROM customers" +
         cfLatestJoin +
+        chartOpJoin +
         chartWhereClause +
         " AND customer_id IN (SELECT customer_id FROM bulk_lead_reassign_history WHERE lead_type = 'sales'" +
         (targetReassignUser
@@ -263,21 +352,85 @@ export async function GET(req) {
         ? [...chartParams, targetReassignUser]
         : [...chartParams];
 
-      const [[statusRows], [campaignRows], [stageRows], [reassignRows]] =
-        await Promise.all([
-          conn.execute(statusSql, chartParams),
-          conn.execute(campaignSql, chartParams),
-          conn.execute(stageSql, chartParams),
-          conn
-            .execute(reassignSql, reassignParams)
-            .catch(() => [[{ count: 0, won: 0, lost: 0 }]]),
-        ]);
+      const tagRowsPromise = useTagWonLost
+        ? conn
+            .execute(
+              "SELECT COALESCE(tags, '') AS tags, COALESCE(cf_latest.cf_multi_tag, '') AS multi_tag " +
+                "FROM customers" +
+                cfLatestJoin +
+                chartWhereClause,
+              chartParams
+            )
+            .catch(() => [[]])
+        : Promise.resolve([[]]);
+
+      const [
+        [statusRows],
+        [campaignRows],
+        [stageRows],
+        [reassignRows],
+        [rawTagRows],
+      ] = await Promise.all([
+        conn.execute(statusSql, chartParams),
+        conn.execute(campaignSql, chartParams),
+        conn.execute(stageSql, chartParams),
+        conn
+          .execute(reassignSql, reassignParams)
+          .catch(() => [[{ count: 0, won: 0, lost: 0 }]]),
+        tagRowsPromise,
+      ]);
+
+      let tagStats = [];
+      if (useTagWonLost && Array.isArray(rawTagRows) && rawTagRows.length > 0) {
+        const normalizeTagLabel = (raw) => {
+          const s = String(raw || "").trim();
+          if (!s) return "";
+          const k = s.toLowerCase();
+          if (k === "n/a" || k === "na" || k === "clear" || k === "-") return "";
+          if (
+            k.includes("order received") ||
+            k.includes("received order") ||
+            k.includes("order-receiv") ||
+            k.includes("order-reciev") ||
+            k.includes("order recieved") ||
+            k.includes("recieved order")
+          ) {
+            return "Received Order";
+          }
+          if (k.includes("cancel order") || k.includes("cancel-order")) {
+            return "Cancel Order";
+          }
+          if (k === "running orders" || k === "running order") {
+            return "Running Order";
+          }
+          if (k === "repeat order") return "Repeat Order";
+          if (k === "strong followup" || k === "strong follow-up") {
+            return "Strong Follow-Up";
+          }
+          return s;
+        };
+        const countsMap = new Map();
+        for (const row of rawTagRows) {
+          const seen = new Set();
+          const combined = `${row.tags || ""},${row.multi_tag || ""}`;
+          for (const part of combined.split(",")) {
+            const label = normalizeTagLabel(part);
+            if (!label || seen.has(label)) continue;
+            seen.add(label);
+            countsMap.set(label, (countsMap.get(label) || 0) + 1);
+          }
+        }
+        tagStats = [...countsMap.entries()]
+          .map(([tag, count]) => ({ tag, count }))
+          .sort((a, b) => b.count - a.count);
+      }
 
       return NextResponse.json({
         employees,
         statusStats: statusRows,
         campaignStats: campaignRows,
         stageStats: stageRows,
+        tagStats,
         reassignedCount: Number(reassignRows?.[0]?.count || 0),
         reassignedWon: Number(reassignRows?.[0]?.won || 0),
         reassignedLost: Number(reassignRows?.[0]?.lost || 0),
@@ -288,10 +441,13 @@ export async function GET(req) {
     const tableParams = [...params];
     const needsTagJoin =
       isExactSalesRole &&
-      (hasCallStatusFilter || tagOutcome === "won" || tagOutcome === "lost");
+      (hasCallStatusFilter || hasTagFilter || tagOutcome === "lost");
+    const needsOpJoin =
+      isExactSalesRole && (tagOutcome === "won" || tagOutcome === "lost");
     const tableCfJoin = needsTagJoin
       ? buildCfLatestJoin("c", hasCallStatusFilter)
       : "";
+    const tableOpJoin = needsOpJoin ? buildOrderProcessJoin("c") : "";
     const callStatusSelect = isExactSalesRole
       ? hasCallStatusFilter
         ? "COALESCE(cf_latest.cf_call_status, '') AS call_status,"
@@ -299,12 +455,25 @@ export async function GET(req) {
           ? "COALESCE((SELECT cf_cs.call_status FROM customers_followup cf_cs WHERE cf_cs.customer_id = c.customer_id ORDER BY cf_cs.time_stamp DESC, cf_cs.s_no DESC LIMIT 1), '') AS call_status,"
           : ""
       : "";
+    const extraSalesColsSelect = isExactSalesRole
+      ? tableCfJoin
+        ? "c.products_interest, COALESCE(c.tags, '') AS tags, COALESCE(cf_latest.cf_multi_tag, '') AS multi_tag,"
+        : "c.products_interest, COALESCE(c.tags, '') AS tags, COALESCE((SELECT cf_mt.multi_tag FROM customers_followup cf_mt WHERE cf_mt.customer_id = c.customer_id ORDER BY cf_mt.time_stamp DESC, cf_mt.s_no DESC LIMIT 1), '') AS multi_tag,"
+      : "";
 
     if (isExactSalesRole) {
       if (hasCallStatusFilter) {
         tableWhereClause +=
           " AND UPPER(TRIM(COALESCE(cf_latest.cf_call_status, ''))) = UPPER(TRIM(?))";
         tableParams.push(callStatusFilter);
+      }
+
+      if (hasTagFilter) {
+        const tf = buildTagFilterSql(tagFilter, "c");
+        if (tf.sql) {
+          tableWhereClause += ` AND ${tf.sql}`;
+          tableParams.push(...tf.params);
+        }
       }
 
       if (cardFilter === "india_mart") {
@@ -326,15 +495,16 @@ export async function GET(req) {
         if (targetReassignUser) tableParams.push(targetReassignUser);
       }
 
-      const tagCond = buildTagOutcomeCond(tagOutcome, "c");
-      if (tagCond) {
-        tableWhereClause += ` AND ${tagCond}`;
+      const outcomeCond = buildOutcomeCond(tagOutcome, "c");
+      if (outcomeCond) {
+        tableWhereClause += ` AND ${outcomeCond}`;
       }
     }
 
     const countSql =
       "SELECT COUNT(*) as total FROM customers c" +
       tableCfJoin +
+      tableOpJoin +
       tableWhereClause;
     const [countRows] = await conn.execute(countSql, tableParams);
     const total = countRows[0]?.total || 0;
@@ -366,12 +536,13 @@ export async function GET(req) {
     }
 
     const dataSql =
-      "SELECT c.customer_id, c.date_created, c.lead_campaign, c.first_name, c.last_name, c.company, c.phone, c.status, " + callStatusSelect + " c.lead_source, c.address, c.state, " + serviceLeadSourceColumn + " c.stage, " +
+      "SELECT c.customer_id, c.date_created, c.lead_campaign, c.first_name, c.last_name, c.company, c.phone, c.email, c.status, " + callStatusSelect + extraSalesColsSelect + " c.lead_source, c.address, c.state, " + serviceLeadSourceColumn + " c.stage, " +
       "(SELECT MIN(cf.followed_date) FROM customers_followup cf WHERE cf.customer_id = c.customer_id) as contacted_time, " +
       "(SELECT cf.next_followup_date FROM customers_followup cf WHERE cf.customer_id = c.customer_id AND cf.next_followup_date IS NOT NULL ORDER BY cf.followed_date ASC LIMIT 1) as next_followup_time, " +
       "(SELECT COUNT(*) FROM customers_followup cf WHERE cf.customer_id = c.customer_id) as followup_count " +
       "FROM customers c" +
       tableCfJoin +
+      tableOpJoin +
       tableWhereClause +
       orderByClause +
       " LIMIT ? OFFSET ?";

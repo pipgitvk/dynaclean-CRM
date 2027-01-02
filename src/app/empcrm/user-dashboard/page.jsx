@@ -1,8 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { User, FileText, Calendar, Clock, Grid3x3, DollarSign, Receipt, Settings, CheckSquare, Wallet } from "lucide-react";
 export default function UserEmpCrmDashboard() {
+  const pathname = usePathname();
+  const baseHref = pathname?.startsWith("/sales-dashboard")
+    ? "/sales-dashboard"
+    : "/empcrm/user-dashboard";
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reportingManagerStatus, setReportingManagerStatus] = useState({
@@ -55,7 +60,7 @@ export default function UserEmpCrmDashboard() {
       description: "View your employee profile and personal information",
       icon: User,
       color: "bg-blue-500",
-      href: "/empcrm/user-dashboard/profile",
+      href: `${baseHref}/profile`,
       available: true,
     },
     {
@@ -63,7 +68,7 @@ export default function UserEmpCrmDashboard() {
       description: "Apply for leave and view leave balance",
       icon: Calendar,
       color: "bg-green-500",
-      href: "/empcrm/user-dashboard/leave",
+      href: `${baseHref}/leave`,
       available: true,
     },
     ...(reportingManagerStatus.hasReportees
@@ -91,7 +96,7 @@ export default function UserEmpCrmDashboard() {
       description: "Year view of your attendance codes",
       icon: Grid3x3,
       color: "bg-violet-600",
-      href: "/empcrm/user-dashboard/attendance-summary",
+      href: `${baseHref}/attendance-summary`,
       available: true,
     },
     {
@@ -99,7 +104,7 @@ export default function UserEmpCrmDashboard() {
       description: "View your attendance records",
       icon: Clock,
       color: "bg-purple-500",
-      href: "/empcrm/user-dashboard/attendance",
+      href: `${baseHref}/attendance`,
       available: true,
     },
     {
@@ -107,7 +112,7 @@ export default function UserEmpCrmDashboard() {
       description: "Access your documents and certificates",
       icon: FileText,
       color: "bg-orange-500",
-      href: "/empcrm/user-dashboard/documents",
+      href: `${baseHref}/documents`,
       available: true,
     },
     {
@@ -115,7 +120,7 @@ export default function UserEmpCrmDashboard() {
       description: "View salary details and structure",
       icon: DollarSign,
       color: "bg-teal-500",
-      href: "/empcrm/user-dashboard/salary",
+      href: `${baseHref}/salary`,
       available: true,
     },
     {
@@ -123,7 +128,7 @@ export default function UserEmpCrmDashboard() {
       description: "Download monthly payslips",
       icon: Receipt,
       color: "bg-pink-500",
-      href: "/empcrm/user-dashboard/payslips",
+      href: `${baseHref}/payslips`,
       available: true,
     },
   ];

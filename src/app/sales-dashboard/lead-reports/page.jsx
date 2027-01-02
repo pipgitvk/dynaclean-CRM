@@ -66,6 +66,24 @@ const callStatusList = [
   "Not Reachable",
   "Contacted",
 ];
+const tagFilterList = [
+  "Received Order",
+  "Cancel Order",
+  "Running Order",
+  "Repeat Order",
+  "Repeat Order Running",
+  "Strong Follow-Up",
+  "Payment Follow-Up",
+  "Visiting Office",
+  "Delhi Visiting",
+  "Contractor",
+  "Reseller",
+  "Municipal",
+  "Trucks Follow-Up",
+  "Service Issues",
+  "Online Demo",
+  "Prime",
+];
 
 export default function ReportsPage() {
   const isExactSales = useIsExactSalesFromLayout();
@@ -81,6 +99,8 @@ export default function ReportsPage() {
     leadCampaign: "all",
     status: "all",
     callStatus: "all",
+    tagFilter: "all",
+    search: "",
     employeeName: "all",
   });
   const [datePreset, setDatePreset] = useState("");
@@ -91,6 +111,7 @@ export default function ReportsPage() {
     statusStats: [],
     campaignStats: [],
     stageStats: [],
+    tagStats: [],
     reassignedCount: 0,
     reassignedWon: 0,
     reassignedLost: 0,
@@ -162,6 +183,7 @@ export default function ReportsPage() {
                 statusStats: chartData.statusStats || [],
                 campaignStats: chartData.campaignStats || [],
                 stageStats: chartData.stageStats || [],
+                tagStats: chartData.tagStats || [],
                 reassignedCount: Number(chartData.reassignedCount || 0),
                 reassignedWon: Number(chartData.reassignedWon || 0),
                 reassignedLost: Number(chartData.reassignedLost || 0),
@@ -227,6 +249,8 @@ export default function ReportsPage() {
       leadCampaign: searchParams.get("leadCampaign") || "all",
       status: searchParams.get("status") || "all",
       callStatus: searchParams.get("callStatus") || "all",
+      tagFilter: searchParams.get("tagFilter") || "all",
+      search: searchParams.get("search") || "",
       employeeName: searchParams.get("employeeName") || "all",
       stage: searchParams.get("stage") || "all",
     });
@@ -278,6 +302,8 @@ export default function ReportsPage() {
       leadCampaign: "all",
       status: "all",
       callStatus: "all",
+      tagFilter: "all",
+      search: "",
       employeeName: "all",
       stage: "all",
     });
@@ -371,6 +397,458 @@ export default function ReportsPage() {
   const conversionRate =
     totalLeads > 0 ? ((wonLeads / totalLeads) * 100).toFixed(1) : "0.0";
 
+  if (isExactSales) {
+    const salesCards = [
+      {
+        key: "",
+        title: "Total leads",
+        count: totalLeads,
+        won: wonLeads,
+        lost: lostLeads,
+        barColor: "var(--st-accent)",
+        circleBg: "color-mix(in srgb, var(--st-accent) 16%, transparent)",
+      },
+      {
+        key: "india_mart",
+        title: "India Mart",
+        count: indiaMartMetrics.count,
+        won: indiaMartMetrics.won,
+        lost: indiaMartMetrics.lost,
+        barColor: "#10b981",
+        circleBg: "rgba(16, 185, 129, 0.14)",
+      },
+      {
+        key: "manager_assigned",
+        title: "Manager assigned",
+        count: managerAssignedMetrics.count,
+        won: managerAssignedMetrics.won,
+        lost: managerAssignedMetrics.lost,
+        barColor: "#d97706",
+        circleBg: "rgba(217, 119, 6, 0.14)",
+      },
+      {
+        key: "reassigned",
+        title: "Re-assigned leads",
+        count: reassignedMetrics.count,
+        won: reassignedMetrics.won,
+        lost: reassignedMetrics.lost,
+        barColor: "#0d9488",
+        circleBg: "rgba(13, 148, 136, 0.14)",
+      },
+      {
+        key: "marketing",
+        title: "Marketing leads",
+        count: marketingMetrics.count,
+        won: marketingMetrics.won,
+        lost: marketingMetrics.lost,
+        barColor: "#db2777",
+        circleBg: "rgba(219, 39, 119, 0.14)",
+        sub: "Social Media + Google Ads + Website Visit",
+      },
+    ];
+
+    return (
+      <div className="font-plus-jakarta w-full max-w-[1600px] mx-auto p-2 sm:p-4 space-y-5">
+        {/* Unified Themed Hero + Filters Card */}
+        <section
+          className="rounded-2xl border p-5 sm:p-6 shadow-xs space-y-4"
+          style={{
+            borderColor: "color-mix(in srgb, var(--st-accent) 20%, #e2e8f0)",
+            background:
+              "linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 13%, #ffffff) 0%, color-mix(in srgb, var(--st-accent) 7%, #ffffff) 100%)",
+          }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+              Lead Reports
+            </h1>
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              {datePreset === "custom" && (
+                <>
+                  <TypeableDateFilterInput
+                    value={filters.startDate}
+                    onChange={(v) =>
+                      handleFilterChange({
+                        target: { name: "startDate", value: v },
+                      })
+                    }
+                    className="h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none"
+                  />
+                  <span className="text-sm text-slate-500">to</span>
+                  <TypeableDateFilterInput
+                    value={filters.endDate}
+                    onChange={(v) =>
+                      handleFilterChange({
+                        target: { name: "endDate", value: v },
+                      })
+                    }
+                    className="h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleFetchData}
+                    disabled={isLoading}
+                    className="sales-theme-btn h-10 px-4 rounded-lg text-sm font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </>
+              )}
+              <select
+                value={datePreset}
+                onChange={(e) => handleDatePresetChange(e.target.value)}
+                aria-label="Date Range"
+                className="h-10 min-w-[140px] px-3.5 border border-slate-200 rounded-lg bg-white text-sm font-medium text-slate-800 shadow-xs focus:outline-none cursor-pointer"
+              >
+                <option value="">All Time</option>
+                <option value="today">Today</option>
+                <option value="this_week">This Week</option>
+                <option value="this_month">Monthly</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Search
+              </label>
+              <input
+                type="text"
+                name="search"
+                value={filters.search}
+                onChange={handleFilterChange}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleFetchData();
+                }}
+                placeholder="Search ID, name, company, phone, product, tag, state..."
+                className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 placeholder:text-slate-400 shadow-xs focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Lead campaign
+              </label>
+              <select
+                name="leadCampaign"
+                value={filters.leadCampaign}
+                onChange={handleFilterChange}
+                className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none cursor-pointer"
+              >
+                <option value="all">All</option>
+                {campaignList.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Customer status
+              </label>
+              <select
+                name="status"
+                value={filters.status}
+                onChange={handleFilterChange}
+                className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none cursor-pointer"
+              >
+                <option value="all">All</option>
+                {statusList.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Call status
+              </label>
+              <select
+                name="callStatus"
+                value={filters.callStatus}
+                onChange={handleFilterChange}
+                className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none cursor-pointer"
+              >
+                <option value="all">All</option>
+                {callStatusList.map((cs) => (
+                  <option key={cs} value={cs}>
+                    {cs}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                Tag
+              </label>
+              <select
+                name="tagFilter"
+                value={filters.tagFilter}
+                onChange={handleFilterChange}
+                className="w-full h-10 px-3 border border-slate-200 rounded-lg bg-white text-sm text-slate-800 shadow-xs focus:outline-none cursor-pointer"
+              >
+                <option value="all">All</option>
+                {tagFilterList.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleFetchData}
+                disabled={isLoading}
+                className="sales-theme-btn h-10 px-5 rounded-lg text-sm font-bold shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+              >
+                {isLoading ? "Fetching..." : "Fetch data"}
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                title="Reset filters"
+                className="h-10 w-10 rounded-lg border border-slate-200 bg-white text-slate-700 flex items-center justify-center shadow-xs hover:bg-slate-50 transition cursor-pointer shrink-0"
+              >
+                <RefreshCcw size={16} />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* 5 Clickable KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {salesCards.map((card) => {
+            const isSelected = activeCardFilter === card.key;
+            const isWonSelected = isSelected && activeTagOutcome === "won";
+            const isLostSelected = isSelected && activeTagOutcome === "lost";
+            const winRate =
+              card.count > 0
+                ? ((card.won / card.count) * 100).toFixed(1)
+                : "0.0";
+            const wonPct =
+              card.count > 0 ? Math.min(100, (card.won / card.count) * 100) : 0;
+            const lostPct =
+              card.count > 0
+                ? Math.min(100 - wonPct, (card.lost / card.count) * 100)
+                : 0;
+
+            return (
+              <div
+                key={card.title}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleCardSelect(card.key, "")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleCardSelect(card.key, "");
+                  }
+                }}
+                aria-pressed={isSelected}
+                style={
+                  isSelected
+                    ? {
+                        background:
+                          "linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 13%, #ffffff) 0%, color-mix(in srgb, var(--st-accent) 8%, #ffffff) 100%)",
+                        borderColor:
+                          "color-mix(in srgb, var(--st-accent) 28%, #cbd5e1)",
+                      }
+                    : undefined
+                }
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-col text-left transition cursor-pointer select-none ${
+                  isSelected
+                    ? "text-slate-900 shadow-sm"
+                    : "bg-white border-slate-200/80 text-slate-900 shadow-xs hover:shadow-md hover:border-slate-300"
+                }`}
+              >
+                {/* Top row: colored dot + title & right Win rate */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: card.barColor }}
+                    />
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {card.title}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? "rounded-full bg-white px-2.5 py-0.5 text-slate-800 shadow-xs"
+                        : "text-slate-700"
+                    }`}
+                  >
+                    Win rate {winRate}%
+                  </span>
+                </div>
+
+                {/* Big Count */}
+                <div className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums leading-none">
+                  {card.count}
+                </div>
+
+                {/* Dual-color progress bar */}
+                <div className="mt-3.5 h-1.5 w-full rounded-full overflow-hidden flex bg-slate-200/80">
+                  {wonPct > 0 && (
+                    <span
+                      className="h-full bg-emerald-500"
+                      style={{ width: `${Math.max(wonPct, card.won > 0 ? 3 : 0)}%` }}
+                    />
+                  )}
+                  {lostPct > 0 && (
+                    <span
+                      className="h-full bg-rose-400"
+                      style={{ width: `${Math.max(lostPct, card.lost > 0 ? 3 : 0)}%` }}
+                    />
+                  )}
+                </div>
+
+                {/* Compact inline clickable Won / Lost pills */}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCardSelect(card.key, "won");
+                    }}
+                    className={`rounded-md px-2.5 py-1 text-xs font-bold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                      isWonSelected
+                        ? "bg-emerald-600 text-white"
+                        : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    }`}
+                  >
+                    Won {card.won}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCardSelect(card.key, "lost");
+                    }}
+                    className={`rounded-md px-2.5 py-1 text-xs font-bold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                      isLostSelected
+                        ? "bg-rose-600 text-white"
+                        : "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                    }`}
+                  >
+                    Lost {card.lost}
+                  </button>
+                </div>
+
+                {card.sub && (
+                  <span className="mt-2 text-[11px] leading-snug text-slate-500">
+                    {card.sub}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Horizontal Donut Chart Card */}
+        {customers && customers.length > 0 && (
+          <div className="bg-white rounded-2xl p-6 shadow-xs border border-slate-200/80">
+            <CustomerCharts
+              customers={customers}
+              statusStats={chartStats.statusStats}
+              campaignStats={chartStats.campaignStats}
+              stageStats={chartStats.stageStats}
+              tagStats={chartStats.tagStats}
+              hideStatusChart
+            />
+          </div>
+        )}
+
+        {/* Unified Customer List Card */}
+        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden p-5 sm:p-6">
+          <CustomerTable
+            customers={customers}
+            isLoading={isLoading}
+            showCallStatus
+            hideStage
+            compactCustomerColumn
+            hideServiceSource
+            showSalesLeadColumns
+            salesThemeView
+            headerTitle={
+              <>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Customer list
+                </h3>
+                <span className="text-xs font-medium text-slate-500">
+                  {pagination.total} records
+                </span>
+                {(activeCardFilter || activeTagOutcome) && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                    {CARD_LABELS[activeCardFilter] || "Total leads"}
+                    {activeTagOutcome
+                      ? ` · ${activeTagOutcome === "won" ? "Won" : "Lost"}`
+                      : ""}
+                    <button
+                      type="button"
+                      onClick={() => handleCardSelect("", "")}
+                      className="ml-0.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                      title="Clear card filter"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
+              </>
+            }
+          />
+          {pagination.totalPages > 1 && (
+            <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
+              <span>
+                Page {pagination.currentPage} of {pagination.totalPages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    if (pagination.currentPage > 1) {
+                      const params = new URLSearchParams(searchParams);
+                      params.set("page", String(pagination.currentPage - 1));
+                      router.push(`${pathname}?${params.toString()}`, {
+                        scroll: false,
+                      });
+                    }
+                  }}
+                  disabled={pagination.currentPage === 1 || isLoading}
+                  className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => {
+                    if (pagination.currentPage < pagination.totalPages) {
+                      const params = new URLSearchParams(searchParams);
+                      params.set("page", String(pagination.currentPage + 1));
+                      router.push(`${pathname}?${params.toString()}`, {
+                        scroll: false,
+                      });
+                    }
+                  }}
+                  disabled={
+                    pagination.currentPage === pagination.totalPages ||
+                    isLoading
+                  }
+                  className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="container mx-auto p-6 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 pb-3">
@@ -422,7 +900,9 @@ export default function ReportsPage() {
 
       {/* 📊 Filters and Fetch Button */}
       <div
-        className={`bg-gray-50 rounded-xl p-6 shadow-md border border-gray-100 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6 items-end`}
+        className={`bg-gray-50 rounded-xl p-6 shadow-md border border-gray-100 grid grid-cols-1 md:grid-cols-2 ${
+          isExactSales ? "lg:grid-cols-5" : "lg:grid-cols-6"
+        } gap-6 items-end`}
       >
         {!isExactSales && (
           <>
@@ -458,36 +938,38 @@ export default function ReportsPage() {
             ))}
           </select>
         </div>
-        <div>
-          <label className="text-sm font-medium text-gray-700 block mb-1">
-            Stage
-          </label>
-          <select
-            name="stage"
-            value={filters.stage}
-            onChange={handleFilterChange}
-            className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="all">All Stages</option>
-            <option value="New">New</option>
-            <option value="Contacted">Contacted</option>
-            <option value="Interested">Interested</option>
-            <option value="Demo Scheduled">Demo Scheduled</option>
-            <option value="Demo Completed">Demo Completed</option>
-            <option value="Qualified">Qualified</option>
-            <option value="Quotation Sent">Quotation Sent</option>
-            <option value="Quotation Revised">Quotation Revised</option>
-            <option value="Negotiation / Follow-up">
-              Negotiation / Follow-up
-            </option>
-            <option value="Decision Pending">Decision Pending</option>
-            <option value="Won (Order Received)">Won (Order Received)</option>
-            <option value="Lost">Lost</option>
-            <option value="Disqualified / Invalid Lead">
-              Disqualified / Invalid Lead
-            </option>
-          </select>
-        </div>
+        {!isExactSales && (
+          <div>
+            <label className="text-sm font-medium text-gray-700 block mb-1">
+              Stage
+            </label>
+            <select
+              name="stage"
+              value={filters.stage}
+              onChange={handleFilterChange}
+              className="w-full px-4 py-2 border rounded-lg focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="all">All Stages</option>
+              <option value="New">New</option>
+              <option value="Contacted">Contacted</option>
+              <option value="Interested">Interested</option>
+              <option value="Demo Scheduled">Demo Scheduled</option>
+              <option value="Demo Completed">Demo Completed</option>
+              <option value="Qualified">Qualified</option>
+              <option value="Quotation Sent">Quotation Sent</option>
+              <option value="Quotation Revised">Quotation Revised</option>
+              <option value="Negotiation / Follow-up">
+                Negotiation / Follow-up
+              </option>
+              <option value="Decision Pending">Decision Pending</option>
+              <option value="Won (Order Received)">Won (Order Received)</option>
+              <option value="Lost">Lost</option>
+              <option value="Disqualified / Invalid Lead">
+                Disqualified / Invalid Lead
+              </option>
+            </select>
+          </div>
+        )}
         <div>
           <label className="text-sm font-medium text-gray-700 block mb-1">
             Status
@@ -609,7 +1091,7 @@ export default function ReportsPage() {
             const isSelected = activeCardFilter === card.key;
             const isWonSelected = isSelected && activeTagOutcome === "won";
             const isLostSelected = isSelected && activeTagOutcome === "lost";
-            return (
+  return (
               <div
                 key={card.title}
                 role="button"
@@ -763,6 +1245,10 @@ export default function ReportsPage() {
             customers={customers}
             isLoading={isLoading}
             showCallStatus={isExactSales}
+            hideStage={isExactSales}
+            compactCustomerColumn={isExactSales}
+            hideServiceSource={isExactSales}
+            showSalesLeadColumns={isExactSales}
           />
           {pagination.totalPages > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm text-gray-600">

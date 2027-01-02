@@ -106,11 +106,31 @@ export async function GET(request) {
       );
     }
 
-    // Fetch leave statistics for current year
-    // is_half_day=0: full leaves grouped by leave_type
-    // is_half_day=1: half-day leaves (any leave_type) grouped separately
-    // Note: total_days values are already backfilled above. As a display-level safety net,
-    // for every half-day row we still clamp per-day contribution to a minimum of 0.5.
+    const normalizeHalfDayRows = (rows) =>
+      (rows || []).map((s) => {
+        const isHalf = s.is_half_day == 1;
+        if (!isHalf) return s;
+        const halfRowCount = Number(s.row_count || 0);
+        const expectedTotal = halfRowCount * 0.5;
+        const dbTotal =
+          Number(s.taken || 0) +
+          Number(s.pending || 0) +
+          Number(s.rejected || 0);
+
+        if (dbTotal <= 0) {
+          return { ...s, taken: expectedTotal, pending: 0, rejected: 0 };
+        }
+
+        const ratio = expectedTotal / dbTotal;
+        return {
+          ...s,
+          taken: Number((Number(s.taken || 0) * ratio).toFixed(2)),
+          pending: Number((Number(s.pending || 0) * ratio).toFixed(2)),
+          rejected: Number((Number(s.rejected || 0) * ratio).toFixed(2)),
+        };
+      });
+
+    // Fetch leave statistics for current year (sick, casual, unpaid, half-day)
     const [rawStats] = await conn.execute(
       `SELECT 
         leave_type,
@@ -126,30 +146,40 @@ export async function GET(request) {
       [username]
     );
 
-    // 🔒 Display layer safety: For half-day groups, normalize SUM to row_count × 0.5
-    // regardless of what total_days is stored in DB. Ratio of taken/pending/rejected
-    // is preserved from the DB sums.
-    const stats = rawStats.map(s => {
-      const isHalf = s.is_half_day == 1;
-      if (!isHalf) return s;
-      const halfRowCount = Number(s.row_count || 0);
-      const expectedTotal = halfRowCount * 0.5;
-      const dbTotal = Number(s.taken || 0) + Number(s.pending || 0) + Number(s.rejected || 0);
+    const stats = normalizeHalfDayRows(rawStats);
 
-      if (dbTotal <= 0) {
-        // No valid DB sums — fall back to assuming taken = expectedTotal (same as before)
-        return { ...s, taken: expectedTotal, pending: 0, rejected: 0 };
-      }
+    // For accruing paid leave (not full-year upfront), deduct ALL paid leaves
+    // taken since the first paid-leave credit date so cross-year accrual and
+    // usage stay in sync (e.g. Sep 2026 -> Jan 2027).
+    const paidFullYear = isPaidLeaveFullYear(leavePolicy);
+    const effectivePaidAccrualStart =
+      leavePolicy.accrual_start_date || profile.date_of_joining || null;
+    const paidCreditStartIso =
+      !paidFullYear &&
+      profile.employment_status !== "probation" &&
+      effectivePaidAccrualStart
+        ? firstPaidLeaveCreditDateIso(effectivePaidAccrualStart)
+        : null;
 
-      // Scale each status pro-rata so overall sum equals row_count × 0.5
-      const ratio = expectedTotal / dbTotal;
-      return {
-        ...s,
-        taken:    Number((Number(s.taken    || 0) * ratio).toFixed(2)),
-        pending:  Number((Number(s.pending  || 0) * ratio).toFixed(2)),
-        rejected: Number((Number(s.rejected || 0) * ratio).toFixed(2)),
-      };
-    });
+    let paidSinceAccrualRows = null;
+    if (paidCreditStartIso) {
+      const [rawPaidRows] = await conn.execute(
+        `SELECT 
+          leave_type,
+          is_half_day,
+          COUNT(*) AS row_count,
+          SUM(CASE WHEN status = 'approved' THEN total_days ELSE 0 END) as taken,
+          SUM(CASE WHEN status = 'pending' THEN total_days ELSE 0 END) as pending,
+          SUM(CASE WHEN status = 'rejected' THEN total_days ELSE 0 END) as rejected
+         FROM employee_leaves 
+         WHERE username = ?
+           AND leave_type = 'paid'
+           AND from_date >= ?
+         GROUP BY leave_type, is_half_day`,
+        [username, paidCreditStartIso]
+      );
+      paidSinceAccrualRows = normalizeHalfDayRows(rawPaidRows);
+    }
 
     // Build leave summary — combine full-day (1 day each) + half-day (0.5 day each) leaves per type
     const leaveTypes = ['sick', 'paid', 'casual'];
@@ -166,11 +196,14 @@ export async function GET(request) {
         maxAllowed,
         profile.employment_status,
         type,
-        isPaidLeaveFullYear(leavePolicy)
+        paidFullYear
       );
       
       // Count BOTH full-day AND half-day rows for the same leave_type
-      const typeRows = stats.filter(s => s.leave_type === type);
+      const typeRows =
+        type === "paid" && paidSinceAccrualRows
+          ? paidSinceAccrualRows
+          : stats.filter(s => s.leave_type === type);
       const taken    = typeRows.reduce((sum, s) => sum + Number(s.taken    || 0), 0);
       const pending  = typeRows.reduce((sum, s) => sum + Number(s.pending  || 0), 0);
       const rejected = typeRows.reduce((sum, s) => sum + Number(s.rejected || 0), 0);

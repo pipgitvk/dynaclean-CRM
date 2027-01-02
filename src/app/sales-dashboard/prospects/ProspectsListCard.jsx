@@ -130,7 +130,7 @@ function parseModelCodes(modelText) {
   return { codes: [], fallback: fb || null };
 }
 
-function ModelCodesChips({ rowId, model }) {
+function ModelCodesChips({ rowId, model, salesTheme = false }) {
   const { codes, fallback } = parseModelCodes(model);
   if (codes.length > 0) {
     return (
@@ -138,7 +138,11 @@ function ModelCodesChips({ rowId, model }) {
         {codes.map((code, idx) => (
           <span
             key={`${rowId}-code-${idx}`}
-            className="inline-flex max-w-full items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium tracking-tight text-slate-800 shadow-sm"
+            className={
+              salesTheme
+                ? "inline-flex max-w-full items-center rounded-md border border-blue-100 bg-blue-50/75 px-2.5 py-0.5 text-xs font-semibold tracking-tight text-slate-800"
+                : "inline-flex max-w-full items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium tracking-tight text-slate-800 shadow-sm"
+            }
           >
             <span className="truncate" title={code}>
               {code}
@@ -855,14 +859,16 @@ export default function ProspectsListCard({
         onClose={() => setModalQuote(null)}
         showAddProspectLink
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Link
-          href="/sales-dashboard/prospects/new"
-          className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
-        >
-          Add quotation
-        </Link>
-      </div>
+      {viewerIsAdmin && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <Link
+            href="/sales-dashboard/prospects/new"
+            className="inline-flex items-center justify-center rounded-[10px] bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
+          >
+            Add quotation
+          </Link>
+        </div>
+      )}
 
       {viewerIsAdmin ? (
         <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/90 p-3 sm:p-4">
@@ -939,49 +945,78 @@ export default function ProspectsListCard({
       ) : null}
 
       {!hideDataTable && !viewerIsAdmin ? (
-        <div className="mb-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-3 sm:p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        <section
+          className="mb-5 space-y-4 rounded-2xl border p-5 sm:p-6 shadow-xs"
+          style={{
+            borderColor: "color-mix(in srgb, var(--st-accent) 20%, #e2e8f0)",
+            background:
+              "linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 13%, #ffffff) 0%, color-mix(in srgb, var(--st-accent) 6%, #ffffff) 100%)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+              Prospects
+            </h1>
+            <Link
+              href="/sales-dashboard/prospects/new"
+              className="sales-theme-btn inline-flex items-center justify-center gap-1 rounded-lg px-4 py-2.5 text-sm font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+            >
+              + Add quotation
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div
+              className="rounded-xl border border-slate-200/80 border-l-4 bg-white px-5 py-4 shadow-xs"
+              style={{ borderLeftColor: "var(--st-accent)" }}
+            >
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
                 Total prospects
               </p>
-              <p className="text-lg font-semibold text-slate-900">
+              <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums leading-none">
                 {prospectSummary.total.count}
               </p>
-              <p className="text-xs text-slate-600">
+              <p className="mt-2 text-xs font-medium text-slate-600 tabular-nums">
                 {formatAmount(prospectSummary.total.amount)} (ex-GST)
               </p>
             </div>
-            <div className="rounded-lg border border-green-200 bg-green-50/50 px-3 py-2 shadow-sm">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-green-800">
+            <div
+              className="rounded-xl border border-slate-200/80 border-l-4 bg-white px-5 py-4 shadow-xs"
+              style={{ borderLeftColor: "#047857" }}
+            >
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-900">
                 Completed
               </p>
-              <p className="text-lg font-semibold text-green-900">
+              <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-emerald-700 tabular-nums leading-none">
                 {prospectSummary.completed.count}
               </p>
-              <p className="text-xs text-green-800">
+              <p className="mt-2 text-xs font-medium text-emerald-700 tabular-nums">
                 {formatAmount(prospectSummary.completed.amount)} (ex-GST)
               </p>
             </div>
-            <div className="rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-2 shadow-sm">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-rose-800">
+            <div
+              className="rounded-xl border border-slate-200/80 border-l-4 bg-white px-5 py-4 shadow-xs"
+              style={{ borderLeftColor: "#be123c" }}
+            >
+              <p className="text-[11px] font-bold uppercase tracking-wide text-rose-900">
                 Cancelled
               </p>
-              <p className="text-lg font-semibold text-rose-900">
+              <p className="mt-1.5 text-3xl font-extrabold tracking-tight text-rose-700 tabular-nums leading-none">
                 {prospectSummary.cancelled.count}
               </p>
-              <p className="text-xs text-rose-800">
+              <p className="mt-2 text-xs font-medium text-rose-700 tabular-nums">
                 {formatAmount(prospectSummary.cancelled.amount)} (ex-GST)
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
+
+          <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
                 Year
               </span>
               <select
-                className={adminTableSelectClass}
+                className="h-10 min-w-[9.5rem] rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-xs outline-none focus:border-slate-400 cursor-pointer"
                 value={commitmentYearSelect}
                 onChange={onCommitmentYearChange}
                 aria-label="Filter by commitment year"
@@ -995,11 +1030,11 @@ export default function ProspectsListCard({
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
                 Month
               </span>
               <select
-                className={adminTableSelectClass}
+                className="h-10 min-w-[9.5rem] rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-xs outline-none focus:border-slate-400 cursor-pointer"
                 value={commitmentMonthSelect}
                 onChange={onCommitmentMonthChange}
                 aria-label="Filter by commitment month"
@@ -1013,25 +1048,25 @@ export default function ProspectsListCard({
               </select>
             </label>
           </div>
-        </div>
+        </section>
       ) : null}
 
       {!hideDataTable ? (
-      <div className="relative overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
         {tableLoading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 text-sm text-slate-500">
             Loading…
           </div>
         ) : null}
         <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
-          <table className="min-w-[58rem] w-full divide-y divide-slate-200 text-sm sm:min-w-[62rem]">
-            <thead className="bg-slate-50">
+          <table className="min-w-[58rem] w-full divide-y divide-slate-200/80 text-sm sm:min-w-[62rem]">
+            <thead className="bg-slate-50/90">
               <tr>
                 {tableHeaders.map((h) => (
                   <th
                     key={h}
                     scope="col"
-                    className="whitespace-nowrap px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:px-4 sm:py-3 sm:text-xs"
+                    className="whitespace-nowrap px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-600 sm:px-4 sm:py-3.5"
                   >
                     {h}
                   </th>
@@ -1047,7 +1082,7 @@ export default function ProspectsListCard({
                   >
                     {hasFilter
                       ? "No prospects match this filter."
-                      : "No prospects yet. Use Add Prospects above."}
+                      : "No prospects yet. Use Add quotation above."}
                   </td>
                 </tr>
               ) : (
@@ -1067,20 +1102,29 @@ export default function ProspectsListCard({
                     key={row.id}
                     className={
                       rowOverdue
-                        ? "bg-red-50/90 hover:bg-red-50"
-                        : "bg-white hover:bg-slate-50/80"
+                        ? "bg-red-50/90 hover:bg-red-50 transition-colors"
+                        : "bg-white hover:bg-slate-50/70 transition-colors"
                     }
                   >
-                    <td className="whitespace-nowrap px-2 py-2.5 font-medium sm:px-4 sm:py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 font-semibold sm:px-4">
                       <Link
-                        href={`/user-dashboard/view-customer/${encodeURIComponent(String(row.customer_id))}`}
-                        className="text-blue-700 hover:text-blue-900 hover:underline"
+                        href={
+                          viewerIsAdmin
+                            ? `/user-dashboard/view-customer/${encodeURIComponent(String(row.customer_id))}`
+                            : `/sales-dashboard/view-customer/${encodeURIComponent(String(row.customer_id))}`
+                        }
+                        style={!viewerIsAdmin ? { color: "var(--st-accent)" } : undefined}
+                        className={
+                          viewerIsAdmin
+                            ? "text-blue-700 hover:text-blue-900 hover:underline"
+                            : "underline underline-offset-2 hover:opacity-80"
+                        }
                       >
                         {row.customer_id}
                       </Link>
                     </td>
                     <td
-                      className="max-w-[10rem] px-2 py-2.5 text-slate-800 sm:max-w-[14rem] sm:px-4 sm:py-3"
+                      className="max-w-[12rem] px-3 py-3.5 text-slate-900 font-semibold sm:max-w-[15rem] sm:px-4"
                       title={
                         row.customer_name
                           ? String(row.customer_name)
@@ -1088,19 +1132,24 @@ export default function ProspectsListCard({
                       }
                     >
                       {row.customer_name ? (
-                        <span className="line-clamp-2 text-sm">
+                        <span className="line-clamp-2 text-xs sm:text-sm leading-snug">
                           {row.customer_name}
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-400 font-normal">—</span>
                       )}
                     </td>
-                    <td className="max-w-[9rem] whitespace-nowrap px-2 py-2.5 font-mono text-xs sm:max-w-none sm:px-4 sm:py-3 sm:text-sm">
+                    <td className="max-w-[9rem] whitespace-nowrap px-3 py-3.5 text-xs font-semibold sm:max-w-none sm:px-4 sm:text-sm">
                       {row.quote_number ? (
                         <button
                           type="button"
                           onClick={() => setModalQuote(row.quote_number)}
-                          className="text-blue-700 hover:text-blue-900 hover:underline"
+                          style={!viewerIsAdmin ? { color: "var(--st-accent)" } : undefined}
+                          className={
+                            viewerIsAdmin
+                              ? "text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                              : "underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                          }
                         >
                           {row.quote_number}
                         </button>
@@ -1109,32 +1158,36 @@ export default function ProspectsListCard({
                       )}
                     </td>
                     <td
-                      className="min-w-[10rem] max-w-xl px-2 py-2.5 align-top text-slate-800 sm:min-w-[14rem] sm:px-4 sm:py-3"
+                      className="min-w-[10rem] max-w-xl px-3 py-3.5 align-middle text-slate-800 sm:min-w-[14rem] sm:px-4"
                       title={row.model ? String(row.model) : undefined}
                     >
-                      <ModelCodesChips rowId={row.id} model={row.model} />
+                      <ModelCodesChips
+                        rowId={row.id}
+                        model={row.model}
+                        salesTheme={!viewerIsAdmin}
+                      />
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-slate-800 sm:px-4 sm:py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 font-semibold text-slate-900 tabular-nums sm:px-4">
                       {row.qty}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-xs text-slate-800 sm:px-4 sm:py-3 sm:text-sm">
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs font-bold text-slate-900 tabular-nums sm:px-4 sm:text-sm">
                       {formatAmount(row.amount)}
                     </td>
-                    <td className="min-w-[6.5rem] px-2 py-2.5 text-slate-800 sm:px-4 sm:py-3">
+                    <td className="min-w-[6.5rem] px-3 py-3.5 text-slate-800 tabular-nums sm:px-4">
                       <CommitmentDatesCell row={row} />
                     </td>
                     <td
-                      className="min-w-[8rem] max-w-md px-2 py-2.5 text-slate-700 sm:min-w-[10rem] sm:px-4 sm:py-3"
+                      className="min-w-[8rem] max-w-md px-3 py-3.5 text-slate-700 sm:min-w-[10rem] sm:px-4"
                       title={row.notes ? String(row.notes) : undefined}
                     >
                       {formatNotesPreview(row.notes, 48)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4 sm:py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 sm:px-4">
                       <LifecycleStatusPill row={row} />
                     </td>
                     {viewerIsAdmin ? (
                       <td
-                        className="max-w-[6rem] truncate px-2 py-2.5 text-slate-600 sm:max-w-[10rem] sm:px-4 sm:py-3"
+                        className="max-w-[6rem] truncate px-3 py-3.5 text-slate-600 sm:max-w-[10rem] sm:px-4"
                         title={
                           row.created_by
                             ? String(row.created_by)
@@ -1150,33 +1203,19 @@ export default function ProspectsListCard({
                         )}
                       </td>
                     ) : null}
-                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4 sm:py-3">
-                      <div className="flex items-center gap-1 sm:gap-1.5">
+                    <td className="whitespace-nowrap px-3 py-3.5 sm:px-4">
+                      <div className="flex items-center gap-1.5">
                         {canEdit ? (
                           <Link
                             href={`/sales-dashboard/prospects/${row.id}/edit`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-xs transition hover:bg-slate-50 hover:text-slate-900"
                             title="Edit commitment, notes, status"
                             aria-label="Edit prospect"
                           >
-                            <Pencil className="h-4 w-4" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </Link>
                         ) : null}
                         <ProspectFieldsHistoryButton row={row} />
-                        {/* Delete hidden for admin + user — restore with handleDelete + deleteProspect if needed.
-                        {canMutate ? (
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => handleDelete(row.id)}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 hover:text-red-800 disabled:opacity-50"
-                            title="Delete prospect"
-                            aria-label="Delete prospect"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                        */}
                       </div>
                     </td>
                   </tr>
