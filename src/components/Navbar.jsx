@@ -688,7 +688,7 @@ export default function Navbar({
       className={
         showSalesMeta
           ? salesTheme
-            ? "font-plus-jakarta print:hidden w-full min-h-16 h-auto border-b border-slate-200/80 bg-white py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 shrink-0"
+            ? "sales-theme-navbar font-plus-jakarta print:hidden w-full min-h-16 h-auto border-b py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 shrink-0"
             : "print:hidden w-full min-h-16 h-auto border-b border-slate-200 bg-white py-2 shadow-[0_1px_3px_rgba(0,0,0,0.06)] flex flex-col gap-2 min-[1100px]:min-h-16 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between px-3 min-[1100px]:px-5 md:px-6 lg:px-8 shrink-0"
           : `print:hidden w-full min-h-16 h-auto py-2 min-[1100px]:py-0 min-[1100px]:h-16 bg-gradient-to-r ${
               theme.navbar?.gradient || theme.sidebar.gradient

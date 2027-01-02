@@ -361,58 +361,44 @@ body:has(.dashboard-print-shell) {
 /* Sales dashboard customizable color theme (driven by --st-accent) */
 .sales-themed {
   --st-accent: #2563eb;
-  background-color: color-mix(in srgb, var(--st-accent) 6%, #f8fafc);
+  background-color: #ffffff !important;
+}
+
+.sales-theme-navbar {
+  background-color: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
+  border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
 }
 
 .sales-theme-sidebar {
-  border-color: color-mix(in srgb, var(--st-accent) 18%, #ffffff);
-  background: linear-gradient(
-    to bottom,
-    #ffffff 0%,
-    color-mix(in srgb, var(--st-accent) 6%, #ffffff) 55%,
-    color-mix(in srgb, var(--st-accent) 14%, #ffffff) 100%
-  );
+  border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
+  background: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
 }
 
 .sales-theme-card {
-  border-color: color-mix(in srgb, var(--st-accent) 18%, #ffffff);
-  background: linear-gradient(
-    135deg,
-    #ffffff 0%,
-    color-mix(in srgb, var(--st-accent) 6%, #ffffff) 55%,
-    color-mix(in srgb, var(--st-accent) 14%, #ffffff) 100%
-  );
+  border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
+  background: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
 }
 
 .sales-theme-card:hover {
-  border-color: color-mix(in srgb, var(--st-accent) 32%, #ffffff);
+  border-color: color-mix(in srgb, var(--st-accent) 36%, #cbd5e1);
 }
 
 .sales-theme-section {
-  border-color: color-mix(in srgb, var(--st-accent) 26%, #ffffff);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--st-accent) 4%, #ffffff) 0%,
-    color-mix(in srgb, var(--st-accent) 10%, #ffffff) 55%,
-    color-mix(in srgb, var(--st-accent) 20%, #ffffff) 100%
-  );
+  border-color: color-mix(in srgb, var(--st-accent) 20%, #e2e8f0);
+  background: color-mix(in srgb, var(--st-accent) 9%, #ffffff);
 }
 
 .sales-theme-orb {
-  background-color: color-mix(in srgb, var(--st-accent) 20%, transparent);
+  background-color: transparent;
 }
 
 .sales-theme-orb-soft {
-  background-color: color-mix(in srgb, var(--st-accent) 13%, transparent);
+  background-color: transparent;
 }
 
 .sales-theme-active-pill {
-  background: linear-gradient(
-    to right,
-    var(--st-accent),
-    color-mix(in srgb, var(--st-accent) 80%, #ffffff)
-  );
-  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--st-accent) 55%, transparent);
+  background: var(--st-accent);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--st-accent) 50%, transparent);
 }
 
 .sales-theme-accent-bg {
@@ -429,7 +415,7 @@ body:has(.dashboard-print-shell) {
 }
 
 .sales-theme-group-active {
-  background-color: color-mix(in srgb, var(--st-accent) 10%, #ffffff);
+  background-color: color-mix(in srgb, var(--st-accent) 16%, #ffffff);
   color: var(--st-accent);
 }
 
