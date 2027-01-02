@@ -78,7 +78,12 @@ const SkeletonLoader = () => (
   </div>
 );
 
-export default function OrderTable({ orders: initialOrders, userRole, username = "" }) {
+export default function OrderTable({
+  orders: initialOrders,
+  userRole,
+  username = "",
+  salesThemeView = false,
+}) {
   const [orders, setOrders] = useState(initialOrders ?? []);
   useEffect(() => {
     setOrders(initialOrders ?? []);
@@ -339,6 +344,412 @@ export default function OrderTable({ orders: initialOrders, userRole, username =
 
   if (orders.length === 0)
     return <p className="text-gray-600">No orders submitted yet.</p>;
+
+  if (salesThemeView) {
+    const getThemedPaymentBadge = (paymentStatusRaw) => {
+      const s = (paymentStatusRaw || "").toString().trim().toLowerCase();
+      const compact = s.replace(/\s+/g, "");
+      if (compact === "paid") {
+        return {
+          text: "Paid",
+          cls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+        };
+      }
+      if (compact === "partiallypaid") {
+        return {
+          text: "Partially Paid",
+          cls: "bg-amber-50 text-amber-800 border-amber-200/80",
+        };
+      }
+      if (compact === "overdue") {
+        return {
+          text: "Over Due",
+          cls: "bg-rose-50 text-rose-700 border-rose-200/80",
+        };
+      }
+      return {
+        text: s ? paymentStatusRaw : "pending",
+        cls: "bg-slate-100 text-slate-700 border-slate-200/80",
+      };
+    };
+
+    const uniqueCreators = [
+      ...new Set(orders?.map((o) => o.created_by).filter(Boolean)),
+    ].sort();
+
+    return (
+      <div className="sales-orders-page space-y-4">
+        {/* Top unified theme header + filter card */}
+        <section
+          className="rounded-2xl border p-4 sm:p-5 shadow-xs space-y-3"
+          style={{
+            backgroundColor:
+              "color-mix(in srgb, var(--st-accent) 9%, #ffffff)",
+            borderColor: "color-mix(in srgb, var(--st-accent) 20%, #e2e8f0)",
+          }}
+        >
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              Your Orders
+            </h1>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="/user-dashboard/order/delivery-status"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-blue-700"
+              >
+                📦 Delivery Status
+              </a>
+              <a
+                href="/user-dashboard/estimate-delivery"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-purple-700"
+              >
+                ⏱ Estimate Delivery
+              </a>
+              <a
+                href="/user-dashboard/order/new"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700"
+              >
+                + New Order
+              </a>
+            </div>
+          </div>
+
+          {/* Single-row filter bar */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.2fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto] lg:items-end">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Search
+              </label>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleApplySearch()}
+                placeholder="Search by ID, client, company"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-300"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Status
+              </label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-slate-300"
+              >
+                <option value="">All Status</option>
+                <option value="pendinginvoice">Pending Invoice</option>
+                <option value="invoiceuploaded">Invoice Uploaded</option>
+                <option value="bookingdone">Booking Done</option>
+                <option value="dispatchdone">Dispatch Done</option>
+                <option value="delivered">Delivered</option>
+                <option value="installed">Installed</option>
+                <option value="rejected">Rejected</option>
+                <option value="canceled">Canceled</option>
+                <option value="partiallyreturned">Partially Returned</option>
+                <option value="fullyreturned">Fully Returned</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                From Date
+              </label>
+              <TypeableDateFilterInput
+                value={dateFrom}
+                onChange={setDateFrom}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                To Date
+              </label>
+              <TypeableDateFilterInput
+                value={dateTo}
+                onChange={setDateTo}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Created By
+              </label>
+              <select
+                value={createdByFilter}
+                onChange={(e) => setCreatedByFilter(e.target.value)}
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none focus:border-slate-300"
+              >
+                <option value="">All Users</option>
+                {uniqueCreators.map((user) => (
+                  <option key={user} value={user}>
+                    {user}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleApplySearch}
+              className="sales-theme-btn h-10 rounded-lg px-4 text-sm font-bold shadow-xs transition whitespace-nowrap"
+            >
+              Search
+            </button>
+          </div>
+
+          <p className="text-xs font-medium text-slate-500">
+            Set filters, then click Search to update the list.
+          </p>
+        </section>
+
+        {/* Desktop Table Card */}
+        <div className="hidden lg:block overflow-x-auto overflow-y-auto max-h-[calc(100vh-210px)] rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+          <table className="w-full min-w-[1120px] text-sm">
+            <thead className="sticky top-0 z-10 border-b border-slate-200/80 bg-slate-50/90 text-xs font-bold text-slate-600 backdrop-blur-xs">
+              <tr>
+                <th className="px-3.5 py-3.5 text-center w-10">#</th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Order ID
+                </th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Created By
+                </th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Order Date
+                </th>
+                <th className="px-3.5 py-3.5 text-left min-w-[230px]">
+                  Company
+                </th>
+                <th className="px-3.5 py-3.5 text-left min-w-[240px]">Item</th>
+                <th className="px-3.5 py-3.5 text-left min-w-[160px]">
+                  Status
+                </th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Payment
+                </th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Due Date
+                </th>
+                <th className="px-3.5 py-3.5 text-left whitespace-nowrap">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredOrders.length > 0 ? (
+                filteredOrders.map((r, i) => {
+                  const status = getStatusText(r);
+                  const pay = getThemedPaymentBadge(
+                    deriveOrderListPaymentStatus(r)
+                  );
+                  const isRejected =
+                    String(r.approval_status || "").toLowerCase() ===
+                    "rejected";
+                  return (
+                    <tr
+                      key={r.order_id}
+                      className="align-middle transition hover:bg-slate-50/60"
+                    >
+                      <td className="px-3.5 py-4 text-center text-xs font-medium text-slate-500">
+                        {i + 1}
+                      </td>
+                      <td className="px-3.5 py-4 font-extrabold tabular-nums text-slate-900 whitespace-nowrap">
+                        {r.order_id}
+                      </td>
+                      <td className="px-3.5 py-4 text-xs font-medium text-slate-700">
+                        {r.created_by}
+                      </td>
+                      <td className="px-3.5 py-4 text-xs font-medium tabular-nums text-slate-700 whitespace-nowrap">
+                        {dayjs(r.created_at).format("DD-MM-YYYY")}
+                      </td>
+                      <td className="px-3.5 py-4">
+                        <div className="space-y-0.5 text-xs">
+                          <div className="text-[13px] font-bold text-slate-900 leading-snug">
+                            {formatCompanyName(r.company_name) || "—"}
+                          </div>
+                          <div className="text-slate-600">
+                            Client:{" "}
+                            <span className="font-medium text-slate-700">
+                              {r.client_name || "—"}
+                            </span>
+                          </div>
+                          <div className="text-slate-600 tabular-nums">
+                            Contact:{" "}
+                            <span className="font-medium text-slate-700">
+                              {r.contact || "—"}
+                            </span>
+                          </div>
+                          <div className="text-slate-600">
+                            Location:{" "}
+                            <span className="font-medium text-slate-700">
+                              {r.state || "—"}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-4">
+                        <div className="space-y-1.5 text-xs">
+                          <div className="leading-snug text-slate-700">
+                            {r.item_name || "—"}
+                          </div>
+                          {r.item_code ? (
+                            <span className="inline-block rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-800">
+                              Modal: {r.item_code}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-4">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${status.bg} ${status.textCol}`}
+                          >
+                            {status.text}
+                          </span>
+                          {r.approval_remark ? (
+                            <span
+                              className={`max-w-[200px] text-[11px] leading-snug line-clamp-4 ${
+                                isRejected
+                                  ? "text-rose-700 font-medium"
+                                  : "text-slate-600 font-medium"
+                              }`}
+                              title={r.approval_remark}
+                            >
+                              {r.approval_remark}
+                            </span>
+                          ) : null}
+                          <DispatchStatusPhotoStrip
+                            orderId={r.order_id}
+                            dispatchStatus={r.dispatch_status}
+                            buttonMode
+                          />
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${pay.cls}`}
+                        >
+                          {pay.text}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-4 text-xs font-medium tabular-nums text-slate-700 whitespace-nowrap">
+                        {r.duedate
+                          ? dayjs(r.duedate).format("DD-MM-YYYY")
+                          : "—"}
+                      </td>
+                      <td className="px-3.5 py-4 whitespace-nowrap">
+                        <div className="relative flex items-center gap-2">
+                          <RejectedOrderEditButton row={r} username={username} />
+                          <ActionButtons
+                            r={r}
+                            userRole={userRole}
+                            isOpen={openMenuId === r.order_id}
+                            toggleMenu={() => toggleMenu(r.order_id)}
+                            onOrderPaymentSaved={onOrderPaymentSaved}
+                            boxedButton
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td
+                    colSpan={10}
+                    className="px-6 py-10 text-center text-sm text-slate-500"
+                  >
+                    No orders found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Cards */}
+        <div className="lg:hidden space-y-3">
+          {filteredOrders.length > 0 ? (
+            filteredOrders.map((r, i) => {
+              const status = getStatusText(r);
+              const pay = getThemedPaymentBadge(
+                deriveOrderListPaymentStatus(r)
+              );
+              return (
+                <div
+                  key={r.order_id}
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-medium text-slate-400">
+                        #{i + 1} ·{" "}
+                        {dayjs(r.created_at).format("DD-MM-YYYY")}
+                      </span>
+                      <div className="text-sm font-extrabold tabular-nums text-slate-900">
+                        {r.order_id}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${status.bg} ${status.textCol}`}
+                      >
+                        {status.text}
+                      </span>
+                      <ActionButtons
+                        r={r}
+                        userRole={userRole}
+                        isOpen={openMenuId === r.order_id}
+                        toggleMenu={() => toggleMenu(r.order_id)}
+                        onOrderPaymentSaved={onOrderPaymentSaved}
+                        boxedButton
+                      />
+                    </div>
+                  </div>
+                  <div className="font-bold text-slate-900">
+                    {formatCompanyName(r.company_name)}
+                  </div>
+                  <div className="text-slate-600">
+                    Client: {r.client_name} · {r.contact}
+                  </div>
+                  <div className="text-slate-600">Location: {r.state}</div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pay.cls}`}
+                    >
+                      {pay.text}
+                    </span>
+                    {r.item_code ? (
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        Modal: {r.item_code}
+                      </span>
+                    ) : null}
+                  </div>
+                  {r.approval_remark ? (
+                    <div className="text-rose-700 font-medium">
+                      {r.approval_remark}
+                    </div>
+                  ) : null}
+                  <div className="pt-1">
+                    <RejectedOrderEditButton row={r} username={username} />
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              No orders found.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -620,7 +1031,14 @@ function RejectedOrderEditButton({ row, username }) {
 }
 
 // 🔘 Modular Action Buttons (used in both views)
-function ActionButtons({ r, userRole, isOpen, toggleMenu, onOrderPaymentSaved }) {
+function ActionButtons({
+  r,
+  userRole,
+  isOpen,
+  toggleMenu,
+  onOrderPaymentSaved,
+  boxedButton = false,
+}) {
   if (r.is_cancelled && String(r.approval_status || "").toLowerCase() !== "rejected") {
     return null;
   }
@@ -682,7 +1100,11 @@ function ActionButtons({ r, userRole, isOpen, toggleMenu, onOrderPaymentSaved })
     <div className="relative inline-block text-left">
       <button
         onClick={toggleMenu}
-        className="p-2 rounded-full hover:bg-gray-200 transition-colors duration-150"
+        className={
+          boxedButton
+            ? "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:border-slate-300"
+            : "p-2 rounded-full hover:bg-gray-200 transition-colors duration-150"
+        }
         title="Show actions"
       >
         <MoreVertical size={18} />

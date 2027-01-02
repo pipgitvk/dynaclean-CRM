@@ -78,7 +78,7 @@ export async function GET(req) {
     let rows = [];
     let freshCounts = null;
     if (type === "fresh") {
-      const [[res], [notFollowedRows], [notConnectedRows]] = await Promise.all([
+      const [[res], [notFollowedRows], [notConnectedRows], [notContactedAllRows]] = await Promise.all([
         conn.execute(
           `SELECT ${COMMON_SELECT}
            FROM customers c
@@ -130,11 +130,62 @@ export async function GET(req) {
              AND LOWER(TRIM(COALESCE(cf.call_status, ''))) IN (${notConnectedPlaceholders})`,
           [...ownerParams, ...NOT_CONNECTED_STATUSES]
         ),
+        conn.execute(
+          `SELECT COUNT(*) AS count
+           FROM customers c
+           LEFT JOIN customers_followup cf
+             ON cf.s_no = (
+               SELECT s_no
+               FROM customers_followup
+               WHERE customer_id = c.customer_id
+               ORDER BY time_stamp DESC, s_no DESC
+               LIMIT 1
+             )
+           WHERE ${ownerWhere}
+             AND UPPER(COALESCE(c.status, '')) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')
+             AND LOWER(TRIM(COALESCE(cf.call_status, ''))) <> 'contacted'`,
+          ownerParams
+        ),
       ]);
       rows = res || [];
       freshCounts = {
+        fresh: rows.length,
         notFollowed12h: Number(notFollowedRows[0]?.count || 0),
         notConnected: Number(notConnectedRows[0]?.count || 0),
+        notContactedAll: Number(notContactedAllRows[0]?.count || 0),
+      };
+    } else if (type === "not_contacted_all") {
+      const [[res], [freshCountRows]] = await Promise.all([
+        conn.execute(
+          `SELECT ${COMMON_SELECT}
+           FROM customers c
+           LEFT JOIN customers_followup cf
+             ON cf.s_no = (
+               SELECT s_no
+               FROM customers_followup
+               WHERE customer_id = c.customer_id
+               ORDER BY time_stamp DESC, s_no DESC
+               LIMIT 1
+             )
+           WHERE ${ownerWhere}
+             AND UPPER(COALESCE(c.status, '')) NOT IN ('DENIED', 'INVALID', 'DISQUALIFIED')
+             AND LOWER(TRIM(COALESCE(cf.call_status, ''))) <> 'contacted'
+           ORDER BY c.date_created DESC
+           LIMIT 1000`,
+          ownerParams
+        ),
+        conn.execute(
+          `SELECT COUNT(*) AS count
+           FROM customers c
+           WHERE ${ownerWhere}
+             AND TRIM(LOWER(COALESCE(c.status, ''))) = 'new'`,
+          ownerParams
+        ),
+      ]);
+      rows = res || [];
+      freshCounts = {
+        fresh: Number(freshCountRows[0]?.count || 0),
+        notContactedAll: rows.length,
       };
     } else if (type === "fresh_not_followed_12h") {
       const [res] = await conn.execute(

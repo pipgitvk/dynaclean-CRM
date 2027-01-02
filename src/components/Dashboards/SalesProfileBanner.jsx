@@ -246,9 +246,9 @@ export default function SalesProfileBanner({
 
         {/* Details on right side of photo */}
         <div className="relative min-w-0 flex-1 space-y-0.5 text-sm">
-          <p className="text-xs text-slate-500 break-words leading-tight">
+          <p className="text-xs font-semibold text-slate-600 break-words leading-tight">
             Manager:{" "}
-            <span className="font-semibold text-slate-800">
+            <span className="font-bold text-slate-900">
               {reportingManager || "-"}
             </span>
           </p>
@@ -259,8 +259,8 @@ export default function SalesProfileBanner({
             ID: {empId ?? "-"}
           </p>
           {role && (
-            <p className="text-xs font-medium text-slate-600">
-              Role: <span className="sales-theme-accent-text font-bold">{role}</span>
+            <p className="text-xs font-semibold text-slate-700">
+              Role: <span className="sales-theme-accent-text font-extrabold">{role}</span>
             </p>
           )}
           {photoMsg.text && (
@@ -279,7 +279,7 @@ export default function SalesProfileBanner({
       <div className="flex flex-1 flex-wrap items-center justify-center gap-2.5 self-center lg:px-4">
         <Link
           href="/sales-dashboard/today-reports"
-          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm transition hover:shadow-md whitespace-nowrap"
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-500 text-white shadow-xs">
             <FileText size={16} />
@@ -296,7 +296,7 @@ export default function SalesProfileBanner({
 
         <Link
           href="/sales-dashboard/lead-reports"
-          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm transition hover:shadow-md whitespace-nowrap"
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white shadow-xs">
             <BarChart3 size={16} />
@@ -313,7 +313,7 @@ export default function SalesProfileBanner({
 
         <Link
           href="/sales-dashboard/tl-report"
-          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:shadow-md whitespace-nowrap"
+          className="sales-theme-card group inline-flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm transition hover:shadow-md whitespace-nowrap"
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-orange-500 text-white shadow-xs">
             <Calendar size={16} />
@@ -348,7 +348,7 @@ export default function SalesProfileBanner({
               <h2 className="text-sm font-bold text-slate-900 leading-tight">
                 Target vs Achieved
               </h2>
-              <p className="text-[11px] font-medium text-slate-500">
+              <p className="text-[11px] font-semibold text-slate-600">
                 {dayjs().format("MMMM YYYY")}
               </p>
             </div>
@@ -381,7 +381,7 @@ export default function SalesProfileBanner({
                 <span className="text-xl font-extrabold leading-none tabular-nums text-slate-900">
                   {hasTarget ? `${percent}%` : "—"}
                 </span>
-                <span className="mt-0.5 text-[10px] font-medium text-slate-500">
+                <span className="mt-0.5 text-[10px] font-semibold text-slate-600">
                   Achieved
                 </span>
               </div>
@@ -437,7 +437,7 @@ export default function SalesProfileBanner({
                     className="h-3 w-3 shrink-0 rounded-sm"
                     style={{ backgroundColor: accentSoftHex }}
                   />
-                  <span className="text-xs font-medium text-slate-600">
+                  <span className="text-xs font-bold text-slate-700">
                     Target
                   </span>
                 </div>
@@ -457,7 +457,7 @@ export default function SalesProfileBanner({
                     className="h-3 w-3 shrink-0 rounded-sm"
                     style={{ backgroundColor: accentHex }}
                   />
-                  <span className="text-xs font-medium text-slate-600">
+                  <span className="text-xs font-bold text-slate-700">
                     Achieved
                   </span>
                 </div>

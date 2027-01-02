@@ -1520,9 +1520,199 @@ export default async function getSidebarMenuItems() {
 
   items = mergeMyCustomerAndReportsForSales(items, roleKey);
 
+  items = removeProspectsFromSidebarForSales(items, roleKey);
+
+  items = reorganizeSalesSidebarGroups(items, roleKey);
+
   items = stripDuplicateHrOperationsForHrRole(items, roleKey);
 
   return items;
+}
+
+function reorganizeSalesSidebarGroups(items, roleKey) {
+  if (String(roleKey || "").trim().toUpperCase() !== "SALES") return items;
+
+  let priceListItem = null;
+  const withoutProducts = [];
+
+  for (const item of items) {
+    if (
+      item?.moduleKey === "products" ||
+      item?.name === "Products & Inventory"
+    ) {
+      if (Array.isArray(item?.children)) {
+        const found = item.children.find(
+          (child) =>
+            child?.moduleKey === "product-stock" ||
+            child?.name === "Price List"
+        );
+        if (found) priceListItem = found;
+      }
+      continue;
+    }
+    withoutProducts.push(item);
+  }
+
+  const withPriceList = withoutProducts
+    .map((item) => {
+      if (item?.name === "Activities" && Array.isArray(item?.children)) {
+        const taskItem = item.children.find(
+          (child) =>
+            child?.moduleKey === "task-manager" ||
+            child?.name === "Task Manager"
+        );
+        if (!taskItem) return null;
+        const { children: _drop, ...leafTask } = taskItem;
+        return leafTask;
+      }
+
+      if (item?.moduleKey === "documents" || item?.name === "Resource Center") {
+      let nextChildren = Array.isArray(item?.children)
+        ? [...item.children]
+        : [];
+
+      if (priceListItem) {
+        const alreadyHasPriceList = nextChildren.some(
+          (child) =>
+            child?.moduleKey === "product-stock" ||
+            child?.name === "Price List" ||
+            child?.path === priceListItem?.path
+        );
+        if (!alreadyHasPriceList) {
+          nextChildren.push(priceListItem);
+        }
+      }
+
+      const alreadyHasUserManuals = nextChildren.some(
+        (child) =>
+          child?.moduleKey === "user-manuals" ||
+          child?.path === "/sales-dashboard/user-manuals"
+      );
+      if (!alreadyHasUserManuals) {
+        const userManualsItem = {
+          path: "/sales-dashboard/user-manuals",
+          name: "User Manuals",
+          moduleKey: "user-manuals",
+          roles: ["SALES"],
+          icon: "BookOpen",
+        };
+        const installIdx = nextChildren.findIndex(
+          (child) =>
+            child?.moduleKey === "installation-videos" ||
+            child?.name === "Installation Videos"
+        );
+        if (installIdx !== -1) {
+          nextChildren.splice(installIdx + 1, 0, userManualsItem);
+        } else {
+          nextChildren.push(userManualsItem);
+        }
+      }
+
+      const alreadyHasProductCatalogues = nextChildren.some(
+        (child) =>
+          child?.moduleKey === "product-catalogues" ||
+          child?.path === "/sales-dashboard/catalogues"
+      );
+      if (!alreadyHasProductCatalogues) {
+        const productCataloguesItem = {
+          path: "/sales-dashboard/catalogues",
+          name: "Catalogues",
+          moduleKey: "product-catalogues",
+          roles: ["SALES"],
+          icon: "ScrollText",
+        };
+        const manualIdx = nextChildren.findIndex(
+          (child) =>
+            child?.moduleKey === "user-manuals" ||
+            child?.path === "/sales-dashboard/user-manuals"
+        );
+        if (manualIdx !== -1) {
+          nextChildren.splice(manualIdx + 1, 0, productCataloguesItem);
+        } else {
+          nextChildren.push(productCataloguesItem);
+        }
+      }
+
+      const alreadyHasPolicies = nextChildren.some(
+        (child) =>
+          child?.moduleKey === "sales-policies" ||
+          child?.path === "/sales-dashboard/policies"
+      );
+      if (!alreadyHasPolicies) {
+        nextChildren.push({
+          path: "/sales-dashboard/policies",
+          name: "Policies",
+          moduleKey: "sales-policies",
+          roles: ["SALES"],
+          icon: "ShieldCheck",
+        });
+      }
+
+      const alreadyHasWorkingVideo = nextChildren.some(
+        (child) =>
+          child?.moduleKey === "sales-working-video" ||
+          child?.path === "/sales-dashboard/working-video"
+      );
+      if (!alreadyHasWorkingVideo) {
+        nextChildren.push({
+          path: "/sales-dashboard/working-video",
+          name: "Working Video",
+          moduleKey: "sales-working-video",
+          roles: ["SALES"],
+          icon: "PlayCircle",
+        });
+      }
+
+      const priorityOf = (child) => {
+        const mk = child?.moduleKey;
+        const name = String(child?.name || "").trim().toLowerCase();
+        if (mk === "product-stock" || name === "price list") return 0;
+        if (mk === "product-catalogues" || name === "catalogues") return 1;
+        if (mk === "blog" || name === "catalogue") return 2;
+        return 10;
+      };
+      nextChildren.sort((a, b) => priorityOf(a) - priorityOf(b));
+
+      return { ...item, children: nextChildren };
+    }
+    return item;
+  })
+    .filter(Boolean);
+
+  const restItems = [];
+  const taskItems = [];
+  const empCrm = [];
+  for (const item of withPriceList) {
+    if (item?.moduleKey === "employee-crm" || item?.name === "Employee CRM") {
+      empCrm.push({ ...item, name: "My CRM" });
+    } else if (
+      item?.moduleKey === "task-manager" ||
+      item?.name === "Task Manager"
+    ) {
+      taskItems.push({ ...item, name: "Tasks" });
+    } else {
+      restItems.push(item);
+    }
+  }
+
+  return [...restItems, ...empCrm, ...taskItems];
+}
+
+function removeProspectsFromSidebarForSales(items, roleKey) {
+  if (String(roleKey || "").trim().toUpperCase() !== "SALES") return items;
+  return items
+    .map((item) => {
+      if (item?.moduleKey === "prospects-view") return null;
+      if (Array.isArray(item?.children)) {
+        const nextChildren = item.children.filter(
+          (child) => child?.moduleKey !== "prospects-view"
+        );
+        if (nextChildren.length === 0 && !item?.path) return null;
+        return { ...item, children: nextChildren };
+      }
+      return item;
+    })
+    .filter(Boolean);
 }
 
 function mergeMyCustomerAndReportsForSales(items, roleKey) {
@@ -1536,19 +1726,56 @@ function mergeMyCustomerAndReportsForSales(items, roleKey) {
   if (myCustomerIdx === -1 && reportsIdx === -1) return items;
 
   const myCustomerChildren =
-    myCustomerIdx !== -1 ? items[myCustomerIdx]?.children || [] : [];
+    myCustomerIdx !== -1
+      ? (items[myCustomerIdx]?.children || []).map((child) => {
+          if (
+            child?.name === "View Customers" ||
+            child?.moduleKey === "view-customers" ||
+            child?.moduleKey === "customers"
+          ) {
+            return { ...child, name: "My Customers" };
+          }
+          return child;
+        })
+      : [];
   const reportsChildren =
-    reportsIdx !== -1 ? items[reportsIdx]?.children || [] : [];
+    reportsIdx !== -1
+      ? (items[reportsIdx]?.children || []).filter(
+          (child) => child?.moduleKey !== "customer-payment-behavior"
+        )
+      : [];
 
-  const seenKeys = new Set();
-  const mergedChildren = [...myCustomerChildren, ...reportsChildren].filter(
-    (child) => {
-      const key = `${child?.path || ""}|${child?.name || ""}`;
-      if (seenKeys.has(key)) return false;
-      seenKeys.add(key);
-      return true;
-    }
-  );
+  const seenReportKeys = new Set();
+  const dedupedReports = reportsChildren.filter((child) => {
+    const key = `${child?.path || ""}|${child?.name || ""}`;
+    if (seenReportKeys.has(key)) return false;
+    seenReportKeys.add(key);
+    return true;
+  });
+
+  const reportPriority = (child) => {
+    const name = String(child?.name || "").trim().toLowerCase();
+    const path = String(child?.path || "").trim().toLowerCase();
+    if (name === "daily report" || path.endsWith("/daily-report")) return 0;
+    if (name === "lead reports" || name === "lead report" || path.endsWith("/lead-reports")) return 1;
+    if (name === "tl report" || path.endsWith("/tl-report")) return 2;
+    return 10;
+  };
+  dedupedReports.sort((a, b) => reportPriority(a) - reportPriority(b));
+
+  const mergedChildren = [
+    ...myCustomerChildren,
+    ...(dedupedReports.length > 0
+      ? [
+          {
+            name: "Reports",
+            moduleKey: "sales-reports-group",
+            icon: "BarChart3",
+            children: dedupedReports,
+          },
+        ]
+      : []),
+  ];
 
   const insertAt =
     myCustomerIdx !== -1 && reportsIdx !== -1
@@ -1562,7 +1789,7 @@ function mergeMyCustomerAndReportsForSales(items, roleKey) {
 
   const mergedGroup = {
     ...baseGroup,
-    name: "My Customers and Report",
+    name: "Customers and Report",
     children: mergedChildren,
   };
 

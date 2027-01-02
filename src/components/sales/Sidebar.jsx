@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { isGemSupportSidebarContext } from "@/lib/gemSupportSidebarContext";
 import {
   ChevronDown,
@@ -55,6 +55,7 @@ import {
   Palette,
   Check,
   Plus,
+  LogOut,
 } from "lucide-react";
 
 const THEME_PRESETS = [
@@ -187,7 +188,21 @@ export default function SalesSidebar({
   onAccentChange,
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/logout", { method: "POST" });
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("username");
+      }
+    } catch (err) {
+      console.error("Logout failed", err);
+    } finally {
+      router.push("/login");
+    }
+  };
   const supportContext = isGemSupportSidebarContext(pathname, searchParams);
   const navOptions = { supportContext };
   const [openMenus, setOpenMenus] = useState({});
@@ -590,6 +605,16 @@ export default function SalesSidebar({
                 )}
               </div>
             </div>
+
+            {enableSalesTheme && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="mt-2.5 hidden min-[1100px]:flex w-full items-center justify-center rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-extrabold tracking-wider text-rose-600 shadow-2xs transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              >
+                LOGOUT
+              </button>
+            )}
           </div>
         </>
       )}

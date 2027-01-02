@@ -40,6 +40,7 @@ export default function CustomerHeaderSearchResultCard({
   viewHref,
   onView,
   onSuperAdminPopupView,
+  salesThemeView = false,
 }) {
   const displayName = resolveDisplayName(customer, isSuperAdminSearch);
   const company = customer.company?.trim() || "";
@@ -63,6 +64,97 @@ export default function CustomerHeaderSearchResultCard({
   const followedLabel = followupAt
     ? formatCrmDatetimeForISTDisplay(followupAt, "D MMM YYYY, hh:mm A")
     : "";
+
+  if (salesThemeView) {
+    return (
+      <div className="border-b border-slate-100 last:border-b-0 bg-white px-4 py-3.5 transition-colors hover:bg-slate-50/60">
+        <div className="flex items-start gap-3">
+          <div
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--st-accent, #2563eb) 14%, #ffffff)",
+              color: "var(--st-accent, #2563eb)",
+            }}
+            aria-hidden
+          >
+            {customerInitials(
+              customer.first_name,
+              customer.last_name,
+              company,
+              displayName,
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 text-[15px] font-bold leading-snug text-slate-900 break-words">
+                {displayName}
+              </div>
+              <span className="shrink-0 whitespace-nowrap rounded-md bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                ID-{customer.customer_id}
+              </span>
+            </div>
+            {customer.phone ? (
+              <div className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                <Phone
+                  size={13}
+                  className="shrink-0 text-slate-500"
+                  aria-hidden
+                />
+                <span className="whitespace-nowrap">{customer.phone}</span>
+              </div>
+            ) : null}
+            {company && displayName !== company ? (
+              <div className="truncate text-xs font-medium text-slate-500 mt-0.5">
+                {company}
+              </div>
+            ) : null}
+            {customer.lead_source ? (
+              <div className="mt-0.5 text-xs font-medium text-slate-500 break-words">
+                Lead source:{" "}
+                <span className="font-bold text-emerald-700">
+                  {customer.lead_source}
+                </span>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {followupNote || followedLabel ? (
+          <div className="mt-3 rounded-xl border border-amber-200/70 border-l-4 border-l-amber-500 bg-amber-50/90 px-3.5 py-2.5">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">
+              {String(followupLabel || "Last follow-up").replace(/:$/, "")}
+            </div>
+            <p className="mt-0.5 break-words text-[13px] font-semibold leading-snug text-slate-900">
+              {followupNote || "—"}
+            </p>
+            {followedLabel ? (
+              <div className="mt-1 text-[11px] font-medium text-amber-900/75">
+                {followedLabel}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div
+          className="mt-3"
+          onClick={(e) => e.stopPropagation()}
+          role="presentation"
+        >
+          <CustomerSearchResultActions
+            phone={customer.phone}
+            viewHref={viewHref}
+            salesThemeView
+            onView={
+              isSuperAdminSearch
+                ? () => onSuperAdminPopupView?.(customer.customer_id)
+                : onView
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="border-b border-slate-100 last:border-b-0 bg-white hover:bg-slate-50/80 transition-colors border-l-4 border-l-blue-600">

@@ -5,10 +5,28 @@ import Image from "next/image";
 import { Eye, Search, Pencil, ArrowRightLeft, History, X } from "lucide-react";
 import Link from "next/link";
 import { pickProductImageUrl } from "@/lib/productImageUrl";
+import { useIsExactSalesFromLayout } from "@/components/layouts/SalesLayoutShell";
 
-function ProductAndSpareLists({ type }) {
+function parseSpecChips(spec) {
+  if (!spec || typeof spec !== "string") return [];
+  const raw = spec
+    .split(/\r?\n|\||;|,(?=\s*[A-Za-z][A-Za-z0-9\s()\/×.-]*:)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (raw.length === 1 && raw[0].includes(",") && !/:\s*[\d,]+/.test(raw[0])) {
+    return raw[0]
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return raw;
+}
+
+function ProductAndSpareLists({ type, q: externalQ, hideSearchBar = false, salesCardView = false }) {
   const [rows, setRows] = useState([]);
-  const [q, setQ] = useState("");
+  const [internalQ, setInternalQ] = useState("");
+  const q = externalQ !== undefined ? externalQ : internalQ;
+  const setQ = setInternalQ;
   const [showSparesModal, setShowSparesModal] = useState(false);
   const [selectedProductSpares, setSelectedProductSpares] = useState([]);
   const [allSpares, setAllSpares] = useState([]);
@@ -101,20 +119,303 @@ function ProductAndSpareLists({ type }) {
     );
   }, [rows, q]);
 
+  if (salesCardView && type === "product") {
+    return (
+      <>
+        <div className="space-y-3">
+          {view.map((r, idx) => {
+            const key =
+              (r.item_code || r.spare_number || r.item_name || "row") +
+              "_" +
+              idx;
+            const imageUrl = pickProductImageUrl(r.image_path, r.product_image);
+            const chips = parseSpecChips(r.specification);
+            const priceFormatted = Number(r.price_per_unit || 0).toFixed(2);
+            const negFormatted = Number(r.last_negotiation_price || 0).toFixed(2);
+
+            return (
+              <div
+                key={key}
+                className="rounded-2xl border border-slate-200/80 bg-white px-4 py-4 shadow-xs transition hover:border-slate-300 hover:shadow-sm"
+              >
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[270px_190px_minmax(0,1fr)_auto] lg:items-center">
+                  {/* Product identity */}
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt={r.item_name || r.item_code || "Product"}
+                        className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 bg-slate-50 object-contain p-1"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-slate-100 text-[11px] font-medium text-slate-500">
+                        Image
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="truncate text-sm font-extrabold text-slate-900">
+                        {r.item_code || "—"}
+                      </div>
+                      {r.product_number ? (
+                        <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                          {r.product_number}
+                        </span>
+                      ) : null}
+                      <div className="text-xs font-medium text-slate-600 leading-snug break-words">
+                        {r.item_name || "—"}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Min Qty:{" "}
+                        <span className="font-bold text-slate-900">
+                          {r.min_qty ?? "—"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Price box */}
+                  <div
+                    className="rounded-xl px-4 py-3 border"
+                    style={{
+                      backgroundColor:
+                        "color-mix(in srgb, var(--st-accent) 6%, #f8fafc)",
+                      borderColor:
+                        "color-mix(in srgb, var(--st-accent) 14%, #e2e8f0)",
+                    }}
+                  >
+                    <div className="text-[11px] font-medium text-slate-500">
+                      Price
+                    </div>
+                    <div
+                      className="text-xl font-extrabold tabular-nums leading-tight"
+                      style={{ color: "var(--st-accent)" }}
+                    >
+                      {priceFormatted}
+                    </div>
+                    <div className="mt-2 text-[11px] font-medium text-slate-500">
+                      Last Neg. Price
+                    </div>
+                    <div className="text-sm font-extrabold tabular-nums text-slate-900 leading-tight">
+                      {negFormatted}
+                    </div>
+                  </div>
+
+                  {/* Specification */}
+                  <div className="min-w-0">
+                    <div className="mb-1 text-[11px] font-bold text-slate-700">
+                      Specification
+                    </div>
+                    {chips.length > 0 ? (
+                      <p className="text-xs leading-relaxed text-slate-700 break-words">
+                        {chips.join(", ")}
+                      </p>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    )}
+                  </div>
+
+                  {/* Spares action */}
+                  <div className="flex justify-start lg:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleViewSpares(r)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 whitespace-nowrap"
+                      title="View compatible spares"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-slate-600" />
+                      Spares
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {view.length === 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+              No products found
+            </div>
+          )}
+        </div>
+
+        {/* Spares Modal */}
+        {showSparesModal && (
+          <div className="fixed inset-0 backdrop-blur-sm flex items-center justify-center z-50 p-2">
+            <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[80vh] overflow-auto border border-slate-200">
+              <div className="flex items-center justify-between p-4 border-b sticky top-0 bg-white z-10">
+                <h2 className="text-lg font-semibold text-gray-800">
+                  Compatible Spares
+                </h2>
+                <button
+                  onClick={() => {
+                    setShowSparesModal(false);
+                    setSparesSearchQuery("");
+                    setSparesTypeFilter("all");
+                  }}
+                  className="p-1 hover:bg-gray-100 rounded"
+                >
+                  <X className="w-5 h-5 text-gray-600" />
+                </button>
+              </div>
+
+              <div className="p-3 border-b bg-gray-50 space-y-2">
+                <div className="relative">
+                  <Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-500" />
+                  <input
+                    type="text"
+                    placeholder="Search spares by name, number..."
+                    value={sparesSearchQuery}
+                    onChange={(e) => setSparesSearchQuery(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 border rounded-md text-sm bg-white"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setSparesTypeFilter("all")}
+                    className={`px-3 py-1.5 text-xs rounded transition ${
+                      sparesTypeFilter === "all"
+                        ? "sales-theme-btn"
+                        : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => setSparesTypeFilter("spares")}
+                    className={`px-3 py-1.5 text-xs rounded transition ${
+                      sparesTypeFilter === "spares"
+                        ? "sales-theme-btn"
+                        : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                    }`}
+                  >
+                    Spares
+                  </button>
+                  <button
+                    onClick={() => setSparesTypeFilter("consumables")}
+                    className={`px-3 py-1.5 text-xs rounded transition ${
+                      sparesTypeFilter === "consumables"
+                        ? "sales-theme-btn"
+                        : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                    }`}
+                  >
+                    Consumables
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                {selectedProductSpares.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500 p-4">
+                    <p>No compatible spares found for this product</p>
+                  </div>
+                ) : (
+                  <table className="w-full text-xs">
+                    <thead className="bg-gray-100 sticky top-0">
+                      <tr>
+                        <th className="p-2 text-left">Image</th>
+                        <th className="p-2 text-left">Spare No</th>
+                        <th className="p-2 text-left">Name</th>
+                        <th className="p-2 text-left">Type</th>
+                        <th className="p-2 text-left">Model</th>
+                        <th className="p-2 text-left">Sale Price</th>
+                        <th className="p-2 text-left">Last Neg. Price</th>
+                        <th className="p-2 text-left">Specification</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedProductSpares
+                        .filter((spare) => {
+                          const spareType = String(
+                            spare.type || ""
+                          ).toLowerCase();
+                          if (
+                            spareType === "raw materials" ||
+                            spareType === "raw material"
+                          )
+                            return false;
+                          if (sparesTypeFilter === "spares") {
+                            return (
+                              spareType === "spares" || spareType === "spare"
+                            );
+                          } else if (sparesTypeFilter === "consumables") {
+                            return (
+                              spareType === "consumables" ||
+                              spareType === "consumable"
+                            );
+                          }
+                          return true;
+                        })
+                        .filter((spare) => {
+                          if (!sparesSearchQuery.trim()) return true;
+                          const sq = sparesSearchQuery.toLowerCase();
+                          return (
+                            String(spare.item_name || "")
+                              .toLowerCase()
+                              .includes(sq) ||
+                            String(spare.spare_number || "")
+                              .toLowerCase()
+                              .includes(sq) ||
+                            String(spare.type || "")
+                              .toLowerCase()
+                              .includes(sq)
+                          );
+                        })
+                        .map((spare, sIdx) => (
+                          <tr
+                            key={sIdx}
+                            className="border-t hover:bg-slate-50"
+                          >
+                            <td className="p-2">
+                              {spare.image ? (
+                                <img
+                                  src={spare.image}
+                                  alt={spare.item_name}
+                                  className="w-10 h-10 object-cover rounded"
+                                />
+                              ) : (
+                                <span className="text-gray-400">No image</span>
+                              )}
+                            </td>
+                            <td className="p-2">{spare.spare_number}</td>
+                            <td className="p-2 font-semibold text-gray-800">
+                              {spare.item_name}
+                            </td>
+                            <td className="p-2">{spare.type || "-"}</td>
+                            <td className="p-2">{spare.model || "-"}</td>
+                            <td className="p-2">₹{spare.sale_price || 0}</td>
+                            <td className="p-2">
+                              ₹{spare.last_negotiation_price || 0}
+                            </td>
+                            <td className="p-2">{spare.specification || "-"}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="border rounded-lg">
       {/* SEARCH */}
-      <div className="p-2 flex items-center gap-2 border-b bg-gray-50">
-        <div className="relative flex-1">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-500" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search..."
-            className="pl-8 pr-3 py-1.5 border rounded-md text-sm w-full"
-          />
+      {!hideSearchBar && (
+        <div className="p-2 flex items-center gap-2 border-b bg-gray-50">
+          <div className="relative flex-1">
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-500" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search..."
+              className="pl-8 pr-3 py-1.5 border rounded-md text-sm w-full"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* DESKTOP TABLE VIEW */}
       <div className="overflow-auto hidden sm:block">
@@ -472,6 +773,8 @@ function ProductAndSpareLists({ type }) {
 }
 
 export default function ProductStockForm() {
+  const isExactSales = useIsExactSalesFromLayout();
+  const [salesSearch, setSalesSearch] = useState("");
   // Data states for inline sections
   const [availableStockData, setAvailableStockData] = useState([]);
   const [stockTransactionsData, setStockTransactionsData] = useState([]);
@@ -724,6 +1027,49 @@ export default function ProductStockForm() {
     }
     return filtered;
   }, [stockSummaryData, summarySearch, summaryStatusFilter]);
+
+  if (isExactSales && openSection === "list") {
+    return (
+      <div className="w-full space-y-4">
+        {/* Top unified theme header card */}
+        <section
+          className="rounded-2xl border p-4 sm:p-5 shadow-xs space-y-3"
+          style={{
+            backgroundColor:
+              "color-mix(in srgb, var(--st-accent) 9%, #ffffff)",
+            borderColor: "color-mix(in srgb, var(--st-accent) 20%, #e2e8f0)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+              Price List Stock Management
+            </h2>
+            <button
+              type="button"
+              onClick={() => setOpenSection("list")}
+              className="sales-theme-btn rounded-lg px-4 py-1.5 text-xs sm:text-sm font-bold shadow-xs transition"
+            >
+              List
+            </button>
+          </div>
+          <input
+            type="text"
+            value={salesSearch}
+            onChange={(e) => setSalesSearch(e.target.value)}
+            placeholder="Search..."
+            className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-300 focus:ring-2 focus:ring-slate-200/70"
+          />
+        </section>
+
+        <ProductAndSpareLists
+          type="product"
+          q={salesSearch}
+          hideSearchBar
+          salesCardView
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto w-full px-3 sm:px-6 py-4 sm:py-6">

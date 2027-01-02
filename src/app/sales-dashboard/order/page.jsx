@@ -81,6 +81,23 @@ export default async function OrdersPage() {
 
   // await conn.end();
 
+  const isExactSales =
+    String(userRole || "").trim().toUpperCase() === "SALES";
+
+  if (isExactSales) {
+    return (
+      <div className="w-full space-y-4">
+        <SalesOrderMonthlyTarget />
+        <OrderTable
+          orders={ordersWithPayment}
+          userRole={userRole}
+          username={username}
+          salesThemeView
+        />
+      </div>
+    );
+  }
+
   return (
     <div className=" mx-auto p-6">
       <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-4">

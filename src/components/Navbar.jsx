@@ -12,6 +12,7 @@ import {
   X,
   DollarSign,
   QrCode,
+  TrendingUp,
 } from "lucide-react";
 import HeaderLogoutButton from "@/components/HeaderLogoutButton";
 import { useTheme } from "@/context/ThemeContext";
@@ -38,6 +39,22 @@ export default function Navbar({
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [salesAccentHex, setSalesAccentHex] = useState("#2563eb");
+
+  useEffect(() => {
+    if (!salesTheme || typeof window === "undefined") return;
+    const saved = window.localStorage.getItem("sales-theme-accent");
+    if (saved && /^#[0-9a-f]{6}$/i.test(saved)) {
+      setSalesAccentHex(saved);
+    }
+    const onThemeChange = (e) => {
+      if (e?.detail && /^#[0-9a-f]{6}$/i.test(e.detail)) {
+        setSalesAccentHex(e.detail);
+      }
+    };
+    window.addEventListener("sales-theme-change", onThemeChange);
+    return () => window.removeEventListener("sales-theme-change", onThemeChange);
+  }, [salesTheme]);
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 0 });
   const searchRef = useRef(null);
   const searchSeqRef = useRef(0);
@@ -358,6 +375,7 @@ export default function Navbar({
     trimmedQuery.length > 0 &&
     (results.length > 0 || loading || lastFetchedQueryRef.current === trimmedQuery);
 
+  const isSalesThemedSearch = Boolean(showSalesMeta && salesTheme);
   const searchDropdown =
     typeof window !== "undefined" &&
     showSearchDropdown &&
@@ -365,14 +383,38 @@ export default function Navbar({
       results.length > 0 ? (
         <div
           data-header-search-dropdown
-          className="fixed z-[9999] max-h-[min(24rem,75vh)] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ring-1 ring-black/5"
+          className={`fixed z-[9999] max-h-[min(32rem,78vh)] overflow-y-auto overflow-x-hidden shadow-2xl ring-1 ring-black/5 ${
+            isSalesThemedSearch
+              ? "rounded-2xl border border-slate-200 bg-white"
+              : "rounded-xl border border-slate-200 bg-white"
+          }`}
           style={{
-            top: dropdownPosition.top,
+            top: dropdownPosition.top + (isSalesThemedSearch ? 6 : 0),
             left: dropdownPosition.left,
-            width: Math.max(dropdownPosition.width, 320),
+            width: Math.max(
+              dropdownPosition.width,
+              isSalesThemedSearch ? 410 : 320
+            ),
+            ...(isSalesThemedSearch ? { "--st-accent": salesAccentHex } : {}),
           }}
         >
-          {loading ? (
+          {isSalesThemedSearch ? (
+            <div
+              className="sticky top-0 z-10 border-b px-4 py-2.5 text-xs font-bold"
+              style={{
+                backgroundColor:
+                  "color-mix(in srgb, var(--st-accent) 10%, #ffffff)",
+                borderColor:
+                  "color-mix(in srgb, var(--st-accent) 18%, #e2e8f0)",
+                color: "var(--st-accent)",
+              }}
+            >
+              Results for “{trimmedQuery}”
+              {loading ? (
+                <span className="ml-2 font-medium opacity-75">Updating…</span>
+              ) : null}
+            </div>
+          ) : loading ? (
             <div className="border-b border-slate-100 px-3 py-1.5 text-xs text-slate-500">
               Updating…
             </div>
@@ -382,6 +424,7 @@ export default function Navbar({
               key={c.customer_id}
               customer={c}
               isSuperAdminSearch={isSuperAdminSearch}
+              salesThemeView={isSalesThemedSearch}
               viewHref={customerViewHref(c.customer_id)}
               onSuperAdminPopupView={(customerId) =>
                 openHeaderCustomerModal("view", customerId)
@@ -400,11 +443,14 @@ export default function Navbar({
       ) : loading ? (
         <div
           data-header-search-dropdown
-          className="fixed z-[9999] rounded-xl border border-slate-200 bg-white p-4 text-sm text-gray-500 shadow-2xl ring-1 ring-black/5"
+          className="fixed z-[9999] rounded-2xl border border-slate-200 bg-white p-4 text-sm font-medium text-slate-500 shadow-2xl ring-1 ring-black/5"
           style={{
-            top: dropdownPosition.top,
+            top: dropdownPosition.top + (isSalesThemedSearch ? 6 : 0),
             left: dropdownPosition.left,
-            width: Math.max(dropdownPosition.width, 320),
+            width: Math.max(
+              dropdownPosition.width,
+              isSalesThemedSearch ? 410 : 320
+            ),
           }}
         >
           Searching...
@@ -412,11 +458,14 @@ export default function Navbar({
       ) : (
         <div
           data-header-search-dropdown
-          className="fixed z-[9999] rounded-xl border border-slate-200 bg-white p-4 text-sm text-gray-500 shadow-2xl ring-1 ring-black/5"
+          className="fixed z-[9999] rounded-2xl border border-slate-200 bg-white p-4 text-sm font-medium text-slate-500 shadow-2xl ring-1 ring-black/5"
           style={{
-            top: dropdownPosition.top,
+            top: dropdownPosition.top + (isSalesThemedSearch ? 6 : 0),
             left: dropdownPosition.left,
-            width: Math.max(dropdownPosition.width, 320),
+            width: Math.max(
+              dropdownPosition.width,
+              isSalesThemedSearch ? 410 : 320
+            ),
           }}
         >
           No results found
@@ -427,8 +476,18 @@ export default function Navbar({
 
   const quickHeaderTools = (
     <>
-      {!isThirdPartyEngineerPortal && (
+      {!isThirdPartyEngineerPortal && !(showSalesMeta && salesTheme) && (
         <ProspectHeaderButton userRole={userRole} username={username} />
+      )}
+      {showSalesMeta && salesTheme && (
+        <Link
+          href="/sales-dashboard/prospects"
+          className="grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center rounded-xl bg-teal-600 text-white shadow-md transition hover:bg-teal-700 hover:shadow-lg min-[1100px]:min-h-0 min-[1100px]:min-w-0"
+          aria-label="Prospects"
+          title="Prospects"
+        >
+          <TrendingUp size={18} />
+        </Link>
       )}
       {shouldShowAttendanceTracker && !isThirdPartyEngineerPortal && (
         <AttendanceStatusTracker username={username} hideAppCheckin />
@@ -439,13 +498,15 @@ export default function Navbar({
   const customerSearchField = shouldShowSearch() ? (
     <div
       ref={searchRef}
-      className="relative w-full min-w-0 min-[1100px]:w-72 min-[1100px]:shrink-0"
+      className={`relative w-full min-w-0 min-[1100px]:w-72 min-[1100px]:shrink-0 ${
+        showSalesMeta && salesTheme ? "order-3 min-[1100px]:order-none min-[1100px]:w-80" : ""
+      }`}
     >
       <div
         className={`flex min-h-[44px] w-full items-center gap-2 border px-3.5 py-2 min-[1100px]:min-h-0 min-[1100px]:h-10 ${
           showSalesMeta
             ? salesTheme
-              ? "rounded-full border-slate-200/80 bg-slate-100/80"
+              ? "rounded-full border-slate-200/90 bg-white/95 shadow-2xs"
               : "rounded-xl border-slate-200 bg-slate-50"
             : "rounded-xl border-gray-200 bg-white"
         }`}
@@ -473,9 +534,19 @@ export default function Navbar({
               updateDropdownPosition();
             }
           }}
-          className="flex-1 min-w-0 outline-none text-sm"
+          className={`flex-1 min-w-0 outline-none text-sm ${
+            showSalesMeta && salesTheme
+              ? "text-black placeholder:text-black"
+              : ""
+          }`}
         />
-        <Search size={18} className="text-gray-600 shrink-0" aria-hidden />
+        <Search
+          size={18}
+          className={`shrink-0 ${
+            showSalesMeta && salesTheme ? "text-black" : "text-gray-600"
+          }`}
+          aria-hidden
+        />
       </div>
       {searchDropdown}
     </div>
@@ -509,7 +580,7 @@ export default function Navbar({
             className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
               showSalesMeta
                 ? salesTheme
-                  ? "rounded-full bg-blue-600 shadow-sm hover:bg-blue-700"
+                  ? "sales-theme-btn-dark rounded-full"
                   : "rounded-xl bg-emerald-500 hover:bg-emerald-600"
                 : "rounded-xl bg-green-600 px-3 py-2.5 hover:bg-green-700 min-[1100px]:px-4 min-[1100px]:py-2.5 shadow-md hover:shadow-lg font-medium"
             }`}
@@ -525,7 +596,7 @@ export default function Navbar({
             className={`grid h-10 w-10 min-h-[44px] min-w-[44px] place-items-center text-white transition min-[1100px]:min-h-0 min-[1100px]:min-w-0 ${
               showSalesMeta
                 ? salesTheme
-                  ? "rounded-full bg-blue-600 shadow-sm hover:bg-blue-700"
+                  ? "sales-theme-btn-dark rounded-full"
                   : "rounded-xl bg-blue-500 hover:bg-blue-600"
                 : "rounded-xl bg-blue-600 px-3 py-2 min-[1100px]:px-4 hover:bg-blue-700 shadow-md hover:shadow-lg"
             }`}
@@ -674,10 +745,16 @@ export default function Navbar({
           </div>
           )}
 
-      <HeaderLogoutButton
-        onClick={handleLogout}
-        variant={showSalesMeta ? "sales" : "gradient"}
-      />
+      {showSalesMeta && salesTheme ? (
+        <div className="min-[1100px]:hidden">
+          <HeaderLogoutButton onClick={handleLogout} variant="sales" />
+        </div>
+      ) : (
+        <HeaderLogoutButton
+          onClick={handleLogout}
+          variant={showSalesMeta ? "sales" : "gradient"}
+        />
+      )}
     </>
   );
 
@@ -697,7 +774,11 @@ export default function Navbar({
             } transition-colors duration-300 shrink-0`
       }
     >
-      <div className="flex w-full min-w-0 items-center gap-2 min-[1100px]:gap-4 min-[1100px]:shrink-0">
+      <div
+        className={`flex w-full min-w-0 items-center gap-2 min-[1100px]:gap-4 min-[1100px]:shrink-0 ${
+          showSalesMeta && salesTheme ? "flex-wrap min-[1100px]:flex-nowrap" : ""
+        }`}
+      >
         <button
           onClick={onToggleSidebar}
           className={
@@ -709,6 +790,8 @@ export default function Navbar({
         >
           <Menu size={24} />
         </button>
+
+        {showSalesMeta && salesTheme ? customerSearchField : null}
 
         {showSalesMeta ? (
           salesTheme ? null : (
@@ -736,7 +819,11 @@ export default function Navbar({
           </div>
         )}
 
-        <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden min-[1100px]:hidden">
+        <div
+          className={`min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden min-[1100px]:hidden ${
+            showSalesMeta && salesTheme ? "order-2" : ""
+          }`}
+        >
           <div className="flex w-max max-w-full flex-nowrap items-center gap-1.5 pl-0.5 [&_a]:shrink-0 [&_button]:shrink-0 [&>div]:shrink-0">
             {quickHeaderTools}
             {headerIconActions}
@@ -744,11 +831,15 @@ export default function Navbar({
         </div>
       </div>
 
-      <div className="flex w-full min-w-0 flex-col gap-2 min-[1100px]:min-w-0 min-[1100px]:flex-1 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-end min-[1100px]:gap-4">
+      <div
+        className={`flex w-full min-w-0 flex-col gap-2 min-[1100px]:min-w-0 min-[1100px]:flex-1 min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-end min-[1100px]:gap-4 ${
+          showSalesMeta && salesTheme ? "hidden min-[1100px]:flex" : ""
+        }`}
+      >
         <div className="hidden min-[1100px]:flex shrink-0 items-center gap-4">
           {quickHeaderTools}
         </div>
-        {customerSearchField}
+        {showSalesMeta && salesTheme ? null : customerSearchField}
         <div className="hidden min-[1100px]:flex shrink-0 items-center justify-end gap-3">
           {headerIconActions}
         </div>

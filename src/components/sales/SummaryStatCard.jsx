@@ -45,12 +45,34 @@ export default function SummaryStatCard({
       </div>
 
       <div className="relative min-w-0 flex-1">
-        <p className={`truncate text-sm font-medium text-slate-600 ${themed ? "min-[1671px]:text-xs" : ""}`}>{label}</p>
-        <p className={`text-2xl font-bold leading-tight tabular-nums text-slate-900 ${themed ? "min-[1671px]:text-xl" : ""}`}>
+        <p
+          className={`truncate text-sm ${
+            themed
+              ? "font-bold text-slate-700 min-[1671px]:text-xs"
+              : "font-medium text-slate-600"
+          }`}
+        >
+          {label}
+        </p>
+        <p
+          className={`text-2xl leading-tight tabular-nums text-slate-900 ${
+            themed
+              ? "font-extrabold min-[1671px]:text-xl"
+              : "font-bold"
+          }`}
+        >
           {count}
         </p>
         {suffix ? (
-          <p className={`truncate text-xs text-slate-400 ${themed ? "min-[1671px]:text-[10px]" : ""}`}>{suffix}</p>
+          <p
+            className={`truncate text-xs ${
+              themed
+                ? "font-semibold text-slate-500 min-[1671px]:text-[10px]"
+                : "text-slate-400"
+            }`}
+          >
+            {suffix}
+          </p>
         ) : null}
       </div>
 

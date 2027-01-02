@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { useIsExactSalesFromLayout } from "@/components/layouts/SalesLayoutShell";
+import ResourceMediaTablePage from "@/components/sales/ResourceMediaTablePage";
 
 export default function InstallationVideosPage() {
+  const isExactSales = useIsExactSalesFromLayout();
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [q, setQ] = useState("");
@@ -26,9 +29,10 @@ export default function InstallationVideosPage() {
   };
 
   useEffect(() => {
+    if (isExactSales) return;
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isExactSales]);
 
   const filtered = items; // server filters already applied
 
@@ -60,6 +64,15 @@ export default function InstallationVideosPage() {
     }
     return trimmed;
   };
+
+  if (isExactSales) {
+    return (
+      <ResourceMediaTablePage
+        title="Installation Videos"
+        showVideo
+      />
+    );
+  }
 
   return (
     <div className="p-4">
@@ -151,7 +164,7 @@ export default function InstallationVideosPage() {
                     ) : (
                       <button disabled className="w-full border px-3 py-2 rounded text-gray-400">No video</button>
                     )}
-                    {p.user_manual_link ? (
+                    {!isExactSales && p.user_manual_link ? (
                       <a
                         href={normalizeDocLink(p.user_manual_link)}
                         target="_blank"
@@ -190,15 +203,15 @@ export default function InstallationVideosPage() {
               <th className="border px-2 py-2">Specification</th>
               <th className="border px-2 py-2">Category</th>
               <th className="border px-2 py-2">Installation Video</th>
-              <th className="border px-2 py-2">User Manual</th>
+              {!isExactSales && <th className="border px-2 py-2">User Manual</th>}
               <th className="border px-2 py-2">Catalogue</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} className="text-center p-6">Loading...</td></tr>
+              <tr><td colSpan={isExactSales ? 7 : 8} className="text-center p-6">Loading...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={8} className="text-center p-6">No products found</td></tr>
+              <tr><td colSpan={isExactSales ? 7 : 8} className="text-center p-6">No products found</td></tr>
             ) : (
               filtered.map((p) => (
                 <tr key={p.id} className="border-t align-top">
@@ -244,20 +257,22 @@ export default function InstallationVideosPage() {
                       "-"
                     )}
                   </td>
-                  <td className="border px-2 py-2">
-                    {p.user_manual_link ? (
-                      <a
-                        href={normalizeDocLink(p.user_manual_link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-emerald-700 underline"
-                      >
-                        Manual
-                      </a>
-                    ) : (
-                      "-"
-                    )}
-                  </td>
+                  {!isExactSales && (
+                    <td className="border px-2 py-2">
+                      {p.user_manual_link ? (
+                        <a
+                          href={normalizeDocLink(p.user_manual_link)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-emerald-700 underline"
+                        >
+                          Manual
+                        </a>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  )}
                   <td className="border px-2 py-2">
                     {p.catalogue_link ? (
                       <a

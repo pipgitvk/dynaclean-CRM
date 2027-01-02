@@ -247,18 +247,6 @@ export default function PaymentPendingReport() {
 
           <div
             className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
-            style={{ borderLeftColor: "#b91c1c" }}
-          >
-            <div className="text-xs font-semibold text-slate-600">
-              Pending (remaining)
-            </div>
-            <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-red-700">
-              {formatInr(summaryStats.totalRemaining)}
-            </div>
-          </div>
-
-          <div
-            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
             style={{ borderLeftColor: "#0f172a" }}
           >
             <div className="text-xs font-semibold text-slate-600">
@@ -278,6 +266,18 @@ export default function PaymentPendingReport() {
             </div>
             <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-emerald-700">
               {formatInr(summaryStats.totalPaid)}
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl bg-white border border-slate-200/80 shadow-xs px-5 py-4 border-l-4"
+            style={{ borderLeftColor: "#b91c1c" }}
+          >
+            <div className="text-xs font-semibold text-slate-600">
+              Pending (remaining)
+            </div>
+            <div className="mt-1.5 text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums leading-tight text-red-700">
+              {formatInr(summaryStats.totalRemaining)}
             </div>
           </div>
         </div>

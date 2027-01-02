@@ -61,6 +61,53 @@
   font-weight: 700;
 }
 
+/** Sales dashboard → Orders page (exact SALES only). */
+.sales-orders-page,
+.sales-orders-page :where(
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  span,
+  div,
+  a,
+  label,
+  li,
+  td,
+  th,
+  dt,
+  dd,
+  input,
+  select,
+  button,
+  textarea,
+  option
+) {
+  font-weight: 700;
+}
+
+.sales-orders-page .text-\[11px\] {
+  font-size: 0.78rem;
+}
+
+.sales-orders-page .text-xs {
+  font-size: 0.85rem;
+}
+
+.sales-orders-page .text-\[13px\] {
+  font-size: 0.92rem;
+}
+
+.sales-orders-page .text-sm {
+  font-size: 0.95rem;
+}
+
+.sales-orders-page table th,
+.sales-orders-page table td {
+  font-size: 0.88rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -362,6 +409,19 @@ body:has(.dashboard-print-shell) {
 .sales-themed {
   --st-accent: #2563eb;
   background-color: #ffffff !important;
+  font-weight: 500;
+}
+
+.sales-themed .font-normal {
+  font-weight: 500;
+}
+
+.sales-themed .font-medium {
+  font-weight: 600;
+}
+
+.sales-themed .font-semibold {
+  font-weight: 700;
 }
 
 .sales-theme-navbar {
@@ -399,6 +459,15 @@ body:has(.dashboard-print-shell) {
 .sales-theme-active-pill {
   background: var(--st-accent);
   box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--st-accent) 50%, transparent);
+}
+
+.sales-theme-btn-dark {
+  background: color-mix(in srgb, var(--st-accent) 76%, #0f172a);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--st-accent) 55%, transparent);
+}
+
+.sales-theme-btn-dark:hover {
+  background: color-mix(in srgb, var(--st-accent) 66%, #0f172a);
 }
 
 .sales-theme-accent-bg {
